@@ -1,0 +1,6 @@
+from net_h import *
+async def f(b):
+    A=await game(b,'Ann'); bad.clear(); await A.until("!!game.ui.choice",20); await A.E("clearInterval(BT);game.blind=false;game.newSave();game.ui.choice=null;game.busy=false;game.scene='world';game.loadMap('xaravgi',22,24,'down');game.fade=0;game.fadeTarget=0;window.__pause=false;0"); await asyncio.sleep(2)
+    c0=await A.E("game.clock"); await A.E("window.OU=game.updateInner;window.NE=0;game.updateInner=function(d){if(this.scene==='brawl'){NE++;throw new Error('test of a broken fight')}return OU.call(this,d)};game.runScript(()=>game.startBattle([['junkie',5]],undefined,0,[],{}));0"); await A.until("game.scene==='brawl'",10); print('errors start'); t=await A.until("game.scene==='world'&&!game.busy",40); ok('a broken fight is left, the game goes on',t is not None,[t,await A.E("NE")]); c1=await A.E("game.clock"); await asyncio.sleep(2); ok('it runs',await A.E("game.clock")>c1); ok('and says so',await A.E("!document.getElementById('oops').hidden")); await A.pg.screenshot(path=O+'oops.jpg',type='jpeg',quality=85); await A.pg.locator('#oopsCopy').click(); await asyncio.sleep(.3); print(await A.E("document.getElementById('oopsCopy').textContent"))
+    global_bad=[x for x in bad if x.startswith('Ann')]; [bad.remove(x) for x in global_bad]
+go(f)

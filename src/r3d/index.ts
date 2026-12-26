@@ -1,0 +1,736 @@
+// @ts-nocheck
+// The 2.5D renderer: draws the game world in 3D under the 2D UI canvas.
+// Fixed, street-aligned camera (never rotates), stylized 3D cast, day/night lighting, bloom + tilt-shift.
+import * as THREE from 'three';
+import { carLights } from './signals';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { LW, LH, T, GFX } from '../core';
+import { LOOKS } from '../data';
+import { Morph, focus } from './wild';
+import { makeChar, lookToCast, setLookRefs, CAST3D } from './chars';
+import { animate, newAnim } from './anim';
+import { YOGA_E, finger } from './emo';
+import { buildWorld3D, W3 } from './world3d';
+import { makeCar3D, makeBike3D } from './vehicles3d';
+import { S_P, S_T, softTex } from './props';
+
+setLookRefs(LOOKS);
+// soft contact shadow under everyone (grounds them even where the shadow map is blurry)
+const BLOB_GEO = (() => { const g = new THREE.PlaneGeometry(0.95, 0.95); g.rotateX(-Math.PI / 2); return g; })();
+const BLOB_MAT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!; const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,0.5)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }); })();
+const DIRYAW = { down: Math.PI, up: 0, left: Math.PI / 2, right: -Math.PI / 2 };
+const wrapA = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+interface Inst { el?: number; blob?: THREE.Mesh; k: any; A: any; look: any; x: number; z: number; yaw: number; seen: number; key: string; weapon?: string; wmesh?: THREE.Object3D; fadeMats?: boolean }
+
+/** the portrait pixels get what the world gets on screen: ACES filmic tone mapping and the cinematic grade (warm highlights, cool shadows, a touch of contrast) */
+function gradePortrait(d: Uint8ClampedArray) {
+  const lin = new Float32Array(256); for (let i = 0; i < 256; i++) { const v = i / 255; lin[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  const enc = (v: number) => { v = Math.max(0, Math.min(1, v)); return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055); };
+  const fit = (v: number) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+  const ex = 1.05 / 0.6;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    const r = lin[d[i]] * ex * 0.82, g = lin[d[i + 1]] * ex * 0.82, b = lin[d[i + 2]] * ex * 0.82;
+    const r1 = fit(0.59719 * r + 0.35458 * g + 0.04823 * b), g1 = fit(0.076 * r + 0.90834 * g + 0.01566 * b), b1 = fit(0.0284 * r + 0.13383 * g + 0.83777 * b);
+    let R = 1.60475 * r1 - 0.53108 * g1 - 0.07367 * b1, G = -0.10208 * r1 + 1.10813 * g1 - 0.00605 * b1, B = -0.00327 * r1 - 0.07276 * g1 + 1.07602 * b1;
+    R = enc(R) / 255; G = enc(G) / 255; B = enc(B) / 255;
+    const l = 0.299 * R + 0.587 * G + 0.114 * B, hi = Math.max(0, Math.min(1, (l - 0.35) / 0.55)), lo = 1 - Math.max(0, Math.min(1, (l - 0.05) / 0.35));
+    R *= 1 + 0.06 * hi - 0.1 * lo; G *= 1 - 0.03 * lo; B *= 1 - 0.1 * hi + 0.08 * lo;
+    d[i] = Math.max(0, Math.min(255, ((R - 0.5) * 1.06 + 0.5) * 255)); d[i + 1] = Math.max(0, Math.min(255, ((G - 0.5) * 1.06 + 0.5) * 255)); d[i + 2] = Math.max(0, Math.min(255, ((B - 0.5) * 1.06 + 0.5) * 255));
+  }
+}
+export class R3D {
+  ok = false; canvas!: HTMLCanvasElement; renderer!: THREE.WebGLRenderer; scene = new THREE.Scene();
+  cam = new THREE.PerspectiveCamera(26, LW / LH, 0.5, 500);
+  comp: any; ao: any = null; tiltOn = true; tx: any; ty: any; bloom: any;
+  grade: any = null;
+  sun = new THREE.DirectionalLight(0xffffff, 2.5); hemi = new THREE.HemisphereLight(0xc8d4ff, 0x5a4a40, 0.9);
+  lampLights: THREE.PointLight[] = [];
+  worlds = new Map<any, W3>(); w3: W3 | null = null; curWorld: any = null;
+  insts = new Map<any, Inst>(); pool = new Map<string, Inst[]>(); vinsts = new Map<any, any>();
+  frameNo = 0; target = new THREE.Vector3(); dist = 22; night = 0; last = performance.now();
+  constructor(host: HTMLCanvasElement) {
+    try {
+      const stage = document.createElement('div'); stage.id = 'stage'; stage.style.cssText = 'position:relative;line-height:0';
+      host.parentElement!.insertBefore(stage, host); stage.appendChild(host);
+      this.canvas = document.createElement('canvas'); this.canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;border-radius:2px;box-shadow:none;pointer-events:none';
+      stage.insertBefore(this.canvas, host); host.style.position = 'relative';
+      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    } catch (e) { console.warn('3D unavailable, using 2D', e); this.ok = false; return; }
+    const s = this.scene;
+    s.add(this.hemi, this.sun, this.sun.target);
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(GFX === 'hd' || GFX === 'cine' ? 4096 : 2048, GFX === 'hd' || GFX === 'cine' ? 4096 : 2048); Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 }); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.03;
+    for (let i = 0; i < 8; i++) { const l = new THREE.PointLight(0xffc880, 0, 14, 1.5); s.add(l); this.lampLights.push(l); }   // the 8 lamps nearest the camera light the street at night
+    const pm = new THREE.PMREMGenerator(this.renderer); s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.25;
+    s.fog = new THREE.Fog(0x1a1824, 60, 140);
+    // post: bloom + tilt-shift (top and bottom of the screen softly out of focus)
+    // the composer renders off-screen, where the canvas' own anti-aliasing doesn't apply: give it a multisampled target (smooth edges)
+    const sharp = GFX !== 'cur';
+    this.comp = sharp ? new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(LW * 3, LH * 3, { type: THREE.HalfFloatType, samples: 4 })) : new EffectComposer(this.renderer);
+    this.rp = new RenderPass(s, this.cam); this.comp.addPass(this.rp);
+    if (GFX === 'cine') {
+      const ao = new GTAOPass(s, this.cam, LW * 3, LH * 3); ao.output = GTAOPass.OUTPUT.Default; (ao as any).blendIntensity = 0.85;
+      ao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+      // the occlusion pass must only see solid geometry: smoke puffs, sprites, glass and water would cast dark halos (black smoke)
+      ao.overrideVisibility = function () { const cache = this._visibilityCache; this.scene.traverse((o: any) => { cache.set(o, o.visible); const m = o.material; if (o.isPoints || o.isLine || o.isSprite || (m && (Array.isArray(m) ? m.some((q: any) => q.transparent) : m.transparent))) o.visible = false; }); };
+      this.comp.addPass(ao); this.ao = ao;
+      this.comp.addPass(this.grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, lift: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: `uniform sampler2D tDiffuse; uniform float lift; varying vec2 vUv; void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c += lift * vec3(0.75, 0.85, 1.0) * (1.0 - smoothstep(0.0, 0.32, l)); l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(c, c * vec3(1.06, 1.0, 0.9), smoothstep(0.35, 0.9, l)); c = mix(c, c * vec3(0.9, 0.97, 1.08), 1.0 - smoothstep(0.05, 0.4, l)); c = (c - 0.5) * 1.06 + 0.5;
+          vec2 d = vUv - 0.5; c *= 1.0 - 0.22 * dot(d, d) * 2.0; gl_FragColor = vec4(max(c, 0.0), 1.0); }` }));
+    }
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(LW * 3, LH * 3), 0.32, 0.5, 0.9); this.comp.addPass(this.bloom);
+    const tilt = (dir: THREE.Vector2) => new ShaderPass({ uniforms: { tDiffuse: { value: null }, dir: { value: dir }, focus: { value: 0.5 }, band: { value: 0.3 }, amt: { value: 0.002 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 dir; uniform float focus, band, amt; varying vec2 vUv; void main(){ float k = smoothstep(band, band + 0.3, abs(vUv.y - focus)); if (k < 0.01) { gl_FragColor = texture2D(tDiffuse, vUv); return; } vec4 c = vec4(0.0); float tw = 0.0; for (int i = -5; i <= 5; i++) { float w = exp(-float(i*i) / 12.0); c += texture2D(tDiffuse, vUv + dir * float(i) * amt * k * 2.0) * w; tw += w; } gl_FragColor = c / tw; }` });
+    this.tx = tilt(new THREE.Vector2(1, 0)); this.ty = tilt(new THREE.Vector2(0, 1)); this.comp.addPass(this.tx); this.comp.addPass(this.ty);
+    // Kali Zoap: wobble, colour fringes, a rolling hue shift and a rainbow edge
+    // trips: Kali Zoap (hue roll, rainbow edges), LSD (swirl, breathing, heavy colour), peyote (warm desert haze), cocaine (cold, sharp, heartbeat)
+    this.trip = new ShaderPass({ uniforms: { tDiffuse: { value: null }, zo: { value: 0 }, ls: { value: 0 }, pe: { value: 0 }, co: { value: 0 }, bt: { value: 0 }, time: { value: 0 }, faces: { value: null }, fready: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse, faces; uniform float zo, ls, pe, co, bt, time, fready; varying vec2 vUv;
+        vec3 hue(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
+        void main(){
+          vec2 uv = vUv;
+          uv = 0.5 + (uv - 0.5) * (1.0 - co * 0.014 * pow(abs(sin(time * 4.2)), 10.0));
+          if (ls > 0.0) { vec2 d = uv - 0.5; float r = length(d), a = atan(d.y, d.x); a += ls * 0.07 * sin(time * 0.35 + r * 5.0); r *= 1.0 + ls * 0.012 * sin(time * 1.1 + r * 12.0); uv = 0.5 + r * vec2(cos(a), sin(a)); }
+          uv += (zo * 0.0055 + ls * 0.0028) * vec2(sin(uv.y * 17.0 + time * 2.1), cos(uv.x * 13.0 + time * 1.7));
+          uv.x += pe * 0.0028 * sin(uv.y * 60.0 + time * 6.0);
+          uv += bt * 0.0045 * vec2(sin(uv.y * 9.0 + time * 3.1), cos(uv.x * 7.0 - time * 2.3));   // bad trip: the world shivers
+          vec2 d = uv - 0.5; float r = length(d);
+          vec2 o = d * (zo * 0.012 + ls * 0.012 + co * 0.007) * (0.6 + 0.4 * sin(time * 1.3));
+          vec3 c = vec3(texture2D(tDiffuse, uv + o).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - o).b);
+          c = mix(c, hue(c, time * 0.9 + r * 3.0), zo * 0.75);
+          c = mix(c, hue(c, time * 2.0 + r * 8.0 + sin(time) * 2.0), ls * 0.85);
+          float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 1.0 + 0.9 * zo + 1.3 * ls + 0.35 * pe - 0.35 * co);
+          vec3 rb = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + time * 0.12 + r * 1.8));
+          float e = smoothstep(0.32, 0.78, r);
+          c = mix(c, c * 0.55 + rb * 0.55, e * (zo * 0.85 + ls * 0.6));
+          vec3 wave = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + uv.x * 1.4 + uv.y * 0.9 - time * 0.25));
+          c = mix(c, c * (0.7 + 0.6 * wave), zo * 0.45 + ls * 0.6);
+          // LSD: faint spirals drifting around the screen (additive and see-through, never hiding the street)
+          if (ls > 0.0) {
+            for (int i = 0; i < 4; i++) {
+              float fi = float(i);
+              vec2 sc = vec2(0.5 + 0.38 * sin(time * (0.07 + fi * 0.013) + fi * 2.1), 0.5 + 0.34 * cos(time * (0.06 + fi * 0.011) + fi * 1.3));
+              vec2 dv = (vUv - sc) * vec2(1.36, 1.0); float rr = length(dv), R = 0.11 + 0.04 * sin(time * 0.5 + fi);
+              if (rr < R) {
+                float an = atan(dv.y, dv.x), arm = sin(an * 3.0 + log(rr + 0.002) * 9.0 - time * (2.0 + fi * 0.4) * (mod(fi, 2.0) * 2.0 - 1.0));
+                float fade = smoothstep(R, R * 0.45, rr) * smoothstep(0.0, R * 0.18, rr) * (0.55 + 0.45 * sin(time * 0.35 + fi * 1.7));
+                vec3 sp = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + rr * 4.0 - time * 0.3 + fi * 0.25));
+                c += sp * smoothstep(0.35, 1.0, arm) * fade * 0.08 * ls;
+              }
+            }
+            // faces of the people you know drift past, ghostly and rainbow-tinted, one or two at a time
+            if (fready > 0.5) for (int i = 0; i < 4; i++) {
+              float fi = float(i), vis = smoothstep(0.2, 0.75, sin(time * 0.13 + fi * 1.57));
+              if (vis <= 0.0) continue;
+              vec2 sc = vec2(0.5 + 0.34 * sin(time * (0.05 + fi * 0.017) + fi * 2.7 + 1.0), 0.52 + 0.28 * cos(time * (0.045 + fi * 0.013) + fi * 0.9));
+              float S = 0.12 + 0.025 * sin(time * 0.4 + fi), an = 0.25 * sin(time * 0.3 + fi);
+              vec2 q = (vUv - sc) * vec2(1.36, 1.0) / S; q = mat2(cos(an), -sin(an), sin(an), cos(an)) * q; q = q * 0.5 + 0.5;
+              if (q.x > 0.02 && q.x < 0.98 && q.y > 0.02 && q.y < 0.98) {
+                vec4 f = texture2D(faces, vec2(mod(fi, 2.0) * 0.5, 0.5 - floor(fi / 2.0) * 0.5) + q * 0.5);
+                vec3 fc = hue(f.rgb, time * 1.2 + fi * 1.5);
+                c = mix(c, c * 0.8 + fc * 0.6, f.a * vis * 0.2 * ls);
+              }
+            }
+            // circles, squares and triangles: thin rainbow outlines turning slowly
+            for (int i = 0; i < 6; i++) {
+              float fi = float(i), vis = smoothstep(0.0, 0.6, sin(time * 0.17 + fi * 2.3 + 0.7));
+              if (vis <= 0.0) continue;
+              vec2 sc = vec2(0.5 + 0.42 * sin(time * (0.06 + fi * 0.009) + fi * 3.3), 0.5 + 0.38 * cos(time * (0.05 + fi * 0.012) + fi * 2.2));
+              float an = time * (0.3 + fi * 0.05) * (mod(fi, 2.0) * 2.0 - 1.0);
+              vec2 q = (vUv - sc) * vec2(1.36, 1.0); q = mat2(cos(an), -sin(an), sin(an), cos(an)) * q;
+              float R = 0.055 + 0.025 * sin(time * 0.7 + fi), k = mod(fi, 3.0), d = 1.0;
+              if (k < 0.5) d = abs(length(q) - R);
+              else if (k < 1.5) { vec2 a = abs(q) - vec2(R * 0.82); d = abs(length(max(a, 0.0)) + min(max(a.x, a.y), 0.0)); }
+              else { vec2 p = q; float k3 = 1.7320508; p.x = abs(p.x) - R; p.y = p.y + R / k3; if (p.x + k3 * p.y > 0.0) p = vec2(p.x - k3 * p.y, -k3 * p.x - p.y) / 2.0; p.x -= clamp(p.x, -2.0 * R, 0.0); d = abs(length(p)); }
+              float ln = smoothstep(0.007, 0.0, d - 0.0035);
+              vec3 col = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + time * 0.4 + fi * 0.3));
+              c += col * ln * vis * 0.13 * ls;
+            }
+          }
+          c = mix(c, c * vec3(1.18, 0.98, 0.72) + vec3(0.04, 0.015, 0.0), pe * 0.75);
+          c = mix(c, c * vec3(0.55, 0.32, 0.18), pe * smoothstep(0.35, 0.8, r) * 0.8);
+          c = mix(c, (c - 0.5) * 1.25 + 0.5, co * 0.7); c = mix(c, c * vec3(0.92, 0.98, 1.1), co * 0.6);
+          c *= 1.0 + 0.06 * zo * sin(time * 3.3) + 0.08 * co * pow(abs(sin(time * 4.2)), 10.0);
+          // BAD TRIP: the colors drain into blood red, the screen beats like a heart, black tendrils crawl in from the edges, veins and grain
+          if (bt > 0.0) {
+            float l2 = dot(c, vec3(0.299, 0.587, 0.114)), beat = pow(abs(sin(time * 2.7)), 14.0) + 0.6 * pow(abs(sin(time * 2.7 + 0.5)), 14.0);
+            vec3 nm = vec3(l2 * 1.3 + 0.03, l2 * 0.3, l2 * 0.32) * (0.85 + 0.3 * beat);
+            c = mix(c, nm, bt * 0.9);
+            vec2 dd = (vUv - 0.5) * vec2(1.36, 1.0); float rr = length(dd), an = atan(dd.y, dd.x);
+            float tend = 0.06 * sin(an * 7.0 + time * 0.9) + 0.04 * sin(an * 17.0 - time * 1.7) + 0.025 * sin(an * 31.0 + time * 3.1) + 0.02 * sin(an * 53.0 - time * 0.6);
+            float edge = smoothstep(0.66 - 0.2 * bt - 0.03 * beat, 0.8, rr + tend * bt);
+            c += vec3(0.55, 0.0, 0.03) * smoothstep(0.0, 0.45, edge) * (1.0 - smoothstep(0.45, 1.0, edge)) * bt * 0.7;
+            c = mix(c, vec3(0.015, 0.0, 0.0), edge * bt);
+            float v = abs(sin(vUv.x * 31.0 + sin(vUv.y * 13.0 + time * 0.2) * 3.0) * sin(vUv.y * 27.0 + cos(vUv.x * 11.0 - time * 0.15) * 3.0));
+            c = mix(c, c * vec3(0.45, 0.04, 0.05), smoothstep(0.07, 0.0, v) * bt * 0.55 * smoothstep(0.2, 0.55, rr));
+            float gr = fract(sin(dot(vUv * vec2(1013.0, 787.0) + fract(time * 7.0), vec2(12.9898, 78.233))) * 43758.5453);
+            c += (gr - 0.5) * 0.09 * bt;
+          }
+          gl_FragColor = vec4(max(c, 0.0), 1.0);
+        }` });
+    this.trip.enabled = false; this.comp.addPass(this.trip);
+    this.comp.addPass(new OutputPass());
+    addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat) { this.tiltOn = !this.tiltOn; (window as any).game?.ui?.toast(this.tiltOn ? 'DEPTH BLUR ON' : 'DEPTH BLUR OFF'); } });
+    this.ok = true;
+  }
+
+  // ---------------- size ----------------
+  quality = 1; slowT = 0; ema = 1 / 60;
+  /** drop the internal resolution (and then the depth blur) if frames take too long */
+  adapt(dt: number) {
+    this.ema += (dt - this.ema) * 0.05;
+    if (this.ema > 1 / 38) this.slowT += dt; else this.slowT = Math.max(0, this.slowT - dt * 0.5);
+    if (this.slowT > 2.5 && this.ao && this.ao.enabled && !(window as any).__noAdapt) { this.ao.enabled = false; this.slowT = 0; return; }   // a slow machine loses the ambient occlusion first
+    if (this.slowT > 2.5 && this.quality > 0.55 && !(window as any).__noAdapt) { this.quality = Math.max(0.55, this.quality - 0.15); this.slowT = 0; if (this.quality < 0.75) this.tiltOn = false; }
+  }
+  size(w: number, h: number) {
+    const s = Math.min(1, (GFX === 'cur' ? 1700 : 2600) * this.quality / w); const W = Math.round(w * s), H = Math.round(h * s);
+    if (this.canvas.width !== W || this.canvas.height !== H) { this.renderer.setPixelRatio(1); this.renderer.setSize(W, H, false); this.comp.setSize(W, H); this.tx.uniforms.amt.value = 2.4 / W; this.ty.uniforms.amt.value = 2.4 / H; }
+  }
+
+  // ---------------- world ----------------
+  setWorld(world: any) {
+    if (world === this.curWorld) return;
+    if (this.w3) this.scene.remove(this.w3.group);
+    let w3 = this.worlds.get(world);
+    if (!w3) {
+      w3 = buildWorld3D(world, { statue: (pose?: number, mat?: any) => this.statue(pose, mat) });
+      this.worlds.set(world, w3);
+      // keep a few maps; free the textures of the rest
+      if (this.worlds.size > 4) { const [old, ow] = this.worlds.entries().next().value; this.worlds.delete(old); ow.group.traverse((o: any) => { if (o.isMesh && o.material) for (const m of [].concat(o.material)) { if (m.map && m.map.isCanvasTexture) m.map.dispose(); if (m.emissiveMap && m.emissiveMap.isCanvasTexture) m.emissiveMap.dispose(); } }); }
+    }
+    this.w3 = w3; this.curWorld = world; this.scene.add(w3.group);
+    if (!w3.group.userData.frozen) { w3.group.updateMatrixWorld(true); w3.group.traverse((o: any) => { o.matrixAutoUpdate = false; }); w3.group.userData.frozen = true; }
+    for (const v of this.vinsts.values()) this.scene.remove(v.g); this.vinsts.clear();
+  }
+  statue(pose = -1, mat?: any) { const k = makeChar({ ...CAST3D.marmito, cap: null, hairStyle: 'curly', hair: '#ece8df', skin: '#ece8df', top: { kind: 'tee', color: '#ece8df' }, pants: '#ece8df', shoe: '#ece8df', sole: '#ece8df', beard: '#ece8df', freckles: false, iris: '#d8d4cc' }); const sm = mat || new THREE.MeshStandardMaterial({ color: 0xece8df, roughness: 0.35 }); k.root.traverse((o: any) => { if (o.isMesh) o.material = sm; });
+    if (pose === 1) { k.shoulders[1].rotation.x = -1.2; k.shoulders[0].rotation.x = 1.3; k.elbows[0].rotation.x = 0.8; k.hips[0].rotation.x = 0.9; k.knees[0].rotation.x = -1.0; k.hips[1].rotation.x = -0.4; k.spine.rotation.x = 0.15; }
+    else if (pose === 2) { k.shoulders[1].rotation.x = 1.9; k.elbows[1].rotation.x = 2.4; k.shoulders[1].rotation.z = 0.35; k.neck.rotation.x = 0.35; k.spine.rotation.x = 0.25; k.shoulders[0].rotation.x = 0.5; k.elbows[0].rotation.x = 1.2; }
+    else { k.shoulders[1].rotation.x = 2.6; k.shoulders[0].rotation.z = -0.3; }
+    k.root.rotation.y = pose >= 0 ? -Math.PI / 2 : Math.PI; return k.root; }
+
+  // ---------------- characters ----------------
+  charFor(owner: any, look: any, id: string): Inst {
+    let it = this.insts.get(owner);
+    if (it && it.look !== look) { this.release(owner, it); it = undefined; }
+    if (!it) {
+      const key = id + '|' + (look.skin + look.shirt + look.hair + look.style + (look.jacket || '') + (look.kind || '') + (look.beast || '') + (look.gearKey || ''));
+      const free = this.pool.get(key);
+      it = free && free.length ? free.pop()! : { k: makeChar(lookToCast(look, id)), A: newAnim(), look, x: NaN, z: NaN, yaw: 0, seen: 0, key };
+      it.look = look; it.x = NaN; this.scene.add(it.k.root); this.insts.set(owner, it);
+      if (!it.blob) it.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); it.blob.renderOrder = 1; this.scene.add(it.blob);
+    }
+    it.seen = this.frameNo; it.k.root.visible = true;
+    return it;
+  }
+  release(owner: any, it: Inst) { it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); const l = this.pool.get(it.key) || []; if (l.length < 4) l.push(it); this.pool.set(it.key, l); this.setFade(it, 1); this.setFlash(it, 0); }
+  setFlash(it: Inst, f: number) { for (const m of it.k.mats) if (m.emissive) { m.emissive.setRGB(f, f, f); m.emissiveIntensity = 1; } }
+  setFade(it: Inst, a: number) { const tr = a < 0.99; if (!tr && !it.fadeMats) return; for (const m of it.k.mats) { if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } m.opacity = a; } it.fadeMats = tr; }
+  /** place + animate one person. pos in game pixels (feet), yaw target, mode */
+  drive(it: Inst, px: number, py: number, yaw: number, dt: number, mode?: string, jump = -1, jumpH = 0, base = 0) {
+    const x = px * S_P, z = py * S_P;
+    if (isNaN(it.x)) { it.x = x; it.z = z; it.yaw = yaw; }
+    const d = Math.hypot(x - it.x, z - it.z), sp = dt > 0 ? d / dt : 0;
+    if (jump >= 0 && !mode) mode = 'idle';
+    const A = it.A;
+    if (!mode) mode = sp > 8 ? 'run' : sp > 0.4 ? 'walk' : 'idle';
+    if (A.mode !== mode) { A.mode = mode; A.t = 0; }
+    A.phase += d / (mode === 'run' ? 1.5 : 1.05) * Math.PI;
+    A.jump = jump;
+    it.x = x; it.z = z;
+    it.yaw += wrapA(yaw - it.yaw) * Math.min(1, dt * 14);
+    const g0 = this.w3 ? this.w3.el(x, z) : 0; it.el = it.el === undefined ? g0 : it.el + (g0 - it.el) * Math.min(1, dt * 18);
+    base += it.el;
+    const jy = (jump >= 0 ? 4 * jumpH * jump * (1 - jump) : 0) + base;
+    it.k.root.position.set(x, jy, z);
+    if (it.blob) { it.blob.position.set(x, 0.03 + base, z); const k = 1 / (1 + jy * 0.6); it.blob.scale.set(k * ((it.k as any).bs || (it.k.kind === 'dog' ? 0.6 : 1)), 1, k * ((it.k as any).bs ? (it.k as any).bs * 1.15 : it.k.kind === 'dog' ? 0.8 : 1)); it.blob.visible = A.mode !== 'down'; (it.blob.material as any).opacity = 1; }
+    it.k.root.rotation.y = it.yaw;
+    animate(it.k, A, dt);
+  }
+
+  ring: THREE.Mesh | null = null;
+  morph: any = new Morph(); morphK = 0;
+  trip!: ShaderPass; tripT = 0;
+  // ---------------- changing shape, digging, stomping, carrying fire ----------------
+  digK = 0; mound: THREE.Mesh | null = null;
+  shapeFx(game: any, it: Inst, dt: number, z: number) {
+    const y0 = (it.el || 0) + z, R = Math.random, V = (x: number, y: number, q: number) => new THREE.Vector3(x, y, q), m = game.morphFx, q = game.quakeFx;
+    this.digK += ((game.digging ? 1 : 0) - this.digK) * Math.min(1, dt * 9); if (this.digK > 0.01 && (it.k as any).beast === 'mole') { it.k.root.position.y -= this.digK * 0.2; if (!this.mound) { this.mound = new THREE.Mesh(new THREE.SphereGeometry(1, 26, 14), new THREE.MeshStandardMaterial({ color: '#6e5035', roughness: 1 })); this.mound.receiveShadow = true; this.scene.add(this.mound); } this.mound.visible = true; this.mound.position.set(it.x, y0 + 0.02, it.z); this.mound.scale.set(0.6 * this.digK, 0.17 * this.digK, 0.6 * this.digK); this.mound.rotation.y = it.x + it.z; it.k.root.position.y += this.digK * 0.05 * Math.sin(performance.now() / 60); if (it.blob) it.blob.visible = this.digK < 0.5; if (game.player.gait && R() < dt * 34) this.puff(V(it.x + (R() - 0.5) * 0.9, y0 + 0.12, it.z + (R() - 0.5) * 0.8), [0x6a4a2e, 0x8a6a44, 0x55391f][Math.floor(R() * 3)], 0.16 + R() * 0.24, 0.7 + R() * 0.5, V((R() - 0.5) * 1.6, 1.2 + R(), (R() - 0.5) * 1.6), false, 0.85); } else { if (it.blob) it.blob.visible = true; if (this.mound) this.mound.visible = false; }
+    if (m && m.t === 0) { m.t = 1; const c = new THREE.Color(m.c).getHex(); for (let i = 0; i < 34; i++) { const a = i / 34 * 6.283, r = 0.25 + R() * 0.5; this.puff(V(it.x + Math.cos(a) * r, y0 + 0.2 + R() * 1.3, it.z + Math.sin(a) * r), i % 3 ? c : 0xffffff, 0.16 + R() * 0.3, 0.5 + R() * 0.6, V(Math.cos(a) * (1 + R() * 1.6), 0.5 + R() * 1.4, Math.sin(a) * (1 + R() * 1.6)), i % 2 === 0, i % 2 ? 0.55 : 0.9); } }
+    if (q && q.t === 0) { q.t = 1; for (let i = 0; i < 46; i++) { const a = i / 46 * 6.283, s = q.r * S_P * (1.7 + R() * 0.5); this.puff(V(q.x * S_P + Math.cos(a) * 0.5, y0 + 0.15, q.y * S_P + Math.sin(a) * 0.5), 0xb8a888, 0.3 + R() * 0.35, 0.6 + R() * 0.3, V(Math.cos(a) * s, 0.4 + R() * 0.5, Math.sin(a) * s), false, 0.6); } }
+    if (game.flameT > 0 && R() < dt * 40) this.puff(V(it.x + (R() - 0.5) * 0.2 + 0.25, y0 + 1.5 + R() * 0.2, it.z + (R() - 0.5) * 0.2), [0xff7a1a, 0xffc040, 0xff4a10][Math.floor(R() * 3)], 0.2 + R() * 0.2, 0.45, V((R() - 0.5) * 0.4, 1.5, (R() - 0.5) * 0.4), true, 0.95);
+  }
+  // ---------------- smoke puffs and sparkles ----------------
+  puffs: { s: THREE.Sprite; t: number; life: number; v: THREE.Vector3; grow: number; op: number }[] = [];
+  puff(pos: THREE.Vector3, color: number, size: number, life: number, v: THREE.Vector3, add = false, op = 0.5) {
+    const m = new THREE.SpriteMaterial({ map: softTex, color, transparent: true, depthWrite: false, opacity: op, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const s = new THREE.Sprite(m); s.position.copy(pos); s.scale.setScalar(size); s.renderOrder = 5; this.scene.add(s);
+    this.puffs.push({ s, t: 0, life, v, grow: add ? 0.2 : 0.9, op });
+  }
+  stepPuffs(dt: number) {
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      const p = this.puffs[i]; p.t += dt; const u = p.t / p.life;
+      if (u >= 1) { this.scene.remove(p.s); p.s.material.dispose(); this.puffs.splice(i, 1); continue; }
+      p.s.position.addScaledVector(p.v, dt); p.v.multiplyScalar(1 - dt * 0.8);
+      p.s.scale.multiplyScalar(1 + p.grow * dt); p.s.material.opacity = p.op * (u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85);
+    }
+  }
+  /** Marmito smoking (arm to mouth or leaning over the bong, then an exhale) and the sparkles while the Kali Zoap lasts */
+  smokeFx(game: any, dt: number) {
+    this.smokeOne(game, game.player, dt); if (game.scene === 'world') for (const e of game.world.ents) if (!e.hidden && ((e.smokeT || 0) > 0 || e.act === 'smoke')) this.smokeOne(game, e, dt);
+  }
+  smokeOne(game: any, p: any, dt: number) {
+    const it = this.insts.get(p);
+    if (!it) return;
+    const st = p.smokeT || 0;
+    it.A.smoke = st > 0 ? Math.min(1, (2.6 - st) / 0.35, Math.max(0, (st - 0.5) / 0.4)) : 0;
+    it.A.smokeBong = !!p.smokeBong;
+    it.A.climb = !!p.climbing;
+    const weed = !p.smokeKind || p.smokeKind === 'zoap';
+    if (!it.joint) { it.joint = new THREE.Group(); const j = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.017, 0.13, 8), new THREE.MeshStandardMaterial({ color: '#f4f0e6', roughness: 0.9 })); const tip = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), new THREE.MeshStandardMaterial({ color: '#ff6a2a', emissive: 0xff4a10, emissiveIntensity: 2.5 })); tip.position.y = -0.068; it.joint.add(j, tip); it.joint.rotation.x = Math.PI / 2; it.joint.position.set(0, -0.06, -0.04); }
+    const wrist = it.k.wrists && it.k.wrists[1];
+    if (wrist) { if (st > 0 && !p.smokeBong && weed) { if (it.joint.parent !== wrist) wrist.add(it.joint); } else if (it.joint.parent) it.joint.parent.remove(it.joint); }
+    const head = new THREE.Vector3(); it.k.head.getWorldPosition(head);
+    const high = p === game.player && game.zoapT > 0;
+    if (weed && st > 0 && st < 0.75 && Math.random() < dt * 12) {
+      const fwd = new THREE.Vector3(-Math.sin(it.yaw), 0, -Math.cos(it.yaw));
+      const c = high ? new THREE.Color().setHSL(Math.random(), 0.7, 0.7).getHex() : 0xdcdcdc;
+      this.puff(head.clone().addScaledVector(fwd, 0.12).add(new THREE.Vector3(0, -0.05, 0)), c, 0.14, 2.0, fwd.clone().multiplyScalar(0.6 + Math.random() * 0.3).add(new THREE.Vector3((Math.random() - 0.5) * 0.2, 0.35, (Math.random() - 0.5) * 0.2)), false, high ? 0.5 : 0.3);
+    }
+    if (weed && st > 0 && !p.smokeBong && Math.random() < dt * 3) { const tp = new THREE.Vector3(); it.joint.getWorldPosition(tp); this.puff(tp, 0xcfcfcf, 0.06, 1.6, new THREE.Vector3(0, 0.3, 0), false, 0.35); }
+    if (high && game.scene === 'world' && !p.hidden && Math.random() < dt * 14) {
+      const a = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 0.5;
+      this.puff(new THREE.Vector3(it.x + Math.cos(a) * r, 0.2 + Math.random() * 1.6, it.z + Math.sin(a) * r), new THREE.Color().setHSL(Math.random(), 1, 0.6).getHex(), 0.09 + Math.random() * 0.08, 1.1, new THREE.Vector3(0, 0.5, 0), true, 0.9);
+    }
+    if (high && p.moving && Math.random() < dt * 10) this.puff(new THREE.Vector3(it.x, 0.08, it.z), new THREE.Color().setHSL((performance.now() / 1500) % 1, 1, 0.55).getHex(), 0.35, 1.4, new THREE.Vector3(0, 0.05, 0), true, 0.55);
+  }
+
+  // ---------------- per frame ----------------
+  render(game: any, cx: number, cy: number) {
+    if (!this.ok) return;
+    const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+    this.frameNo++; if (this.frameNo > 30) this.adapt(dt); this.shotTick();
+    const world = game.world; this.setWorld(world);
+    const w3 = this.w3!;
+    this.size(game.cv.width, game.cv.height);
+    const shot = game.cine?.shot3d;
+    if (shot && shot.kind === 'portrait') { this.portrait(shot, game.cine, dt); return; }
+    // --- people ---
+    const extras = (game.follower && game.scene === 'world' && !game.drive ? [game.follower] : []).concat(game.coop ? game.coop.bodies() : []);
+    const showPlayer = game.scene === 'world' && !game.player.hidden;
+    const people = world.ents.filter((e: any) => !e.hidden).concat(extras.filter((e: any) => !e.hidden));
+    if (showPlayer) people.push(game.player);
+    for (const e of people) {
+      const it = this.charFor(e, e.look, e.id), ln2 = { x: 0, y: 0 };
+      const j = e.jumpT > 0 ? 1 - e.jumpT / e.jumpDur : -1;
+      const busyTalk = false; void busyTalk;
+      it.A.talk = !!(shot && shot.kind === 'face' && shot.ent === e && shot.talk) || (!!e.chatting && !e.moving);
+      const zb = e.z || e.zFrom ? (e.moving ? (e.zFrom || 0) + ((e.z || 0) - (e.zFrom || 0)) * (e.fall ? Math.min(1, e.t) ** 2 : Math.min(1, e.t)) : (e.z || 0)) : 0;
+      it.A.climb = !!e.climbing; it.A.sitK = e.sitK || 0; it.A.sitPose = e.sitPose || 0; it.A.sitUp = !!e.sitUp; it.A.fall = !!e.fall; it.A.crumple = e.crumple || 0;
+      const roll = e.rollT > 0;
+      let box: any = null; if (e.act === 'box' && !e.moving && !e.busy && !e.walk) { const u = (now / 1000 + (e.x % 7)) % 2.4; box = u < 1.08 ? { m: 'attack', t: u % 0.36, c: 1 + Math.floor(u / 0.36) } : { m: 'guard', t: u, c: 1 }; }   // shadow boxing
+      if (roll) { it.A.t = e.rollDur - e.rollT; it.A.dur = e.rollDur; }
+      const ln = e === game.player && game.leanCur ? game.leanCur : { x: 0, y: 0 };
+      if (!w3.indoor && !(e.z > 0) && !e.sitK) { const nd = world.nudge(e.px + 8, e.py + 8.5), q = e as any; q.ndx = (q.ndx || 0) + (nd.x - (q.ndx || 0)) * Math.min(1, dt * 10); q.ndy = (q.ndy || 0) + (nd.y - (q.ndy || 0)) * Math.min(1, dt * 10); if (nd.x || nd.y || Math.abs(q.ndx) + Math.abs(q.ndy) > 0.05) { ln2.x = ln.x + q.ndx; ln2.y = ln.y + q.ndy; } else { ln2.x = ln.x; ln2.y = ln.y; } } else { ln2.x = ln.x; ln2.y = ln.y; }
+      const fa = e.faceA !== undefined && e.faceDir === e.dir && !e.sitK ? e.faceA : null, dg = e.diag && e.moving ? e.diag : null, yawE = fa !== null ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : dg ? Math.atan2(-dg.dx, -dg.dy) : DIRYAW[e.dir];
+      this.drive(it, e.px + 8 + ln2.x, e.py + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 ? 'down' : e.hurtT > 0 ? 'hurt' : e.punchT > 0 ? 'attack' : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + 8 + ln2.x) * S_P - it.x, (e.py + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
+      if (e.punchT > 0) { it.A.t = e.punchD - e.punchT; it.A.dur = e.punchD; it.A.combo = e.punchC || 1; } else if (e.hurtT > 0) { it.A.t = 0.35 - e.hurtT; it.A.dur = 0.35; }
+      if (e.yoga || e.act === 'yoga') { it.A.combo = e.yoga || 1 + Math.floor((now / 9000 + (e.x % 3)) % 3); (it.A as any).wob = e.yoga ? e.wob || 0 : 0; }
+      if (e.emote && !e.moving) { it.A.t = e.emote.t; it.A.dur = e.emote.dur; if (YOGA_E[e.emote.id]) { it.A.combo = YOGA_E[e.emote.id]; (it.A as any).wob = 0; } else (it.A as any).emo = e.emote.id; }
+      if (it.k.wrists) finger(it.k, !!(e.emote && !e.moving && e.emote.id === 'finger'));
+      if (box) { it.A.t = box.t; it.A.dur = 0.36; it.A.combo = box.c; }
+      if (roll) { it.A.t = e.rollDur - e.rollT; }
+      if (e.shakeT > 0) { const k = e.shakeT; it.k.root.position.x += Math.sin(now * 0.08) * 0.07 * k; it.k.root.position.z += Math.cos(now * 0.097) * 0.05 * k; }
+      if (e === game.player && game.flyH > 0) {   // flying: up in the air, arms out, a shadow far below
+        const ground = it.el || 0, fy = game.flyH; it.k.root.position.y = fy + ground; it.A.fly = game.flyPose || 0; it.A.flyMove = !!e.moving; it.A.flyFast = !!game.flyFast; it.A.flyDown = game.flyDown || 0; { const tr = wrapA(yawE - it.yaw); it.A.bank = Math.max(-0.7, Math.min(0.7, tr * 1.6)); }
+        if (it.blob) { it.blob.position.y = 0.03 + ground + (e.z || 0) * 0; const k = 1 / (1 + fy * 0.25); it.blob.scale.set(k, 1, k); }
+        if (!game.form && Math.random() < dt * 9) { const an = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 0.5; this.puff(new THREE.Vector3(it.x + Math.cos(an) * r, fy + ground + 0.3 + Math.random() * 1.6, it.z + Math.sin(an) * r), new THREE.Color().setHSL(Math.random(), 0.9, 0.7).getHex(), 0.12 + Math.random() * 0.1, 0.9, new THREE.Vector3(0, 0.4, 0), true, 0.8); }   // sparkles around him so you can spot him from up high
+        if (game.flyTrail && Math.random() < dt * 22) this.puff(new THREE.Vector3(it.x + (Math.random() - 0.5) * 0.4, fy + ground + 0.6 + Math.random() * 0.8, it.z + (Math.random() - 0.5) * 0.4), new THREE.Color().setHSL((performance.now() / 1200 + Math.random() * 0.2) % 1, 1, 0.6).getHex(), 0.3 + Math.random() * 0.25, 1.3, new THREE.Vector3(0, -0.3, 0), true, 0.6);
+        this.playerZ = fy; this.playerEl = ground;
+      } else if (e === game.player) { it.A.fly = 0; this.playerZ = zb; this.playerEl = it.el || 0; this.shapeFx(game, it, dt, zb); }
+    }
+    // --- the ring where a jump from the roof would land: green on a roof, red where it'll hurt ---
+    { const L = game.scene === 'world' && !game.cine && !game.busy && (game.player.z || 0) > 2.5 && !game.player.moving ? game.landing : null; let r = this.ring;
+      if (!r) { r = this.ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 40), new THREE.MeshBasicMaterial({ color: 0x5aff8a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.renderOrder = 4; r.position.y = -50; this.scene.add(r); }
+      const m = r.material as THREE.MeshBasicMaterial; m.opacity += ((L ? 0.85 : 0) - m.opacity) * Math.min(1, dt * 12); r.visible = m.opacity > 0.03;
+      if (L) { m.color.set(L.hurt ? 0xff5a4a : 0x5aff8a); const y = L.z > 0 ? L.z + 0.06 : w3.el(L.x * S_P, L.y * S_P) + 0.05, k = Math.min(1, dt * 18), far = Math.abs(r.position.y - y) > 1; r.position.x += (L.x * S_P - r.position.x) * (far ? 1 : k); r.position.z += (L.y * S_P - r.position.z) * (far ? 1 : k); r.position.y = y; r.scale.setScalar(1 + 0.08 * Math.sin(now / 160)); } }
+    // --- brawl fighters ---
+    if (game.brawl) for (const b of game.brawl.bodies) {
+      if (b.gone) continue;
+      const it = this.charFor(b, b.look, 'brawl' + b.id);
+      const wk = b.weapon?.kind || 'fist';
+      let mode = 'guard', t = b.t, dur = b.dur || 0.3;
+      switch (b.state) {
+        case 'walk': case 'enter': mode = 'walk'; break;
+        case 'attack': mode = wk === 'fist' || wk === 'knuckles' ? 'attack' : wk === 'throw' ? 'throw' : wk === 'gun' ? 'aim' : 'swing'; break;
+        case 'hurt': mode = 'hurt'; break; case 'down': mode = 'down'; break; case 'dodge': mode = 'dodge'; break;
+        case 'special': mode = 'special'; break; case 'windup': mode = 'windup'; break; case 'aim': mode = 'aim'; break;
+      }
+      const A = it.A; if (A.mode !== mode) { A.mode = mode; A.t = 0; }
+      A.t = t; A.dur = dur; A.combo = b.combo || 1;
+      const pos = { x: b.x + ((b as any).ox || 0), y: b.y - 4 + ((b as any).oy || 0) };
+      const fa = (b as any).ang, lay = (b as any).lay, yaw = b.state === 'down' && lay !== undefined ? Math.atan2(-Math.cos(lay), -Math.sin(lay)) : fa !== undefined && b.ctl !== 'ai' && b.state === 'walk' ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : DIRYAW[b.dir]; if (b.state === 'walk' && ((b as any).fast || (b as any).chase)) mode = 'run';
+      this.drive(it, pos.x, pos.y, yaw, dt, mode, b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, 1.1);
+      it.A.t = t; it.A.dur = dur;
+      this.setFlash(it, b.flash > 0 ? 0.9 : 0);
+      this.setFade(it, b.state === 'down' && b.side === 'foe' ? Math.max(0, 1 - Math.max(0, b.t - 0.6) / 0.5) : 1);
+      this.weapon(it, wk);
+    }
+    // --- vehicles ---
+    const vseen = new Set();
+    const night = this.night;
+    const sync = (key: any, mk: () => any, x: number, y: number, ang: number, speed: number, police: boolean, siren: boolean, shake = 0) => {
+      let v = this.vinsts.get(key); if (!v) { v = mk(); this.vinsts.set(key, v); this.scene.add(v.g); }
+      vseen.add(key);
+      const ge = this.w3!.el(x * S_P, y * S_P); v.el = v.el === undefined ? ge : v.el + (ge - v.el) * Math.min(1, dt * 12);
+      const fl = this.morph.kind === 'moon' ? this.morphK : 0, ph = x * 0.01 + y * 0.013; v.g.position.set(x * S_P, v.el + fl * (0.5 + 0.22 * Math.sin(now / 900 + ph)), y * S_P); v.g.rotation.set(fl * 0.07 * Math.sin(now / 1300 + ph), -ang, fl * 0.07 * Math.cos(now / 1100 + ph));   // no gravity: the cars hover
+      if (shake > 0) { v.g.position.x += Math.sin(now * 0.075) * 0.055 * shake; v.g.position.z += Math.cos(now * 0.091) * 0.045 * shake; v.g.position.y += Math.abs(Math.sin(now * 0.06)) * 0.03 * shake; }
+      if (!v.blob) { v.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); v.blob.scale.set(v.wheels.length > 2 ? 3.4 : 1.6, 1, v.wheels.length > 2 ? 1.75 : 0.8); v.blob.position.y = 0.02; v.blob.renderOrder = 1; v.g.add(v.blob); }
+      for (const w of v.wheels) { const c: any = w.children[0]; if (c && c.isGroup) c.rotation.z -= speed * S_P * dt / 0.36; else w.children.forEach((q: any) => { q.rotation.z -= speed * S_P * dt * 3; }); }
+      v.head.emissiveIntensity = 0.2 + night * 2.8; v.tail.emissiveIntensity = 0.6 + night * 1.6;
+      if (v.beam) v.beam.material.opacity = night * 0.55;
+      if (v.blue) { const on = siren && Math.floor(now / 160) % 2 === 0; v.blue.emissiveIntensity = siren ? (on ? 5 : 0.4) : 0.3; v.red.emissiveIntensity = siren ? (on ? 0.4 : 5) : 0.3; }
+      return v;
+    };
+    for (const v of world.vehicles) {
+      const vv = sync(v, () => v.kind === 'car' ? makeCar3D(v.color, { police: v.police, sport: v.sport, taxi: v.tag === 'taxi' || v.color === '#f2c230', seed: v.seed ?? (v.tag ? 0 : v.id) }) : makeBike3D(v.color, v.kind, v.sport, v.tag === 'arman'), v.x, v.y, v.ang, v.speed, !!v.police, !!(v.police && (v.stolen || v.pursuit)), v.shakeT);
+      if (v.kind !== 'car') {
+        if (v.rider) { const it = this.charFor(v, v.rider, 'rider' + v.id); if (it.k.root.parent !== vv.rider) { vv.rider.add(it.k.root); } it.k.root.position.set(0, 0, 0); it.k.root.rotation.set(0, 0, 0); it.A.mode = 'ride'; animate(it.k, it.A, dt); if (it.blob) it.blob.visible = false; }
+      }
+    }
+    for (const c of world.activeCars()) {
+      const vv = sync(c, () => makeCar3D(c.police ? '#f4f4f2' : c.color, { police: c.police, taxi: c.color === '#f2c230', seed: c.id }), c.x + c.w / 2, c.y + c.h / 2, c.ang ?? 0, c.v ?? c.speed, !!c.police, !!c.police, c.shakeT);
+      // the body leans back on the gas, dips when braking and rolls out of the corner
+      const g3 = vv.g, ka = Math.max(-1, Math.min(1, (c.a || 0) / 120)), da = c.turn ? Math.sign(c.turn.p1.x - c.turn.p0.x || c.turn.p1.y - c.turn.p0.y) : 0; void da;
+      vv.pit = (vv.pit || 0) + (ka * 0.022 - (vv.pit || 0)) * Math.min(1, dt * 6); g3.rotation.order = 'YXZ'; g3.rotation.z = vv.pit;
+      const rate = vv.pa === undefined || dt <= 0 ? 0 : wrapA((c.ang ?? 0) - vv.pa) / dt; vv.pa = c.ang ?? 0; vv.rol = (vv.rol || 0) + (Math.max(-0.05, Math.min(0.05, rate * 0.018)) - (vv.rol || 0)) * Math.min(1, dt * 6); g3.rotation.x = -vv.rol; carLights(vv, c, now);
+    }
+    for (const [k, v] of this.vinsts) if (!vseen.has(k)) { this.scene.remove(v.g); this.vinsts.delete(k); }
+    for (const [owner, it] of this.insts) if (it.seen !== this.frameNo) this.release(owner, it);
+    // riders that were released from the pool stay attached to bikes: fix parenting
+    for (const [owner, it] of this.insts) if (owner && owner.kind && owner.kind !== 'car' && it.k.root.parent && it.k.root.parent.parent !== this.vinsts.get(owner)?.g) { /* handled by sync */ }
+    // --- street furniture knocked over by cars ---
+    for (const [k, ang] of world.knocked) {
+      if (w3.knocked.has(k)) continue; w3.knocked.add(k);
+      const o = w3.soft.get(k); if (!o) continue;
+      const fx = Math.cos(ang), fz = Math.sin(ang);
+      o.position.x += fx * 0.9; o.position.z += fz * 0.9;
+      o.rotation.set(fz * 1.45, Math.random() * 0.6, -fx * 1.45); o.position.y = 0.15;
+      o.updateMatrix(); o.updateMatrixWorld(true);
+    }
+    // --- rooftop stashes: hide the ones already picked up ---
+    for (const l of w3.loot) { const now = game.lootNow ? game.lootNow(l.def) : null; l.setItem(now ? now.item : null); }
+    // --- animated props (lava lamp, haze) and smoke ---
+    { const tt = now / 1000; focus.x = this.target.x; focus.z = this.target.z; (focus as any).px = game.player.px * S_P; (focus as any).pz = game.player.py * S_P; for (const f of w3.anims) f(tt); this.morphK = this.morph.update(this.scene, world, w3, (window as any).__morph, dt, tt); }
+    this.smokeFx(game, dt); this.stepPuffs(dt);
+    // --- wind in the trees ---
+    // --- under a tree: its crown turns glassy so you can see where you're going ---
+    if (game.scene !== 'title' && !game.cine) { const b = game.brawl && game.brawl.bodies.find((q: any) => q.ctl === 'p1'), hx = (b ? b.x : game.player.px + 8) * S_P, hz = (b ? b.y - 4 : game.player.py + 9) * S_P, low = !(game.flyH > 3) && !((game.player.z || 0) > 2.5);
+      for (const c of w3.trees) { const u: any = c.userData; if (!u.px) { const v = c.getWorldPosition(new THREE.Vector3()); u.px = v.x; u.pz = v.z; u.k = 1; } const dx = Math.abs(hx - u.px), dz = hz - u.pz, want = low && dx < (u.fade?.[0] ?? 1.9) && dz > (u.fade?.[1] ?? -4.2) && dz < (u.fade?.[2] ?? 1.7) ? 0.24 : 1; if (Math.abs(u.k - want) < 0.01) continue; u.k += (want - u.k) * Math.min(1, dt * 7);
+        c.traverse((m: any) => { if (!m.isMesh) return; if (!m.userData.own) { m.userData.solid = m.material; m.material = m.userData.own = m.material.clone(); m.userData.test = m.material.alphaTest; } const f = u.k > 0.985; m.material = f ? m.userData.solid : m.userData.own; if (!f) { m.material.transparent = true; m.material.opacity = u.k; m.material.alphaTest = m.userData.test * u.k; m.material.depthWrite = false; } m.castShadow = m.userData.cast ??= m.castShadow; }); } }
+    { const tt = now / 1000; for (let i = 0; i < w3.trees.length; i++) { const c = w3.trees[i]; c.rotation.z = Math.sin(tt * 0.9 + i * 1.7) * 0.025; c.rotation.x = Math.cos(tt * 0.7 + i * 2.3) * 0.018; c.updateMatrix(); c.updateMatrixWorld(true); } }
+    // --- light, camera, fades ---
+    this.lights(game, w3);
+    this.camera(game, cx, cy, dt);
+    const face = shot && shot.kind === 'face' ? this.insts.get(shot.ent) : null;
+    if (face) this.faceCam(face, shot, game.cine); else { this.cineKey.intensity = 0; if (this.cam.near !== 0.5) { this.cam.near = 0.5; this.cam.fov = 26; this.cam.updateProjectionMatrix(); } }
+    this.fades(dt);
+    // --- shop shutter / sign ---
+    if (w3.shop) { const sh = game.shopC(), key = (sh.open ? 'o' : 'c') + sh.name; if (key !== w3.shop.key) { w3.shop.key = key; w3.shop.draw(sh.open, sh.name); } }
+    this.rp.camera = this.cam;
+    this.rp.scene = this.scene;
+    this.tx.enabled = this.ty.enabled = this.tiltOn && !face;
+    { const T0 = game.tripAmts ? game.tripAmts() : { zo: 0, ls: 0, pe: 0, co: 0 }, u = this.trip.uniforms, k = Math.min(1, dt * 3); let any = 0;
+      for (const key of ['zo', 'ls', 'pe', 'co', 'bt']) { if (T0[key] === undefined) T0[key] = 0; const v = u[key].value + (T0[key] - u[key].value) * k; u[key].value = v < 0.005 && T0[key] === 0 ? 0 : v; any += u[key].value; }
+      this.trip.enabled = any > 0.002 && !face; u.time.value = now / 1000;
+      u.fready.value = 0; }   // faces in the trip: switched off (too much)
+    this.comp.render(dt);
+  }
+
+  // ---------------- cutscene close-ups ----------------
+  cineKey = new THREE.PointLight(0xfff0e0, 0, 6, 1.4);
+  faceCam(it: Inst, shot: any, c: any) {
+    if (!this.cineKey.parent) this.scene.add(this.cineKey);
+    const head = new THREE.Vector3(); it.k.head.getWorldPosition(head);
+    const fwd = new THREE.Vector3(-Math.sin(it.yaw), 0, -Math.cos(it.yaw)), side = new THREE.Vector3(fwd.z, 0, -fwd.x);
+    const u = Math.min(1, c.t / Math.max(0.1, c.dur)), e = u * u * (3 - 2 * u);
+    const d = 1.75 - 0.45 * e, sd = shot.side ?? 0.35;
+    this.cam.near = 0.1; this.cam.fov = 30;
+    this.cam.position.copy(head).addScaledVector(fwd, d).addScaledVector(side, sd * d).add(new THREE.Vector3(0, 0.06, 0));
+    this.cam.lookAt(head.x + side.x * 0.08, head.y - 0.04, head.z + side.z * 0.08);
+    this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+    this.cineKey.position.copy(head).addScaledVector(fwd, 1.2).addScaledVector(side, 0.8).add(new THREE.Vector3(0, 0.6, 0)); this.cineKey.intensity = 3.2;
+  }
+  // ---------------- face portraits for dialogue boxes ----------------
+  faces = new Map<string, HTMLCanvasElement>(); faceRT: THREE.WebGLRenderTarget | null = null; fscene: THREE.Scene | null = null; fcam = new THREE.PerspectiveCamera(24, 1, 0.05, 20);
+  /** test picture of one character, head to toe or just the face */
+  still(look: any, id: string, kind: string, yaw = -0.35, pose: any = null, raw = false): any {
+    this.faceCanvas(look, id + 'x'); const s = this.fscene!, k = makeChar(lookToCast(look, id)), A = newAnim(2); s.add(k.root); k.root.rotation.y = yaw; if (pose) Object.assign(A, pose); for (let i = 0; i < (pose ? 30 : 4); i++) { if (pose?.t !== undefined) A.t = pose.t; animate(k, A, 1 / 30); } if (!pose) for (const l of k.lids || []) l.rotation.x = 0; k.root.updateMatrixWorld(true);
+    const h = new THREE.Vector3(); k.head.getWorldPosition(h); const cam = new THREE.PerspectiveCamera(24, kind === 'face' ? 1 : 0.56, 0.05, 30); if (kind === 'face') { cam.position.set(h.x, h.y + 0.05, h.z - 1.75); cam.lookAt(h.x, h.y - 0.05, h.z); } else { cam.position.set(0, 1.2, -4.6); cam.lookAt(0, 0.84, 0); }
+    const r = this.renderer, W = kind === 'face' ? 380 : 300, H = kind === 'face' ? 380 : 536, rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace; const pc = new THREE.Color(); r.getClearColor(pc); const pa = r.getClearAlpha(); r.setRenderTarget(rt); r.setClearColor(raw ? 0x000000 : 0x4a5060, raw ? 0 : 1); r.clear(); r.render(s, cam); const b = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, b); r.setRenderTarget(null); r.setClearColor(pc, pa); s.remove(k.root); rt.dispose();
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); if (GFX !== 'cur') gradePortrait(im.data); g.putImageData(im, 0, 0); return raw ? c : c.toDataURL('image/jpeg', 0.92);
+  }
+  /** a 160px head-and-shoulders render of a character (transparent background), cached */
+  faceAtlas: THREE.CanvasTexture | null = null;
+  /** four faces for the LSD visions: Giorgio, Gioni, Morello, Giorgaras */
+  buildFaceAtlas() {
+    const L = (window as any).LOOKS || {}, c = document.createElement('canvas'); c.width = c.height = 512;
+    const g = c.getContext('2d')!;
+    ['giorgio', 'gioni', 'morello', 'giorgaras'].forEach((id, i) => { const f = this.faceCanvas(L[id], 'lsd_' + id, 256, 1.1); if (f) g.drawImage(f, (i % 2) * 256, Math.floor(i / 2) * 256, 256, 256); });
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.faceAtlas = t;
+  }
+  // ---------------- small pictures of one character in many poses (the live avatar, the emote wheel): one per frame, so nothing stutters ----------------
+  shotQ: any[] = []; shotC = new Map<string, HTMLCanvasElement[]>(); shotRT: THREE.WebGLRenderTarget | null = null;
+  lookKey(look: any) { return (look.skin || '') + look.shirt + look.hair + look.style + (look.kind || '') + (look.beast || '') + (look.gearKey || ''); }
+  shots(key: string, look: any, n: number, W: number, H: number, pose: (i: number, k: any, A: any, cam: THREE.PerspectiveCamera, head: THREE.Vector3) => void): HTMLCanvasElement[] {
+    const hit = this.shotC.get(key); if (hit) return hit;
+    if (this.shotC.size > 14) for (const k of [...this.shotC.keys()].slice(0, 7)) { this.shotC.delete(k); this.shotQ = this.shotQ.filter(j => j.key !== k); }
+    const out: HTMLCanvasElement[] = []; this.shotC.set(key, out); this.shotQ.push({ key, look, n, W, H, pose, out, i: 0 }); return out;
+  }
+  shotTick() {
+    const j = this.shotQ[0]; if (!j || !this.ok) return;
+    if (!this.fscene) this.faceCanvas(j.look, 'warm');
+    const s = this.fscene!, r = this.renderer, W = j.W, H = j.H;
+    if (!j.k) { j.k = makeChar(lookToCast(j.look, 'player')); j.A = newAnim(2); j.cam = new THREE.PerspectiveCamera(24, W / H, 0.05, 30); return; }
+    if (!this.shotRT || this.shotRT.width !== W || this.shotRT.height !== H) { this.shotRT?.dispose(); this.shotRT = new THREE.WebGLRenderTarget(W, H, { samples: 4 }); this.shotRT.texture.colorSpace = THREE.SRGBColorSpace; }
+    const k = j.k, head = new THREE.Vector3(); s.add(k.root); j.pose(j.i, k, j.A, j.cam, head); j.cam.updateProjectionMatrix();
+    const pt = r.getRenderTarget(), pc = new THREE.Color(); r.getClearColor(pc); const pa = r.getClearAlpha(), tm = r.toneMapping;
+    r.setRenderTarget(this.shotRT); r.setClearColor(0x000000, 0); r.clear(); r.render(s, j.cam); const b = new Uint8Array(W * H * 4); r.readRenderTargetPixels(this.shotRT, 0, 0, W, H, b); r.setRenderTarget(pt); r.setClearColor(pc, pa); r.toneMapping = tm; s.remove(k.root);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+    if (GFX !== 'cur') gradePortrait(im.data); g.putImageData(im, 0, 0); j.out.push(c); if (++j.i >= j.n) { this.shotQ.shift(); j.k = null; }
+  }
+  emoteShots(look: any, ids: string[]) {
+    return this.shots('emo|' + this.lookKey(look), look, ids.length, 200, 200, (i, k, A, cam) => {
+      const id = ids[i], low = id === 'pushup' || id === 'sit' || id === 'lotus', up = ['wave', 'finger', 'point', 'laugh', 'clap', 'shrug', 'facepalm', 'salute'].includes(id); if (YOGA_E[id]) { A.mode = 'yoga'; A.combo = YOGA_E[id]; } else { A.mode = 'emote'; A.emo = id; }
+      A.t = id === 'pushup' ? 0.7 : id === 'bow' ? 0.95 : id === 'wave' ? 0.52 : 1; for (let q = 0; q < 40; q++) animate(k, A, 1 / 20); A.time = 2; if (k.wrists) finger(k, id === 'finger'); if (k.lids && id !== 'facepalm') for (const l of k.lids) l.rotation.x = 0;
+      k.root.rotation.y = id === 'pushup' ? 1.2 : id === 'warrior' ? 1.35 : id === 'point' ? 0.35 : -0.25; k.root.updateMatrixWorld(true);
+      const y = up ? 1.32 : low ? 0.55 : id === 'tree' || id === 'cheer' ? 1.02 : 0.85, d = up ? 2.7 : low ? 3.6 : id === 'tree' || id === 'cheer' ? 5.4 : 4.6; const X = id === 'pushup' ? -0.42 : id === 'warrior' ? -0.1 : 0; cam.position.set(X, y + 0.15, -d); cam.lookAt(X, y, 0);
+    });
+  }
+  /** the picture on the HUD, alive: he breathes, looks around and blinks, in whatever he has on */
+  avatar(look: any, t: number): { a: HTMLCanvasElement | null; b: HTMLCanvasElement | null; k: number; blink: HTMLCanvasElement | null } | null {
+    const j0: any = {}, N = 24, c = this.shots('av|' + this.lookKey(look), look, N + 1, 224, 224, (i, k, A, cam, head) => {
+      const f = (i % N) / N * Math.PI * 2; A.time = 2 + f / 2.1; animate(k, A, 0);
+      k.root.rotation.y = -0.24 + 0.13 * Math.sin(f); if (k.neck) { k.neck.rotation.y = 0.2 * Math.sin(f + 0.7); k.neck.rotation.x = 0.045 * Math.sin(f * 2); }
+      if (k.lids) for (const l of k.lids) l.rotation.x = i === N ? (k.blinkA || 1) : 0;
+      k.root.updateMatrixWorld(true); if (i === 0 || !j0.v) { k.head.getWorldPosition(head); j0.v = head.clone(); } const h = j0.v, dog = k.kind === 'dog', br = 0.006 * Math.sin(f * 2);
+      cam.position.set(h.x - 0.18, h.y + (dog ? 0.15 : 0.05), h.z - (dog ? 1.0 * (k.fs || 1) : 1.62)); cam.lookAt(h.x + 0.02, h.y - (dog ? 0.04 : 0.14) - br, h.z);
+    });
+    if (c.length < N) return c.length ? { a: c[0], b: null, k: 0, blink: null } : null;
+    const p = (t * 0.22 % 1) * N, i = Math.floor(p); return { a: c[i % N], b: c[(i + 1) % N], k: p - i, blink: t % 3.7 < 0.13 && i % N < 3 ? c[N] || null : null };
+  }
+  faceCanvas(look: any, id: string, N = 160, wide = 1, yaw = -0.3, drop = 0): HTMLCanvasElement | null {
+    if (!this.ok || !look) return null;
+    const OUT = GFX === 'cur' ? N : Math.max(N, 288), SS = GFX === 'cur' ? 1 : 2; N = OUT * SS;   // cinematic: bigger, rendered at 2x and scaled down
+    const key = N + ':' + wide + ':' + yaw + ':' + drop + ':' + id + '|' + (look.skin + look.shirt + look.hair + look.style + (look.kind || '') + (look.beast || '') + (look.gearKey || ''));
+    const hit = this.faces.get(key); if (hit) return hit;
+    if (!this.faceRT || this.faceRT.width !== N) { this.faceRT?.dispose(); this.faceRT = new THREE.WebGLRenderTarget(N, N, { samples: 4 }); this.faceRT.texture.colorSpace = THREE.SRGBColorSpace; }
+    if (!this.fscene) {
+      const s = this.fscene = new THREE.Scene();
+      const key = new THREE.DirectionalLight(0xfff0e0, 3.2); key.position.set(1.2, 2, -3); s.add(key);
+      const rim = new THREE.DirectionalLight(0xbfd4ff, 2.4); rim.position.set(-2, 1.5, 2); s.add(rim);
+      s.add(new THREE.HemisphereLight(0xdde4ff, 0x4a3a40, 1.1));
+      s.environment = this.scene.environment; s.environmentIntensity = 0.45;
+    }
+    const s = this.fscene;
+    const k = makeChar(lookToCast(look, id)), A = newAnim(2);
+    s.add(k.root); k.root.rotation.y = yaw;
+    for (let i = 0; i < 4; i++) animate(k, A, 1 / 30);
+    if (k.lids) for (const l of k.lids) l.rotation.x = 0;
+    k.root.updateMatrixWorld(true);
+    const head = new THREE.Vector3(); k.head.getWorldPosition(head);
+    const dog = k.kind === 'dog';
+    this.fcam.position.set(head.x - 0.18, head.y + (dog ? 0.15 : 0.05) - drop, head.z - (dog ? 1.0 * (k.fs || 1) : 1.55) * wide); this.fcam.lookAt(head.x + 0.02, head.y - (dog ? 0.04 : 0.13) - drop, head.z);
+    this.fcam.updateProjectionMatrix();
+    const r = this.renderer, prevT = r.getRenderTarget(), prevC = new THREE.Color(); r.getClearColor(prevC); const prevA = r.getClearAlpha(), prevTM = r.toneMapping;
+    r.setRenderTarget(this.faceRT); r.setClearColor(0x000000, 0); r.clear(); r.render(s, this.fcam);
+    const buf = new Uint8Array(N * N * 4); r.readRenderTargetPixels(this.faceRT, 0, 0, N, N, buf);
+    r.setRenderTarget(prevT); r.setClearColor(prevC, prevA); r.toneMapping = prevTM;
+    s.remove(k.root);
+    const big = document.createElement('canvas'); big.width = big.height = N; const g = big.getContext('2d')!, img = g.createImageData(N, N);
+    for (let y = 0; y < N; y++) img.data.set(buf.subarray((N - 1 - y) * N * 4, (N - y) * N * 4), y * N * 4);
+    if (GFX !== 'cur') gradePortrait(img.data);
+    g.putImageData(img, 0, 0);
+    let c = big;
+    if (SS > 1) { c = document.createElement('canvas'); c.width = c.height = OUT; const g2 = c.getContext('2d')!; g2.imageSmoothingEnabled = true; (g2 as any).imageSmoothingQuality = 'high'; g2.drawImage(big, 0, 0, OUT, OUT); }
+    this.faces.set(key, c);
+    return c;
+  }
+  pscene: THREE.Scene | null = null; pcam = new THREE.PerspectiveCamera(28, LW / LH, 0.1, 50); pchars = new Map<string, any>(); pbg = new Map<string, THREE.Texture>();
+  portrait(shot: any, c: any, dt: number) {
+    if (!this.pscene) {
+      const s = this.pscene = new THREE.Scene();
+      const key = new THREE.DirectionalLight(0xfff0e0, 2.8); key.position.set(1.5, 2.5, -3); s.add(key);
+      const rim = new THREE.DirectionalLight(0xffffff, 2.2); rim.position.set(-2, 2, 2); rim.name = 'rim'; s.add(rim);
+      s.add(new THREE.HemisphereLight(0xc8d0ff, 0x3a3040, 0.6));
+      s.environment = this.scene.environment; s.environmentIntensity = 0.3;
+    }
+    const s = this.pscene, tint = shot.tint || '#d84a3a';
+    let bg = this.pbg.get(tint);
+    if (!bg) { const cv = document.createElement('canvas'); cv.width = 480; cv.height = 352; const g = cv.getContext('2d')!; const gr = g.createRadialGradient(300, 150, 20, 240, 176, 330); gr.addColorStop(0, tint); gr.addColorStop(1, '#0c0a12'); g.fillStyle = gr; g.fillRect(0, 0, 480, 352); g.globalAlpha = 0.08; g.fillStyle = '#ffffff'; for (let i = -400; i < 480; i += 14) { g.beginPath(); g.moveTo(i, 352); g.lineTo(i + 352, 0); g.lineTo(i + 358, 0); g.lineTo(i + 6, 352); g.fill(); } bg = new THREE.CanvasTexture(cv); bg.colorSpace = THREE.SRGBColorSpace; this.pbg.set(tint, bg); }
+    s.background = bg; (s.getObjectByName('rim') as THREE.DirectionalLight).color.set(tint);
+    let pc = this.pchars.get(shot.id);
+    if (!pc) { pc = { k: makeChar(lookToCast(shot.look, shot.id)), A: newAnim(3) }; this.pchars.set(shot.id, pc); }
+    for (const [id, o] of this.pchars) o.k.root.visible = id === shot.id;
+    if (pc.k.root.parent !== s) s.add(pc.k.root);
+    const u = Math.min(1, c.t / Math.max(0.1, c.dur));
+    pc.k.root.rotation.y = Math.PI * 0.12 * (1 - u) - 0.25;
+    pc.A.mode = 'idle'; animate(pc.k, pc.A, dt);
+    pc.k.root.updateMatrixWorld(true);
+    const head = new THREE.Vector3(); pc.k.head.getWorldPosition(head);
+    const dog = pc.k.kind === 'dog', d = dog ? (1.4 - 0.2 * u) * (pc.k.fs || 1) : 2.1 - 0.35 * u;
+    this.pcam.position.set(head.x - 0.35, head.y + (dog ? 0.25 : 0.02), head.z - d); this.pcam.lookAt(head.x + 0.25, head.y - (dog ? 0.05 : 0.14), head.z);
+    this.pcam.aspect = LW / LH; this.pcam.updateProjectionMatrix();
+    this.rp.scene = s; this.rp.camera = this.pcam; this.tx.enabled = this.ty.enabled = false;
+    { const ao = this.ao, was = ao && ao.enabled; if (ao) ao.enabled = false; this.comp.render(dt); if (ao) ao.enabled = was; }   // the contact shadows belong to the street scene: they left ghosts of it on the portraits
+    this.rp.scene = this.scene; this.rp.camera = this.cam;
+  }
+
+  weapon(it: Inst, kind: string) {
+    if (it.weapon === kind) return;
+    if (it.wmesh) it.wmesh.parent?.remove(it.wmesh); it.wmesh = undefined; it.weapon = kind;
+    const m = (c: string, o: any = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.5, metalness: o.m ?? 0 });
+    let g: THREE.Object3D | null = null;
+    if (kind === 'club') { g = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.8, 8), m('#8a5a32', { r: 0.7 })); g.position.set(0, -0.08, -0.38); g.rotation.x = Math.PI / 2; }
+    else if (kind === 'chain') { g = new THREE.Mesh(new THREE.TorusKnotGeometry(0.08, 0.015, 40, 6, 2, 9), m('#9aa0a8', { m: 1, r: 0.3 })); g.position.set(0, -0.15, -0.1); g.scale.set(1, 3, 1); }
+    else if (kind === 'knife') { g = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.25), m('#dfe6ee', { m: 1, r: 0.2 })); g.position.set(0, -0.07, -0.16); }
+    else if (kind === 'bottle') { g = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.3, 10), new THREE.MeshPhysicalMaterial({ color: '#3a8a4a', roughness: 0.1, transmission: 0.5 })); g.position.set(0, -0.12, -0.12); g.rotation.x = Math.PI / 2; }
+    else if (kind === 'gun') { g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.22), m('#1a1a1a', { m: 0.6 })); b.position.z = -0.12; const h = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.05), m('#1a1a1a')); h.position.set(0, -0.05, -0.02); g.add(b, h); g.position.set(0, -0.07, 0); }
+    else if (kind === 'knuckles') { g = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 6, 12), m('#f2c94c', { m: 1, r: 0.3 })); g.position.set(0, -0.07, -0.03); }
+    if (g && it.k.hand) { it.k.hand.add(g); it.wmesh = g; }
+  }
+
+  lights(game: any, w3: W3) {
+    const h = game.hour, indoor = w3.indoor;
+    const key = [[0, 0.05, '#5a6ab0'], [5, 0.05, '#5a6ab0'], [6.5, 0.6, '#ffb08a'], [8, 1, '#fff4e0'], [17, 1, '#fff0d8'], [18.8, 0.75, '#ff9a5a'], [20.3, 0.25, '#7a70c0'], [21.3, 0.05, '#5a6ab0'], [24, 0.05, '#5a6ab0']] as [number, number, string][];
+    let a = key[0], b = key[1]; for (let i = 0; i < key.length - 1; i++) if (h >= key[i][0] && h <= key[i + 1][0]) { a = key[i]; b = key[i + 1]; break; }
+    const k = (h - a[0]) / Math.max(0.001, b[0] - a[0]);
+    const day = a[1] + (b[1] - a[1]) * k, col = new THREE.Color(a[2]).lerp(new THREE.Color(b[2]), k);
+    this.night = indoor ? 0 : clamp(1 - day * 1.6, 0, 1);
+    const t = this.target;
+    if (indoor) {
+      this.sun.color.set('#fff0dc'); this.sun.intensity = 1.6; this.sun.position.set(t.x - 6, 22, t.z + 10);
+      this.hemi.color.set('#fff2e0'); this.hemi.groundColor.set('#6a5444'); this.hemi.intensity = 1.25;
+      this.scene.environmentIntensity = 0.3; (this.scene.fog as THREE.Fog).color.set('#0a0a0e'); if (w3.w > 60) { this.sun.color.set('#c8e0a0'); this.sun.intensity = 0.62; this.hemi.color.set('#7a9068'); this.hemi.groundColor.set('#2e2e20'); this.hemi.intensity = 0.55; this.scene.environmentIntensity = 0.16; this.night = 0.8; }
+    } else {
+      // sun from the south-west so faces (looking at the camera) are lit; low and orange at dusk
+      const elev = 0.35 + day * 0.65;
+      // at night the sun becomes a cool moon bright enough to show shapes, roads and trees
+      this.sun.color.copy(col).lerp(new THREE.Color('#a8b8e8'), 1 - Math.min(1, day * 2.5)); this.sun.intensity = 0.55 + day * 2.1;
+      this.sun.position.set(t.x - 22, 12 + elev * 28, t.z + 20);
+      this.hemi.color.set(day > 0.3 ? '#c8d4ff' : '#6c7cbc'); this.hemi.groundColor.set(day > 0.3 ? '#5a4a40' : '#40405a'); this.hemi.intensity = day > 0.3 ? 0.95 : 1.05 - day * 0.3;   // nights: a city glow, not a black hole
+      this.scene.environmentIntensity = day > 0.3 ? 0.28 : 0.16;
+      (this.scene.fog as THREE.Fog).color.set(new THREE.Color('#1a1824').lerp(new THREE.Color('#b8c0d0'), day));
+    }
+    // the other worlds (and a city that's busy turning into one) have their own light
+    { const md = (w3 as any).mood, mk = md === 'dream' || md === 'moon' || md === 'dwarfs' ? 1 : md === 'forest' || !this.morphK ? 0 : this.morphK * 0.92, moon = mk > 0 && (md === 'moon' || (md !== 'dream' && this.morph.kind === 'moon')), c = (x: string) => new THREE.Color(x), mx = (v: number, to: number) => v + (to - v) * mk;
+      if (mk > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 2600); this.sun.color.lerp(c(moon ? '#ffffff' : '#ffc8a0'), mk); this.sun.intensity = mx(this.sun.intensity, moon ? 2.7 : 1.35); this.hemi.color.lerp(c(moon ? '#5a6488' : '#e08cff').lerp(c(moon ? '#5a6488' : '#7ab8ff'), pu), mk); this.hemi.groundColor.lerp(c(moon ? '#20222e' : '#2a8a8a'), mk); this.hemi.intensity = mx(this.hemi.intensity, moon ? 0.7 : 1.25); this.scene.environmentIntensity = mx(this.scene.environmentIntensity, 0.18); this.night = mx(this.night, moon ? 0.12 : 0.4); (this.scene.fog as THREE.Fog).color.lerp(c(moon ? '#05060a' : '#4a1a6a'), mk); if (md === 'moon') this.sun.position.set(t.x - 26, 21, t.z + 14); if (md === 'dwarfs') { this.sun.color.set('#ffc890'); this.sun.intensity = 1.5; this.hemi.color.set('#7a90d0'); this.hemi.groundColor.set('#6a4028'); this.hemi.intensity = 1.0; this.night = 0.75; (this.scene.fog as THREE.Fog).color.set('#0c0e18'); this.sun.position.set(t.x - 20, 24, t.z + 18); } }
+      else if (md === 'forest') { this.hemi.color.lerp(c('#cfe8b8'), 0.4); this.hemi.groundColor.lerp(c('#4a4a2a'), 0.5); this.sun.color.lerp(c('#ffe8b0'), 0.35); } }
+    this.sun.target.position.set(t.x, 0, t.z);
+    const n = this.night;
+    for (const m of w3.winMats) (m as any).emissiveIntensity = n * 1.15;
+    for (const m of w3.glow) if ((m as any).emissive) (m as any).emissiveIntensity = Math.max((m as any).userData?.base ?? 0.4, 0.35 + n * 1.6);
+    for (const p of w3.pools) (p.material as any).opacity = n * 0.6;
+    this.renderer.toneMappingExposure = 1.05 + n * (GFX === 'cur' ? 0 : 0.15);
+    if (this.grade) this.grade.uniforms.lift.value = n * 0.03;   // lift the blacks a little at night so nothing goes pitch black   // cinematic grading crushes dark tones: open the exposure at night
+    // nearest street lamps become real lights at night
+    const near = w3.lamps.slice().sort((p, q) => (p.x - t.x) ** 2 + (p.z - t.z) ** 2 - ((q.x - t.x) ** 2 + (q.z - t.z) ** 2)).slice(0, 8);
+    this.lampLights.forEach((l, i) => { const p = near[i]; if (p && n > 0.05) { l.position.copy(p); l.intensity = n * 13; } else l.intensity = 0; });
+    this.bloom.strength = 0.22 + n * 0.35;
+  }
+
+  /** visible ground around the look-at point for a camera distance d: half width, north and south extents */
+  extents(d: number) {
+    const pitch = 0.95, vH = Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2)), aspect = LW / LH;
+    const a0 = pitch - Math.atan(vH), a1 = pitch + Math.atan(vH), camH = d * Math.sin(pitch), back = d * Math.cos(pitch);
+    return { halfW: d * vH * aspect, north: camH / Math.tan(a0) - back, south: back - camH / Math.tan(Math.min(1.5, a1)), camH, back };
+  }
+  playerZ = 0; playerEl = 0; camY = 0; viewUp = 0;
+  camera(game: any, cx: number, cy: number, dt: number) {
+    const w3 = this.w3!;
+    let want = 22;
+    if (game.scene === 'brawl' && game.brawl?.free_) want = 21;
+    else if (game.scene === 'brawl' && game.brawl) { const br = game.brawl, aw = (br.bx1 - br.bx0) * S_P, ah = (br.by1 - br.by0) * S_P; for (let d = 16; d < 40; d += 0.5) { const e = this.extents(d); want = d; if (e.halfW * 2 >= aw + 1.5 && e.north >= ah / 2 + 1.2 && e.south >= ah / 2 + 0.6) break; } }
+    else if (game.wheels) want = 25 + Math.min(1, Math.abs(game.wheels.speed) / 140) * 15;
+    else if (w3.indoor && w3.w > 60) want = 23; else if (w3.indoor) { want = 19; for (let d = 17; d < 32; d += 0.5) { const e = this.extents(d); want = d; if (e.halfW * 2 >= w3.w + 1 && e.north + e.south >= w3.h + 2.5) break; } }
+    else if (game.scene === 'title') want = 27;
+    else if (game.flyK > 0) want = 22 + game.flyK * 25;   // flying: pull back to show the whole neighbourhood
+    // some places want to be looked at: the camera steps back and up as you come close
+    let vk = 0, vs = 0; if (game.scene === 'world' && !game.drive && !game.cine && !(game.flyK > 0.2)) for (const q of game.world?.def?.views || []) { const e = Math.hypot(game.player.px / 16 - q.x, game.player.py / 16 - q.y), k = clamp((q.r - e) / (q.r * 0.5), 0, 1); if (k > vk) { vk = k; vs = q.up; want += (q.d - want) * k * k * (3 - 2 * k); } }
+    this.viewUp += (vk * vs - this.viewUp) * Math.min(1, dt * 1.8);
+    if ((window as any).__dist) want = this.dist = (window as any).__dist;
+    this.dist += (want - this.dist) * Math.min(1, dt * 1.6);
+    { const fg = this.scene.fog as THREE.Fog, fk = game.scene === 'world' ? (game.flyK || 0) : 0; fg.near = 60 + fk * 45; fg.far = 140 + fk * 70; }
+    if (game.scene === 'title' || Math.abs(want - this.dist) > 12) this.dist = want;
+    const d = this.dist, aspect = LW / LH;
+    let tx = (cx + LW / 2) * S_P, tz = (cy + LH / 2 - 6) * S_P - this.viewUp;
+    const { halfW, north, south, camH, back } = this.extents(d);
+    const mw = w3.w, mh = w3.h, m = w3.indoor ? 0.5 : -1.0;
+    tx = mw <= halfW * 2 - m * 2 ? mw / 2 : clamp(tx, halfW - m - 1.5, mw - halfW + m + 1.5);
+    tz = mh <= north + south - m * 2 ? (mh / 2 + (north - south) / 2) : clamp(tz, north - m - 2, mh - south + m + 1);
+    // up high near the edge of the map the clamp above would leave him out of the picture: he always stays in it
+    if (game.scene === 'world' && !w3.indoor && !game.drive && !game.cine && this.playerZ > 0.5) { const p = game.player, x = (p.px + 8) * S_P, z = (p.py + 9) * S_P; tz = clamp(tz, z - south * 0.6, z + north * 0.28); tx = clamp(tx, x - halfW * 0.7, x + halfW * 0.7); }
+    if (!this.target.lengthSq() || game.scene === 'title' || Math.hypot(tx - this.target.x, tz - this.target.z) > 30) this.target.set(tx, 0, tz);
+    else { this.target.x += (tx - this.target.x) * Math.min(1, dt * 12); this.target.z += (tz - this.target.z) * Math.min(1, dt * 12); }
+    // up on a roof: the camera rises with Marmito
+    const me = game.scene === 'brawl' && game.brawl ? game.brawl.bodies.find((q: any) => q.ctl === 'p1') : null, up = w3.indoor || game.cine ? 0 : me ? w3.el(me.x * S_P, (me.y - 4) * S_P) : game.drive ? w3.el(game.drive.x * S_P, game.drive.y * S_P) : -1;
+    const wantY = up >= 0 ? up * 0.85 : game.scene === 'world' && !w3.indoor ? this.playerZ + this.playerEl * 0.85 : 0;   // and up the hill with you
+    this.camY += (wantY - this.camY) * Math.min(1, dt * 5);
+    this.cam.position.set(this.target.x, camH + this.camY, this.target.z + back);
+    this.cam.lookAt(this.target.x, this.camY, this.target.z);
+    this.cam.aspect = aspect; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+  }
+
+  fades(dt: number) {
+    const w3 = this.w3!, c = this.cam.position, t = this.target;
+    const p = (window as any).game?.player, px = p ? (p.px + 8) * S_P : t.x, pz = p ? (p.py + 9) * S_P : t.z;
+    for (const b of w3.blocks) b.want = 1;
+    const g0 = (window as any).game, still = !g0 || g0.scene === 'title' || !!g0.cine;   // title/films: no see-through flicker
+    const who: number[][] = [[px, pz, 1 + this.playerZ + this.playerEl]]; if (g0?.brawl) for (const b of g0.brawl.bodies) if (!b.gone && b.ctl !== 'p1' && Math.abs(b.x * S_P - px) < 9 && Math.abs(b.y * S_P - pz) < 9) who.push([b.x * S_P, (b.y - 4) * S_P, 1 + w3.el(b.x * S_P, (b.y - 4) * S_P)]);   // and whoever you're fighting
+    if (!w3.indoor && !still) for (const [px, pz, y0] of who) {
+      const dx = c.x - px, dy = c.y - y0, dz = c.z - pz, n = Math.hypot(dx, dy, dz), ux = dx / n, uy = dy / n, uz = dz / n;
+      for (const side of [-1.2, 0, 1.2]) for (let s = 0.5; s < 40; s += 0.6) {
+        const x = px + ux * s + side, y = y0 + uy * s, z = pz + uz * s; if (y > 13 + y0) break;
+        for (const b of w3.blocks) if (y < b.h && x > b.rect.x0 && x < b.rect.x1 && z > b.rect.z0 && z < b.rect.z1) b.want = 0.22;
+      }
+    }
+    // films: whatever stands between the camera and what it's filming is taken out for the whole shot (no fading in and out)
+    const cn = g0 && g0.cine && !g0.cine.shot3d ? g0.cine : null;
+    if (cn && !w3.indoor) {
+      const F = this as any; if (F.filmT === undefined || cn.t < F.filmT || F.filmW !== w3) F.filmHid = new Set(); F.filmT = cn.t; F.filmW = w3;
+      const cast = g0.world.ents.filter((e: any) => e.id.startsWith('cine')).map((e: any) => [(e.px + 8) * S_P, (e.py + 9) * S_P]), pts = cast.length ? cast : [[t.x, t.z]];
+      for (const [qx, qz] of pts) { const dx = c.x - qx, dy = c.y - 0.6, dz = c.z - qz, n = Math.hypot(dx, dy, dz) || 1;
+        for (const side of [-0.7, 0, 0.7]) for (let q = 0.4; q < n - 0.5; q += 0.5) { const x = qx + dx / n * q + side, y = 0.6 + dy / n * q, z = qz + dz / n * q; if (y > 14) break; for (const b of w3.blocks) if (y < b.h && x > b.rect.x0 && x < b.rect.x1 && z > b.rect.z0 && z < b.rect.z1 && qz > b.rect.z0 - 40 && !(qx > b.rect.x0 && qx < b.rect.x1 && qz > b.rect.z0 && qz < b.rect.z1 + 0.6)) F.filmHid.add(b); } }
+      for (const b of w3.blocks) { b.want = F.filmHid.has(b) ? 0.03 : 1; if (b.want < 1 && b.fade > 0.1) b.fade = 0.1; }
+    }
+    for (const b of w3.blocks) {
+      if (Math.abs(b.fade - b.want) < 0.005) continue;
+      b.fade += (b.want - b.fade) * Math.min(1, dt * 8);
+      const tr = b.fade < 0.98;
+      for (const m of b.mats) { if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } m.opacity = b.fade; m.depthWrite = !tr; }
+      for (const { m, keep } of (b as any).extra || []) { if (!keep && m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } m.opacity = b.fade; if (!keep) m.depthWrite = !tr; }
+      b.g.traverse((o: any) => { if (o.isMesh) o.castShadow = !tr || b.fade > 0.6; });
+    }
+  }
+
+  /** game pixel position (+ height in px above the ground) -> logical screen position */
+  proj(px: number, py: number, h = 0) {
+    const v = new THREE.Vector3(px * S_P, h * S_P + (this.w3 && !this.w3.indoor ? this.w3.el(px * S_P, py * S_P) : 0), py * S_P).project(this.cam);
+    return { x: (v.x + 1) / 2 * LW, y: (1 - v.y) / 2 * LH, z: v.z };
+  }
+}
+export { S_P, S_T };

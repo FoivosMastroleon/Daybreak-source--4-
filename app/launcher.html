@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Daybreak</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:; font-src 'self' file:">
+<style>
+@font-face{font-family:S;font-weight:800;font-style:italic;src:url(launcher/sign.woff2)}@font-face{font-family:B;font-weight:600;src:url(launcher/text.woff2)}
+*{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden;background:#0a0c0e;color:#f3eee2;font:600 15px/1.45 B,sans-serif;user-select:none;cursor:default}
+body{background:linear-gradient(90deg,rgba(9,11,14,.92),rgba(9,11,14,.5) 50%,rgba(9,11,14,0) 80%),linear-gradient(0deg,rgba(9,11,14,.9),rgba(9,11,14,0) 45%),url(launcher/back.jpg) center/cover;-webkit-app-region:drag;padding:34px 38px;display:flex;flex-direction:column}
+h1{font:italic 800 84px/.86 S,sans-serif;letter-spacing:-.5px}p.v{color:#ff7a1f;margin-top:12px}
+#new{margin-top:20px;max-width:430px;flex:1;min-height:0;overflow:auto;-webkit-app-region:no-drag}#new b{display:block;margin-bottom:4px}#new ul{padding-left:18px}#new li{color:#cfcabf}
+#foot{display:flex;align-items:center;gap:22px;min-height:46px}#say{flex:1}#bar{height:5px;margin-top:8px;background:rgba(243,238,226,.16);visibility:hidden}#bar i{display:block;height:100%;width:0;background:#ff7a1f}
+button{-webkit-app-region:no-drag;border:0;cursor:pointer;font:inherit;color:inherit;background:none}#play{background:#ff7a1f;color:#180a02;font-size:19px;padding:9px 34px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);visibility:hidden}#play:hover,#play:focus-visible{background:#ff9446;outline:0}
+#x{position:absolute;right:10px;top:8px;width:34px;height:30px;font-size:20px;opacity:.7}#x:hover,#x:focus-visible{opacity:1;background:#c8342b;outline:0}
+</style></head><body><button id="x" aria-label="Close">&times;</button><h1>Daybreak</h1><p class="v" id="ver"></p><div id="new"></div>
+<div id="foot"><div id="say"><span id="msg" role="status"></span><div id="bar"><i></i></div></div><button id="play">Play</button></div>
+<script>
+const $ = i => document.getElementById(i);
+$('x').onclick = () => launcher.close(); $('play').onclick = () => launcher.play();
+launcher.on(s => {
+  if (s.version !== undefined) $('ver').textContent = s.version ? 'Version ' + s.version : '';
+  if (s.say !== undefined) $('msg').textContent = s.say;
+  $('bar').style.visibility = s.part >= 0 ? 'visible' : 'hidden'; $('bar').firstChild.style.width = Math.round((s.part || 0) * 100) + '%';
+  if (s.notes) { const n = $('new'), b = document.createElement('b'), u = document.createElement('ul'); n.textContent = ''; b.textContent = 'New in this version'; for (const t of s.notes) { const l = document.createElement('li'); l.textContent = t; u.append(l); } n.append(b, u); }
+  $('play').style.visibility = s.play ? 'visible' : 'hidden'; if (s.play) $('play').focus();
+});
+</script></body></html>

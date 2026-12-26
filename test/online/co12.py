@@ -1,0 +1,24 @@
+from co10 import PUT,TO,BR,FIGHT
+from co11 import answer
+from net_h import *
+async def f(b):
+    A,B,C=await asyncio.gather(*[game(b,n) for n in('Ann','Bob','Cid')])
+    for w,n,i in((A,'Ann',2),(B,'Bob',1),(C,'Cid',5)): await online(w,n,i)
+    await click(A,'Start a new campaign'); await click(B,'Join a friend'); await click(C,'Join a friend'); await meet(A,B); await A.until("__lobby.guys.size===1",15); await asyncio.sleep(.5); await meet(A,C); await A.until("__lobby.guys.size===2",20); await click(A,'Start with these 3'); await asyncio.gather(*[w.until("!!game.coop&&!game.coop.stopped",20) for w in(A,B,C)]); await asyncio.gather(*[w.E(SKIP) for w in(A,B,C)])
+    H=[w for w in(A,B,C) if await w.E("game.coop.host")][0]; G,K=[w for w in(A,B,C) if w is not H]
+    for w in(A,B,C): await w.E("game.save.party[0].level=14;game.save.party[0].xp=2744;game.save.party[0].hp=170;game.save.bag.frappe=3;0")
+    await H.E("game.runScript(()=>game.warp('restaurant',8,8,'up'),'story');0"); [await w.until("game.coop.mapId()==='restaurant'&&game.fade===0&&!game.busy",15) for w in(A,B,C)]; await asyncio.sleep(1.5)
+    await G.E("window.R=null;game.runScript(async()=>{window.R=await game.startBattle([['chelo',14],['goon',10],['goon',10]],'SMILEY',90,[]);},'story');0"); t=[await w.until("!!game.brawl",10) for w in(G,H,K)]; await asyncio.sleep(1); ok('a boss fight takes all three',None not in t,await G.E(BR)); print('closed area',await G.E("[game.brawl.free_,game.brawl.bx0,game.brawl.by0,game.brawl.bx1,game.brawl.by1].join()"),await H.E("[game.brawl.free_,game.brawl.bx0,game.brawl.by0,game.brawl.bx1,game.brawl.by1].join()")); await H.shot('p5_boss',5)
+    # one goes down and is helped up
+    await H.E("0"); await G.E("(()=>{const b=game.brawl,q=b.bodies.find(q=>q.net),f=b.bodies.find(q=>q.side==='foe');q.inv=0;q.f.hp=1;b.damage(f,q,20,1,f.x,f.y);window.DN=q.net})()"); who=await G.E("DN"); D=[w for w in(H,K) if await w.E("game.coop.s.me")==who][0]; O=K if D is H else H; t=await D.until("game.brawl.bodies.find(q=>q.ctl==='p1').state==='down'",3); ok('a friend goes down, on his own screen too',t is not None,await D.E(TO)); await D.shot('p5_down',4)
+    await O.E("(()=>{const b=game.brawl;const d=b.bodies.find(q=>q.state==='down'&&q.side==='ally');const m=b.bodies.find(q=>q.ctl==='p1');window.HT=setInterval(()=>{if(!game.brawl)return clearInterval(HT);m.x=d.x+8;m.y=d.y;m.inv=1},50)})()"); t=await D.until("game.brawl&&game.brawl.bodies.find(q=>q.ctl==='p1').state!=='down'",8); ok('and is helped up',t is not None,[t,await D.E("game.save.party[0].hp")]); await O.E("clearInterval(HT);0")
+    # eat with your own food
+    await D.E("game.save.party[0].hp=60;0"); f0=await D.E("game.save.bag.frappe"); await D.E("__input.down('y')"); await asyncio.sleep(.1); await D.E("__input.up('y')"); await asyncio.sleep(1); print('food',f0,await D.E("game.save.bag.frappe"),'hp',await D.E("game.save.party[0].hp"),'at the owner',await G.E(f"game.brawl&&game.brawl.bodies.find(q=>q.net==='{who}').f.hp"))
+    for w in(A,B,C): await w.E(FIGHT)
+    m=[await w.E("game.save.money") for w in(A,B,C)]; x=[await w.E("game.save.party[0].xp") for w in(A,B,C)]; t=await G.until("!game.brawl",120); await asyncio.sleep(2.5); m1=[await w.E("game.save.money") for w in(A,B,C)]; x1=[await w.E("game.save.party[0].xp") for w in(A,B,C)]; r=await G.E("window.R"); print('result',r,t); ok('all three are back and paid once',[await w.E("game.scene") for w in(A,B,C)]==['world']*3 and (r!='win' or all(b-a==m1[0]-m[0]>0 for a,b in zip(m,m1)) and all(b>a for a,b in zip(x,x1))),[m,m1,x,x1]); await answer(G,10)
+    # everybody loses
+    for w in(A,B,C): await w.E("clearInterval(FT);for(const k of ['up','down','left','right','a'])__input.up(k);game.save.party[0].level=2;game.save.party[0].hp=5;0")
+    await asyncio.sleep(6); await K.E("window.R=null;game.runScript(async()=>{window.R=await game.startBattle([['goon',30],['goon',30],['goon',30]],'TEST',0,[]);},'story');0"); await K.until("!!game.brawl",8); t=await K.until("window.R",60); await asyncio.sleep(1); await answer(K,10); await asyncio.sleep(1); q=[await w.E("[game.scene,game.busy,game.save.party[0].hp>0,game.coop.mapId(),game.fade].join()") for w in(A,B,C)]; ok('everybody loses: nobody is stuck',all(v=='world,false,true,restaurant,0' for v in q),[await K.E("window.R"),q])
+    # one drops out in the middle of a fight he started
+    await K.E("game.save.party[0].level=14;game.save.party[0].hp=170;game.runScript(()=>game.startBattle([['goon',10],['goon',10]],'TEST',0,[]),'story');0"); await asyncio.sleep(3); print('in',[await w.E("!!game.brawl") for w in(A,B,C)]); await K.pg.close(run_before_unload=False); await asyncio.sleep(10); L=[w for w in(A,B,C) if w is not K]; q=[await w.E("[game.scene,!!game.brawl,game.coop.stopped,!!game.coop.lock].join()") for w in L]; ok('the one who started a fight disappears: the others go on',q==['world,false,false,false']*2,q)
+go(f)

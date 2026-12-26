@@ -1,0 +1,220 @@
+// The opening film for a new game: five letterboxed shots filmed on the real maps at night,
+// with rain, a sepia flashback, prison bars, and the narration as subtitles. Z = next shot, ENTER = skip.
+import { HOOKS } from './story';
+import { RM } from './widen';
+import { T, LW, LH, Dir, hash } from './core';
+import type { Game } from './game';
+import { makeEnt, Ent } from './world';
+import { LOOKS } from './data';
+import { Hi } from './ui';
+import { sfx } from './sfx';
+
+export interface Cine {
+  t: number; dur: number; from: { x: number; y: number }; to: { x: number; y: number };
+  caps: { text: string; at: number }[]; title?: string; sub?: string; titleAt?: number; label?: string;
+  sepia: number; jail: number; letter: number; rain: boolean; next: boolean; skip: boolean; follow?: Ent | null;
+  /** 2.5D close-ups: a face in the world, or a character portrait on a backdrop */
+  shot3d?: { kind: 'face'; ent: Ent; side?: number; talk?: boolean } | { kind: 'portrait'; look: any; id: string; tint?: string } | null;
+  titleY?: number;
+}
+const ease = (k: number) => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
+const tile = (m: string, x: number, y: number) => ({ x: RM.x(m, x) * T + 8 - LW / 2, y: RM.y(m, y) * T + 8 - LH / 2 });
+
+interface Shot { map: string; from: [number, number]; to: [number, number]; dur: number; caps: [string, number][]; title?: string; sub?: string; titleAt?: number; label?: string; sepia?: boolean; jailEnd?: boolean;
+  cast?: { look: string; x: number; y: number; dir: Dir; walk?: [Dir, number, number] }[]; follow?: number }
+const SHOTS: Shot[] = [
+  { map: 'xaravgi', from: [17, 40], to: [17, 20], dur: 8, title: 'DAYBREAK', sub: 'PORT MERCY  ·  DECEMBER', titleAt: 1.2,
+    caps: [['Daybreak Square, Port Mercy. December.', 0.6]] },
+  { map: 'xaravgi', from: [26, 14], to: [30, 14], dur: 9.5, sepia: true, label: 'YEARS AGO', jailEnd: true,
+    cast: [{ look: 'gioni', x: 28, y: 15, dir: 'down' }, { look: 'goon', x: 26, y: 16, dir: 'right' }, { look: 'goon', x: 30, y: 16, dir: 'left' }, { look: 'chelo', x: 27, y: 17, dir: 'up' }],
+    caps: [['For years, Johnny Brisket ran this square from the back room of his barbecue place.', 0.4], ['Drugs. Guns. Stolen cars. The occasional body in a dumpster. Great sauce.', 4.6]] },
+  { map: 'kormazSt', from: [6, 8], to: [16, 7], dur: 9.5,
+    caps: [['Then Johnny went to prison, and the Rust Saints moved in.', 0.4], ['Quietly. Politely. You keep your mouth shut, the Saints keep you safe.', 4.8]] },
+  { map: 'panorama', from: [18, 21], to: [26, 20], dur: 9.5,
+    cast: [{ look: 'ray', x: 23, y: 20, dir: 'down' }, { look: 'mrswilson', x: 26, y: 21, dir: 'down' }],
+    caps: [['This winter, people started waking up empty.', 0.4], ['No dreams. No plans. They sit down somewhere, and they stay there.', 4.4]] },
+  { map: 'xaravgi', from: [33, 31], to: [33, 20], dur: 8.5, follow: 0, title: 'JOHNNY IS OUT', titleAt: 5.6,
+    cast: [{ look: 'gioni', x: 33, y: 32, dir: 'up', walk: ['up', 11, 0.6] }],
+    caps: [['And yesterday, Johnny got out.', 1.2]] },
+];
+
+export async function playIntro(g: Game) {
+  const time0 = g.save.time;
+  g.save.time = 22.5 * 60;                       // the film is shot at night
+  const c: Cine = { t: 0, dur: 1, from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, caps: [], sepia: 0, jail: 0, letter: 0, rain: true, next: false, skip: false };
+  g.fade = 1; g.fadeTarget = 1;
+  g.cine = c;
+  for (const s of SHOTS) {
+    if (c.skip) break;
+    g.loadMap(s.map, RM.x(s.map, s.from[0]), RM.y(s.map, s.from[1]), 'down');
+    (g.ui as any).loc = null;
+    g.player.hidden = true; g.follower = null;
+    if (s.cast) for (const e of g.world.ents) if (e.id.startsWith('ped')) e.hidden = true;   // no extras in the close-ups
+    const cast = (s.cast || []).map((m, i) => { const e = makeEnt('cine' + i, RM.x(s.map, m.x), RM.y(s.map, m.y), m.dir, LOOKS[m.look]); g.world.ents.push(e); return e; });
+    Object.assign(c, { t: 0, dur: s.dur, from: tile(s.map, ...s.from), to: tile(s.map, ...s.to), caps: s.caps.map(([text, at]) => ({ text, at })), title: s.title, sub: s.sub, titleAt: s.titleAt ?? 0,
+      label: s.label, sepia: s.sepia ? 1 : 0, jail: 0, next: false, follow: s.follow !== undefined ? cast[s.follow] : null });
+    (s.cast || []).forEach((m, i) => { if (m.walk) { const [d, n, delay] = m.walk; g.wait(delay).then(() => g.walk(cast[i], d, n, 1.6)).then(() => { cast[i].dir = 'down'; }); } });
+    await g.fadeTo(0);
+    if (s.title) sfx.play('map');
+    while (c.t < s.dur && !c.next && !c.skip) {
+      await g.wait(0.02);
+      if (s.jailEnd && c.t > s.dur - 1.3 && c.jail === 0) { c.jail = 0.001; }
+    }
+    if (s.jailEnd && !c.skip) {
+      // the cell door slams shut on the flashback
+      while (c.jail < 1 && !c.skip) { await g.wait(0.02); }
+      sfx.play('hit'); g.shakeT = 0.25; await g.wait(0.7);
+    }
+    await g.fadeTo(1);
+    for (const e of cast) { const i = g.world.ents.indexOf(e); if (i >= 0) g.world.ents.splice(i, 1); }
+  }
+  g.cine = null;
+  g.save.time = time0;
+  g.fade = 1; g.fadeTarget = 1;
+}
+
+/** per-frame state: time, input (Z = next shot, ENTER = skip), the bars sliding down */
+export function cineUpdate(g: Game, c: Cine, dt: number, hitA: boolean, hitStart: boolean) {
+  c.t += dt;
+  c.letter = Math.min(1, c.letter + dt * 1.5);
+  if (c.jail > 0 && c.jail < 1) c.jail = Math.min(1, c.jail + dt * 2.2);
+  if (c.t < 0.6) return;                       // the key that started the game mustn't skip a shot
+  if (hitStart) c.skip = true; else if (hitA) c.next = true;
+}
+export function cineCamera(g: Game, c: Cine) {
+  const k = ease(c.t / c.dur);
+  let x = c.from.x + (c.to.x - c.from.x) * k, y = c.from.y + (c.to.y - c.from.y) * k;
+  if (c.follow) { x = c.follow.px + 8 - LW / 2; y = c.follow.py + 8 - LH / 2 - 10; }
+  const W = g.world.w * T, H = g.world.h * T;
+  const cx = Math.max(0, Math.min(W - LW, x)), cy = Math.max(0, Math.min(H - LH, y));
+  return g.r3d ? { x: cx, y: cy } : { x: Math.round(cx), y: Math.round(cy) };   // 3D: no pixel snapping (it made the camera judder)
+}
+/** effects on the world layer: flashback sepia, rain, cell bars, vignette, letterbox */
+export function cineWorldFx(g: CanvasRenderingContext2D, c: Cine, clock: number, three = false) {
+  if (c.sepia > 0 && !three) {
+    g.save();
+    g.globalCompositeOperation = 'saturation'; g.fillStyle = `rgba(128,128,128,${0.85 * c.sepia})`; g.fillRect(0, 0, LW, LH);
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = '#f2c98e'; g.globalAlpha = 0.75 * c.sepia; g.fillRect(0, 0, LW, LH);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.07 * c.sepia;
+    for (let i = 0; i < 140; i++) { g.fillStyle = hash(i, Math.floor(clock * 14)) > 0.5 ? '#000' : '#fff'; g.fillRect(hash(i, 3 + Math.floor(clock * 14)) * LW, hash(i, 7 + Math.floor(clock * 14)) * LH, 0.7, 0.7); }
+    g.restore();
+  }
+  if (c.rain) {
+    g.save(); g.strokeStyle = 'rgba(190,205,255,0.28)'; g.lineWidth = 0.5; g.beginPath();
+    for (let i = 0; i < 90; i++) {
+      const x = (hash(i, 1) * (LW + 40) + clock * 45) % (LW + 40) - 20, y = (hash(i, 2) * (LH + 20) + clock * (220 + hash(i, 5) * 80)) % (LH + 20) - 10;
+      g.moveTo(x, y); g.lineTo(x - 1.6, y + 6);
+    }
+    g.stroke(); g.restore();
+  }
+  if (c.jail > 0) {
+    const y0 = -LH + ease(c.jail) * LH;
+    g.save();
+    for (let x = 8; x < LW; x += 20) {
+      const gr = g.createLinearGradient(x - 3, 0, x + 3, 0);
+      gr.addColorStop(0, '#2a2c30'); gr.addColorStop(0.45, '#9aa0a8'); gr.addColorStop(1, '#1a1c20');
+      g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x + 2, y0, 5, LH);
+      g.fillStyle = gr; g.fillRect(x - 3, y0, 6, LH);
+    }
+    const hb = (yy: number) => { const gr = g.createLinearGradient(0, yy, 0, yy + 6); gr.addColorStop(0, '#9aa0a8'); gr.addColorStop(1, '#2a2c30'); g.fillStyle = gr; g.fillRect(0, yy, LW, 6); };
+    hb(y0 + LH * 0.3); hb(y0 + LH * 0.72);
+    g.restore();
+  }
+  const v = g.createRadialGradient(LW / 2, LH / 2, LH * 0.35, LW / 2, LH / 2, LW * 0.72);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.55)');
+  g.fillStyle = v; g.fillRect(0, 0, LW, LH);
+}
+/** letterbox, subtitles and titles: drawn above the fade, so text can sit on black */
+export function cineUI(hi: Hi, c: Cine) {
+  const bar = 19 * ease(c.letter);
+  hi.vec(g => { g.fillStyle = '#000'; g.fillRect(0, 0, LW, bar); g.fillRect(0, LH - bar, LW, bar); });
+  // subtitle: the latest caption that has started
+  const cap = [...c.caps].reverse().find(k => c.t >= k.at);
+  if (cap) {
+    const a = Math.min(1, (c.t - cap.at) * 2.5);
+    hi.text(LW / 2, LH - 15.5, cap.text, `rgba(244,245,250,${a})`, 's', 'center', 'rgba(0,0,0,0.9)', LW - 24, 600);
+  }
+  if (c.label) hi.text(10, 6.5, c.label, 'rgba(242,201,142,0.9)', 'xs', 'left', undefined, undefined, 800);
+  if (c.title && c.titleAt !== undefined && c.t >= c.titleAt) {
+    const k = c.t - c.titleAt, a = Math.min(1, k * 1.2) * Math.min(1, Math.max(0, (c.dur - c.t) * 1.5 + 0.2));
+    const ty = c.titleY ?? (c.follow ? 30 : LH / 2 - 12);
+    hi.text(LW / 2, ty, c.title, `rgba(255,255,255,${a})`, 'b', 'center', 'rgba(0,0,0,0.85)', LW - 20, 900);
+    if (c.sub) hi.text(LW / 2, ty + 14, c.sub, `rgba(255,122,31,${a})`, 'xs', 'center', 'rgba(0,0,0,0.85)', LW - 20, 800);
+  }
+  hi.text(LW - 8, 6.5, 'Z  next  ·  ENTER  skip', 'rgba(255,255,255,0.35)', 'xs', 'right', undefined, undefined, 600);
+}
+
+// ---------------- chapter films: "previously..." and "next..." between chapters ----------------
+const RECAP: Record<number, Shot[]> = {
+  1: [
+    { map: 'xaravgi', from: [26, 14], to: [30, 14], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'gioni', x: 28, y: 15, dir: 'down' }, { look: 'chelo', x: 27, y: 16, dir: 'down' }],
+      caps: [['A laptop with a map of nowhere. A bag for Johnny, and a jar that glitters.', 0.4]] },
+    { map: 'panorama', from: [18, 21], to: [26, 20], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'ray', x: 23, y: 20, dir: 'down' }], caps: [['Ray used to want a boat.', 0.4]] },
+    { map: 'kormazSt', from: [5, 8], to: [15, 7], dur: 6.5, label: 'NEXT', title: 'CHAPTER 2', sub: 'THE KING IS BACK', titleAt: 2.4, caps: [['The king wants his square back. The Saints don\'t like sharing.', 0.3]] },
+  ],
+  2: [
+    { map: 'xaravgi', from: [12, 18], to: [20, 18], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'kiosk', x: 15, y: 17, dir: 'down' }], caps: [['Rent, a gun in a towel, and a secret ingredient. The inspector asked. Now he doesn\'t.', 0.4]] },
+    { map: 'xaravgi', from: [2, 29], to: [10, 29], dur: 6, label: 'PREVIOUSLY', sepia: true, caps: [['A shop with a forest in the closet. A jar on a roof that says NOT FOOD.', 0.4]] },
+    { map: 'panorama', from: [10, 20], to: [24, 18], dur: 6.5, label: 'NEXT', title: 'CHAPTER 3', sub: 'SKYLINE', titleAt: 2.4, caps: [['Nash\'s park. Nash\'s product. Nash\'s runner, skimming.', 0.3]] },
+  ],
+  3: [
+    { map: 'petarSt', from: [4, 8], to: [14, 8], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'petar', x: 11, y: 7, dir: 'down' }], caps: [['A whole bag of Glass in the face. He stood up. Nobody stands up.', 0.4]] },
+    { map: 'panorama', from: [30, 22], to: [40, 22], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'hatman', x: 35, y: 22, dir: 'down' }], caps: [['Every dream leaves something behind. Somebody is digging it up.', 0.4]] },
+    { map: 'xaravgi', from: [14, 34], to: [22, 33], dur: 6.5, label: 'NEXT', title: 'CHAPTER 4', sub: 'THE OTHER SIDE', titleAt: 2.4, cast: [{ look: 'bino', x: 18, y: 33, dir: 'down' }], caps: [['Beans needs a favor. Beans always needs a favor.', 0.3]] },
+  ],
+  4: [
+    { map: 'panorama', from: [26, 22], to: [36, 22], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'nek', x: 31, y: 22, dir: 'down' }], caps: [['A crate that hums. A brother who runs. A crystal that snores.', 0.4]] },
+    { map: 'forest', from: [17, 9], to: [25, 8], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [], caps: [['An old man, a pigeon, and a queen who wants her door back.', 0.4]] },
+    { map: 'xaravgi', from: [12, 22], to: [22, 22], dur: 6.5, label: 'NEXT', title: 'CHAPTER 5', sub: 'REDLINE', titleAt: 2.4, cast: [{ look: 'panaz', x: 16, y: 22, dir: 'down' }, { look: 'panaz', x: 18, y: 23, dir: 'down' }], caps: [['Red hoods on three corners of the square.', 0.3]] },
+  ],
+  5: [
+    { map: 'xaravgi', from: [12, 24], to: [22, 24], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'karaflodemon', x: 17, y: 24, dir: 'down' }], caps: [['Inkwell came to burn the square down for his sister. "Find who digs it."', 0.4]] },
+    { map: 'xaravgi', from: [2, 29], to: [10, 29], dur: 6.5, label: 'NEXT', title: 'CHAPTER 6', sub: 'FOR RENT', titleAt: 2.4, caps: [['The shop that keeps closing has a landlord. Everybody has a landlord.', 0.3]] },
+  ],
+  6: [
+    { map: 'xaravgi', from: [2, 15], to: [10, 15], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'giorgio', x: 6, y: 15, dir: 'down' }], caps: [['Vincent Vale: internet cafe, eleven shops, and one door that isn\'t his.', 0.4]] },
+    { map: 'xaravgi', from: [26, 14], to: [30, 14], dur: 6.5, label: 'NEXT', title: 'CHAPTER 7', sub: 'LAST ORDER', titleAt: 2.4, cast: [{ look: 'gioni', x: 28, y: 15, dir: 'down' }], caps: [['Johnny is waiting. Tonight it ends.', 0.3]] },
+  ],
+  // one night on a roof, watching the Smokehouse
+  60: [
+    { map: 'xaravgi', from: [27, 15], to: [29, 14], dur: 6.5, label: '23:10', cast: [{ look: 'arman', x: 28, y: 15, dir: 'down', walk: ['down', 2, 1] }, { look: 'goon', x: 26, y: 15, dir: 'down' }], caps: [['23:10. Dash. Thirty-two deliveries. All of them extra sauce.', 0.4]] },
+    { map: 'xaravgi', from: [29, 14], to: [27, 14], dur: 6.5, label: '01:30', cast: [{ look: 'nezoski', x: 29, y: 16, dir: 'left' }, { look: 'goon', x: 27, y: 16, dir: 'right' }, { look: 'goon', x: 28, y: 17, dir: 'up' }], caps: [['01:30. Nash. Six crates. The streetlights dim when they go past.', 0.4]] },
+    { map: 'xaravgi', from: [27, 15], to: [28, 13], dur: 8, label: '03:40', cast: [{ look: 'giorgio', x: 28, y: 16, dir: 'up' }, { look: 'morello', x: 26, y: 16, dir: 'right' }, { look: 'gioni', x: 28, y: 15, dir: 'down' }], caps: [['03:40. The Landlord himself. Nice suit.', 0.4], ['He takes a brass door handle out of his coat, and gives it to Johnny.', 3.6]] },
+  ],
+};
+
+/** A short film after a chapter ends: two "previously" shots, then what's next. Marmito is put back where he was. */
+export async function playChapterFilm(g: Game, n: number) {
+  const shots = RECAP[n]; if (!shots) return;
+  const keep = { fol: g.follower, map: g.save.map, x: g.player.x, y: g.player.y, dir: g.player.dir, z: g.player.z || 0, time: g.save.time };
+  if (g.drive) return;                                                     // never yank you out of a car
+  g.coop?.playFilm(n);
+  const c: Cine = { t: 0, dur: 1, from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, caps: [], sepia: 0, jail: 0, letter: 0, rain: false, next: false, skip: false };
+  await g.fadeTo(1);
+  g.save.time = Math.floor(g.save.time / 1440) * 1440 + (n === 60 ? 23.5 : 19.5) * 60;          // filmed at dusk
+  g.cine = c;
+  for (const s of shots) {
+    if (c.skip) break;
+    g.loadMap(s.map, RM.x(s.map, s.from[0]), RM.y(s.map, s.from[1]), 'down');
+    g.player.hidden = true; g.follower = null;
+    for (const e of g.world.ents) if (e.id.startsWith('ped')) e.hidden = true;
+    const cast = (s.cast || []).map((m, i) => { const e = makeEnt('cine' + i, RM.x(s.map, m.x), RM.y(s.map, m.y), m.dir, LOOKS[m.look]); g.world.ents.push(e); return e; });
+    Object.assign(c, { t: 0, dur: s.dur, from: tile(s.map, ...s.from), to: tile(s.map, ...s.to), caps: s.caps.map(([text, at]) => ({ text, at })), title: s.title, sub: s.sub, titleAt: s.titleAt ?? 0,
+      label: s.label, sepia: s.sepia ? 1 : 0, jail: 0, next: false, follow: null });
+    (s.cast || []).forEach((m, i) => { if (m.walk) { const [d, k, delay] = m.walk; g.wait(delay).then(() => g.walk(cast[i], d, k, 1.6)); } });
+    await g.fadeTo(0);
+    if (s.title) sfx.play('map');
+    while (c.t < s.dur && !c.next && !c.skip) await g.wait(0.02);
+    await g.fadeTo(1);
+    for (const e of cast) { const i = g.world.ents.indexOf(e); if (i >= 0) g.world.ents.splice(i, 1); }
+  }
+  g.cine = null;
+  g.save.time = keep.time;
+  g.player.hidden = false; g.follower = keep.fol;
+  g.loadMap(keep.map, keep.x, keep.y, keep.dir); (g.ui as any).loc = null;
+  if (keep.z) { g.player.z = g.player.zFrom = keep.z; }
+  await g.fadeTo(0);
+}
+(window as any).__film = playChapterFilm;
+
+HOOKS.film = playChapterFilm;

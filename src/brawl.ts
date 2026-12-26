@@ -1,0 +1,688 @@
+// Real-time street brawls, fought on the map itself (screen-locked like Streets of Rage).
+// Up to two players (P1 keyboard/controller, P2 second controller) or AI crew vs a gang.
+import { box, touchesBody } from './vehicles';
+import { circleRect } from './shapes';
+import { sfx } from './sfx';
+import { T, LW, LH, Dir, DX, DY, Input, input, input2, clamp, pads } from './core';
+import { R, P, mkCanvas, oval, blit, ell } from './gfx';
+import { charSprite, Look } from './sprites';
+import { ARCH, LOOKS, ITEMS, WEAPONS, WeaponDef, Fighter, statOf, gearStats, effectiveness, makeFighter } from './data';
+import type { World, Ent } from './world';
+import { Hi, UI_C, panel, bar, pill, rrect } from './ui';
+
+type Ctl = 'p1' | 'p2' | 'ai' | 'net';   // net = a friend, moved by his own PC (net/fight.ts)
+type State = 'idle' | 'walk' | 'attack' | 'hurt' | 'down' | 'dodge' | 'special' | 'windup' | 'aim' | 'enter';
+export interface Body {
+  id: number; side: 'ally' | 'foe'; f: Fighter; look: Look; name: string; arch: string;
+  x: number; y: number; vx: number; vy: number; dir: Dir;
+  max: number; atk: number; def: number; spd: number; weapon: WeaponDef; ai: 'melee' | 'throw' | 'gun'; effects: Set<string>;
+  state: State; t: number; dur: number; combo: number; comboT: number; hit: Set<number>;
+  inv: number; flash: number; meter: number; cd: number; ctl: Ctl; anim: number;
+  /** a friend's fighter: whose, where he says he is, what he's on */
+  net?: string; rx?: number; ry?: number; mods?: { dmg: number; kb: number; taken: number; haste: number };
+  reviveT: number; gone: boolean; aimX: number; aimY: number; tx: number; ty: number; ent?: Ent; think: number; jumpT?: number;
+}
+interface Proj { x: number; y: number; vx: number; vy: number; dmg: number; kb: number; side: 'ally' | 'foe'; kind: string; life: number; from: Body }
+interface Floater { x: number; y: number; text: string; color: string; t: number }
+export interface BrawlResult { outcome: 'win' | 'lose' | 'run'; foes: Body[]; allies: Body[] }
+
+const SOLID_TILES = new Set(['X', 'W']);
+let nextId = 1;
+
+const ANCH = [0, 2, -2, 3.9, -3.9].flatMap(y => [0, 2, -2, 3.9, -3.9].map(x => [x, y])).sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+export class Brawl {
+  bodies: Body[] = []; proj: Proj[] = []; floaters: Floater[] = [];
+  queue: Fighter[] = []; t = 0; shake = 0; endT = -1; outcome: 'win' | 'lose' | 'run' | null = null;
+  /** out in the open: the area moves with you, life goes on around it, and you can get away */
+  free_ = false; farT = 0; onGlass: ((n: number) => void) | null = null;
+  bx0: number; by0: number; bx1: number; by1: number;
+  resolve!: (r: BrawlResult) => void;
+  banner = 1.2; showHelp = false; checkT = 0.8;
+  /** set by the 3D renderer: game px (+height) -> screen */
+  pj: ((x: number, y: number, h?: number) => { x: number; y: number; z: number }) | null = null;
+  constructor(public world: World, public cam: { x: number; y: number }, public bag: Record<string, number>, public onEat: (id: string) => void, size = { w: LW, h: LH }) {
+    const W = world.w * T, H = world.h * T;
+    // the arena: the screen in 2D; a slightly smaller box in 2.5D so everyone stays in view
+    const ox = (LW - size.w) / 2, oy = (LH - size.h) / 2;
+    this.bx0 = Math.floor(Math.max(0, cam.x + ox) / 8) * 8; this.by0 = Math.floor(Math.max(0, cam.y + oy) / 8) * 8;
+    this.bx1 = Math.min(W, cam.x + ox + size.w); this.by1 = Math.min(H, cam.y + oy + size.h);
+    this.tw = Math.max(1, Math.floor((this.bx1 - this.bx0) / 8)); this.th = Math.max(1, Math.floor((this.by1 - this.by0) / 8));
+  }
+
+  /** online: a friend's fighter was hit or helped up */
+  onNet: ((b: Body, what: 'hit' | 'hurt' | 'up') => void) | null = null;
+  // ---------- setup ----------
+  makeBody(f: Fighter, side: 'ally' | 'foe', x: number, y: number, ctl: Ctl, dir: Dir): Body {
+    const a = ARCH[f.arch], g = gearStats(f);
+    const look = f.look ? LOOKS[f.look] : a.look;
+    const b: Body = {
+      id: nextId++, side, f, look, name: f.name, arch: f.arch, x, y, vx: 0, vy: 0, dir,
+      max: Math.round(statOf(f, 'hp') * (side === 'foe' && a.boss ? a.boss : 1)), atk: statOf(f, 'atk') + g.atk, def: statOf(f, 'def') + g.def, spd: statOf(f, 'spd') + g.spd,
+      weapon: WEAPONS[g.weapon] || WEAPONS.fists, ai: a.ai || 'melee', effects: g.effects,
+      state: 'idle', t: 0, dur: 0, combo: 0, comboT: 0, hit: new Set(), inv: 0, flash: 0, meter: 0, cd: 0.6 + Math.random() * 0.6, ctl, anim: 0,
+      reviveT: 0, gone: false, aimX: 0, aimY: 0, tx: x, ty: y, think: 0,
+    };
+    if (f.hp <= 0) f.hp = 1;
+    if (side === 'foe') f.hp = b.max;
+    this.bodies.push(b);
+    return b;
+  }
+  addAlly(f: Fighter, x: number, y: number, ctl: Ctl, dir: Dir) { return this.makeBody(f, 'ally', x, y, ctl, dir); }
+  addFoe(f: Fighter, at?: { x: number; y: number; ent?: Ent }) {
+    let x: number, y: number, enter = false;
+    if (at) { x = at.x; y = at.y; }
+    else { // walk in from a screen edge
+      const p = this.spawnPoint(); x = p.x; y = p.y; enter = true;
+    }
+    if (this.bodies.some(o => !o.gone && Math.hypot(o.x - x, o.y - y) < 6)) { x += (Math.random() - 0.5) * 18; y += (Math.random() - 0.5) * 12; }   // don't stack on someone
+    if (!this.free(x, y)) { const q = this.nearestFree(x, y); x = q.x; y = q.y; }   // never start inside a wall, a counter or a car
+    const b = this.makeBody(f, 'foe', x, y, 'ai', 'down');
+    if (at?.ent) b.ent = at.ent;
+    if (enter) { b.state = 'enter'; b.t = 0; b.inv = 0.5; }
+    return b;
+  }
+  /** the open street: keep the area the gang can move in centred on you; whoever is left behind has lost you */
+  follow(dt: number) {
+    const me = this.bodies.find(b => b.ctl === 'p1' && !b.gone); if (!me) return; const W = this.world.w * T, H = this.world.h * T, m = 96;
+    if ((me.x - this.bx0 < m && this.bx0 > 0) || (this.bx1 - me.x < m && this.bx1 < W) || (me.y - this.by0 < m && this.by0 > 0) || (this.by1 - me.y < m && this.by1 < H)) {
+      const w = this.bx1 - this.bx0, h = this.by1 - this.by0, x = clamp(me.x - w / 2, 0, Math.max(0, W - w)), y = clamp(me.y - h / 2, 0, Math.max(0, H - h));
+      if (Math.abs(x - this.bx0) > 8 || Math.abs(y - this.by0) > 8) { this.bx0 = Math.floor(x / 8) * 8; this.by0 = Math.floor(y / 8) * 8; this.bx1 = this.bx0 + w; this.by1 = this.by0 + h; this.ok = null; this.fields.clear(); for (const b of this.bodies) if (!b.gone && b !== me && b.ctl !== 'net' && !this.inBox(b.x, b.y)) { if (b.side === 'foe') b.gone = (b as any).lost = true; else { const q = this.nearestFree(me.x - DX[me.dir] * 14, me.y - DY[me.dir] * 14); b.x = q.x; b.y = q.y; } } }
+    }
+    const near = this.alive('foe').some(b => Math.hypot(b.x - me.x, b.y - me.y) < 150); this.farT = near || me.state === 'down' ? 0 : this.farT + dt;
+  }
+  inBox(x: number, y: number) { return x > this.bx0 + 6 && x < this.bx1 - 6 && y > this.by0 + 15 && y < this.by1 - 3; }
+  center() { if (this.free_) { const me = this.bodies.find(b => b.ctl === 'p1'); if (me) return { x: me.x, y: me.y - 5 }; } return { x: (this.bx0 + this.bx1) / 2, y: (this.by0 + this.by1) / 2 }; }
+  // ---- navigation on an 8px grid inside the locked screen (fine enough to slip between two parked cars) ----
+  tw!: number; th!: number;
+  okT = -9; ok: Int8Array | null = null;
+  cx(i: number) { return this.bx0 + (i + 0.5) * 8; } cy(j: number) { return this.by0 + (j + 0.5) * 8; }
+  /** the best place to stand inside each cell (not always its middle: a passage one tile wide is only free along its centre line). Worked out once per map */
+  anchor(i: number, j: number): [number, number] | null {
+    const w = this.world as any, n = this.world.knocked.size; if (!w.anchors || w.anchorsN !== n || w.anchorsK !== this.k3) { w.anchors = new Map(); w.links = new Map(); w.anchorsN = n; w.anchorsK = this.k3; }
+    const x = this.cx(i), y = this.cy(j), k = (Math.round(y / 8 - 0.5)) * 4096 + Math.round(x / 8 - 0.5); let a = w.anchors.get(k);
+    if (a === undefined) { a = null; for (const [dx, dy] of ANCH) if (this.room(x + dx, y + dy)) { a = [x + dx, y + dy]; break; } w.anchors.set(k, a); }
+    return a;
+  }
+  ax(i: number, j: number) { return this.anchor(i, j)?.[0] ?? this.cx(i); } ay(i: number, j: number) { return this.anchor(i, j)?.[1] ?? this.cy(j); }
+  /** can you walk straight from the anchor of one cell to its neighbour's? */
+  link(i: number, j: number, a: number, b: number) {
+    const w = this.world as any, p = this.anchor(i, j), q = this.anchor(a, b); if (!p || !q) return false; const k = `${Math.round(p[0] * 2)},${Math.round(p[1] * 2)},${a - i},${b - j}`; let l = w.links.get(k);
+    if (l === undefined) { l = this.room((p[0] * 2 + q[0]) / 3, (p[1] * 2 + q[1]) / 3) && this.room((p[0] + q[0] * 2) / 3, (p[1] + q[1] * 2) / 3); w.links.set(k, l); } return l as boolean;
+  }
+  cell(x: number, y: number): [number, number] { return [clamp(Math.floor((x - this.bx0) / 8), 0, this.tw - 1), clamp(Math.floor((y - this.by0) / 8), 0, this.th - 1)]; }
+  cellOk(i: number, j: number) {
+    if (i < 0 || j < 0 || i >= this.tw || j >= this.th) return false;
+    if (!this.ok || this.t - this.okT > (this.free_ ? 1.6 : 0.7)) { this.ok = new Int8Array(this.tw * this.th).fill(-1); this.okT = this.t; }
+    const k = j * this.tw + i; if (this.ok[k] < 0) this.ok[k] = this.anchor(i, j) && this.free(this.ax(i, j), this.ay(i, j)) ? 1 : 0; return this.ok[k] === 1;
+  }
+  /** nearest free cell to a point (its own if possible) */
+  near(x: number, y: number): [number, number] | null { const [a, b] = this.cell(x, y); for (let r = 0; r < 5; r++) { let best: [number, number] | null = null, bd = 1e9; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && this.cellOk(a + i, b + j)) { const d = Math.hypot(this.ax(a + i, b + j) - x, this.ay(a + i, b + j) - y); if (d < bd) { bd = d; best = [a + i, b + j]; } } if (best) return best; } return null; }
+  fields = new Map<number, { t: number; d: Int16Array; n: number }>();
+  /** steps to (x, y) from everywhere it can be reached; n = how many cells that is */
+  field(x: number, y: number) {
+    const c0 = this.near(x, y), key = c0 ? c0[1] * 1000 + c0[0] : -1, c = this.fields.get(key);
+    if (c && this.t - c.t < (this.free_ ? 1.2 : 0.6)) return c;
+    const d = new Int16Array(this.tw * this.th).fill(-1), q: number[] = []; if (c0) { d[c0[1] * this.tw + c0[0]] = 0; q.push(c0[0], c0[1]); }
+    for (let i = 0; i < q.length; i += 2) {
+      const a = q[i], b = q[i + 1], v = d[b * this.tw + a]; if (this.free_ && v > 34) break;
+      for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = a + ax, ny = b + ay; if (!this.cellOk(nx, ny)) continue; const k = ny * this.tw + nx; if (d[k] >= 0 || !this.link(a, b, nx, ny)) continue; d[k] = v + 1; q.push(nx, ny); }
+    }
+    const o = { t: this.t, d, n: q.length / 2 }; if (this.fields.size > 40) this.fields.clear(); this.fields.set(key, o); return o;
+  }
+  reach(b: { x: number; y: number }, x: number, y: number) { const c = this.near(b.x, b.y); return c ? this.field(x, y).d[c[1] * this.tw + c[0]] : -1; }
+  /** nobody may be walled in: put the players in the roomiest part of the arena and any gang member who can't get to them where he can */
+  untangle() {
+    const me = this.bodies.find(b => b.side === 'ally' && b.ctl === 'p1' && !b.gone) || this.bodies.find(b => b.side === 'ally' && !b.gone); if (!me) return;
+    let best: { n: number; i: number; j: number } | null = null; const total = this.tw * this.th, seen = new Uint8Array(total), here = this.field(me.x, me.y);
+    if (here.n < 60) {
+      for (let j = 0; j < this.th; j++) for (let i = 0; i < this.tw; i++) { if (seen[j * this.tw + i] || !this.cellOk(i, j)) continue; const f = this.field(this.ax(i, j), this.ay(i, j)); for (let k = 0; k < total; k++) if (f.d[k] >= 0) seen[k] = 1; if (!best || f.n > best.n) best = { n: f.n, i, j }; }
+      if (best && best.n > here.n * 1.5) { const f = this.field(this.ax(best.i, best.j), this.ay(best.i, best.j)); let bk = -1, bd = 1e9; for (let k = 0; k < total; k++) if (f.d[k] >= 0) { const i = k % this.tw, jj = (k - i) / this.tw, q = Math.hypot(this.ax(i, jj) - me.x, this.ay(i, jj) - me.y); if (q < bd) { bd = q; bk = k; } } if (bk >= 0) { const i = bk % this.tw, jj = (bk - i) / this.tw; this.put(me, this.ax(i, jj), this.ay(i, jj)); me.inv = Math.max(me.inv, 0.6); } }
+    }
+    for (const b of this.bodies) { if (b === me || b.gone || b.state === 'down' || b.ctl === 'net') continue; if (this.reach(b, me.x, me.y) >= 0) continue; const sp = this.spawnPoint(); b.x = sp.x; b.y = sp.y; b.vx = b.vy = 0; b.state = 'enter'; b.t = 0; b.inv = 0.4; }
+  }
+  clearLine(x0: number, y0: number, x1: number, y1: number) {
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 4);
+    for (let i = 1; i < n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (this.solidAt(x, y + (this.k3 < 1 ? 3.5 : 6))) return false; }
+    return true;
+  }
+  /** can a body actually walk this straight line? (same footprint as moving) */
+  walkClear(x0: number, y0: number, x1: number, y1: number) {
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3);
+    for (let i = 1; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (!this.free(x, y)) return false; }
+    return true;
+  }
+  /** someone walking but not getting anywhere (caught on a corner): slide sideways along the obstacle for a moment */
+  unstick(b: Body, st: { x: number; y: number }, dt: number) {
+    const u = b as any;
+    if (u.slideT > 0) { u.slideT -= dt; return { x: st.x * 0.3 + u.slide.x, y: st.y * 0.3 + u.slide.y }; }
+    const moved = Math.hypot(b.x - (u.lastX ?? b.x), b.y - (u.lastY ?? b.y));
+    u.stuckT = moved < 0.15 ? (u.stuckT || 0) + dt : 0; u.lastX = b.x; u.lastY = b.y;
+    if (u.stuckT > 0.35) {
+      u.stuckT = 0; u.slideT = 0.45;
+      // try both sides and pick the one that's free
+      const side = [{ x: -st.y, y: st.x }, { x: st.y, y: -st.x }].sort(() => Math.random() - 0.5);
+      u.slide = side.find(q => this.free(b.x + q.x * 6, b.y + q.y * 6)) || { x: -st.x, y: -st.y };
+      return u.slide;
+    }
+    return st;
+  }
+  /** direction to walk from b toward (x,y), going around obstacles */
+  steer(b: Body, x: number, y: number) {
+    const to = (gx: number, gy: number) => { const dx = gx - b.x, dy = gy - b.y, d = Math.hypot(dx, dy) || 1; return { x: dx / d, y: dy / d }; };
+    if (this.walkClear(b.x, b.y, x, y)) return to(x, y);
+    const f = this.field(x, y).d, c = this.near(b.x, b.y); if (!c || f[c[1] * this.tw + c[0]] < 0) return to(x, y);
+    // follow the route a few cells ahead and head for the furthest one in plain view (no zig-zag along the grid)
+    let [i, j] = c, best: [number, number] | null = null;
+    for (let n = 0; n < 9; n++) {
+      if (this.walkClear(b.x, b.y, this.ax(i, j), this.ay(i, j))) { if (Math.hypot(this.ax(i, j) - b.x, this.ay(i, j) - b.y) > 2 || n > 0) best = [i, j]; } else if (n > 1) break;
+      let nv = f[j * this.tw + i], ni = i, nj = j; for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + ax, e = j + ay; if (a < 0 || e < 0 || a >= this.tw || e >= this.th) continue; const v = f[e * this.tw + a]; if (v >= 0 && v < nv && this.link(i, j, a, e)) { nv = v; ni = a; nj = e; } }
+      if (ni === i && nj === j) break; i = ni; j = nj;
+    }
+    return best ? to(this.ax(best[0], best[1]), this.ay(best[0], best[1])) : to(this.ax(c[0], c[1]), this.ay(c[0], c[1]));
+  }
+  spawnPoint() {
+    const a = this.bodies.find(b => b.side === 'ally' && !b.gone);
+    if (a) {
+      const f = this.field(a.x, a.y).d, cand: [number, number, number][] = [];
+      for (let j = 0; j < this.th; j++) for (let i = 0; i < this.tw; i++) { const v = f[j * this.tw + i]; if (v < 5 || (this.free_ && (v < 9 || v > 17))) continue; cand.push([i, j, v - Math.min(i, j, this.tw - 1 - i, this.th - 1 - j) * 2]); }
+      cand.sort((p, q) => q[2] - p[2]);
+      const pickFrom = cand.slice(0, Math.max(6, Math.floor(cand.length / 4)));
+      if (pickFrom.length) { const c = pickFrom[Math.floor(Math.random() * pickFrom.length)]; return { x: this.ax(c[0], c[1]), y: this.ay(c[0], c[1]) }; }
+      return this.nearestFree(a.x + (Math.random() - 0.5) * 50, a.y + (Math.random() - 0.5) * 30);
+    }
+    const c = this.center(); return this.nearestFree(c.x + 30, c.y);
+  }
+  queueFoes(fs: Fighter[], first: number) {
+    fs.forEach((f, i) => { if (i < first) this.addFoe(f); else this.queue.push(f); });
+  }
+
+  /** real people on our side. Enemies stand up to all of them: more health, and more of them attack at once */
+  players = 1;
+  static tough = [1, 1, 1.9, 2.6]; static pace = [1, 1, 1.5, 2];
+  crowd(n: number) {
+    n = Math.max(1, Math.min(3, n)); const k = Brawl.tough[n] / Brawl.tough[this.players]; this.players = n; if (k === 1) return;
+    for (const o of this.bodies) if (o.side === 'foe' && !o.gone && o.state !== 'down') { o.max = Math.max(1, Math.round(o.max * k)); o.f.hp = Math.max(1, Math.round(o.f.hp * k)); }
+  }
+  run(): Promise<BrawlResult> { return new Promise(r => (this.resolve = r)); }
+
+  // ---------- collision ----------
+  /** what stops a bullet or a card: walls, cars, tall things (they fly over hedges, benches and fences) */
+  solidAt(px: number, py: number) {
+    const w = this.world, tx = Math.floor(px / T), ty = Math.floor(py / T);
+    if (tx < 0 || ty < 0 || tx >= w.w || ty >= w.h) return true;
+    if (w.full[ty * w.w + tx] || SOLID_TILES.has(w.def.ground[ty][tx])) return true;
+    for (const s of w.shapeAt[ty * w.w + tx]) if (s.tall && !w.knocked.has(s.tiles[0]) && px > s.x0 && px < s.x1 && py > s.y0 && py < s.y1) return true;
+    for (const c of w.activeCars()) if (px >= c.x && px < c.x + c.w && py >= c.y && py < c.y + c.h) return true;
+    for (const v of w.vehicles) if (v.kind === 'car' && touchesBody(v, px, py, 1)) return true;
+    return false;
+  }
+  free(x: number, y: number) {
+    if (x < this.bx0 + 5 || x > this.bx1 - 5 || y < this.by0 + 14 || y > this.by1 - 2) return false;
+    if (!this.room(x, y)) return false; const w = this.world, fy = y + (this.k3 < 1 ? -4.5 : 1), r = this.k3 < 1 ? 4.4 : 4.5;
+    for (const v of w.vehicles) if (touchesBody(v, x, fy, r)) return false;
+    for (const c of w.activeCars()) if (circleRect(x, fy, r, c.x, c.y, c.x + c.w, c.y + c.h)) return false;
+    for (const e of w.ents) if (!e.hidden && (e.px + 8 - x) ** 2 + (e.py + 8.5 - fy) ** 2 < 42) return false;
+    return true;
+  }
+  /** room for a whole body here, arms and all, next to walls, props and flower pots (b.y is 4.5px below the feet you see: that's where walls have to be checked) */
+  room(x: number, y: number) {
+    const w = this.world, fy = y + (this.k3 < 1 ? -4.5 : 1); if (this.k3 >= 1) return !w.hits(x, fy, 4.5, false); if (w.bulky(x, fy, 6.6)) return false;
+    for (const d of w.decor) if ((d.x - x) ** 2 + (d.y - fy) ** 2 < (d.r + 3.6) ** 2) return false; return true;
+  }
+  /** move somebody without the picture jumping: what you see glides over (see ox, oy in the renderer) */
+  put(b: Body, x: number, y: number) { const q = b as any, d = Math.hypot(x - b.x, y - b.y); if (d < 40) { q.ox = (q.ox || 0) + b.x - x; q.oy = (q.oy || 0) + b.y - y; } else { q.ox = q.oy = 0; } b.x = x; b.y = y; }
+  /** nearest free spot to (x, y) inside the arena (spiral search) */
+  nearestFree(x: number, y: number) {
+    x = Math.max(this.bx0 + 6, Math.min(this.bx1 - 6, x)); y = Math.max(this.by0 + 15, Math.min(this.by1 - 3, y));
+    if (this.free(x, y)) return { x, y };
+    const me = this.bodies.find(b => b.ctl === 'p1' && !b.gone), ok = (px: number, py: number) => { if (!me || Math.hypot(me.x - x, me.y - y) < 1) return true; const q = this.near(px, py); return !!q && this.field(me.x, me.y).d[q[1] * this.tw + q[0]] >= 0; };   // on your side of the wall, not behind it
+    for (let r = 2; r < 60; r += 2) for (let a = 0; a < 20; a++) { const px = x + Math.cos(a / 20 * Math.PI * 2) * r, py = y + Math.sin(a / 20 * Math.PI * 2) * r; if (this.free(px, py) && ok(px, py)) return { x: px, y: py }; }
+    for (let r = 3; r < 130; r += 3) for (let a = 0; a < 20; a++) { const px = x + Math.cos(a / 20 * Math.PI * 2) * r, py = y + Math.sin(a / 20 * Math.PI * 2) * r; if (this.free(px, py)) return { x: px, y: py }; }
+    return { x: (this.bx0 + this.bx1) / 2, y: (this.by0 + this.by1) / 2 };
+  }
+  /** at the start (and whenever someone ends up inside a prop or outside the arena): put them back on free ground */
+  settle() { for (const b of this.bodies) if (!b.gone && !this.free(b.x, b.y)) { const q = this.nearestFree(b.x, b.y); this.put(b, q.x, q.y); } this.ok = null; this.fields.clear(); this.untangle(); }
+  move(b: Body, dx: number, dy: number) {
+    if (!this.free(b.x, b.y)) {   // a car rolled up, somebody stepped in: out of it, a little each frame
+      const q = this.nearestFree(b.x, b.y), d = Math.hypot(q.x - b.x, q.y - b.y), k = Math.min(1, 2.2 / (d || 1)); if (d > 40 || !this.room(b.x, b.y)) this.put(b, q.x, q.y); else { b.x += (q.x - b.x) * k; b.y += (q.y - b.y) * k; } return; }
+    // in steps of at most 2.5px, so a hard knockback or a dodge can never jump over (or into) a wall, a fence or a car
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2.5)), sx = dx / n, sy = dy / n;
+    let bx = false, by = false;
+    for (let i = 0; i < n; i++) {
+      if (sx && !bx) { if (this.free(b.x + sx, b.y)) b.x += sx; else { bx = true; b.vx = 0; } }
+      if (sy && !by) { if (this.free(b.x, b.y + sy)) b.y += sy; else { by = true; b.vy = 0; } }
+      if ((bx || !sx) && (by || !sy)) break;
+    }
+  }
+
+  // ---------- combat helpers ----------
+  alive(side: 'ally' | 'foe') { return this.bodies.filter(b => b.side === side && b.state !== 'down' && !b.gone); }
+  nearest(b: Body, side: 'ally' | 'foe') {
+    let best: Body | null = null, bd = 1e9;
+    for (const o of this.alive(side)) { const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < bd) { bd = d; best = o; } }
+    return best;
+  }
+  faceTo(b: Body, x: number, y: number) {
+    const dx = x - b.x, dy = y - b.y;
+    b.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  }
+  startAttack(b: Body) {
+    if (b.comboT > 0 && b.combo < 3) b.combo++; else b.combo = 1;
+    b.state = 'attack'; b.t = 0; b.dur = b.weapon.dur * (b.combo === 3 ? 1.35 : 1) * (b.ctl !== 'ai' && b.side === 'ally' ? this.on(b).haste : 1); b.hit.clear(); b.comboT = 0;
+  }
+  /** what the players are on: damage dealt, knockback, damage taken, attack-speed multipliers */
+  mods: () => { dmg: number; kb: number; taken: number; haste: number; crew?: number } = () => ({ dmg: 1, kb: 1, taken: 1, haste: 1 });
+  on(b: Body) { return b.mods || this.mods(); }
+  /** hit-box scale: the 3D bodies are much slimmer than the 20px 2D sprites, so reaches shrink to match what you see */
+  k3 = 1;
+  rch(b: Body) { return b.weapon.reach * this.k3; }
+  damage(att: Body, def: Body, base: number, kb: number, fromX: number, fromY: number) {
+    if (def.inv > 0 || def.state === 'down' || def.gone) return;
+    { const m = this.mods(); if (att.side === 'ally') base *= m.crew || 1; if (att.ctl !== 'ai' && att.side === 'ally') { base *= this.on(att).dmg; kb *= this.on(att).kb; } else if (def.ctl !== 'ai' && def.side === 'ally') base *= this.on(def).taken; }
+    const eff = effectiveness(ARCH[att.arch].type, ARCH[def.arch].type);
+    const mult = eff > 1 ? 1.25 : eff < 1 ? 0.8 : 1;
+    const crit = Math.random() < (att.effects.has('crit') ? 0.18 : 0.06); if (def.effects.has('tough')) base *= 0.85;
+    const lv = 1 + att.f.level * 0.05;
+    let dmg = Math.max(1, Math.round(base * lv * (att.atk / (att.atk + def.def)) * 2 * mult * (crit ? 1.5 : 1) * (0.85 + Math.random() * 0.3)));
+    if ((def as any).open > 0) dmg = Math.round(dmg * 1.9);
+    def.f.hp = Math.max(0, def.f.hp - dmg);
+    if (def.effects.has('thorns') && att.f.hp > 1) { const back = Math.min(att.f.hp - 1, Math.max(1, Math.round(dmg * 0.2))); att.f.hp -= back; this.floaters.push({ x: att.x, y: att.y - 26, text: String(back), color: '#c8d0dc', t: 0.6 }); }
+    if (att.effects.has('vamp') && att.f.hp < att.max) att.f.hp = Math.min(att.max, att.f.hp + Math.max(1, Math.round(dmg * 0.12)));
+    def.flash = 0.15; def.inv = 0.14; sfx.play('hit');
+    const ang = Math.atan2(def.y - fromY, def.x - fromX);
+    def.vx = Math.cos(ang) * 55 * kb; def.vy = Math.sin(ang) * 55 * kb;
+    att.meter = Math.min(100, att.meter + (att.effects.has('meter') ? 16 : 8)); def.meter = Math.min(100, def.meter + 5);
+    this.floaters.push({ x: def.x, y: def.y - 22, text: String(dmg) + (crit ? '!' : ''), color: def.side === 'foe' ? (crit ? '#ffd23a' : '#ffffff') : '#ff7a6a', t: 0.7 });
+    this.shake = Math.max(this.shake, crit || kb > 1.5 ? 0.18 : 0.08);
+    if (def.f.hp <= 0) { def.state = 'down'; def.t = 0; def.vx *= 1.6; def.vy *= 1.6; (def as any).lay = this.world.layAngle(def.x, def.y - 4.5, ang + Math.PI); }
+    else if (def.state !== 'attack' || kb > 1.3) { def.state = 'hurt'; def.t = 0; def.dur = 0.22 + 0.06 * kb; }
+    if (def.ctl === 'net') this.onNet?.(def, def.state === 'hurt' ? 'hurt' : 'hit');
+  }
+  throwProj(b: Body, tx: number, ty: number) {
+    const kind = b.weapon.proj || 'card';
+    const sp = kind === 'bullet' ? 230 : kind === 'spray' ? 90 : 140;
+    const ang = Math.atan2(ty - (b.y - 8), tx - b.x);
+    this.proj.push({ x: b.x + Math.cos(ang) * 8, y: b.y - 8 + Math.sin(ang) * 8, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, dmg: b.weapon.dmg, kb: b.weapon.kb, side: b.side, kind, life: kind === 'spray' ? 0.5 : 2, from: b });
+  }
+
+  // ---------- update ----------
+  update(dt: number) {
+    for (const b of this.bodies as any[]) if (b.ox || b.oy) { const k = Math.exp(-dt * 11); b.ox = Math.abs(b.ox * k) < 0.05 ? 0 : b.ox * k; b.oy = Math.abs(b.oy * k) < 0.05 ? 0 : b.oy * k; }
+    this.t += dt; this.banner = Math.max(0, this.banner - dt); this.shake = Math.max(0, this.shake - dt);
+    for (const f of this.floaters) { f.t -= dt; f.y -= dt * 18; }
+    this.floaters = this.floaters.filter(f => f.t > 0);
+    if (this.endT >= 0) {
+      this.endT -= dt;
+      for (const b of this.bodies) this.physics(b, dt);
+      if (this.endT < 0) this.resolve({ outcome: this.outcome!, foes: this.bodies.filter(b => b.side === 'foe'), allies: this.bodies.filter(b => b.side === 'ally') });
+      return;
+    }
+    if ((this.checkT -= dt) <= 0) { this.checkT = this.free_ ? 2.5 : 0.8; if (!this.free_ || this.alive('foe').some(b => { const me = this.bodies.find(q => q.ctl === 'p1'); return !!me && Math.hypot(b.x - me.x, b.y - me.y) < 120; })) this.untangle(); }
+    if (this.free_) this.follow(dt);
+    const engaged = this.bodies.filter(b => b.side === 'foe' && (b.state === 'windup' || b.state === 'attack' || b.state === 'aim')).length;
+    let tokens = 1 + this.players - engaged;   // each player more, one enemy more dares to attack
+    for (const b of this.bodies) {
+      if (b.gone) continue;
+      if (b.jumpT && b.jumpT > 0) b.jumpT = Math.max(0, b.jumpT - dt);
+      if ((b as any).open > 0) (b as any).open -= dt;
+      b.anim += dt; b.inv = Math.max(0, b.inv - dt); b.flash = Math.max(0, b.flash - dt); b.cd -= b.side === 'foe' ? dt * Brawl.pace[this.players] : dt; b.comboT = Math.max(0, b.comboT - dt);
+      b.t += dt;
+      if (b.state === 'down') {
+        if (b.side === 'foe' && b.t > 1.1) b.gone = true;
+        if (b.side === 'ally') this.reviveCheck(b, dt);
+        { const x = b.x, y = b.y; this.physics(b, dt); if (this.k3 < 1 && Math.hypot(b.x - x, b.y - y) > 0.05) (b as any).lay = this.world.layAngle(b.x, b.y - 4.5, (b as any).lay ?? 0); } continue;
+      }
+      if (b.state === 'hurt') { if (b.t >= b.dur) b.state = 'idle'; this.physics(b, dt); continue; }
+      if (b.state === 'enter') { const tg = this.nearest(b, 'ally'); if (tg) this.faceTo(b, tg.x, tg.y); if (b.t >= 0.45) b.state = 'idle'; continue; }
+      if (b.state === 'attack') {
+        const k = b.t / b.dur;
+        if (k > 0.3 && k < 0.75) this.meleeHits(b);
+        if (b.t >= b.dur) { b.state = 'idle'; b.comboT = 0.32; if (b.side === 'foe') b.cd = (b.ai === 'melee' ? 0.9 : 1.2) + Math.random() * 0.8; }
+        this.physics(b, dt); continue;
+      }
+      if (b.state === 'special') {
+        if (b.t > 0.15 && b.t < 0.45) for (const o of this.bodies) if (o.side !== b.side && !b.hit.has(o.id) && Math.hypot(o.x - b.x, o.y - b.y) < 30 * this.k3) { b.hit.add(o.id); this.damage(b, o, b.weapon.dmg * 2.2 + 6, 2.2, b.x, b.y); }
+        b.dir = (['down', 'left', 'up', 'right'] as Dir[])[Math.floor(b.t * 16) % 4];
+        if (b.t >= 0.55) b.state = 'idle';
+        continue;
+      }
+      if (b.state === 'dodge') {
+        this.move(b, b.vx * dt, b.vy * dt);
+        if (b.t >= 0.42) { b.state = 'idle'; b.vx = b.vy = 0; }
+        continue;
+      }
+      if (b.state === 'windup') {
+        if (b.t >= b.dur) {
+          if (b.ai === 'throw') { const tg = this.nearest(b, b.side === 'foe' ? 'ally' : 'foe'); if (tg) this.throwProj(b, tg.x, tg.y - 8); b.state = 'idle'; b.cd = 1.4 + Math.random(); }
+          else this.startAttack(b);
+        }
+        continue;
+      }
+      if (b.state === 'aim') {
+        const tg = this.nearest(b, 'ally');
+        if (tg && b.t < b.dur - 0.18) { b.aimX = tg.x; b.aimY = tg.y - 8; this.faceTo(b, tg.x, tg.y); }
+        if (b.t >= b.dur) { this.throwProj(b, b.aimX, b.aimY); b.state = 'idle'; b.cd = 1.8 + Math.random() * 0.8; this.shake = 0.1; }
+        continue;
+      }
+      if (b.ctl === 'net') { this.physics(b, dt); continue; }
+      // idle / walk: control
+      if (b.ctl === 'ai') {
+        const px = b.x, py = b.y;
+        tokens = this.aiThink(b, dt, tokens);
+        // safety net: an AI that keeps "walking" but stays within a few pixels (stuck, or jittering in a
+        // corner behind furniture) is put back into play at a reachable spot
+        const st = b as Body & { ax?: number; ay?: number };
+        if (st.ax === undefined || Math.hypot(b.x - st.ax, b.y - (st.ay ?? b.y)) > 8 || b.state !== 'walk') { st.ax = b.x; st.ay = b.y; b.reviveT = 0; }
+        else b.reviveT += dt;
+        void px; void py;
+        if (b.reviveT > 3.5) { const sp = this.spawnPoint(); b.x = sp.x; b.y = sp.y; st.ax = sp.x; st.ay = sp.y; b.reviveT = 0; b.state = 'enter'; b.t = 0; }
+      }
+      else this.playerControl(b, b.ctl === 'p1' ? input : input2, dt);
+      this.physics(b, dt);
+    }
+    for (const b of this.bodies) if (b.ctl === 'net' && !b.gone && b.rx !== undefined && !['hurt', 'down', 'enter'].includes(b.state)) { const k = Math.min(1, dt * 20); b.x += (b.rx - b.x) * k; b.y += (b.ry! - b.y) * k; }   // where he says he is
+    this.updateProj(dt);
+    // keep bodies from stacking
+    for (const a of this.bodies) for (const b of this.bodies) {
+      if (a === b || a.gone || b.gone || a.state === 'down' || b.state === 'down') continue;
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      const sep = this.k3 < 1 ? 7 : 10;
+      if (d > 0 && d < sep) { const p = (sep - d) / 2; if (a.ctl !== 'net') this.move(a, -dx / d * p, -dy / d * p); if (b.ctl !== 'net') this.move(b, dx / d * p, dy / d * p); }
+    }
+    // reinforcements
+    if (this.queue.length && this.alive('foe').length < 3) { const q = this.addFoe(this.queue.shift()!), k = Brawl.tough[this.players]; q.max = Math.round(q.max * k); q.f.hp = q.max; }
+    // end conditions
+    if (this.free_ && this.endT < 0 && this.alive('ally').length && (this.farT > 2.2 || (this.farT > 0 && !this.alive('foe').length && !this.queue.length && this.bodies.some(b => (b as any).lost)))) { this.outcome = 'run'; this.endT = 0.05; return; }
+    if (!this.alive('foe').length && !this.queue.length && this.bodies.every(b => b.side !== 'foe' || b.gone || b.state === 'down')) { this.outcome = 'win'; this.endT = this.free_ ? 0.9 : 1.6; }
+    else if (!this.alive('ally').length) { this.outcome = 'lose'; this.endT = 1.6; }
+  }
+  physics(b: Body, dt: number) {
+    if (Math.abs(b.vx) > 1 || Math.abs(b.vy) > 1) { this.move(b, b.vx * dt, b.vy * dt); const fr = Math.exp(-9 * dt); b.vx *= fr; b.vy *= fr; }
+    else { b.vx = 0; b.vy = 0; }
+  }
+  reviveCheck(b: Body, dt: number) {
+    const helper = this.alive('ally').find(o => Math.hypot(o.x - b.x, o.y - b.y) < 22);
+    if (helper) { b.reviveT += dt; if (b.reviveT > 1.6) { b.state = 'idle'; b.f.hp = Math.ceil(b.max * 0.35); b.inv = 1; b.reviveT = 0; this.floaters.push({ x: b.x, y: b.y - 22, text: 'BACK UP!', color: '#7aff7a', t: 1 }); if (b.ctl === 'net') { b.rx = b.x; b.ry = b.y; this.onNet?.(b, 'up'); } } }
+    else b.reviveT = Math.max(0, b.reviveT - dt);
+  }
+  /** a hit lands only if the target is in front, within the weapon's reach (fist, blade or swing) and roughly in line */
+  meleeHits(b: Body) {
+    const far = b.ctl === 'net' ? 2 : 0, r = this.rch(b) + far, fx = DX[b.dir], fy = DY[b.dir], t3 = this.k3 < 1;
+    const swing = b.weapon.kind === 'club' || b.weapon.kind === 'chain' || b.weapon.kind === 'bottle';
+    const maxF = r + (t3 ? 0.5 : 5), maxL = (t3 ? 5.5 : 10) * (swing ? 1.35 : 1);
+    for (const o of this.bodies) {
+      if (o.side === b.side || b.hit.has(o.id) || o.gone || o.state === 'down') continue;
+      const dx = o.x - b.x, dy = o.y - b.y, fwd = dx * fx + dy * fy, lat = Math.abs(dx * fy - dy * fx);
+      // somebody close on the diagonal counts too: otherwise two people standing still can miss each other forever
+      // 2D sprites are chunky, so the flat fallback keeps its original, more generous box
+      const cx = b.x + fx * r * 0.65, cy = b.y + fy * r * 0.65, hw = (fy === 0 ? r * 0.6 : r * 0.7) + 5, hh = (fx === 0 ? r * 0.6 : 10) + 7;
+      const inBox = t3 ? (fwd > -2 && fwd < maxF && lat < maxL || fwd > 0 && lat <= fwd * 1.05 && Math.hypot(dx, dy) < maxF) : (Math.abs(o.x - cx) < hw && Math.abs(o.y - cy) < hh);
+      if (inBox) {
+        b.hit.add(o.id);
+        const fin = b.combo === 3;
+        this.damage(b, o, b.weapon.dmg * (fin ? 1.4 : 1), b.weapon.kb * (fin ? 2.2 : 1), b.x, b.y);
+      }
+    }
+  }
+  playerControl(b: Body, inp: Input, dt: number) {
+    const v = inp.vec();
+    const sprint = this.free_ && b.cd < 0.25 && (inp.isHeld('b') || inp.isHeld('run')), sp = (62 + b.spd * 0.9) * (sprint ? 1.35 : 1);
+    if (inp.hit('a')) { if (v.x || v.y) this.faceVec(b, v); this.startAttack(b); return; }
+    if (inp.hit('jump') && !(b.jumpT && b.jumpT > 0)) { b.jumpT = 0.5; b.inv = Math.max(b.inv, 0.42); sfx.play('jump'); }
+    if (inp.hit('b') && b.cd <= 0) {
+      const d = (v.x || v.y) ? v : { x: DX[b.dir], y: DY[b.dir] }; const n = Math.hypot(d.x, d.y) || 1;
+      b.state = 'dodge'; b.t = 0; b.dur = 0.42; b.vx = d.x / n * 140; b.vy = d.y / n * 140; b.inv = b.effects.has('dodge') ? 0.45 : 0.32; b.cd = 0.55; if (v.x || v.y) this.faceVec(b, v); sfx.play('jump'); return;
+    }
+    if (b.ctl === 'p1' && (inp.hit('inv') || inp.hit('map'))) this.glass(b);
+    if (inp.hit('x') && b.meter < 100) { if (v.x || v.y) this.faceVec(b, v); this.startAttack(b); return; }   // C hits, like in the street, until the special is ready
+    if (inp.hit('x') && b.meter >= 100) { b.state = 'special'; b.t = 0; b.meter = 0; b.hit.clear(); this.shake = 0.15; return; }
+    if (inp.hit('y')) this.eat(b);
+    if (v.x || v.y) {
+      const n = Math.hypot(v.x, v.y);
+      this.move(b, v.x / n * sp * dt, v.y / n * sp * dt);
+      const d = inp.dir(); if (d) b.dir = d; (b as any).ang = Math.atan2(v.y, v.x);
+      b.state = 'walk'; (b as any).fast = sprint;
+    } else b.state = 'idle';
+  }
+  faceVec(b: Body, v: { x: number; y: number }) { b.dir = Math.abs(v.x) >= Math.abs(v.y) ? (v.x > 0 ? 'right' : 'left') : (v.y > 0 ? 'down' : 'up'); }
+  /** a crystal from the other side, smashed on the ground: everybody close loses their guard. Bosses too: that's what it's for */
+  glass(b: Body) {
+    const id = ['moonglass', 'dreamglass'].find(k => (this.bag[k] || 0) > 0); if (!id) { this.floaters.push({ x: b.x, y: b.y - 24, text: 'NO CRYSTALS', color: '#ff7a6a', t: 0.8 }); return; }
+    const near = this.alive('foe').filter(o => Math.hypot(o.x - b.x, o.y - b.y) < 80); if (!near.length) { this.floaters.push({ x: b.x, y: b.y - 24, text: 'TOO FAR', color: '#ff7a6a', t: 0.8 }); return; }
+    this.bag[id]--; this.onEat(id); this.shake = 0.25; sfx.play('whisper'); sfx.play('hit'); this.onGlass?.(b.x);
+    for (const o of near) { const q = o as any; q.open = 7; o.state = 'hurt'; o.t = 0; o.dur = 1.6; o.flash = 0.3; o.vx = o.vy = 0; this.floaters.push({ x: o.x, y: o.y - 26, text: 'GUARD BROKEN', color: '#8affff', t: 1.3 }); }
+  }
+  eat(b: Body) {
+    const food = Object.keys(this.bag).filter(k => (this.bag[k] || 0) > 0 && ITEMS[k]?.heal && ITEMS[k].brawl !== false && !ITEMS[k].party).sort((a, c) => ITEMS[a].heal! - ITEMS[c].heal!);
+    const miss = b.max - b.f.hp, id = food.find(k => ITEMS[k].heal! >= miss) || food[food.length - 1];
+    if (!id) { this.floaters.push({ x: b.x, y: b.y - 24, text: 'NO FOOD', color: '#ff7a6a', t: 0.8 }); return; }
+    if (b.f.hp >= b.max) return;
+    this.bag[id]--; this.onEat(id);
+    const h = ITEMS[id].heal!; b.f.hp = Math.min(b.max, b.f.hp + h);
+    this.floaters.push({ x: b.x, y: b.y - 24, text: '+' + h, color: '#7aff7a', t: 0.9 });
+  }
+  aiThink(b: Body, dt: number, tokens: number): number {
+    const enemySide = b.side === 'foe' ? 'ally' : 'foe';
+    const tg = this.nearest(b, enemySide);
+    if (!tg) { b.state = 'idle'; return tokens; }
+    const dx = tg.x - b.x, dy = tg.y - b.y, d = Math.hypot(dx, dy) || 1;
+    const sp = (b.side === 'ally' ? 58 : 40) + b.spd * 0.6;
+    b.think -= dt;
+    if (b.ai === 'melee') {
+      const t3 = this.k3 < 1, reach = this.rch(b) + (t3 ? 0 : 4);
+      // line up horizontally-ish with the target, like a beat-'em-up
+      const wantX = tg.x - Math.sign(dx || 1) * (reach - 2), wantY = tg.y;
+      const ex = wantX - b.x, ey = wantY - b.y, ed = Math.hypot(ex, ey);
+      const inRange = Math.abs(dx) < reach + (t3 ? 0.3 : 4) && Math.abs(dy) < (t3 ? 4 : 9) || d < reach;
+      if (inRange && b.cd <= 0 && (b.side === 'ally' || tokens > 0)) {
+        this.faceTo(b, tg.x, tg.y);
+        if (b.side === 'foe') { tokens--; b.state = 'windup'; b.t = 0; b.dur = (ARCH[b.arch].type === 'MUSCLE' ? 0.38 : 0.24) + (tg.ctl === 'net' ? 0.1 : 0); }
+        else { this.startAttack(b); b.cd = 0.25 + Math.random() * 0.3; }
+        return tokens;
+      }
+      if (ed > (t3 ? 1 : 3) && !(inRange && b.cd > 0)) {   // (stopping earlier than that is stopping just out of reach, and then nobody ever hits anybody)
+        const wait = b.side === 'foe' && b.cd > 0 && d < 40; // hang back while on cooldown
+        let st = wait ? { x: -dx / d * 0.4, y: -dy / d * 0.4 } : this.steer(b, this.free(wantX, wantY) ? wantX : tg.x, this.free(wantX, wantY) ? wantY : tg.y);
+        st = this.unstick(b, st, dt);
+        this.move(b, st.x * sp * dt, st.y * sp * dt); this.faceTo(b, tg.x, tg.y); b.state = 'walk';
+      } else { b.state = 'idle'; this.faceTo(b, tg.x, tg.y); }
+      if (b.side === 'ally' && b.f.hp < b.max * 0.3 && b.think <= 0) { this.eat(b); b.think = 4; }
+    } else {
+      const want = b.ai === 'gun' ? 95 : 70;
+      if (d < want - 15) { this.move(b, -dx / d * sp * dt, -dy / d * sp * dt); b.state = 'walk'; }
+      else if (d > want + 20 || !this.clearLine(b.x, b.y - 8, tg.x, tg.y - 8)) { const st = this.unstick(b, this.steer(b, tg.x, tg.y), dt); this.move(b, st.x * sp * dt, st.y * sp * dt); b.state = 'walk'; }
+      else b.state = 'idle';
+      this.faceTo(b, tg.x, tg.y);
+      if (b.cd <= 0 && tokens > 0 && this.clearLine(b.x, b.y - 8, tg.x, tg.y - 8)) {
+        tokens--;
+        if (b.ai === 'gun') { b.state = 'aim'; b.t = 0; b.dur = 0.75; b.aimX = tg.x; b.aimY = tg.y - 8; }
+        else { b.state = 'windup'; b.t = 0; b.dur = 0.3; }
+      }
+    }
+    return tokens;
+  }
+  updateProj(dt: number) {
+    for (const p of this.proj) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (this.solidAt(p.x, p.y + (this.k3 < 1 ? 3.5 : 6)) && p.kind !== 'spray') p.life = 0;
+      if (p.x < this.bx0 || p.x > this.bx1 || p.y < this.by0 || p.y > this.by1) p.life = 0;
+      for (const o of this.bodies) {
+        if (o.side === p.side || o.gone || o.state === 'down' || p.life <= 0) continue;
+        if (Math.abs(o.x - p.x) < (this.k3 < 1 ? 4.5 : 7) && Math.abs((o.y - 8) - p.y) < (this.k3 < 1 ? 7 : 10)) {
+          this.damage(p.from, o, p.dmg, p.kb, p.x - p.vx * 0.05, p.y - p.vy * 0.05);
+          if (p.kind !== 'spray') p.life = 0;
+        }
+      }
+    }
+    this.proj = this.proj.filter(p => p.life > 0);
+  }
+
+  // ---------- drawing ----------
+  render(g: CanvasRenderingContext2D, cx: number, cy: number, time: number) {
+    const sx = (x: number) => Math.round(x - cx), sy = (y: number) => Math.round(y - cy);
+    // gun aim lines under everything
+    for (const b of this.bodies) if (b.state === 'aim' && !b.gone) {
+      const x0 = b.x, y0 = b.y - 8, n = Math.hypot(b.aimX - x0, b.aimY - y0) || 1;
+      g.fillStyle = Math.floor(time * 12) % 2 ? '#ff2a2a' : '#ff8a8a';
+      for (let i = 6; i < 240; i += 3) { const px = x0 + (b.aimX - x0) / n * i, py = y0 + (b.aimY - y0) / n * i; g.fillRect(sx(px), sy(py), 1, 1); }
+    }
+    const list = this.bodies.filter(b => !b.gone).sort((a, b) => a.y - b.y);
+    for (const b of list) this.drawBody(g, b, sx(b.x), sy(b.y), time);
+    for (const p of this.proj) {
+      const x = sx(p.x), y = sy(p.y);
+      if (p.kind === 'bullet') { R(g, x - 1, y, 3, 1, '#fff27a'); P(g, x, y - 1, '#ffffff'); }
+      else if (p.kind === 'card') { R(g, x - 1, y - 2, 3, 4, '#ffffff'); P(g, x, y - 1, '#e02828'); }
+      else if (p.kind === 'keyboard') { R(g, x - 3, y - 1, 7, 3, '#2a2d36'); R(g, x - 2, y, 5, 1, '#9aa0a8'); }
+      else { g.fillStyle = 'rgba(224,64,154,0.55)'; g.fillRect(x - 3, y - 3, 6, 6); P(g, x + 2, y - 4, '#ff7ad0'); }
+    }
+  }
+  /** 3D mode: everything except the sprites (aim lines, projectiles, warning marks, health bars), placed by projection */
+  overlay(g: CanvasRenderingContext2D, pj: (x: number, y: number, h?: number) => { x: number; y: number }, time: number) {
+    for (const b of this.bodies) if (b.state === 'aim' && !b.gone) {
+      const a = pj(b.x, b.y - 4, 12), t = pj(b.aimX, b.aimY + 4, 10);
+      g.fillStyle = Math.floor(time * 12) % 2 ? '#ff2a2a' : '#ff8a8a';
+      const n = Math.hypot(t.x - a.x, t.y - a.y) || 1;
+      for (let i = 4; i < 300; i += 3) { const px = a.x + (t.x - a.x) / n * i, py = a.y + (t.y - a.y) / n * i; if (px < 0 || py < 0 || px > LW || py > LH) break; g.fillRect(px, py, 1, 1); }
+    }
+    for (const p of this.proj) {
+      const q = pj(p.x, p.y + 4, 9), x = q.x, y = q.y;
+      if (p.kind === 'bullet') { R(g, x - 1, y, 3, 1, '#fff27a'); P(g, x, y - 1, '#ffffff'); }
+      else if (p.kind === 'card') { R(g, x - 1, y - 2, 3, 4, '#ffffff'); P(g, x, y - 1, '#e02828'); }
+      else if (p.kind === 'keyboard') { R(g, x - 3, y - 1, 7, 3, '#2a2d36'); R(g, x - 2, y, 5, 1, '#9aa0a8'); }
+      else { g.fillStyle = 'rgba(224,64,154,0.55)'; g.fillRect(x - 3, y - 3, 6, 6); P(g, x + 2, y - 4, '#ff7ad0'); }
+    }
+    for (const b of this.bodies) {
+      if (b.gone) continue;
+      const top = pj(b.x, b.y - 4, 26), x = top.x, y = top.y + 26;
+      if (b.state === 'down') { if (b.side === 'ally') { const q = pj(b.x, b.y - 4, 8); R(g, q.x - 8, q.y - 4, 16, 3, '#202020'); R(g, q.x - 7, q.y - 3, Math.round(14 * b.reviveT / 1.6), 1, '#7aff7a'); } continue; }
+      if (b.state === 'windup' || b.state === 'aim') { g.fillStyle = '#ff3a2a'; rrect(g, x - 0.9, y - 35, 1.8, 4.4, 0.9); g.fill(); g.beginPath(); g.arc(x, y - 29.4, 0.95, 0, Math.PI * 2); g.fill(); }
+      if (b.side === 'foe' || b.ctl === 'ai' || b.ctl === 'net') {
+        const w = 16, pct = b.f.hp / b.max;
+        g.fillStyle = 'rgba(10,12,20,0.75)'; rrect(g, x - 8.5, y - 28.5, w + 1, 3, 1.5); g.fill();
+        g.fillStyle = b.side === 'foe' ? (pct > 0.5 ? '#ea4335' : '#ff9a3a') : '#a9d25c'; rrect(g, x - 7.6, y - 27.6, Math.max(0.01, (w - 0.8) * pct), 1.2, 0.6); g.fill();
+      } else {
+        g.fillStyle = b.ctl === 'p1' ? '#4cc9f0' : '#ff6bcb'; g.beginPath(); g.moveTo(x - 2.4, y - 31.6); g.lineTo(x + 2.4, y - 31.6); g.lineTo(x, y - 28.8); g.closePath(); g.fill();
+      }
+    }
+  }
+  drawBody(g: CanvasRenderingContext2D, b: Body, x: number, y: number, time: number) {
+    // shadow
+    ell(g, x - 0.4, y, 5.6, 2.2, 'rgba(14,16,28,0.32)');
+    if (b.state === 'down') {
+      const img = lying(b.look);
+      const fade = b.side === 'foe' ? Math.max(0, 1 - Math.max(0, b.t - 0.6) / 0.5) : 1;
+      g.globalAlpha = fade; blit(g, img, x - 12, y - 10); g.globalAlpha = 1;
+      if (b.side === 'ally') { // revive ring
+        R(g, x - 8, y - 16, 16, 3, '#202020'); R(g, x - 7, y - 15, Math.round(14 * b.reviveT / 1.6), 1, '#7aff7a');
+      }
+      return;
+    }
+    let frame = 0, ox = 0, oy = 0;
+    if (b.state === 'walk' || b.state === 'enter') frame = Math.floor(b.anim * 8) % 2 ? 1 : 2;
+    if (b.state === 'attack') { frame = 1; const k = Math.sin(Math.min(1, b.t / b.dur) * Math.PI); ox = DX[b.dir] * Math.round(k * 3); oy = DY[b.dir] * Math.round(k * 3); }
+    if (b.state === 'windup') { ox = Math.floor(time * 30) % 2 ? 1 : -1; }
+    if (b.state === 'dodge') { frame = 1; }
+    const img = charSprite(b.look, b.dir, frame);
+    const blink = b.state === 'dodge' && Math.floor(b.t * 30) % 2 === 0;
+    if (!blink) {
+      // weapon behind body when facing up
+      if (b.dir === 'up') this.drawWeapon(g, b, x + ox, y + oy);
+      blit(g, b.flash > 0 ? whiteOf(img) : img, x - 10 + ox, y - 22 + oy);
+      if (b.dir !== 'up') this.drawWeapon(g, b, x + ox, y + oy);
+    }
+    if (b.state === 'windup' || b.state === 'aim') { g.fillStyle = '#ff3a2a'; rrect(g, x - 0.9, y - 33, 1.8, 4.4, 0.9); g.fill(); g.beginPath(); g.arc(x, y - 27.4, 0.95, 0, Math.PI * 2); g.fill(); }
+    // health bar (foes, and allies controlled by AI)
+    if (b.side === 'foe' || b.ctl === 'ai') {
+      const w = 16, pct = b.f.hp / b.max;
+      g.fillStyle = 'rgba(10,12,20,0.75)'; rrect(g, x - 8.5, y - 25.5, w + 1, 3, 1.5); g.fill();
+      g.fillStyle = b.side === 'foe' ? (pct > 0.5 ? '#ea4335' : '#ff9a3a') : '#a9d25c'; rrect(g, x - 7.6, y - 24.6, Math.max(0.01, (w - 0.8) * pct), 1.2, 0.6); g.fill();
+    } else {
+      g.fillStyle = b.ctl === 'p1' ? '#4cc9f0' : '#ff6bcb'; g.beginPath(); g.moveTo(x - 2.4, y - 29.6); g.lineTo(x + 2.4, y - 29.6); g.lineTo(x, y - 26.8); g.closePath(); g.fill(); // P1 / P2 marker
+    }
+  }
+  drawWeapon(g: CanvasRenderingContext2D, b: Body, x: number, y: number) {
+    const k = b.weapon.kind; if (k === 'fist' || k === 'throw') { if (b.state === 'attack') this.swingFx(g, b, x, y); return; }
+    const swinging = b.state === 'attack';
+    const p = swinging ? Math.min(1, b.t / b.dur) : 0;
+    const hx = x + (b.dir === 'left' ? -6 : b.dir === 'right' ? 6 : b.dir === 'down' ? 5 : -5), hy = y - 6 + (b.dir === 'up' ? -2 : 0);
+    const fx = DX[b.dir], fy = DY[b.dir];
+    const ang = swinging ? -1.2 + p * 2.4 : 0.6;
+    const ux = fx || Math.cos(ang), uy = fy || Math.sin(ang);
+    const len = k === 'club' ? 9 : k === 'chain' ? 10 : k === 'knife' ? 5 : k === 'gun' ? 4 : k === 'bottle' ? 5 : 2;
+    const col = k === 'club' ? '#8a5a32' : k === 'chain' ? '#9aa0a8' : k === 'knife' ? '#dfe6ee' : k === 'gun' ? '#1a1a1a' : k === 'bottle' ? '#3a8a4a' : '#f2c94c';
+    const dirx = swinging ? (fx ? fx : Math.cos(ang)) : (fx ? fx * 0.4 : 0.3), diry = swinging ? (fy ? fy : Math.sin(ang)) : 0.9;
+    for (let i = 0; i < len; i++) {
+      const px = Math.round(hx + dirx * i + (k === 'chain' && i % 2 ? 1 : 0)), py = Math.round(hy + diry * i);
+      R(g, px, py, k === 'club' && i > 4 ? 2 : 1, 1, col);
+    }
+    if (k === 'knife') R(g, hx, hy, 1, 1, '#3a2418');
+    if (k === 'knuckles') R(g, hx - 1, hy, 3, 2, col);
+    void ux; void uy;
+    if (swinging) this.swingFx(g, b, x, y);
+  }
+  swingFx(g: CanvasRenderingContext2D, b: Body, x: number, y: number) {
+    const k = b.t / b.dur; if (k < 0.3 || k > 0.75) return;
+    const r = b.weapon.reach;
+    const cx = x + DX[b.dir] * r * 0.7, cy = y - 7 + DY[b.dir] * r * 0.7;
+    g.fillStyle = b.combo === 3 ? '#ffd23a' : '#ffffff';
+    for (let i = -3; i <= 3; i++) {
+      const px = b.dir === 'left' || b.dir === 'right' ? cx + Math.round(Math.abs(i) * -DX[b.dir] * 0.6) : cx + i * 2;
+      const py = b.dir === 'up' || b.dir === 'down' ? cy + Math.round(Math.abs(i) * -DY[b.dir] * 0.6) : cy + i * 2;
+      g.fillRect(Math.round(px), Math.round(py), 1, 1);
+    }
+  }
+  hud(g: CanvasRenderingContext2D, hi: Hi, cx: number, cy: number) {
+    for (const f of this.floaters) { const q = this.pj ? this.pj(f.x, f.y + 18, 24) : { x: f.x - cx, y: f.y - cy }; hi.text(q.x, q.y, f.text, f.color, 's', 'center', 'rgba(0,0,0,0.7)', undefined, 800); }
+    if (this.pj) for (const b of this.bodies) if (b.ctl === 'net' && !b.gone) { const q = this.pj(b.x, b.y - 4, 26), w = Hi.width(b.name, 's', 800) + 7; pill(hi, q.x - w / 2, q.y - 12, w, 7.6, UI_C.accent); hi.text(q.x, q.y - 10.8, b.name, UI_C.accentDk, 's', 'center', undefined, undefined, 800); }   // friends have a name
+    const allies = this.bodies.filter(b => b.side === 'ally' && !b.gone);
+    if (this.free_) { const me = allies.find(b => b.ctl === 'p1'); if (me && me.meter > 2) { const full = me.meter >= 100; bar(hi, 47, 34.2, 40, 2.2, me.meter / 100, full && Math.floor(this.t * 6) % 2 ? '#ffffff' : UI_C.accent); if (full) hi.label(89, 33.4, 'C!', UI_C.accent); } }   // the walking HUD stays; just the special underneath
+    allies.sort((a, b) => (a.ctl === 'p1' ? 0 : a.ctl === 'ai' ? 2 : 1) - (b.ctl === 'p1' ? 0 : b.ctl === 'ai' ? 2 : 1)).slice(0, 2).forEach((b, i) => { if (this.free_ && b.ctl !== 'p2') return;
+      const w = 84, x = i === 0 ? 4 : LW - w - 4, y = 4;
+      const tag = b.ctl === 'p1' ? UI_C.cyan : b.ctl === 'p2' ? UI_C.pink : 'rgba(220,224,236,0.7)';
+      panel(hi, x, y, w, 23, { r: 7 });
+      pill(hi, x + 5, y + 4, b.ctl === 'ai' || b.ctl === 'net' ? 18 : 12, 6.5, tag);
+      hi.label(x + 5 + (b.ctl === 'ai' || b.ctl === 'net' ? 9 : 6), y + 4.9, b.ctl === 'ai' ? 'crew' : b.ctl === 'net' ? 'ally' : b.ctl, '#0c0e18', 'center');
+      hi.text(x + (b.ctl === 'ai' || b.ctl === 'net' ? 26 : 20), y + 4, b.name, UI_C.text, 's', 'left', undefined, w - 28, 800);
+      const pct = Math.max(0, b.f.hp / b.max);
+      bar(hi, x + 5, y + 13, w - 10, 3.6, pct, pct > 0.5 ? UI_C.green : pct > 0.2 ? '#facc15' : UI_C.red);
+      bar(hi, x + 5, y + 18.4, w - 10, 1.8, b.meter / 100, b.meter >= 100 && Math.floor(this.t * 6) % 2 ? '#ffffff' : UI_C.accent);
+    });
+    const boss = this.bodies.find(b => b.side === 'foe' && !b.gone && (ARCH[b.arch].boss || 0) >= 2);
+    if (boss) {
+      const pct = Math.max(0, boss.f.hp / boss.max), w = LW - 60, x = 30, y = LH - 20;
+      panel(hi, x, y, w, 15, { r: 7 });
+      hi.label(x + 7, y + 3, 'Boss', UI_C.red); { const n = (this.bag.moonglass || 0) + (this.bag.dreamglass || 0); if ((boss as any).open > 0) hi.label(x + w - 7, y + 3, 'guard broken', '#8affff', 'right'); else if (n) hi.label(x + w - 7, y + 3, `I: crystal (${n})`, '#8affff', 'right'); } hi.text(x + 26, y + 2.2, boss.name, UI_C.text, 's', 'left', undefined, w - 34, 800);
+      bar(hi, x + 7, y + 10, w - 14, 2.6, pct, UI_C.red);
+    }
+    const left = this.alive('foe').length + this.queue.length;
+    if (left) { pill(hi, LW / 2 - 24, 5, 48, 10, 'rgba(12,14,17,0.8)'); hi.label(LW / 2, 7.6, `Enemies ${left}`, '#ffb4a8', 'center'); }
+    const big = (text: string, col: string, a: number, sub?: string) => {
+      hi.vec(gg => {
+        const gr = gg.createLinearGradient(0, 0, LW, 0);
+        gr.addColorStop(0, 'rgba(8,10,20,0)'); gr.addColorStop(0.25, `rgba(8,10,20,${0.7 * a})`); gr.addColorStop(0.75, `rgba(8,10,20,${0.7 * a})`); gr.addColorStop(1, 'rgba(8,10,20,0)');
+        gg.fillStyle = gr; gg.fillRect(0, LH / 2 - 18, LW, sub ? 38 : 30);
+      });
+      hi.text(LW / 2, LH / 2 - 13, text, col, 'b', 'center', 'rgba(0,0,0,0.6)', undefined, 900, 0.08);
+      if (sub) hi.text(LW / 2, LH / 2 + 4, sub, UI_C.dim, 's', 'center', undefined, LW - 24, 600);
+    };
+    if (this.banner > 0 && !this.free_) big('FIGHT!', UI_C.accent, Math.min(1, this.banner * 3), this.showHelp ? (pads.used ? 'X punch / special  ·  B dodge  ·  A jump  ·  Y eat' : 'C punch / special  ·  X dodge  ·  F jump  ·  V eat') + ((this.bag.moonglass || 0) + (this.bag.dreamglass || 0) > 0 ? '  ·  I crystal' : '') : undefined);
+    if (this.free_ && this.t < 7 && this.showHelp) { pill(hi, 62, LH - 16, 160, 10, 'rgba(12,14,17,0.85)'); hi.label(142, LH - 13.4, pads.used ? 'X punch  ·  B dodge, hold to run away  ·  A jump' : 'C punch  ·  X dodge, hold to run away  ·  F jump', '#e8eaf4', 'center'); }
+    if (this.farT > 0.3) { pill(hi, LW / 2 - 30, 18, 60, 10, 'rgba(12,14,17,0.8)'); hi.label(LW / 2, 20.6, 'Losing them...', '#8affb0', 'center'); }
+    if (this.endT >= 0 && this.outcome !== 'run' && !(this.free_ && this.outcome === 'win')) big(this.outcome === 'win' ? 'K.O.!' : 'KNOCKED OUT', this.outcome === 'win' ? UI_C.accent : UI_C.red, 1);
+  }
+}
+
+// sprite helpers
+const whiteCache = new Map<HTMLCanvasElement, HTMLCanvasElement>();
+function whiteOf(img: HTMLCanvasElement) {
+  let c = whiteCache.get(img);
+  if (!c) { const m = mkCanvas(20, 24); blit(m.g, img, 0, 0); m.g.globalCompositeOperation = 'source-in'; m.g.fillStyle = '#ffffff'; m.g.fillRect(0, 0, 20, 24); c = m.c; whiteCache.set(img, c); }
+  return c;
+}
+const lyingCache = new Map<Look, HTMLCanvasElement>();
+function lying(look: Look) {
+  let c = lyingCache.get(look);
+  if (!c) { const src = charSprite(look, 'down', 0); const m = mkCanvas(24, 20); m.g.translate(12, 10); m.g.rotate(-Math.PI / 2); blit(m.g, src, -10, -12); c = m.c; lyingCache.set(look, c); }
+  return c;
+}
+export { makeFighter, clamp };

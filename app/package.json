@@ -1,0 +1,12 @@
+{
+  "name": "daybreak", "productName": "Daybreak", "version": "7.0.0", "description": "Daybreak", "author": "Daybreak", "private": true, "main": "main.cjs",
+  "scripts": { "start": "electron .", "win": "electron-builder --win nsis --x64 --publish never" },
+  "build": {
+    "appId": "daybreak.portmercy", "electronLanguages": ["en-US"], "compression": "maximum", "npmRebuild": false, "afterPack": "after.cjs",
+    "files": ["main.cjs", "preload.cjs", "files.cjs", "update.cjs", "updates.json", "launcher.html", "launcher-preload.cjs", "launcher/*", "icon.png", "Daybreak.html"], "directories": { "output": "../out" },
+    "win": { "icon": "icon.ico", "signAndEditExecutable": false, "artifactName": "Daybreak-installer.exe" },
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": "always", "createStartMenuShortcut": true, "shortcutName": "Daybreak", "runAfterFinish": true, "deleteAppDataOnUninstall": false, "differentialPackage": false },
+    "publish": null
+  },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0", "resedit": "^3.1.1" }
+}

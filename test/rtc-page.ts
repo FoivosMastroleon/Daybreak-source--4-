@@ -1,0 +1,7 @@
+// one "PC" for the browser test (test/rtc.py)
+import { Key } from '../src/net/key'; import { RtcTransport, unpack } from '../src/net/rtc'; import { Session } from '../src/net/session'; import { Store } from '../src/net/store'; import { found, copy } from '../src/net/campaign';
+const w = window as any, disk = new Map<string, string>(), flat = () => ({ name: 'M', map: 'home', x: 1, y: 1, dir: 'down', money: 20, respect: 0, party: [], bag: {}, flags: {}, time: 1 } as any);
+w.T = { notes: [], unpack,
+  async boot(file?: string) { w.key = file ? await Key.from(file) : await Key.make(); w.net = new RtcTransport(w.key, []); w.net.onNote = (id: string, n: string) => w.T.notes.push(n + ' ' + id.slice(0, 4)); return w.key.id; },
+  start(founders: any[]) { const c = found('k', founders, flat, 7), st = new Store({ get: k => disk.get(k) ?? null, set: (k, v) => void disk.set(k, v) }, 'k'), k = st.load(); w.s = new Session(w.net, st, k ? k.camp : copy(c), k ? k.voted : 0, 'test'); w.clock = setInterval(() => { w.s.tick(performance.now() / 1000); w.s.commit(); }, 50); },
+  state() { const s = w.s; return { role: s.role, play: s.playable, on: s.online().length, term: s.camp.term, rev: s.camp.rev, done: s.done.rev, camp: JSON.stringify(s.camp), how: s.camp.founders.map((f: any) => f.id === w.key.id ? 'me' : w.net.how(f.id)).join(), notes: w.T.notes.join(', '), refused: JSON.stringify([...s.refused.values()]) }; } };

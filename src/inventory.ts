@@ -1,0 +1,171 @@
+// Items (the ITEMS section of the menu, or I): three tabs of cards with drawn icons.
+// ITEMS = food, drinks and tools you can use · GEAR = what you own and who wears it · KEY ITEMS = story things you carry.
+import { LW, LH, input, pads } from './core';
+import { Hi, UI_C, panel, pill, cutRect } from './ui';
+import { ITEMS, GEAR, EFFECTS } from './data';
+import { mannequin, wornWith, setLine } from './wearview';
+import type { Game } from './game';
+import { sfx } from './sfx';
+
+export interface Entry { tab: number; id: string; name: string; count?: number; icon: string; color: string; desc: string; stat?: string; note?: string; use?: string }
+
+/** story things, shown while you actually have them */
+const KEY: { name: string; icon: string; color: string; desc: string; has: (g: Game) => boolean }[] = [
+  { name: 'Phone', icon: 'phone', color: '#2a2e3a', desc: 'Cracked screen, 4% battery since 2022. Somehow it always has signal for bad news.', has: () => true },
+  { name: 'House Keys', icon: 'keys', color: '#d8b040', desc: 'Home is on Daybreak Square. Four locks, three of them broken.', has: () => true },
+  { name: 'Pinky\'s Bag', icon: 'duffel', color: '#2a2a30', desc: 'Heavy. Zipped. Johnny\'s business, not yours. Don\'t open it.', has: g => !!g.flag('hasBag') },
+  { name: 'Laptop', icon: 'laptop', color: '#9aa0aa', desc: 'Somebody else\'s laptop. The wallpaper is a photo of a boat.', has: g => !!g.flag('hasLaptop') },
+  { name: 'Card Cloner', icon: 'device', color: '#3a3f4a', desc: 'A card skimmer. On the back, a sticker: "PROPERTY OF BYTE ME".', has: g => !!g.flag('hasCloner') },
+  { name: 'Dolphin Zero', icon: 'dolphin', color: '#f08a2a', desc: 'A tiny hacking gadget shaped like a dolphin. It beeps when it\'s happy.', has: g => !!g.flag('hasDolphin') },
+  { name: 'Hard Drive', icon: 'drive', color: '#5a606a', desc: 'Vincent\'s hard drive. Everything Byte Me ever did, on 2 terabytes.', has: g => !!g.flag('hasDrive') },
+  { name: 'Inspector\'s Notebook', icon: 'box', color: '#2a2a30', desc: 'Forty-one violations, a point system, and two pages that aren\'t neat at all.', has: g => !!g.flag('o2Book') && !g.flag('gameDone') },
+  { name: 'Sample B', icon: 'coin', color: '#c86a3a', desc: 'Sauce on top, glitter at the bottom. The label says: NOT FOOD.', has: g => !!g.flag('o2Roof') && !g.flag('gameDone') },
+  { name: 'Hank\'s String', icon: 'coin', color: '#9ad8ff', desc: 'Ten nights that nobody stole, tied in a circle. Wear it and you stay who you are.', has: g => !!g.flag('o5String') },
+  { name: 'Brass Door Handle', icon: 'keys', color: '#d8a840', desc: 'Put it on any door. It won\'t be that door anymore.', has: g => !!g.flag('hasHandle') && !g.flag('gameDone') },
+  { name: 'Pistol', icon: 'gun', color: '#2a2a2a', desc: 'Heavy and cold. Only comes out in the worst moments.', has: g => !!g.flag('hasGun') },
+  { name: 'The Lucky Dollar', icon: 'coin', color: '#c8ccd4', desc: 'A silver dollar, 1794. Mr BadLuck\'s lucky coin. The eagle on the back is still judging you.', has: g => !!g.flag('hasOwl') && ((g.flag('bl') || 0) as number) <= 2 },
+  { name: 'Frank\'s "Vitamins"', icon: 'box', color: '#c8b8a0', desc: 'A small package for Frank on Creek St. You don\'t ask, he doesn\'t tell.', has: g => !!g.flag('frankPkg') && g.flag('job_frank1') === 'active' },
+  { name: 'Carburetor', icon: 'gear', color: '#a0a8b0', desc: 'For a 1974 Vespa. It worked in 1994. Probably still does.', has: g => !!g.flag('blCarb') && !g.flag('vespaFixed') },
+  { name: 'Vespa Keys', icon: 'keys', color: '#9fd4c4', desc: 'Mr BadLuck\'s Vespa, mint green, 1974. It\'s parked outside The Map, and it\'s yours.', has: g => !!g.flag('vespaFixed') },
+  { name: 'Plaster Foot', icon: 'foot', color: '#ece6da', desc: 'Underneath: "MADE IN TAIWAN". A good foot.', has: g => !!g.flag('blRevengeDone') },
+];
+const TABS = ['ITEMS', 'GEAR', 'KEY ITEMS'];
+
+export function entries(g: Game, tab: number): Entry[] {
+  if (tab === 0) return Object.keys(g.save.bag).filter(k => g.save.bag[k] > 0 && ITEMS[k]).map(k => {
+    const it = ITEMS[k];
+    const stat = it.drug === 'coke' ? 'SPEED · 45s' : it.drug === 'lsd' ? 'NO PAIN · 75s' : it.drug === 'pey' ? 'SPIRIT SIGHT · 90s' : it.zoap ? 'SUPERPOWERS · 90s' : it.party ? 'FULL HEAL · CREW' : it.stars ? '-1 STAR' : it.recruit ? 'RECRUIT' : `+${it.heal} HP${it.speed ? ' · FAST' : ''}`;
+    return { tab, id: k, name: it.name, count: g.save.bag[k], icon: it.icon, color: it.color, desc: it.desc, stat, use: it.recruit ? undefined : 'USE' };
+  });
+  if (tab === 1) {
+    const out: Entry[] = [];
+    const st = (id: string) => { const d = GEAR[id]; return [d.atk && `ATK +${d.atk}`, d.def && `DEF +${d.def}`, d.spd && `SPD +${d.spd}`, d.effect && (EFFECTS[d.effect]?.[0] || d.effect.toUpperCase())].filter(Boolean).join(' · '); };
+    const icon = (id: string) => ({ weapon: 'fist', outfit: 'shirt', shoes: 'shoe', acc: 'cap' } as Record<string, string>)[GEAR[id].slot];
+    for (const f of g.save.party) for (const [, id] of Object.entries(f.gear || {})) if (id && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, icon: icon(id), color: '#ff7a1f', desc: GEAR[id].desc, stat: st(id), note: `ON ${f.name}`, use: 'TAKE OFF' });
+    const bag = g.save.gearBag || {};
+    for (const id of Object.keys(bag)) if (bag[id] > 0 && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, count: bag[id], icon: icon(id), color: '#4cc9f0', desc: GEAR[id].desc, stat: st(id), use: 'EQUIP' });
+    return out;
+  }
+  return KEY.filter(k => k.has(g)).map(k => ({ tab, id: k.name, name: k.name, icon: k.icon, color: k.color, desc: k.desc }));
+}
+
+/** little vector icons, drawn at device resolution */
+export function drawIcon(g: CanvasRenderingContext2D, icon: string, cx: number, cy: number, s: number, c: string) {
+  const R = (x: number, y: number, w: number, h: number, col: string, r = 0) => { g.fillStyle = col; g.beginPath(); g.roundRect ? g.roundRect(cx + x * s, cy + y * s, w * s, h * s, r * s) : g.rect(cx + x * s, cy + y * s, w * s, h * s); g.fill(); };
+  const E = (x: number, y: number, rx: number, ry: number, col: string) => { g.fillStyle = col; g.beginPath(); g.ellipse(cx + x * s, cy + y * s, rx * s, ry * s, 0, 0, Math.PI * 2); g.fill(); };
+  const shine = 'rgba(255,255,255,0.45)', dark = 'rgba(0,0,0,0.3)';
+  g.save(); g.lineWidth = 0.18 * s; g.strokeStyle = 'rgba(0,0,0,0.35)';
+  switch (icon) {
+    case 'ring': E(0, 0, 1, 0.85, c); E(0, 0, 0.42, 0.34, '#1b1f2e'); for (let i = 0; i < 9; i++) E(Math.cos(i * 0.7) * 0.72, Math.sin(i * 0.7) * 0.6, 0.07, 0.05, '#f4ecd8'); break;
+    case 'pie': g.fillStyle = c; g.beginPath(); g.moveTo(cx - s, cy + 0.6 * s); g.lineTo(cx + s, cy + 0.6 * s); g.lineTo(cx + 0.7 * s, cy - 0.5 * s); g.lineTo(cx - 0.7 * s, cy - 0.5 * s); g.closePath(); g.fill(); R(-0.6, -0.35, 1.2, 0.12, shine); for (let i = -2; i <= 2; i++) R(i * 0.3 - 0.04, -0.2, 0.08, 0.7, dark); break;
+    case 'cup': R(-0.6, -0.55, 1.2, 1.4, 'rgba(230,240,255,0.35)', 0.15); R(-0.55, -0.1, 1.1, 0.9, c, 0.12); R(-0.55, -0.25, 1.1, 0.2, '#f0e4d0'); R(-0.7, -0.75, 1.4, 0.25, '#f4f4f4', 0.1); R(0.15, -1.15, 0.12, 0.5, '#e8504a'); R(-0.45, -0.4, 0.12, 1.1, shine); break;
+    case 'bottle': R(-0.18, -1.05, 0.36, 0.45, c, 0.08); R(-0.45, -0.65, 0.9, 1.6, c, 0.3); R(-0.45, -0.1, 0.9, 0.5, 'rgba(255,255,255,0.75)'); R(-0.3, -0.5, 0.12, 1.2, shine); R(-0.2, -1.15, 0.4, 0.15, '#e8e8e8'); break;
+    case 'can': R(-0.55, -0.85, 1.1, 1.7, c, 0.2); R(-0.55, -0.85, 1.1, 0.2, '#d8dce4', 0.1); R(-0.55, 0.68, 1.1, 0.17, '#b8bcc4', 0.1); R(-0.4, -0.55, 0.14, 1.1, shine); R(-0.05, -0.25, 0.5, 0.5, 'rgba(255,255,255,0.8)', 0.25); break;
+    case 'bag': g.fillStyle = c; g.beginPath(); g.moveTo(cx - 0.7 * s, cy - 0.85 * s); g.lineTo(cx + 0.7 * s, cy - 0.85 * s); g.lineTo(cx + 0.85 * s, cy + 0.85 * s); g.lineTo(cx - 0.85 * s, cy + 0.85 * s); g.closePath(); g.fill(); R(-0.7, -0.85, 1.4, 0.18, dark); E(0, 0.1, 0.42, 0.35, '#d83a2a'); R(-0.55, -0.6, 0.12, 1.2, shine); break;
+    case 'bar': R(-1, -0.45, 2, 0.9, c, 0.12); R(-1, -0.45, 0.7, 0.9, '#d8202a', 0.12); for (let i = 0; i < 3; i++) R(-0.15 + i * 0.38, -0.35, 0.3, 0.3, 'rgba(255,255,255,0.12)'); R(-0.9, -0.38, 1.8, 0.1, shine); break;
+    case 'croissant': for (let i = -2; i <= 2; i++) E(i * 0.36, Math.abs(i) * 0.18, 0.32 - Math.abs(i) * 0.04, 0.42 - Math.abs(i) * 0.06, i % 2 ? c : '#c88838'); R(-0.5, -0.35, 1, 0.08, shine); break;
+    case 'kit': R(-0.9, -0.7, 1.8, 1.4, '#f2f2f2', 0.2); R(-0.9, -0.7, 1.8, 0.3, '#d8d8d8', 0.2); R(-0.14, -0.4, 0.28, 0.85, '#e0282c'); R(-0.42, -0.12, 0.84, 0.28, '#e0282c'); R(-0.3, -0.95, 0.6, 0.3, '#9a9a9a', 0.1); break;
+    case 'baggie': { g.fillStyle = 'rgba(240,244,255,0.85)'; g.beginPath(); g.moveTo(cx - 0.75 * s, cy - 0.5 * s); g.lineTo(cx + 0.75 * s, cy - 0.5 * s); g.lineTo(cx + 0.6 * s, cy + 0.85 * s); g.lineTo(cx - 0.6 * s, cy + 0.85 * s); g.closePath(); g.fill(); E(0, 0.35, 0.5, 0.35, '#ffffff'); R(-0.8, -0.75, 1.6, 0.25, '#d82a2a', 0.08); R(-0.55, -0.4, 0.1, 1.1, shine); break; }
+    case 'tab': { R(-0.8, -0.8, 1.6, 1.6, c, 0.1); E(0, 0, 0.42, 0.42, '#f08a2a'); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; E(Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0.09, 0.09, '#e04a2a'); } E(-0.13, -0.08, 0.05, 0.07, '#2a1a10'); E(0.13, -0.08, 0.05, 0.07, '#2a1a10'); g.strokeStyle = '#2a1a10'; g.lineWidth = 0.08 * s; g.beginPath(); g.arc(cx, cy + 0.05 * s, 0.2 * s, 0.2, Math.PI - 0.2); g.stroke(); break; }
+    case 'shroom': R(-0.22, 0, 0.44, 0.85, '#f4ecd8', 0.16); E(0, -0.05, 0.92, 0.3, '#e8dcc0'); g.save(); g.beginPath(); g.rect(cx - s * 1.2, cy - s * 1.2, s * 2.4, s * 1.18); g.clip(); E(0, -0.02, 0.95, 0.82, c); g.restore(); for (const [a, b, r] of [[-0.5, -0.3, 0.13], [0.05, -0.58, 0.15], [0.52, -0.28, 0.12], [-0.08, -0.2, 0.1], [-0.3, -0.62, 0.08], [0.36, -0.55, 0.07]]) E(a, b, r, r * 0.85, '#fffaf0'); break;
+    case 'crystal': g.fillStyle = c; for (const [a, b, w, h, k] of [[-0.45, 0.1, 0.4, 0.75, 0.75], [0.42, 0.2, 0.36, 0.62, 0.85], [0, -0.35, 0.52, 1.2, 1]]) { g.globalAlpha = k; g.beginPath(); g.moveTo(cx + a * s, cy + (b - h * 0.5) * s); g.lineTo(cx + (a + w / 2) * s, cy + (b - h * 0.25) * s); g.lineTo(cx + (a + w / 2) * s, cy + (b + h * 0.5) * s); g.lineTo(cx + (a - w / 2) * s, cy + (b + h * 0.5) * s); g.lineTo(cx + (a - w / 2) * s, cy + (b - h * 0.25) * s); g.closePath(); g.fill(); } g.globalAlpha = 1; R(-0.16, -0.55, 0.12, 0.7, 'rgba(255,255,255,0.7)', 0.05); break;
+    case 'honey': R(-0.6, -0.5, 1.2, 1.3, '#b8660a', 0.25); R(-0.52, -0.2, 1.04, 0.94, c, 0.2); R(-0.42, -0.12, 0.2, 0.7, 'rgba(255,240,190,0.5)', 0.1); R(-0.66, -0.82, 1.32, 0.36, '#f0e4c8', 0.12); R(-0.34, 0.12, 0.68, 0.34, '#fff4d8', 0.06); E(0, 0.29, 0.13, 0.1, '#33200f'); break;
+    case 'rune': g.fillStyle = '#6a7078'; g.beginPath(); g.moveTo(cx - 0.62 * s, cy + 0.95 * s); g.lineTo(cx - 0.7 * s, cy - 0.35 * s); g.quadraticCurveTo(cx - 0.45 * s, cy - 1.05 * s, cx + 0.1 * s, cy - 1.0 * s); g.quadraticCurveTo(cx + 0.7 * s, cy - 0.9 * s, cx + 0.66 * s, cy - 0.2 * s); g.lineTo(cx + 0.6 * s, cy + 0.95 * s); g.closePath(); g.fill(); g.strokeStyle = c; g.lineWidth = 0.17 * s; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx - 0.05 * s, cy + 0.6 * s); g.lineTo(cx - 0.05 * s, cy - 0.65 * s); g.lineTo(cx + 0.32 * s, cy - 0.3 * s); g.lineTo(cx - 0.05 * s, cy + 0.02 * s); g.moveTo(cx - 0.05 * s, cy - 0.65 * s); g.lineTo(cx - 0.4 * s, cy - 0.3 * s); g.stroke(); break;
+    case 'cactus': { E(0, 0.1, 0.85, 0.65, c); E(0, -0.05, 0.6, 0.45, '#9ac878'); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; E(Math.cos(a) * 0.45, Math.sin(a) * 0.3, 0.07, 0.07, '#f4ecd8'); } E(0, -0.1, 0.15, 0.12, '#f4a0c0'); break; }
+    case 'nug': {
+      for (const [x, y, r, col] of [[-0.35, 0.25, 0.55, c], [0.3, 0.2, 0.5, '#6aa83a'], [0, -0.3, 0.55, '#9ad85a'], [0.05, 0.45, 0.4, '#7a4ab8']] as [number, number, number, string][]) E(x, y, r, r * 0.9, col);
+      for (let i = 0; i < 14; i++) E(Math.cos(i * 2.4) * 0.6, Math.sin(i * 2.4) * 0.55, 0.07, 0.05, i % 2 ? '#f08a3a' : '#f4f0e0');
+      for (let i = 0; i < 8; i++) E(Math.cos(i * 1.7) * 0.35 - 0.1, Math.sin(i * 1.7) * 0.3 - 0.1, 0.05, 0.05, 'rgba(255,255,255,0.8)');
+      break;
+    }
+    case 'cap': E(0, 0.05, 0.85, 0.6, c); R(-0.85, 0.05, 1.7, 0.6, 'rgba(0,0,0,0)'); R(-1.05, 0.25, 1.4, 0.28, shadeHex(c), 0.14); R(-0.6, -0.1, 0.5, 0.22, '#141414', 0.1); R(0.05, -0.1, 0.5, 0.22, '#141414', 0.1); break;
+    case 'phone': R(-0.5, -0.95, 1, 1.9, '#14161c', 0.16); R(-0.4, -0.8, 0.8, 1.5, '#3a6ad0', 0.06); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.moveTo(cx - 0.3 * s, cy - 0.6 * s); g.lineTo(cx + 0.1 * s, cy - 0.1 * s); g.lineTo(cx - 0.05 * s, cy + 0.3 * s); g.stroke(); break;
+    case 'keys': g.strokeStyle = c; g.lineWidth = 0.18 * s; g.beginPath(); g.arc(cx - 0.35 * s, cy - 0.3 * s, 0.38 * s, 0, Math.PI * 2); g.stroke(); R(-0.05, -0.38, 1, 0.18, c); R(0.6, -0.38, 0.14, 0.42, c); R(0.3, -0.38, 0.12, 0.32, c); E(-0.35, -0.3, 0.12, 0.12, '#1b1f2e'); break;
+    case 'duffel': R(-1, -0.45, 2, 1.1, c, 0.45); R(-1, -0.05, 2, 0.12, '#6a6a72'); g.strokeStyle = '#8a8a92'; g.beginPath(); g.arc(cx, cy - 0.45 * s, 0.45 * s, Math.PI, 0); g.stroke(); break;
+    case 'laptop': R(-0.85, -0.8, 1.7, 1.1, '#2a2e38', 0.1); R(-0.72, -0.68, 1.44, 0.85, '#5aa0d8'); R(-1.05, 0.3, 2.1, 0.32, c, 0.1); break;
+    case 'device': R(-0.65, -0.9, 1.3, 1.8, c, 0.2); R(-0.45, -0.7, 0.9, 0.55, '#7ad87a', 0.05); R(-0.75, 0.05, 1.5, 0.14, '#111'); for (let i = 0; i < 3; i++) R(-0.4 + i * 0.3, 0.35, 0.2, 0.2, '#8a90a0', 0.05); break;
+    case 'dolphin': E(0, 0.1, 0.95, 0.5, c); E(0.75, -0.05, 0.4, 0.22, c); g.fillStyle = c; g.beginPath(); g.moveTo(cx - 0.1 * s, cy - 0.3 * s); g.lineTo(cx + 0.15 * s, cy - 0.85 * s); g.lineTo(cx + 0.35 * s, cy - 0.3 * s); g.fill(); E(0.45, -0.05, 0.08, 0.08, '#14161c'); R(-0.6, 0.05, 0.9, 0.15, shine); break;
+    case 'drive': R(-0.85, -0.6, 1.7, 1.2, c, 0.15); E(-0.15, 0, 0.42, 0.42, '#8a90a0'); E(-0.15, 0, 0.1, 0.1, '#2a2e38'); R(0.45, 0.25, 0.25, 0.12, '#5ad85a'); break;
+    case 'gun': R(-0.95, -0.45, 1.6, 0.45, c, 0.08); R(-0.55, -0.05, 0.45, 0.85, c, 0.1); R(-0.95, -0.42, 1.55, 0.1, 'rgba(255,255,255,0.25)'); break;
+    case 'coin': E(0, 0, 0.9, 0.9, '#8a8e96'); E(0, 0, 0.78, 0.78, c); E(0.1, -0.05, 0.3, 0.4, '#8a8e96'); E(0.12, -0.2, 0.07, 0.07, '#2a2e38'); E(0.3, -0.2, 0.07, 0.07, '#2a2e38'); break;
+    case 'box': R(-0.8, -0.6, 1.6, 1.3, c, 0.08); R(-0.8, -0.6, 1.6, 0.35, 'rgba(255,255,255,0.18)'); R(-0.08, -0.6, 0.16, 1.3, '#8a6a3a'); break;
+    case 'gear': E(0, 0, 0.9, 0.9, c); for (let i = 0; i < 8; i++) R(Math.cos(i * 0.785) * 0.85 - 0.14, Math.sin(i * 0.785) * 0.85 - 0.14, 0.28, 0.28, c); E(0, 0, 0.35, 0.35, '#1b1f2e'); break;
+    case 'foot': E(0, 0.2, 0.55, 0.75, c); for (let i = 0; i < 5; i++) E(-0.4 + i * 0.2, -0.6 + Math.abs(i - 1.5) * 0.08, 0.1, 0.12, c); break;
+    case 'fist': E(0, 0, 0.8, 0.7, '#e8bc94'); for (let i = 0; i < 4; i++) E(-0.45 + i * 0.3, -0.45, 0.16, 0.16, '#c8a07a'); R(-0.7, -0.55, 1.4, 0.25, '#c8a838', 0.1); break;
+    case 'shirt': g.fillStyle = c; g.beginPath(); g.moveTo(cx - 0.4 * s, cy - 0.85 * s); g.lineTo(cx - s, cy - 0.45 * s); g.lineTo(cx - 0.75 * s, cy - 0.1 * s); g.lineTo(cx - 0.55 * s, cy - 0.2 * s); g.lineTo(cx - 0.55 * s, cy + 0.85 * s); g.lineTo(cx + 0.55 * s, cy + 0.85 * s); g.lineTo(cx + 0.55 * s, cy - 0.2 * s); g.lineTo(cx + 0.75 * s, cy - 0.1 * s); g.lineTo(cx + s, cy - 0.45 * s); g.lineTo(cx + 0.4 * s, cy - 0.85 * s); g.closePath(); g.fill(); break;
+    case 'shoe': R(-0.9, -0.1, 1.8, 0.65, c, 0.3); R(-0.9, -0.55, 0.9, 0.7, c, 0.3); R(-0.95, 0.42, 1.9, 0.2, '#f4f4f4', 0.1); break;
+    default: E(0, 0, 0.8, 0.8, c);
+  }
+  g.restore();
+}
+function shadeHex(c: string) { const n = parseInt(c.slice(1), 16), f = (v: number) => Math.round(v * 0.7); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
+
+export class InvView {
+  tab = 0; sel = 0; scroll = 0; t = 0; busy = false;
+  private res: ((e: Entry | null) => void) | null = null;
+  constructor(public g: Game) {}
+  next(): Promise<Entry | null> { return new Promise(r => { this.res = r; }); }
+  list() { return entries(this.g, this.tab); }
+  private setTab(d: number) { this.tab = (this.tab + d + TABS.length) % TABS.length; this.sel = 0; this.scroll = 0; sfx.play('move'); }
+  update(dt: number) {
+    this.t += dt;
+    if (this.g.ui.toasts.length && !this.busy) this.g.ui.toasts = []; // keep the screen clean
+    if (this.busy || this.g.ui.active || !this.res) return;
+    const L = this.list(), C = this.tab === 1 ? 4 : 5;
+    if (input.hit('x') || input.hit('map')) this.setTab(1);
+    else if (input.hit('left')) { if (this.sel % C === 0) this.setTab(-1); else { this.sel--; sfx.play('move'); } }
+    else if (input.hit('right')) { if (this.sel % C === C - 1 || this.sel >= L.length - 1) this.setTab(1); else { this.sel++; sfx.play('move'); } }
+    else if (input.hit('up')) { if (this.sel >= C) { this.sel -= C; sfx.play('move'); } else sfx.play('bump'); }
+    else if (input.hit('down')) { if (this.sel + C < L.length) { this.sel += C; sfx.play('move'); } else sfx.play('bump'); }
+    else if (input.hit('a') && L[this.sel]) { sfx.play('select'); const r = this.res; this.res = null; r(L[this.sel]); }
+    else if (input.hit('b') || input.hit('start') || input.hit('inv')) { const r = this.res; this.res = null; r(null); }
+    this.sel = Math.max(0, Math.min(this.sel, L.length - 1));
+    const row = Math.floor(this.sel / C); if (row < this.scroll) this.scroll = row; if (row > this.scroll + 2) this.scroll = row - 2;
+  }
+  render(hi: Hi) {
+    const g = this.g, L = this.list(), C = this.tab === 1 ? 4 : 5, cw = 41.6, ch = 33, gx = 8, gy = 28;
+    hi.vec(c => { c.fillStyle = '#0d1013'; c.fillRect(0, 0, LW, LH); });
+    // tabs
+    let tx = 8;
+    TABS.forEach((t, i) => {
+      const w = Hi.width(t, 'xs', 800) + 10, on = i === this.tab, n = entries(g, i).length;
+      pill(hi, tx, 15, w + 8, 9, on ? UI_C.accent : 'rgba(255,255,255,0.08)');
+      hi.text(tx + 6, 16.7, t, on ? '#180a02' : UI_C.dim, 'xs', 'left', undefined, undefined, 800);
+      hi.text(tx + w + 3, 16.7, String(n), on ? '#180a02' : 'rgba(255,255,255,0.35)', 'xs', 'center', undefined, undefined, 700);
+      tx += w + 12;
+    });
+    hi.text(LW - 8, 16.4, `$${g.save.money}`, UI_C.green, 's', 'right', undefined, undefined, 800); hi.text(LW - 30, 17, `${pads.used ? 'X' : 'C'}: next list`, 'rgba(243,238,226,0.4)', 'xs', 'right', undefined, undefined, 600);
+    if (!L.length) hi.text(LW / 2, 70, this.tab === 0 ? 'Nothing in your pockets. Vending machines and the kiosk sell snacks.' : this.tab === 1 ? 'No gear yet. Win fights, finish jobs, or shop.' : 'Nothing important on you.', UI_C.dim, 's', 'center', undefined, LW - 30, 600);
+    // grid of cards
+    for (let i = this.scroll * C; i < Math.min(L.length, (this.scroll + 3) * C); i++) {
+      const e = L[i], r = Math.floor(i / C) - this.scroll, x = gx + (i % C) * (cw + 3), y = gy + r * (ch + 3), on = i === this.sel;
+      const pulse = 0.5 + 0.5 * Math.sin(this.t * 5);
+      hi.vec(c => {
+        c.fillStyle = on ? 'rgba(255,122,31,0.16)' : 'rgba(243,238,226,0.06)';
+        cutRect(c, x, y, cw, ch, 4); c.fill();
+        if (on) { c.fillStyle = `rgba(255,122,31,${0.75 + 0.25 * pulse})`; c.fillRect(x, y + ch - 1.4, cw - 4, 1.4); }
+        c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(x + cw / 2, y + 19, 7, 1.6, 0, 0, Math.PI * 2); c.fill();
+        drawIcon(c, e.icon, x + cw / 2, y + 12, 6.2, e.color);
+      });
+      hi.text(x + cw / 2, y + ch - 8.5, e.name, on ? UI_C.text : 'rgba(236,238,248,0.8)', 'xs', 'center', undefined, cw - 4, 700);
+      if (e.count && e.count > 1) { pill(hi, x + cw - 13, y + 2.5, 11, 7, 'rgba(0,0,0,0.55)'); hi.text(x + cw - 7.5, y + 3.6, `x${e.count}`, UI_C.text, 'xs', 'center', undefined, undefined, 800); }
+      if (e.note) { pill(hi, x + 2.5, y + 2.5, 18, 7, UI_C.accent); hi.text(x + 11.5, y + 3.6, 'ON', '#180a02', 'xs', 'center', undefined, undefined, 800); }
+    }
+    const rows = Math.ceil(L.length / C);
+    if (this.tab === 1 && L.length) { const s = L[this.sel]; mannequin(g, hi, LW - 51, gy, 43, 105, wornWith(g, !s || s.note === `ON ${g.save.party[0].name}` ? null : s.id)); }
+    if (rows > 3) hi.vec(c => { const h = 105, y0 = gy + h * this.scroll / rows; c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(LW - 4, gy, 1.5, h); c.fillStyle = UI_C.accent; c.fillRect(LW - 4, y0, 1.5, h * 3 / rows); });
+    // details of the selected card
+    const e = L[this.sel];
+    if (e) {
+      const py = LH - 35;
+      panel(hi, 6, py, LW - 12, 30, { r: 7 });
+      hi.text(12, py + 3.5, e.name, UI_C.text, 'n', 'left', undefined, 120, 800);
+      if (e.stat) hi.text(LW - 12, py + 4.2, e.stat, UI_C.green, 'xs', 'right', undefined, 100, 800);
+      const fx = this.tab === 1 && GEAR[e.id]?.effect ? EFFECTS[GEAR[e.id].effect!] : null;
+      hi.text(12, py + (fx ? 11 : 12.5), e.desc, UI_C.dim, fx ? 'xs' : 's', 'left', undefined, LW - 24, 500);
+      if (fx) hi.text(12, py + 17.6, `${fx[0]}: ${fx[1]}`, UI_C.accent, 'xs', 'left', undefined, LW - 24, 700);
+      hi.text(LW - 12, py + 22.5, `${e.use ? `${pads.used ? 'A' : 'Z'}: ${e.use.toLowerCase()}  ·  ` : ''}${pads.used ? 'B' : 'X'}: close`, 'rgba(255,255,255,0.4)', 'xs', 'right', undefined, undefined, 600);
+      const sl = this.tab === 1 ? setLine(g, e.id) : ''; if (e.note || sl) hi.text(12, py + 23.5, [e.note, sl].filter(Boolean).join('  ·  '), e.note ? UI_C.green : UI_C.dim, 'xs', 'left', undefined, LW - 80, 800);
+    }
+  }
+}
