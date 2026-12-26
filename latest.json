@@ -1,0 +1,14 @@
+{
+ "time": 1798277299728,
+ "version": "7.0.0",
+ "game": {
+  "sha256": "11026f5471dbd4829a213cc6a7fcf70db2b0d8ec63d0c1388ee28ff86abb18f8",
+  "size": 3375008
+ },
+ "notes": [
+  "Full screen: the picture fills your whole screen",
+  "The game now updates itself when you open it",
+  "The whole story can be played online with friends",
+  "Smoother online play on a bad connection"
+ ]
+}
