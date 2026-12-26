@@ -25,6 +25,11 @@ export function readPad(p: Gamepad): Set<string> {
   return out;
 }
 
+/** the right stick: standard order 2/3; DirectInput pads put it on 2 and 5 (Z, Rz); an Xbox pad the browser didn't recognise on 3/4 */
+export function rstickOf(p: Gamepad) {
+  const k = kindOf(p), [ix, iy] = k === 'dinput' ? [2, 5] : k === 'xraw' ? [3, 4] : [2, 3], x = p.axes[ix] || 0, y = p.axes[iy] || 0;
+  return Math.hypot(x, y) > 0.5 && Math.abs(x) <= 1.01 && Math.abs(y) <= 1.01 ? { x, y } : null;
+}
 // ---------------- teaching the game a controller: it asks for each button, and remembers
 const STEPS: [string, string][] = [['A', 'the bottom one of the four'], ['B', 'the right one of the four'], ['X', 'the left one of the four'], ['Y', 'the top one of the four'], ['LB', 'front left, the upper one'], ['RB', 'front right, the upper one'], ['RT', 'front right, the lower one'], ['SELECT', 'the small one on the left (Back, Share)'], ['START', 'the small one on the right (Menu, Options)'], ['up', 'arrow up on the D-pad'], ['down', 'arrow down'], ['left', 'arrow left'], ['right', 'arrow right'], ['LS', 'push the left stick in'], ['RS', 'push the right stick in']];
 export class PadSetup {

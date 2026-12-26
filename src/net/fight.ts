@@ -9,7 +9,7 @@ import { sfx } from '../sfx';
 import type { Coop, Other } from './coop';
 
 const NEAR = 150, FAR = 240, r1 = (v: number) => Math.round(v * 10) / 10, r2 = (v: number) => Math.round(v * 100) / 100, secs = () => performance.now() / 1000;
-const DIRS = ['up', 'down', 'left', 'right'] as const, STATES = ['idle', 'walk', 'attack', 'hurt', 'down', 'dodge', 'special', 'windup', 'aim', 'enter'] as const;
+const DIRS = ['up', 'down', 'left', 'right'] as const, STATES = ['idle', 'walk', 'attack', 'hurt', 'down', 'dodge', 'special', 'windup', 'aim', 'enter', 'jkick', 'grab', 'held', 'thrown', 'floor'] as const;
 interface Ann { n: number; m: string; x: number; y: number; open: boolean; at: number }
 
 export class Fights {
@@ -66,7 +66,7 @@ export class Fights {
   private enter(from: string, d: any) {
     const g = this.g; if (g.busy || g.scene !== 'world') { this.c.s.send(from, { k: 'fl', n: d.n }); return; } const p = g.bodies[g.me] as any; g.beforeFight();
     const br = new Brawl(g.world, { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 }, g.save.bag, eaten => this.c.s.send(this.owner, { k: 'fi', n: this.on, id: eaten }), d.open ? { w: 416, h: 320 } : { w: 150, h: 104 }); br.free_ = !!d.open; br.k3 = 0.62; br.banner = d.open ? 0 : 1.2; [br.bx0, br.by0, br.bx1, br.by1] = d.bx; br.tw = Math.max(1, Math.floor((br.bx1 - br.bx0) / 8)); br.th = Math.max(1, Math.floor((br.by1 - br.by0) / 8)); br.mods = () => g.fightMods();
-    this.mirror = br; this.owner = from; this.on = d.n; this.meId = d.you; this.heard = secs(); this.wasDown = false; (br as any).friend = true; this.meet(d.l); g.brawl = br; g.scene = 'brawl'; g.ui.toast(`YOU'RE IN: HELP ${this.c.nameOf(from).toUpperCase()}`);
+    this.mirror = br; this.owner = from; this.on = d.n; this.meId = d.you; this.heard = secs(); this.wasDown = false; (br as any).friend = true; (br as any).mirror = true; this.meet(d.l); g.brawl = br; g.scene = 'brawl'; g.ui.toast(`YOU'RE IN: HELP ${this.c.nameOf(from).toUpperCase()}`);
   }
   private meet(l: any[]) {
     const br = this.mirror!, g = this.g; for (const q of l) { if (br.bodies.some(b => b.id === q.id)) continue; const mine = q.id === this.meId, b = br.makeBody(mine ? g.save.party[0] : { ...q.f }, q.side, q.x, q.y, mine ? 'p1' : q.net ? 'net' : 'ai', 'down') as any; b.id = q.id; b.max = q.max; b.f.hp = mine ? b.f.hp : q.f.hp; b.net = mine ? '' : q.net; b.tr = []; if (mine) b.look = g.playerLook(); else if (q.net) { b.look = this.c.others.get(q.net)?.b.look || b.look; b.name = this.c.nameOf(q.net); } }
@@ -78,12 +78,15 @@ export class Fights {
     for (const b of br.bodies) { b.anim += dt; b.t += dt; b.flash = Math.max(0, b.flash - dt); if (b.jumpT > 0) b.jumpT = Math.max(0, b.jumpT - dt); if (b === me) continue; const a = b.tr as number[][], n = a.length; if (!n) continue; let q = a[n - 1]; if (n > 1 && t < q[0]) { let i = n - 2; while (i > 0 && a[i][0] > t) i--; const p = a[i], z = a[i + 1], k = Math.max(0, Math.min(1, (t - p[0]) / (z[0] - p[0] || 1))); q = [t, p[1] + (z[1] - p[1]) * k, p[2] + (z[2] - p[2]) * k]; } b.x = q[1]; b.y = q[2]; }
     // me
     me.inv = Math.max(0, me.inv - dt); me.cd -= dt; me.comboT = Math.max(0, me.comboT - dt); const was = me.state, act = (a: string) => this.c.s.send(this.owner, { k: 'fa', n: this.on, a, c: me.combo, d: DIRS.indexOf(me.dir), x: r1(me.x), y: r1(me.y), vx: r1(me.vx), vy: r1(me.vy) });
+    if (me.state !== 'down') br.locking(me, input);
     if (br.endT >= 0 || me.state === 'down') br.physics(me, dt);
     else if (me.state === 'hurt') { if (me.t >= me.dur) me.state = 'idle'; br.physics(me, dt); }
     else if (me.state === 'attack') { if (me.t >= me.dur) { me.state = 'idle'; me.comboT = 0.32; } br.physics(me, dt); }
     else if (me.state === 'special') { me.dir = (['down', 'left', 'up', 'right'] as const)[Math.floor(me.t * 16) % 4]; if (me.t >= 0.55) me.state = 'idle'; }
     else if (me.state === 'dodge') { br.move(me, me.vx * dt, me.vy * dt); if (me.t >= 0.42) { me.state = 'idle'; me.vx = me.vy = 0; } }
-    else { br.playerControl(me, input, dt); if (me.state !== was && ['attack', 'special', 'dodge'].includes(me.state)) act(me.state); br.physics(me, dt); }
+    else if (me.state === 'jkick') { br.move(me, me.vx * dt, me.vy * dt); const k = Math.exp(-2.2 * dt); me.vx *= k; me.vy *= k; if (me.t >= me.dur) { me.state = 'idle'; me.vx = me.vy = 0; } }
+    else if (me.state === 'grab' || me.state === 'floor') { if (me.t >= me.dur) me.state = 'idle'; br.physics(me, dt); }
+    else { br.playerControl(me, input, dt); if (me.state !== was && ['attack', 'special', 'dodge', 'jkick'].includes(me.state)) act(me.state); br.physics(me, dt); }
     if (now - this.rowT > 0.05) { this.rowT = now; this.c.s.send(this.owner, { k: 'fp', n: this.on, x: r1(me.x), y: r1(me.y), d: DIRS.indexOf(me.dir), s: STATES.indexOf(me.state), j: r2(me.jumpT || 0), a: me.ang === undefined ? 0 : r2(me.ang), f: me.fast ? 1 : 0 }, false); }
     const p = g.bodies[g.me] as any; p.px = me.x - 8; p.py = me.y - 13; p.x = p.fx = Math.round(p.px / T); p.y = p.fy = Math.round(p.py / T); p.dir = me.dir; p.moving = false; br.cam = { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 };
     if (br.free_) { const w = br.bodies.find((b: any) => b.net === this.owner); if (w && Math.hypot(w.x - me.x, w.y - me.y) > FAR) { this.c.s.send(this.owner, { k: 'fl', n: this.on }); this.awayT = now; this.leave('YOU LEFT THE FIGHT'); } }
@@ -103,7 +106,7 @@ export class Fights {
         b!.crowd(1 + this.in.size);   // two against one is no fight
         for (const o of b!.bodies) this.told.add(o.id); this.c.s.send(from, { k: 'fw', n: this.n, you: q.id, open: b!.free_ ? 1 : 0, bx: [b!.bx0, b!.by0, b!.bx1, b!.by1], l: b!.bodies.filter(o => !o.gone).map(o => this.intro(o)) }); this.g.ui.toast(this.c.nameOf(from).toUpperCase() + ' JUMPS IN'); return true; }
       case 'fp': { const q = mine && this.in.get(from) as any; if (q) { q.rx = d.x; q.ry = d.y; if (d.j > 0 && !(q.jumpT > 0)) { q.jumpT = d.j; q.inv = Math.max(q.inv, 0.42); } if (['idle', 'walk'].includes(q.state)) { q.state = STATES[d.s] === 'walk' ? 'walk' : 'idle'; q.dir = DIRS[d.d]; } q.ang = d.a || undefined; q.fast = !!d.f; } return true; }
-      case 'fa': { const q = mine && this.in.get(from) as any; if (!q || q.state === 'down' || q.state === 'hurt') return true; q.dir = DIRS[d.d]; q.x = q.rx = d.x; q.y = q.ry = d.y; if (d.a === 'attack') { q.comboT = 1; q.combo = d.c - 1; b!.startAttack(q); q.combo = d.c; } else if (d.a === 'special') { q.state = 'special'; q.t = 0; q.meter = 0; q.hit.clear(); b!.shake = 0.15; } else if (d.a === 'dodge') { q.state = 'dodge'; q.t = 0; q.vx = d.vx; q.vy = d.vy; q.inv = q.effects.has('dodge') ? 0.45 : 0.32; } return true; }
+      case 'fa': { const q = mine && this.in.get(from) as any; if (!q || q.state === 'down' || q.state === 'hurt') return true; q.dir = DIRS[d.d]; q.x = q.rx = d.x; q.y = q.ry = d.y; if (d.a === 'attack') { q.comboT = 1; q.combo = d.c - 1; b!.startAttack(q); q.combo = d.c; } else if (d.a === 'special') { q.state = 'special'; q.t = 0; q.meter = 0; q.hit.clear(); b!.shake = 0.15; } else if (d.a === 'dodge') { q.state = 'dodge'; q.t = 0; q.vx = d.vx; q.vy = d.vy; q.inv = q.effects.has('dodge') ? 0.45 : 0.32; } else if (d.a === 'jkick') b!.jumpKick(q, { x: d.vx, y: d.vy }); return true; }
       case 'fi': { const q = mine && this.in.get(from) as any; if (!q) return true; const h = ITEMS[d.id]?.heal; if (h) { q.f.hp = Math.min(q.max, q.f.hp + h); b!.floaters.push({ x: q.x, y: q.y - 24, text: '+' + h, color: '#7aff7a', t: 0.9 }); } else if (String(d.id).endsWith('glass')) { const bag = b!.bag; b!.bag = { [d.id]: 1 }; b!.glass(q); b!.bag = bag; } return true; }
       case 'fl': { const q = mine && this.in.get(from); if (q) { q.gone = true; this.in.delete(from); b!.crowd(1 + this.in.size); } return true; }
       case 'fw': if (his) this.meet(d.l); else if (!br && d.you) this.enter(from, d); return true;

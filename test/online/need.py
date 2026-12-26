@@ -1,0 +1,10 @@
+import sys; sys.path.insert(0, '/home/claude'); from h import *
+async def f(g):
+    print(await g.E("""(() => { const out = [], F = 'metGiorgio hasLaptop laptopDelivered hasCloner hasDolphin toolsDelivered hasBag ch1Done ch2Start rentAssigned rentKiosk rentSouvlaki rentCafe rentDone gunDone ch2Done ch3Start runnerCaught petarJoined ch3Done ch4Deal ch4Done ch5Start beatPanaz1 beatPanaz2 beatPanaz3 ch5Active_off ch5Done ch6Proof hasDrive beatMorello ch7Start ch7Inside ch7Gioni'.split(' ');
+      const check = (label, t) => { if (!t || !game.maps[t.map]) return; const base = game.maps[t.map].npcs.filter(n => Math.abs(n.x - t.x) + Math.abs(n.y - t.y) <= 3 && !game.anyFlag(n.hideIf) && (!n.showIf || game.anyFlag(n.showIf))); if (!base.length) return; let miss = {}; for (let h = 0; h < 24; h++) { game.save.time = 1440*4 + h*60 + 20; game.clock += 5; game.loadMap(t.map, 1, 1, 'down'); for (const n of base) { const e = game.world.ents.find(e => e.id === n.id); if (!e || e.hidden || Math.abs(e.x - n.x) + Math.abs(e.y - n.y) > 1) (miss[n.id] = miss[n.id] || []).push(h); } } n1 += base.length; if (Object.keys(miss).length) out.push(label + ' ' + JSON.stringify(t) + ' MISSING ' + JSON.stringify(miss)); };
+      let n1 = 0; game.runScript = async () => {}; game.save.flags = {}; const qt = () => window.__qt(game);
+      for (let i = -1; i < F.length; i++) { if (i >= 0) { if (F[i] === 'ch5Start') { game.set('ch5Start'); game.set('ch5Active'); } else if (F[i] === 'ch5Active_off') { } else game.set(F[i]); if (F[i] === 'ch5Done') game.set('ch5Active', false); } check('after ' + (F[i] || 'start'), qt()); }
+      // jobs: pretend each is active
+      const H = window.__hk; let jobs = 0; for (const j of H.JOBS || []) { game.save.flags['job_' + j.id] = 'active'; let t = null; try { t = j.target(game); } catch (e) { out.push('job ' + j.id + ' target error ' + e.message); } jobs++; check('job ' + j.id, t); delete game.save.flags['job_' + j.id]; }
+      return 'people checked ' + n1 + ' jobs ' + jobs + '\\n' + out.join('\\n'); })()"""))
+run(f)

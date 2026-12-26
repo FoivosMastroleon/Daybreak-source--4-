@@ -245,7 +245,7 @@ async function forgeShape(g: Game, free = false): Promise<string | null> {
 }
 /** star iron goes further than crystals: up to +10 */
 async function ironGear(g: Game) {
-  const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'EXTRA']];
+  const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'EXTRA'], ['eyes', 'GLASSES'], ['face', 'FACE']];
   for (;;) { const q = g.save.party[0]; q.gearLv = q.gearLv || {}; const lv = (k: Slot) => q.gearLv![k] || 0, pr = (k: Slot) => 2 + lv(k); const i = await g.ui.choose([...slots.map(([k, n]) => lv(k) >= 10 ? `${n} +10 MAX` : `${n} +${lv(k)}   ${pr(k)} STAR IRON`), 'DONE'], { cancel: 4, title: `YOU HAVE ${g.save.bag.stariron || 0} STAR IRON` }); if (i < 0 || i === 4) return; const k = slots[i][0]; if (lv(k) >= 10) continue; const c = pr(k); if ((g.save.bag.stariron || 0) < c) { await g.say(`${c} pieces. Go and hit something shiny.`, HI); continue; } g.save.bag.stariron -= c; q.gearLv[k] = lv(k) + 1; sfx.play('hit'); await g.wait(0.2); sfx.play('success'); g.ui.toast(`${slots[i][1]} +${q.gearLv[k]}`); }
 }
 SCRIPTS.hilda = async g => {

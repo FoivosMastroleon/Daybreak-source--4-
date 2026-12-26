@@ -1,0 +1,6 @@
+import sys; sys.path.insert(0, '/home/claude'); from h import *
+async def f(g):
+    print(await g.E("""(() => { game.loadMap('xaravgi', 1, 1, 'down'); const w = game.world, tr = w.traffic, p = game.player; p.px = -999; p.py = -999; const out = []; let last = -99; const n = {};
+      for (let i = 0; i < 30*60*20; i++) { w.update(1/30, p, false); const cs = tr.cars(); const c = cs.find(c => c.stopT > 7 && c.stopT < 7.04); if (c) { n[c.why] = (n[c.why]||0)+1; if (out.length < 7) out.push((i/30|0) + 's STUCK ' + c.id + ' ' + c.dir + ' why ' + c.why + ' @' + (c.x/16).toFixed(1) + ',' + (c.y/16).toFixed(1) + ' plan ' + (c.plan ? (c.plan.t ? 'turn ' + c.plan.t.dir : 'straight') + ' j' + tr.junctions.indexOf(c.plan.j) : '-') + '\\n   ' + cs.map(o => o.id + o.dir + (o.x/16).toFixed(1) + ',' + (o.y/16).toFixed(1) + (o.turn ? 'T' : '') + ' v' + (o.v|0) + ' ' + o.why + ' off' + o.off + '/' + o.want).join(' | ') + '\\n   J ' + tr.junctions.map((j, k) => k + ':' + [j.rect.x/16, j.rect.y/16, j.rect.w/16, j.rect.h/16] + ' ' + j.axis + ' in ' + [...j.in].map(o => o.id) + ' w' + j.wait.h.toFixed(1) + '/' + j.wait.v.toFixed(1)).join(' ; ')); } }
+      return JSON.stringify(n) + '\\n' + out.join('\\n'); })()"""))
+run(f)

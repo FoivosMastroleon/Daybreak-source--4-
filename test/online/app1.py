@@ -28,7 +28,7 @@ async def main():
     print('FAILED: '+'; '.join(bad) if bad else 'ALL OK')
 async def go(pw,L):
     A=P('Ann',9301,'/tmp/dh_a'); L.append(A); t0=time.time(); w=await A.start(pw); print('up after',round(time.time()-t0,1),'s'); await w.until("!!game.ui.choice",20)
-    ok('the page only gets the small door',await w.E("typeof require==='undefined'&&typeof process==='undefined'&&Object.keys(desk).sort().join()==='del,folder,get,keys,quit,set,update'")); o=await w.E("game.ui.choice.opts.join()"); ok('menu',o=='NEW GAME,PLAY ONLINE,QUIT GAME',o)
+    ok('the page only gets the small door',await w.E("typeof require==='undefined'&&typeof process==='undefined'&&Object.keys(desk).sort().join()==='del,folder,full,get,keys,onFull,quit,set,update'")); o=await w.E("game.ui.choice.opts.join()"); ok('menu',o=='NEW GAME,PLAY ONLINE,QUIT GAME',o)
     r=await w.E("(()=>{const o=[];for(const k of ['../x','a/b','a.b','','C:\\\\x']){try{desk.set(k,'1');o.push('SET '+k)}catch(e){o.push('no')}}return o.join()})()"); ok('names that could leave the folder are refused',r=='no,no,no,no,no',r)
     b=await w.E("(()=>{const c=document.getElementById('screen').getBoundingClientRect();return [innerWidth,innerHeight,Math.round(c.width),Math.round(c.height),document.getElementById('help').offsetHeight].join()})()"); print('window',b)
     await w.E("game.save.money=4321;0"); ok('one-player save goes to a file',await w.E("game.persist()") and json.load(open('/tmp/dh_a/saves/xaravgi-save-v2.json'))['money']==4321); await w.E("game.save.money=5;game.persist()"); ok('the one before is kept',json.load(open('/tmp/dh_a/saves/xaravgi-save-v2.json.bak'))['money']==4321)

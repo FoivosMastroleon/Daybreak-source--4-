@@ -123,24 +123,26 @@ export function lookToCast(look, key = '') {
     if (look.gshoes === 'slippers') { L.shoe = '#ff9ec4'; L.sole = '#f4d0de'; L.bunny = true; }
     if (look.gshoes === 'waders') L.waders = '#5a6a3a';
     const bare = () => { L.top = { ...L.top, hoodUp: false }; };
-    if (look.acc === 'cap43') { L.cap = { color: '#1a5a3a', back: true }; bare(); }
-    if (look.acc === 'bucket') { L.cap = { color: '#c9b88e', bucket: true }; bare(); }
-    if (look.acc === 'crown') { L.crown = true; bare(); }
-    if (look.acc === 'phones') { L.phones = true; bare(); }
-    if (look.acc === 'backpack') L.backpack = true;
-    if (look.acc === 'bandana') L.bandana = '#c4222c';
-    if (look.acc === 'watch') L.watch = true;
-    if (look.acc === 'duckchain') { L.duck = true; L.top = { ...L.top, chain: true }; }
-    if (look.acc === 'gloves') L.gloves = '#2a1c16';
-    if (look.acc === 'belt') L.belt = true;
-    if (look.acc === 'frankshades') L.glasses = '#ff5aa8';
-    if (look.acc === 'sailorhat') { L.cap = { color: '#f4f4f4', sailor: true }; L.top = { ...L.top, hoodUp: false }; }
-    if (look.acc === 'dolphin') L.gadget = true;
-    if (look.acc === 'pharaoh') L.cartouche = true;
-    if (look.acc === 'balaclava') L.mask = '#141418';
-    if (look.acc === 'gasmask') L.gasmask = true;
-    if (look.acc === 'rave') L.glasses = '#20c0ff';
-    if (look.acc === 'goldchain' || look.acc === 'pharaoh') L.top.chain = true;
+    for (const a of [look.acc, look.eyes, look.fitem]) {   // the accessory, the glasses, the face
+    if (a === 'cap43') { L.cap = { color: '#1a5a3a', back: true }; bare(); }
+    if (a === 'bucket') { L.cap = { color: '#c9b88e', bucket: true }; bare(); }
+    if (a === 'crown') { L.crown = true; bare(); }
+    if (a === 'phones') { L.phones = true; bare(); }
+    if (a === 'backpack') L.backpack = true;
+    if (a === 'bandana') L.bandana = '#c4222c';
+    if (a === 'watch') L.watch = true;
+    if (a === 'duckchain') { L.duck = true; L.top = { ...L.top, chain: true }; }
+    if (a === 'gloves') L.gloves = '#2a1c16';
+    if (a === 'belt') L.belt = true;
+    if (a === 'frankshades') L.glasses = '#ff5aa8';
+    if (a === 'sailorhat') { L.cap = { color: '#f4f4f4', sailor: true }; L.top = { ...L.top, hoodUp: false }; }
+    if (a === 'dolphin') L.gadget = true;
+    if (a === 'pharaoh') L.cartouche = true;
+    if (a === 'balaclava') L.mask = '#141418';
+    if (a === 'gasmask') L.gasmask = true;
+    if (a === 'rave') L.glasses = '#20c0ff'; if (a === 'aviators') L.glasses = '#d0a040'; if (a === 'surgical') L.bandana = '#9cc8e4';
+    if (a === 'goldchain' || a === 'pharaoh') L.top.chain = true;
+    }
     return L;
   }
   for (const k in NAMED) if (LOOKREF[k] === look) return CAST3D[NAMED[k]];

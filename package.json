@@ -1,12 +1,12 @@
 {
-  "name": "xaravgi",
+  "name": "daybreak",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
   "scripts": {
     "build": "tsc -p . && node build.mjs",
-    "test": "esbuild test/campaign.test.ts test/session.test.ts --bundle --platform=node --format=esm --outdir=/tmp/daybreak-test --out-extension:.js=.mjs --log-level=warning && node --test /tmp/daybreak-test/session.test.mjs test/files.test.mjs",
-    "win": "cp dist/index.html app/Daybreak.html && npm --prefix app run win",
+    "test": "esbuild test/campaign.test.ts test/session.test.ts --bundle --platform=node --format=esm --outdir=test/.out --out-extension:.js=.mjs --log-level=warning && node --test test/.out/session.test.mjs test/files.test.mjs",
+    "win": "node -e \"require('fs').copyFileSync('dist/index.html','app/Daybreak.html')\" && npm --prefix app run win",
     "test:rtc": "python3 test/rtc.py"
   },
   "keywords": [],

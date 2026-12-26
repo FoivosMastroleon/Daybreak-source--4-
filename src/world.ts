@@ -31,7 +31,8 @@ const SOFT = new Set(['bin', 'plant', 'cafetable', 'terrace', 'bush', 'rider', '
 /** things you can jump up onto and stand on, with the height of their top (3D units) */
 export const PERCH: Record<string, number> = { bench: 0.37, hedge: 1.0, bin: 0.95, dumpster: 1.45, cafetable: 0.8, terrace: 0.8, counter: 1.08, table: 0.86, bush: 0.85, sandbox: 0.25, pool: 0.8, sofa: 0.55, bed: 0.72, seesaw: 0.55, log: 0.5, stump: 0.46, rock: 0.52, crates: 1.2, pipes: 0.76, kiddiepool: 0.46, container: 2.06, propane: 0.95, villapool: 0.2, kiosk: 2.48,
   moonrock: 0.49, crater: 0.2, combrock: 0.86, crystal: 0.68, boulder: 1.25, barrier: 0.92, amanita: 1.0, beehive: 1.07, minifountain: 0.52, mooring: 0.54, grill: 0.95, decks: 0.84, laptop: 0.8, ballot: 0.9, beanbag: 0.5, ctable: 0.4, stove: 0.95, speaker: 1.5, fortunebox: 1.5, pump: 1.64,
-  busstop: 2.32, stall: 2.16, trailer: 2.19, vending: 2.0, fridge: 1.9, bleachers: 0.9, boat: 0.55, rider: 0.75, scrap: 0.7, throne: 0.75 };
+  busstop: 2.32, stall: 2.16, trailer: 2.19, vending: 2.0, fridge: 1.9, bleachers: 0.9, boat: 0.55, rider: 0.75, scrap: 0.7, throne: 0.75,
+  alebarrel: 1.0, minecart: 0.85, brazier: 1.02, pc: 0.8, plant: 0.55, sunstone: 0.6 };
 /** how high a prop is under this very spot (stands have steps; two containers on top of each other are out of reach) */
 export const topOf = (s: { t: string; y0: number; o?: any }, fy: number): number => s.t === 'bleachers' ? 0.46 + 0.42 * Math.max(0, Math.min(3, Math.round(((fy - (s.o.y + 1) * T) * 1.5 / T + 0.95) / 0.62))) : s.t === 'container' && !((s.o?.v || 0) % 2) ? 0 : PERCH[s.t] || 0;
 

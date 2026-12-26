@@ -621,7 +621,9 @@ const BEATS: { when: (g: Game) => boolean; run: (g: Game) => Promise<void> }[] =
   } },
 ];
 let skunkT = 50 + Math.random() * 60;
-HOOKS.tick = (g: Game, dt = 1 / 60) => {
+const tick3Prev = HOOKS.tick;   // (the town's daily routine and the rest run first, every frame)
+HOOKS.tick = (g: Game, dt = 1 / 60) => { const r0 = tick3Prev ? tick3Prev(g, dt) : undefined; return r0 || tick3(g, dt); };
+function tick3(g: Game, dt: number) {
   if (g.save.map === 'petarSt' && f(g, 'momCarFree') && !f(g, 'momCarDone') && !g.drive && vehOf(g, 'momcar')) return momHome(g);
   if (g.save.party.some(m => m.arch === 'petar' || m.name === 'PETE')) {
     skunkT -= dt;
@@ -637,7 +639,7 @@ HOOKS.tick = (g: Game, dt = 1 / 60) => {
   }
   if (g.drive && g.save.map === 'avenue' && f(g, 'raceReady') && near(g, RM.px('avenue', 4 * T), RM.py('avenue', 13 * T), 40) && !g.watch) return () => startRace(g);
   return null;
-};
+}
 void tc; void Tg;
 
 

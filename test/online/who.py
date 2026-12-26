@@ -1,0 +1,5 @@
+import sys; sys.path.insert(0, '/home/claude'); from h import *
+async def f(g):
+    await g.go('xaravgi',18,30); await g.shot('pf')
+    print('load', await g.E("""(() => { const r = game.r3d, c = {}; const top = o => { while (o.parent && o.parent !== r.w3.group && o.parent !== r.scene) o = o.parent; return o; }; let n = 0; r.scene.traverse(m => { if (!m.isMesh || !m.visible) return; n++; const t = top(m), k = (m.isInstancedMesh ? 'inst ' : '') + (t.parent === r.scene ? 'scene' : 'map') + ' ' + (m.geometry.type) + ' ' + t.children.length; c[k] = (c[k] || 0) + 1; }); const l = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 14); let tri = {}; r.scene.traverse(m => { if (!m.isMesh) return; const gg = m.geometry, q = (gg.index ? gg.index.count : gg.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); const k = (m.isInstancedMesh ? 'inst' : top(m).parent === r.scene ? 'scene' : 'map') + '|' + (m.material.map ? 'tex' : 'col') + (m.material.vertexColors ? 'V' : ''); tri[k] = Math.round((tri[k] || 0) + q); }); return JSON.stringify([n, l, tri, r.insts.size, r.vinsts.size]); })()"""))
+run(f)

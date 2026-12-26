@@ -1,0 +1,12 @@
+import sys; sys.path.insert(0, '/home/claude'); from h import *
+async def f(g):
+    E=g.E
+    await g.go('xaravgi', 14, 8, 15, 12, "game.world.ents.forEach(e => e.hidden = true); game.startBattle = async () => {};")
+    # stand on the road, far and close
+    print(await E("""(() => { const out = [], p = game.player, w = game.world, tr = w.traffic; w.def.npcs = [];
+      const run = (gap) => { game.save.party[0].hp = 80; p.shakeT = 0; game.hitCdT = -9; const c = tr.cars().find(c => !c.turn && c.v > 60 && !c.police && c.x > 60 && c.y > 60 && c.x < w.w*16-160 && c.y < w.h*16-160 && !tr.junctions.some(j => { const d = tr.dist(c, j.rect); return d > -60 && d < 130; })); if (!c) return 'nocar'; const v = c.v, dx = {right:1,left:-1}[c.dir]||0, dy = {down:1,up:-1}[c.dir]||0; p.px = c.x + c.w/2 + dx*(16+gap) - 8; p.py = c.y + c.h/2 + dy*(16+gap) - 8.5; p.x = Math.round(p.px/16); p.y = Math.round(p.py/16); p.moving = false; const hist = []; for (let i = 0; i < 60; i++) { game.save.wanted = 0; game.busy = false; game.ui.say = null; game.update(1/30); __input.endFrame(); if (i % 4 === 0) hist.push(c.v|0); } return gap + 'px v' + (v|0) + ' hp ' + game.save.party[0].hp + ' shake ' + (p.shakeT||0).toFixed(1) + ' car ' + hist.join(' ') + ' ' + (game.ui.toasts.slice(-1)[0]||{}).text + ' at ' + p.x + ',' + p.y + ' ' + w.blocked(p.x,p.y,p); };
+      for (const gap of [10, 20, 30, 45, 60, 80]) { let r = 'nocar'; for (let k = 0; k < 400 && r === 'nocar'; k++) { p.x = 1; p.y = 1; p.px = 16; p.py = 16; for (let i = 0; i < 10; i++) w.update(1/30, p, false); r = run(gap); } out.push(r); }
+      return out.join('\\n'); })()"""))
+    # Arman: a lap, speeds and heading
+    print(await E("""(() => { game.loadMap('xaravgi', 14, 8, 'down'); game.world.ents.forEach(e => e.hidden = true); const p = game.player; const out = []; let v = null, lap = 0, li = 0, off = 0, min = 999, stopN = 0, maxd = 0, tick = 0, wasStop = false, t0 = 0; for (let i = 0; i < 30*240; i++) { game.save.wanted = 0; game.busy = false; game.ui.say = null; game.update(1/30); __input.endFrame(); v = __arman.armanOf(game); if (!v) continue; if (v.ai.i < li) { lap++; if (lap < 4) out.push('lap at ' + (i/30|0) + 's'); } li = v.ai.i; const t = game.world.tile(v.x/16|0, v.y/16|0); if (t !== 'r') off++; if (v.speed < 1 && !wasStop) { stopN++; if (stopN < 12) out.push('stop ' + (v.x/16).toFixed(1) + ',' + (v.y/16).toFixed(1) + ' i' + v.ai.i + ' w' + (v.ai.wait||0).toFixed(1)); } wasStop = v.speed < 1; } return out.join('\\n') + '\\noff road frames ' + off + ' stops ' + stopN; })()"""))
+run(f)

@@ -1,3 +1,10 @@
-Controllers with another button order work now, arrows too
-Your controller no longer stops when Tank joins or when it reconnects
-New: Menu, Controls, Set up teaches the game any controller
+Flying kick: jump, then punch in the air
+Grab and throw (RB or G); enemies do both too
+Lock on: click the right stick (R); push it to pick another
+Pick up chairs and hit people with them
+Your crew comes into a fight only when you call (Y or V)
+New gear slots for glasses and face things (masks)
+The online window works with a controller, with a keyboard on screen
+Bosses fight back properly (the Mayor hits now)
+Cars back up and steer round things; fewer traffic lights
+Townspeople walk their routes and sit on benches again

@@ -40,7 +40,7 @@ export function entries(g: Game, tab: number): Entry[] {
   if (tab === 1) {
     const out: Entry[] = [];
     const st = (id: string) => { const d = GEAR[id]; return [d.atk && `ATK +${d.atk}`, d.def && `DEF +${d.def}`, d.spd && `SPD +${d.spd}`, d.effect && (EFFECTS[d.effect]?.[0] || d.effect.toUpperCase())].filter(Boolean).join(' · '); };
-    const icon = (id: string) => ({ weapon: 'fist', outfit: 'shirt', shoes: 'shoe', acc: 'cap' } as Record<string, string>)[GEAR[id].slot];
+    const icon = (id: string) => ({ weapon: 'fist', outfit: 'shirt', shoes: 'shoe', acc: 'cap', eyes: 'cap', face: 'cap' } as Record<string, string>)[GEAR[id].slot];
     for (const f of g.save.party) for (const [, id] of Object.entries(f.gear || {})) if (id && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, icon: icon(id), color: '#ff7a1f', desc: GEAR[id].desc, stat: st(id), note: `ON ${f.name}`, use: 'TAKE OFF' });
     const bag = g.save.gearBag || {};
     for (const id of Object.keys(bag)) if (bag[id] > 0 && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, count: bag[id], icon: icon(id), color: '#4cc9f0', desc: GEAR[id].desc, stat: st(id), use: 'EQUIP' });

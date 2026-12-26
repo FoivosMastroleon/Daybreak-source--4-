@@ -11,6 +11,7 @@ import { disk, desk } from '../disk';
 import { Coop } from './coop';
 import { Campaign, Founder, MAX_FOUNDERS, found, isFounder, sameCampaign } from './campaign';
 import { FACES } from '../r3d/chars';
+import { PadNav } from './padnav';
 
 export const BUILD = '@@BUILD@@';   // build.mjs puts the fingerprint of the game here: both PCs need the same file
 interface Row { id: string; names: string; at: number }
@@ -22,16 +23,17 @@ export class Lobby {
   box: HTMLElement; key!: Key; net: RtcTransport | null = null; page = ''; guys = new Map<string, Guy>(); private note = ''; private mine = ''; private campaign: Row | null = null; private onCode = ''; private room: Meet | null = null; private word = ''; private long = false; private seen: boolean | null = null; private reply = ''; private watch: any = 0;
   constructor(public g: Game) {
     this.box = el('div'); this.box.id = 'coop'; this.box.hidden = true; document.body.appendChild(this.box); for (const k of ['keydown', 'keyup', 'keypress']) this.box.addEventListener(k, e => { e.stopPropagation(); if ((e as KeyboardEvent).code === 'Escape' && k === 'keydown') this.back(); });
-    g.openLobby = p => void this.open(p);
+    g.openLobby = p => void this.open(p); this.nav = new PadNav(this.box, () => this.back());
   }
+  nav: PadNav;
   // ---------------------------------------------------------------- what this PC remembers
   get name() { return (disk.get('daybreak-name') || '').trim(); } get face() { return Math.max(0, Math.min(FACES.length - 1, +(disk.get('daybreak-face') || 0) || 0)); }
   list(): Row[] { try { return JSON.parse(disk.get('daybreak-co-list') || '[]'); } catch { return []; } }
   private remember(c: Campaign) { disk.set('daybreak-co-list', JSON.stringify([{ id: c.id, names: c.founders.map(f => f.name).join(', '), at: Date.now() }, ...this.list().filter(r => r.id !== c.id)])); }
   private async whoAmI() { if (this.key) return; const k = disk.get('daybreak-key'); if (k) try { this.key = await Key.from(k); return; } catch { /* a damaged key can't be used */ } this.key = await Key.make(); disk.set('daybreak-key', this.key.keyFile()); }
 
-  async open(page: string) { await this.whoAmI(); if (!this.g.coop) this.drop(); this.box.hidden = false; this.note = ''; if (page === 'invite') { this.show('invite'); if (this.long) void this.newCode(); } else this.show('home'); }
-  hide() { this.box.hidden = true; this.box.textContent = ''; (document.getElementById('screen') as HTMLElement)?.focus(); }
+  async open(page: string) { await this.whoAmI(); if (!this.g.coop) this.drop(); this.box.hidden = false; this.nav.start(); this.note = ''; if (page === 'invite') { this.show('invite'); if (this.long) void this.newCode(); } else this.show('home'); }
+  hide() { this.nav.stop(); this.box.hidden = true; this.box.textContent = ''; (document.getElementById('screen') as HTMLElement)?.focus(); }
   /** out of here: back to the title, or back to the game */
   back() { if (this.g.coop) { this.hide(); return; } if (this.page === 'home') { this.drop(); this.hide(); void this.g.titleMenu(); } else { this.drop(); this.show('home'); } }
   private drop() { this.leave(); this.net?.close(); this.net = null; this.guys.clear(); this.mine = this.onCode = ''; }
@@ -87,7 +89,7 @@ export class Lobby {
   private code(text: string) { const w = el('div', 'code'), t = el('textarea') as HTMLTextAreaElement; t.readOnly = true; t.value = text || 'Making a code...'; t.rows = 3; t.onfocus = () => t.select(); const b = this.btn('Copy', async () => { try { await navigator.clipboard.writeText(text); } catch { t.select(); document.execCommand('copy'); } b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); }, 'main'); b.disabled = !text; w.append(t, b); return w; }
   private paste(label: string) { const w = el('div', 'code'), t = el('textarea') as HTMLTextAreaElement; t.rows = 3; t.placeholder = label; t.oninput = () => { const r = this.page === 'join' ? readRoom(t.value) : null; if (r) { t.value = ''; this.note = ''; this.enter(r); this.show(); return; } if (/DAYBREAK-\S{40}/.test(t.value.replace(/\s+/g, ''))) { const v = t.value; t.value = ''; void this.take(v); } }; w.append(t); return w; }
   show(page = this.page) {
-    if (this.box.hidden) { this.page = page; return; } const typing = document.activeElement as HTMLTextAreaElement | null, keep = typing && this.box.contains(typing) && typing.tagName === 'TEXTAREA' && !typing.readOnly ? typing.value : null; this.page = page; const b = this.box, p = el('div', 'in'); b.textContent = ''; b.append(p);
+    if (this.box.hidden) { this.page = page; return; } const typing = document.activeElement as HTMLTextAreaElement | null, keep = typing && this.box.contains(typing) && typing.tagName === 'TEXTAREA' && !typing.readOnly ? typing.value : null; this.page = page; const spot = this.nav.mark(), b = this.box, p = el('div', 'in'); b.textContent = ''; b.append(p);
     const h = (t: string) => p.append(el('h2', '', t)), say = (t: string, c = '') => p.append(el('p', c, t)), row = (...x: HTMLElement[]) => { const r = el('div', 'row'); r.append(...x); p.append(r); };
     if (page === 'home') {
       h('Play online'); say('For 2 or 3 friends, each on your own PC. Free: the PCs talk directly to each other.');
@@ -100,10 +102,10 @@ export class Lobby {
       say('The file holds your campaigns, your one-player game and the key that proves it\'s you. Use it to move to another PC or to the Windows program, and keep a copy: nobody can take your place in a campaign without the key, not even you. Don\'t give it to anybody.', 'small');
     } else if (page === 'host') {
       h('New campaign'); say('Give this code to your friends. They choose "Join a friend" and type it in.'); p.append(this.big(this.word)); if (this.guys.size < MAX_FOUNDERS - 1) say(this.status(), 'small'); this.codes(p);
-      h('Players'); row(...[{ name: this.name + ' (you)' }, ...this.guys.values()].map(q => el('span', 'tag', q.name))); say(this.guys.size === 0 ? 'You need at least one friend.' : this.guys.size === 1 ? 'You can start with two, or invite a third one with the new code above.' : 'Three players: the campaign is full.');
+      h('Players'); row(...[{ name: this.name + ' (you)', face: this.face }, ...this.guys.values()].map(q => this.who(q.name, q.face))); say(this.guys.size === 0 ? 'You need at least one friend.' : this.guys.size === 1 ? 'You can start with two, or invite a third one with the new code above.' : 'Three players: the campaign is full.');
       const s = this.btn(this.guys.size ? `Start with these ${this.guys.size + 1} players` : 'Start', () => this.begin(), 'main') as HTMLButtonElement; s.disabled = !this.guys.size; row(s, this.btn('Back', () => this.back())); say('The players of a campaign are fixed once it starts.', 'small');
     } else if (page === 'join') {
-      h('Join a friend'); const got = this.guys.size > 0; if (got) say('Connected to ' + [...this.guys.values()].map(q => q.name).join(' and ') + '. The game starts when your friend starts it.', 'good');
+      h('Join a friend'); const got = this.guys.size > 0; if (got) { say('Connected. The game starts when your friend starts it.', 'good'); row(this.who(this.name + ' (you)', this.face), ...[...this.guys.values()].map(q => this.who(q.name, q.face))); }
       if (!got && this.word && this.room?.state !== false) { say('Looking for the player with the code ' + this.word + '.'); say(this.room?.state ? 'Waiting for them... Both windows have to stay open.' : 'Connecting...', 'small'); row(this.btn('Another code', () => { this.drop(); this.show(); })); }
       else if (!got && !this.onCode) { say(this.word ? this.status() + ' Ask your friend for the long one.' : 'Type the code you got from your friend.'); p.append(this.paste(this.word ? 'Paste the long code' : 'For example K7MP-4XQD')); if (!this.word) { const t = p.querySelector('textarea')!; t.rows = 1; t.className = 'word'; setTimeout(() => t.focus(), 0); } }
       else if (!got) { say('That was a long code. Send this answer back. The game starts when your friend starts it.'); p.append(this.code(this.onCode === 'Working...' ? '' : this.onCode)); } row(this.btn('Back', () => this.back()));
@@ -111,8 +113,11 @@ export class Lobby {
       const s = this.g.coop?.s, who = s ? s.missing().map(f => f.name).join(' and ') || 'a friend' : 'a friend'; h('Looking for ' + who); say('They choose Play online and press Continue next to this campaign. Nobody has to send anything: you find each other by yourselves.'); say(this.status(), 'small'); this.codes(p, true);
       row(this.btn('Close', () => this.back()), ...(s && !s.playable ? [this.btn('Leave the campaign', () => { this.leave(); this.hide(); this.net = null; this.g.goTitle(); })] : []));
     }
-    if (this.note) say(this.note, 'note'); if (keep !== null) { const t = p.querySelector('textarea:not([readonly])') as HTMLTextAreaElement | null; if (t) { t.value = keep; t.focus(); } }
+    if (this.nav.used) say('Controller: stick or arrows to move  ·  A: choose, or type in a box  ·  B: back', 'small');
+    if (this.note) say(this.note, 'note'); this.nav.restore(spot); if (keep !== null) { const t = p.querySelector('textarea:not([readonly])') as HTMLTextAreaElement | null; if (t) { t.value = keep; t.focus(); } }
   }
+  /** a player: the face he chose, and his name */
+  private who(name: string, face: number) { const t = el('span', 'tag who'), im = this.g.r3d?.faceCanvas(this.g.dress({ outfit: 'hoodie' }, face), 'lobby' + face); if (im) { const c = el('canvas') as HTMLCanvasElement; c.width = c.height = 64; c.getContext('2d')!.drawImage(im as any, 0, 0, 64, 64); t.append(c); } t.append(document.createTextNode(name)); return t; }
   private big(text: string) { const w = el('div', 'code big'), t = el('span', '', text); w.append(t, this.btn('Copy', async () => { try { await navigator.clipboard.writeText(text); } catch { const r = document.createRange(); r.selectNodeContents(t); getSelection()!.removeAllRanges(); getSelection()!.addRange(r); document.execCommand('copy'); } }, 'main')); return w; }
   /** the way that always works: long codes, sent by hand through any chat */
   private codes(p: HTMLElement, both = false) {

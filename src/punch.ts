@@ -9,6 +9,7 @@ import { facing, turn } from './walk';
 import { bodyDims } from './vehicles';
 import { lose } from './respect';
 import { HOOKS, SCRIPTS } from './story';
+import { tipNear } from './loose';
 
 type E = Ent & { hurtT?: number; downT?: number; panic?: number; mood?: 'fight' | 'run' | 'cops'; hits?: number; callT?: number; seat?: any; walk?: any; pT?: number };
 const pick = <X>(a: X[]) => a[Math.floor(Math.random() * a.length)];
@@ -44,10 +45,10 @@ function land(g: Game) {
   for (const e of w.ents as E[]) { if (e.hidden || (e.z || 0) > 2.5 || (e.downT || 0) > 0) continue; const dx = e.px + 8 - cx, dy = e.py + 8.5 - cy, d = Math.hypot(dx, dy); if (d > 19 || (dx * c + dy * s) / (d || 1) < 0.45) continue; if (d < bd) { bd = d; best = e; } }
   if (best) { hitPerson(g, best, a); return; }
   if ((w.def as any).dream) { const o = w.def.objs.find(o => o.t === 'glassnode' && !(o as any).gone && Math.hypot(o.x * T + 8 - cx, o.y * T + 8 - cy) < 22 && (o.x * T + 8 - cx) * c + (o.y * T + 8 - cy) * s > -4); if (o) { g.lastObj = o as any; g.runScript(() => SCRIPTS.obj_glassnode(g, null as any)); return; } }
-  // cars, bins, cafe tables
-  const hx = cx + c * 9, hy = cy + s * 9; for (const v of w.vehicles) { const { l, w: wd } = bodyDims(v), C = Math.cos(v.ang), S = Math.sin(v.ang), dx = hx - v.x, dy = hy - v.y; if (Math.abs(dx * C + dy * S) < l + 2 && Math.abs(-dx * S + dy * C) < wd + 2) { (v as any).shakeT = 0.35; sfx.play('hit'); (v as any).dents = ((v as any).dents || 0) + 1; if ((v as any).dents === 4) { g.ui.toast('CAR ALARM'); (v as any).shakeT = 1; streetCrime(g, 0.3); } return; } }
+  // chairs, cars, bins, cafe tables
+  const hx = cx + c * 9, hy = cy + s * 9; if (tipNear(w, hx, hy, p.heldChair ? 11 : 6, cx, cy)) { sfx.play('bump'); g.shakeT = 0.06; return; } for (const v of w.vehicles) { const { l, w: wd } = bodyDims(v), C = Math.cos(v.ang), S = Math.sin(v.ang), dx = hx - v.x, dy = hy - v.y; if (Math.abs(dx * C + dy * S) < l + 2 && Math.abs(-dx * S + dy * C) < wd + 2) { (v as any).shakeT = 0.35; sfx.play('hit'); (v as any).dents = ((v as any).dents || 0) + 1; if ((v as any).dents === 4) { g.ui.toast('CAR ALARM'); (v as any).shakeT = 1; streetCrime(g, 0.3); } return; } }
   const tx = Math.floor(hx / T), ty = Math.floor(hy / T), k = ty * w.w + tx;
-  if (tx >= 0 && ty >= 0 && tx < w.w && ty < w.h && w.soft[k] && !w.knocked.has(k) && w.hitShapes(hx, hy, 2)) { for (const q of w.shapeAt[k]) if (q.soft) for (const kk of q.tiles) { w.knocked.set(kk, a); w.solid[kk] = 0; w.low[kk] = 0; w.perch[kk] = 0; } w.knocked.set(k, a); w.solid[k] = 0; w.low[k] = 0; w.perch[k] = 0; sfx.play('bump'); g.shakeT = 0.08; }
+  if (tx >= 0 && ty >= 0 && tx < w.w && ty < w.h && w.soft[k] && !w.knocked.has(k) && w.hitShapes(hx, hy, 2)) { for (const q of w.shapeAt[k]) if (q.soft) for (const kk of q.tiles) { w.knocked.set(kk, a); w.solid[kk] = 0; w.low[kk] = 0; w.perch[kk] = 0; } w.knocked.set(k, a); w.solid[k] = 0; w.low[k] = 0; w.perch[k] = 0; sfx.play('bump'); g.shakeT = 0.08; tipNear(w, tx * T + 8, ty * T + 8, 13, cx, cy); }
 }
 /** this one's had enough of you: the fight starts right here, and people like him may join in */
 export function streetFight(g: Game, e: E) {

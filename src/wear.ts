@@ -38,7 +38,7 @@ HOOKS.brawlTick = (g: Game, b: any, dt: number) => { bt?.(g, b, dt); bT += dt; i
 
 // ------------------------------------------------------------------ where to get it
 const TS = 'Second-Hand Tess', SO = 'Mr. Sole', FA = 'Fan shop guy';
-SCRIPTS.ct_tess = async g => { await g.say(pick(['Everything here belonged to somebody. Nobody asks for it back. Mostly.', 'That hoodie\'s been wearing YOU, honey.', 'Try it on. If you look in the mirror and nod, it\'s yours.']), TS); await g.shopGear(['puffer', 'bomber', 'suit', 'cowboy', 'bucket', 'phones', 'watch', 'goldchain'], TS); };
+SCRIPTS.ct_tess = async g => { await g.say(pick(['Everything here belonged to somebody. Nobody asks for it back. Mostly.', 'That hoodie\'s been wearing YOU, honey.', 'Try it on. If you look in the mirror and nod, it\'s yours.']), TS); await g.shopGear(['puffer', 'bomber', 'suit', 'cowboy', 'bucket', 'phones', 'watch', 'goldchain', 'aviators', 'surgical'], TS); };
 SCRIPTS.ct_soles = async g => { await g.say(pick(['Show me your shoes and I\'ll tell you your future. ...Oh. Oh no.', 'Fast, loud, soft or pointy. There are only four kinds of men.', 'The bunnies are not a joke. The bunnies are my best work.']), SO); await g.shopGear(['sneakers', 'volts', 'boots', 'cowboy', 'slippers'], SO); };
 SCRIPTS.ct_merch = async g => { await g.say(pick(['Number 43. We only have number 43. He signed a contract, not the shirts.', 'Buy the cap. If they ever win, it\'ll be worth the same.']), FA); await g.shopGear(['jersey', 'cap43', 'sneakers', 'bucket'], FA); };
 /** somebody who already has something to say also sells clothes */

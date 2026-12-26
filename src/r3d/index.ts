@@ -19,6 +19,7 @@ import { YOGA_E, finger } from './emo';
 import { buildWorld3D, W3 } from './world3d';
 import { makeCar3D, makeBike3D } from './vehicles3d';
 import { S_P, S_T, softTex } from './props';
+import { drawLoose, chairMesh } from './loose3d';
 
 setLookRefs(LOOKS);
 // soft contact shadow under everyone (grounds them even where the shadow map is blurry)
@@ -340,6 +341,7 @@ export class R3D {
       const busyTalk = false; void busyTalk;
       it.A.talk = !!(shot && shot.kind === 'face' && shot.ent === e && shot.talk) || (!!e.chatting && !e.moving);
       const zb = e.z || e.zFrom ? (e.moving ? (e.zFrom || 0) + ((e.z || 0) - (e.zFrom || 0)) * (e.fall ? Math.min(1, e.t) ** 2 : Math.min(1, e.t)) : (e.z || 0)) : 0;
+      it.A.carry = e.heldChair ? 1 + (e.punchT > 0 ? Math.sin(Math.min(1, 1 - e.punchT / (e.punchD || 0.4)) * Math.PI) : 0) : 0;
       it.A.climb = !!e.climbing; it.A.sitK = e.sitK || 0; it.A.sitPose = e.sitPose || 0; it.A.sitUp = !!e.sitUp; it.A.fall = !!e.fall; it.A.crumple = e.crumple || 0;
       const roll = e.rollT > 0;
       let box: any = null; if (e.act === 'box' && !e.moving && !e.busy && !e.walk) { const u = (now / 1000 + (e.x % 7)) % 2.4; box = u < 1.08 ? { m: 'attack', t: u % 0.36, c: 1 + Math.floor(u / 0.36) } : { m: 'guard', t: u, c: 1 }; }   // shadow boxing
@@ -347,7 +349,7 @@ export class R3D {
       const ln = e === game.player && game.leanCur ? game.leanCur : { x: 0, y: 0 };
       if (!w3.indoor && !(e.z > 0) && !e.sitK) { const nd = world.nudge(e.px + 8, e.py + 8.5), q = e as any; q.ndx = (q.ndx || 0) + (nd.x - (q.ndx || 0)) * Math.min(1, dt * 10); q.ndy = (q.ndy || 0) + (nd.y - (q.ndy || 0)) * Math.min(1, dt * 10); if (nd.x || nd.y || Math.abs(q.ndx) + Math.abs(q.ndy) > 0.05) { ln2.x = ln.x + q.ndx; ln2.y = ln.y + q.ndy; } else { ln2.x = ln.x; ln2.y = ln.y; } } else { ln2.x = ln.x; ln2.y = ln.y; }
       const fa = e.faceA !== undefined && e.faceDir === e.dir && !e.sitK ? e.faceA : null, dg = e.diag && e.moving ? e.diag : null, yawE = fa !== null ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : dg ? Math.atan2(-dg.dx, -dg.dy) : DIRYAW[e.dir];
-      this.drive(it, e.px + 8 + ln2.x, e.py + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 ? 'down' : e.hurtT > 0 ? 'hurt' : e.punchT > 0 ? 'attack' : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + 8 + ln2.x) * S_P - it.x, (e.py + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
+      this.drive(it, e.px + 8 + ln2.x, e.py + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 ? 'down' : e.hurtT > 0 ? 'hurt' : e.punchT > 0 && !e.heldChair ? 'attack' : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + 8 + ln2.x) * S_P - it.x, (e.py + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
       if (e.punchT > 0) { it.A.t = e.punchD - e.punchT; it.A.dur = e.punchD; it.A.combo = e.punchC || 1; } else if (e.hurtT > 0) { it.A.t = 0.35 - e.hurtT; it.A.dur = 0.35; }
       if (e.yoga || e.act === 'yoga') { it.A.combo = e.yoga || 1 + Math.floor((now / 9000 + (e.x % 3)) % 3); (it.A as any).wob = e.yoga ? e.wob || 0 : 0; }
       if (e.emote && !e.moving) { it.A.t = e.emote.t; it.A.dur = e.emote.dur; if (YOGA_E[e.emote.id]) { it.A.combo = YOGA_E[e.emote.id]; (it.A as any).wob = 0; } else (it.A as any).emo = e.emote.id; }
@@ -376,20 +378,23 @@ export class R3D {
       let mode = 'guard', t = b.t, dur = b.dur || 0.3;
       switch (b.state) {
         case 'walk': case 'enter': mode = 'walk'; break;
-        case 'attack': mode = wk === 'fist' || wk === 'knuckles' ? 'attack' : wk === 'throw' ? 'throw' : wk === 'gun' ? 'aim' : 'swing'; break;
+        case 'attack': mode = wk === 'fist' || wk === 'knuckles' ? 'attack' : wk === 'throw' ? 'throw' : wk === 'gun' ? 'aim' : 'swing'; break;   // (a chair is swung too)
         case 'hurt': mode = 'hurt'; break; case 'down': mode = 'down'; break; case 'dodge': mode = 'dodge'; break;
         case 'special': mode = 'special'; break; case 'windup': mode = 'windup'; break; case 'aim': mode = 'aim'; break;
+        case 'jkick': mode = 'jkick'; break; case 'held': mode = 'held'; break; case 'thrown': mode = 'thrown'; break; case 'floor': mode = 'floor'; break;
+        case 'grab': mode = (b as any).held ? ((b as any).kneeT > 0.12 ? 'knee' : 'grab') : (b as any).threw && b.t < 0.32 ? 'throw' : 'grab'; break;
       }
       const A = it.A; if (A.mode !== mode) { A.mode = mode; A.t = 0; }
       A.t = t; A.dur = dur; A.combo = b.combo || 1;
       const pos = { x: b.x + ((b as any).ox || 0), y: b.y - 4 + ((b as any).oy || 0) };
       const fa = (b as any).ang, lay = (b as any).lay, yaw = b.state === 'down' && lay !== undefined ? Math.atan2(-Math.cos(lay), -Math.sin(lay)) : fa !== undefined && b.ctl !== 'ai' && b.state === 'walk' ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : DIRYAW[b.dir]; if (b.state === 'walk' && ((b as any).fast || (b as any).chase)) mode = 'run';
-      this.drive(it, pos.x, pos.y, yaw, dt, mode, b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, 1.1);
+      this.drive(it, pos.x, pos.y, yaw, dt, mode, b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, b.state === 'thrown' ? 0.8 : 1.1, b.state === 'held' ? 0.22 : 0);
       it.A.t = t; it.A.dur = dur;
       this.setFlash(it, b.flash > 0 ? 0.9 : 0);
       this.setFade(it, b.state === 'down' && b.side === 'foe' ? Math.max(0, 1 - Math.max(0, b.t - 0.6) / 0.5) : 1);
       this.weapon(it, wk);
     }
+    drawLoose(this, game, dt);
     // --- vehicles ---
     const vseen = new Set();
     const night = this.night;
@@ -523,7 +528,7 @@ export class R3D {
   }
   /** the picture on the HUD, alive: he breathes, looks around and blinks, in whatever he has on */
   avatar(look: any, t: number): { a: HTMLCanvasElement | null; b: HTMLCanvasElement | null; k: number; blink: HTMLCanvasElement | null } | null {
-    const j0: any = {}, N = 24, c = this.shots('av|' + this.lookKey(look), look, N + 1, 224, 224, (i, k, A, cam, head) => {
+    const j0: any = {}, N = 96, c = this.shots('av96|' + this.lookKey(look), look, N + 1, 224, 224, (i, k, A, cam, head) => {
       const f = (i % N) / N * Math.PI * 2; A.time = 2 + f / 2.1; animate(k, A, 0);
       k.root.rotation.y = -0.24 + 0.13 * Math.sin(f); if (k.neck) { k.neck.rotation.y = 0.2 * Math.sin(f + 0.7); k.neck.rotation.x = 0.045 * Math.sin(f * 2); }
       if (k.lids) for (const l of k.lids) l.rotation.x = i === N ? (k.blinkA || 1) : 0;
@@ -531,7 +536,7 @@ export class R3D {
       cam.position.set(h.x - 0.18, h.y + (dog ? 0.15 : 0.05), h.z - (dog ? 1.0 * (k.fs || 1) : 1.62)); cam.lookAt(h.x + 0.02, h.y - (dog ? 0.04 : 0.14) - br, h.z);
     });
     if (c.length < N) return c.length ? { a: c[0], b: null, k: 0, blink: null } : null;
-    const p = (t * 0.22 % 1) * N, i = Math.floor(p); return { a: c[i % N], b: c[(i + 1) % N], k: p - i, blink: t % 3.7 < 0.13 && i % N < 3 ? c[N] || null : null };
+    const p = (t * 0.15 % 1) * N, i = Math.floor(p); return { a: c[i % N], b: c[(i + 1) % N], k: p - i, blink: t % 3.7 < 0.13 && i % N < 3 ? c[N] || null : null };
   }
   faceCanvas(look: any, id: string, N = 160, wide = 1, yaw = -0.3, drop = 0): HTMLCanvasElement | null {
     if (!this.ok || !look) return null;
@@ -610,6 +615,7 @@ export class R3D {
     else if (kind === 'knife') { g = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.25), m('#dfe6ee', { m: 1, r: 0.2 })); g.position.set(0, -0.07, -0.16); }
     else if (kind === 'bottle') { g = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.3, 10), new THREE.MeshPhysicalMaterial({ color: '#3a8a4a', roughness: 0.1, transmission: 0.5 })); g.position.set(0, -0.12, -0.12); g.rotation.x = Math.PI / 2; }
     else if (kind === 'gun') { g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.22), m('#1a1a1a', { m: 0.6 })); b.position.z = -0.12; const h = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.05), m('#1a1a1a')); h.position.set(0, -0.05, -0.02); g.add(b, h); g.position.set(0, -0.07, 0); }
+    else if (kind === 'chair') { g = chairMesh('#8a5a32', false, 0.75); g.position.set(0, -0.12, -0.12); g.rotation.set(-Math.PI / 2, 0, Math.PI); }
     else if (kind === 'knuckles') { g = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 6, 12), m('#f2c94c', { m: 1, r: 0.3 })); g.position.set(0, -0.07, -0.03); }
     if (g && it.k.hand) { it.k.hand.add(g); it.wmesh = g; }
   }

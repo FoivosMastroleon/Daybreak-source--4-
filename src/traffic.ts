@@ -12,7 +12,7 @@ interface R { x: number; y: number; w: number; h: number }
 export interface Junction { rect: R; axis: 'h' | 'v' | 't' | null; in: Set<Car>; wait: { h: number; v: number }; lit?: boolean; off?: number }
 /** the lights: green, yellow, then a moment of red on every side before the others get theirs */
 const GREEN = 6.5, YELLOW = 1.5, ALLRED = 1.1, HALF = GREEN + YELLOW + ALLRED;
-export interface TCar extends Car { v?: number; off?: number; want?: number; lane?: number; blockT?: number; ready?: boolean; gone?: boolean; grant?: Junction | null; yaw?: number; why?: string;
+export interface TCar extends Car { v?: number; off?: number; want?: number; lane?: number; blockT?: number; pulled?: boolean; ready?: boolean; gone?: boolean; grant?: Junction | null; yaw?: number; why?: string;
   a?: number; ang?: number; turn?: Turn | null; plan?: { j: Junction; t: Turn | null } | null; planT?: number; seeT?: number; stun?: number; shakeT?: number; hdir?: Dir; hlane?: number; rev?: number; revT?: number; tries?: number; backing?: boolean; back?: boolean; zT?: number; sig?: -1 | 0 | 1; round?: boolean; wantU?: boolean; who?: TCar | null }
 /** a corner: a curve from the lane you're in to the lane you want */
 interface Turn { j: Junction; dir: Dir; lane: number; p0: P2; p1: P2; p2: P2; len: number; s: number; v: number }
@@ -59,7 +59,9 @@ export class Traffic {
     for (const h of roads) if (h.dir === 'h' && used(h)) for (const v of roads) if (v.dir === 'v' && used(v) && v.y <= h.y + h.h && v.y + v.h >= h.y && h.x <= v.x + v.w && h.x + h.w >= v.x) {
       const q = { x: v.x * T, y: h.y * T, w: v.w * T, h: h.h * T }; if (!rs.some(o => hit(o, q, -1))) rs.push(q);
     }
-    this.junctions = rs.map((rect, i) => ({ rect, axis: null, in: new Set<Car>(), wait: { h: 0, v: 0 }, lit: true, off: (rect.x / T * 0.23 + rect.y / T * 0.17) % (HALF * 2) + i * 0 }));
+    // lights only where two streets really cross (all four ways go on); T-junctions and bends take turns without them
+    const four = (r: R) => { const t = (x: number, y: number) => this.w.tile(Math.floor(x / T), Math.floor(y / T)) === 'r', mx = r.x + r.w / 2, my = r.y + r.h / 2; return t(r.x - 10, my) && t(r.x + r.w + 10, my) && t(mx, r.y - 10) && t(mx, r.y + r.h + 10); };
+    this.junctions = rs.map((rect, i) => ({ rect, axis: null, in: new Set<Car>(), wait: { h: 0, v: 0 }, lit: four(rect), off: (rect.x / T * 0.23 + rect.y / T * 0.17) % (HALF * 2) + i * 0 }));
     this.zebras = ((this.w.def as any).crossings || []).map((z: any) => { const r = roads.find((q: any) => z.x < q.x + q.w && z.x + z.w > q.x && z.y < q.y + q.h && z.y + z.h > q.y && (q.dir === 'h' ? z.h >= q.h : z.w >= q.w)); return { r: { x: z.x * T, y: z.y * T, w: z.w * T, h: z.h * T }, ax: r ? r.dir : z.h > z.w ? 'h' : 'v' }; });
     this.lanes = []; for (const c of cs) { const lane = c.hlane ?? (this.axis(c) === 'h' ? c.y : c.x), dir = c.hdir || c.dir; if (!this.lanes.some(l => l.dir === dir && l.lane === lane)) this.lanes.push({ dir, lane }); }
     // starting places: nobody on top of anybody, nobody parked across a junction
@@ -224,6 +226,8 @@ export class Traffic {
       // nose to nose with an oncoming car (both pulled out): one of them moves over
       else if (why === 'car' && (c.blockT || 0) > 0.8 + (c.id % 3) * 0.7 && c.want === c.off && who && this.axis(who) === ax && who.dir !== c.dir) { for (const o of [0, 16, -16, 32, -32]) if (o !== c.off && clear(lat(o))) { c.want = o; break; } }
       else if (c.want && c.off === c.want && clear(lat(0))) c.want = 0;
+      // too close to steer round it: back up a car length first, then pull out
+      if (c.want !== c.off && gap < 14 && v < 3 && !c.pulled && !c.police) { c.rev = Math.max(c.rev || 0, 26 - gap); c.revT = 0; c.pulled = true; }
       // a car sticking out into the crossing: it backs up for you
       if (why === 'car' && (c.blockT || 0) > 5 && who && this.axis(who) !== ax && !who.turn && (who.v || 0) < 1 && !(who.rev > 0)) { who.rev = 18; who.revT = 0; for (const j of this.junctions) if (this.dist(who, j.rect) > -4) j.in.delete(who); }
       // no way round at all: back up, then turn the car around
@@ -231,7 +235,7 @@ export class Traffic {
         const u = this.uTurn(c, cars, vb, P); if (u) { c.turn = u; c.off = c.want = 0; c.plan = null; for (const j of this.junctions) j.in.delete(c); c.blockT = 0; c.tries = 0; continue; }
         c.tries = (c.tries || 0) + 1; c.rev = c.tries % 3 ? 28 : 10; c.wantU = true; c.revT = 0; c.blockT = 2.5 - (c.id % 3) * 0.5;
       }
-      if (v > 20) { c.tries = 0; c.round = false; }
+      if (v > 20) { c.tries = 0; c.round = false; c.pulled = false; }
       // still stuck after a good while and out of your sight: take another street
       if (c.stopT > 24 && why !== 'light' && why !== 'man' && why !== 'zone' && Math.hypot(c.x - player.px, c.y - player.py) > 13 * T) { const x = c.x, y = c.y; c.off = c.want = 0; if (ax === 'h') c.y = c.lane!; else c.x = c.lane!; if (this.settle(c, cars, { x: player.px, y: player.py }, 13 * T)) { c.stopT = 0; for (const j of this.junctions) j.in.delete(c); continue; } c.x = x; c.y = y; c.off = c.want = ax === 'h' ? y - c.lane! : x - c.lane!; }
       const top = c.speed; let goal = gap <= GAP ? 0 : Math.min(top, Math.sqrt(2 * BRAKE * (gap - GAP)));
@@ -240,7 +244,8 @@ export class Traffic {
       if (c.want !== c.off && nv < 16 && gap > 2) nv = Math.min(16, gap * 4, Math.max(2, v + 45 * dt));                    // creep while pulling out
       let mv = Math.max(0, why === 'me' && !soft ? (nv < 14 ? Math.min(nv * dt, gap - 2.5) : nv * dt) : Math.min(nv * dt, gap - 2.5));
       const ox = c.x, oy = c.y; c.yaw = 0;
-      if (c.want !== c.off) { const d = Math.sign(c.want! - c.off!) * Math.min(Math.abs(c.want! - c.off!), Math.max(12, nv) * 0.85 * dt); if (ax === 'h') c.y += d; else c.x += d; if (cars.some(o => o !== c && hit(c, o)) || vb.some(q => hit(c, q.b, 0.5)) || P.some(q => circleRect(q.x, q.y, 5, c.x, c.y, c.x + c.w, c.y + c.h))) { c.x = ox; c.y = oy; } else { c.off! += d; if (Math.abs(c.off! - c.want!) < 0.01) c.off = c.want; c.yaw = Math.sign(d) * (ax === 'h' ? (c.dir === 'right' ? 1 : -1) : (c.dir === 'down' ? -1 : 1)) * 0.28; } }
+      // a car steers out while it rolls: it doesn't slide sideways standing still
+      if (c.want !== c.off) { const d = Math.sign(c.want! - c.off!) * Math.min(Math.abs(c.want! - c.off!), Math.min(Math.max(12, nv) * 0.85, mv / Math.max(dt, 1e-3) * 0.85 + 1.5) * dt); if (ax === 'h') c.y += d; else c.x += d; if (cars.some(o => o !== c && hit(c, o)) || vb.some(q => hit(c, q.b, 0.5)) || P.some(q => circleRect(q.x, q.y, 5, c.x, c.y, c.x + c.w, c.y + c.h))) { c.x = ox; c.y = oy; } else { c.off! += d; if (Math.abs(c.off! - c.want!) < 0.01) c.off = c.want; c.yaw = Math.sign(d) * (ax === 'h' ? (c.dir === 'right' ? 1 : -1) : (c.dir === 'down' ? -1 : 1)) * Math.min(0.5, Math.max(0.12, Math.atan2(Math.abs(d), Math.max(mv, 0.05)) * 0.8)); } }
       c.x += DX[c.dir] * mv; c.y += DY[c.dir] * mv;
       if (mv > 0 && cars.some(o => o !== c && hit(c, o))) { c.x -= DX[c.dir] * mv; c.y -= DY[c.dir] * mv; mv = 0; }      // belt and braces: never into another car
       c.v = mv < nv * dt * 0.5 ? mv / Math.max(dt, 1e-3) : nv; c.why = why;

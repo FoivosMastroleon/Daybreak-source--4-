@@ -189,11 +189,13 @@ export const ITEMS: Record<string, Item> = {
 };
 
 // ---- Runtime fighter ----
-export type Slot = 'weapon' | 'outfit' | 'shoes' | 'acc';
+export type Slot = 'weapon' | 'outfit' | 'shoes' | 'acc' | 'eyes' | 'face';
+/** glasses and face things used to share the accessory slot: old saves are moved over (Game.migrate) */
+export const SLOT_OF: Record<string, Slot> = { rave: 'eyes', frankshades: 'eyes', aviators: 'eyes', bandana: 'face', balaclava: 'face', gasmask: 'face', surgical: 'face' };
 export interface Fighter { arch: string; name: string; level: number; xp: number; hp: number; moves: { id: string; pp: number }[]; gear?: Partial<Record<Slot, string>>; gearLv?: Partial<Record<Slot, number>>; look?: string }
 
 // ---- Weapons (real-time brawling). dmg per hit, reach in px, dur = swing time (s), kb = knockback ----
-export interface WeaponDef { name: string; dmg: number; reach: number; dur: number; kb: number; kind: 'fist' | 'knuckles' | 'knife' | 'club' | 'chain' | 'bottle' | 'throw' | 'gun'; proj?: 'card' | 'spray' | 'keyboard' | 'bullet' }
+export interface WeaponDef { name: string; dmg: number; reach: number; dur: number; kb: number; kind: 'fist' | 'knuckles' | 'knife' | 'club' | 'chain' | 'bottle' | 'throw' | 'gun' | 'chair'; proj?: 'card' | 'spray' | 'keyboard' | 'bullet' }
 export const WEAPONS: Record<string, WeaponDef> = {
   fists: { name: 'Fists', dmg: 7, reach: 15, dur: 0.24, kb: 1, kind: 'fist' },
   knuckles: { name: 'Iron Fists', dmg: 10, reach: 15, dur: 0.24, kb: 1.25, kind: 'knuckles' },
@@ -229,7 +231,7 @@ export const GEAR: Record<string, Gear> = {
   bucket: { name: 'Bucket Hat', slot: 'acc', def: 3, effect: 'quiet', price: 35, desc: 'You could be anybody. You could be a lamp.' },
   phones: { name: 'Big Headphones', slot: 'acc', spd: 2, effect: 'meter', price: 90, desc: 'The beat tells you when to swing.' },
   backpack: { name: 'Courier Backpack', slot: 'acc', def: 4, effect: 'loot', price: 75, desc: 'Every stash gives you one more. There\'s simply room.' },
-  bandana: { name: 'Red Bandana', slot: 'acc', atk: 3, effect: 'mask', price: 45, desc: 'Covers your face. Not your intentions.' },
+  bandana: { name: 'Red Bandana', slot: 'face', atk: 3, effect: 'mask', price: 45, desc: 'Covers your face. Not your intentions.' },
   crown: { name: 'Paper Crown', slot: 'acc', atk: 3, def: 3, spd: 3, effect: 'charm', price: 0, desc: 'From a burger place that closed. You kept the title.' },
   watch: { name: 'Gold Watch', slot: 'acc', atk: 3, spd: 3, effect: 'dodge', price: 220, desc: 'It\'s always ten to nine. You\'re always just in time.' },
   waders: { name: 'City Waders', slot: 'shoes', spd: 3, def: 6, effect: 'wade', price: 0, desc: 'Property of the Water Department. You walk through sludge like it owes you money.' },
@@ -243,20 +245,22 @@ export const GEAR: Record<string, Gear> = {
   leather: { name: 'Biker Jacket', slot: 'outfit', def: 8, effect: 'thorns', price: 95, desc: 'Real leather, real studs. Whoever punches it regrets it with his own knuckles.' },
   sneakers: { name: 'High-Tops', slot: 'shoes', spd: 5, effect: 'jump', price: 45, desc: 'Fresh kicks with air in the soles. Not a lot of air. Enough.' },
   boots: { name: 'Work Boots', slot: 'shoes', def: 4, atk: 2, effect: 'tough', price: 50, desc: 'Steel toes. The street hurts itself on you.' },
-  rave: { name: 'Rave Glasses', slot: 'acc', spd: 2, effect: 'dodge', price: 65, desc: 'Everything looks slow and blue. Including fists.' },
+  rave: { name: 'Rave Glasses', slot: 'eyes', spd: 2, effect: 'dodge', price: 65, desc: 'Everything looks slow and blue. Including fists.' },
+  aviators: { name: 'Aviators', slot: 'eyes', spd: 2, effect: 'quiet', price: 40, desc: 'Gold frames, mirror lenses. Nobody knows where you\'re looking. Neither do you.' },
+  surgical: { name: 'Paper Mask', slot: 'face', def: 2, effect: 'mask', price: 15, desc: 'Blue, crumpled, from a box at the pharmacy. Crimes draw half the heat. Germs too.' },
   goldchain: { name: 'Gold Chain', slot: 'acc', atk: 2, effect: 'money', price: 120, desc: 'Money attracts money. And magnets, if it\'s not real gold.' },
   dolphin: { name: 'Dolphin Zero', slot: 'acc', spd: 2, effect: 'meter', price: 0, desc: 'A gadget on a string. It hacks doors, and somehow also your adrenaline.' },
   crowbar: { name: 'Crowbar', slot: 'weapon', weapon: 'club', atk: 7, spd: -2, price: 0, desc: 'Opens car doors and arguments.' },
   tiedye: { name: 'Tie-Dye Hoodie', slot: 'outfit', def: 4, spd: 2, effect: 'regen', price: 0, desc: 'Every color at once. Found on a roof, smells like patchouli. Time heals. So does this.' },
   crewhood: { name: 'Redline Crew Hoodie', slot: 'outfit', def: 6, atk: 3, effect: 'crit', price: 0, desc: 'Blood-red, hood up. Redline crew colors: people step aside.' },
-  balaclava: { name: 'Balaclava', slot: 'acc', atk: 2, effect: 'mask', price: 0, desc: 'Nobody can tell who you are. Crimes you commit draw half the heat.' },
+  balaclava: { name: 'Balaclava', slot: 'face', atk: 2, effect: 'mask', price: 0, desc: 'Nobody can tell who you are. Crimes you commit draw half the heat.' },
   cghood: { name: 'Big House 43 Hoodie', slot: 'outfit', def: 8, atk: 4, effect: 'meter', price: 0, desc: 'Maroon, hood up, CG43 on the back. DrLove signed the sleeve.' },
   pharaoh: { name: 'Pharaoh\'s Chain', slot: 'acc', atk: 4, def: 4, effect: 'crit', price: 0, desc: 'A gold cartouche on a chain, a copy Nile had made for you.' },
-  gasmask: { name: 'Gas Mask', slot: 'acc', def: 4, effect: 'mask', price: 0, desc: 'Black rubber, two round lenses, one filter. Crimes draw half the heat.' },
+  gasmask: { name: 'Gas Mask', slot: 'face', def: 4, effect: 'mask', price: 0, desc: 'Black rubber, two round lenses, one filter. Crimes draw half the heat.' },
   helmet: { name: 'Racing Helmet', slot: 'outfit', def: 7, spd: 2, effect: 'tough', price: 0, desc: 'Larry\'s lucky helmet. Smells of victory and garlic.' },
   gloves: { name: 'Driving Gloves', slot: 'acc', atk: 3, spd: 3, effect: 'crit', price: 0, desc: 'Leather, fingerless, very 1987.' },
   belt: { name: 'Fight Night Belt', slot: 'acc', atk: 5, def: 3, effect: 'vamp', price: 0, desc: 'Champion of a parking lot behind a gym. Every hit you land feels like applause.' },
-  frankshades: { name: 'Frank\'s Shades', slot: 'acc', atk: 2, spd: 4, effect: 'dodge', price: 0, desc: 'Pink frames. Frank wore them indoors for eleven years. Paris approves.' },
+  frankshades: { name: 'Frank\'s Shades', slot: 'eyes', atk: 2, spd: 4, effect: 'dodge', price: 0, desc: 'Pink frames. Frank wore them indoors for eleven years. Paris approves.' },
   sailorhat: { name: 'Sailor\'s Cap', slot: 'acc', def: 3, spd: 2, effect: 'meter', price: 0, desc: 'Mr BadLuck\'s spare. Smells of salt, bourbon and Benjamin Franklin.' },
   apronArmor: { name: 'Pitmaster\'s Apron', slot: 'outfit', def: 5, atk: 2, effect: 'chef', price: 0, desc: 'Grease-proof. Almost knife-proof. Food tastes better in it.' },
 };

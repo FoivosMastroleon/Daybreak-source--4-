@@ -3,6 +3,7 @@ import { disk, desk } from './disk';
 import { sfx } from './sfx';
 import { walk, jump, roll, trail, unstick, facing, turn, plan } from './walk';
 import { punch, streetTick, scatter } from './punch';
+import { looseOf, resetLoose, nearChair, putDown, looseTick, CHAIR, CHAIR_HITS, tipNear, Loose } from './loose';
 import { WorldMap, PLACES, Pin } from './worldmap';
 import { isFull } from './screen';
 import { T, LW, LH, NARROW, setWide, Dir, DX, DY, OPP, input, input2, pads, pollPads, clamp, ri, pick } from './core';
@@ -14,7 +15,7 @@ import { World, Ent, makeEnt, PERCH } from './world';
 import { Traffic } from './traffic';
 import { RespectView, RANKS, rank, cost, lose, respectTick } from './respect';
 import { buildXaravgi, buildInteriors, buildPanorama, buildKormaz, buildPetarSt, buildPetarHome, MapDef, NpcDef } from './maps';
-import { LOOKS, ARCH, ITEMS, MOVES, GEAR, WEAPONS, Fighter, Slot, makeFighter, statOf, xpFor, gearStats } from './data';
+import { LOOKS, ARCH, ITEMS, MOVES, GEAR, WEAPONS, Fighter, Slot, makeFighter, statOf, xpFor, gearStats , SLOT_OF } from './data';
 import { UI, Hi, yBubble, UI_C, panel, pill, bar, starShape, rrect, wrapW, fontOf } from './ui';
 import { PauseView, Tab } from './pause';
 import { update as emotes, tickCrowd, render as emoteWheel } from './emotes';
@@ -235,12 +236,12 @@ export class Game {
   /** somebody in these clothes: `face` = which of the co-op characters (0 = Mars), `beast` = the shape he's in */
   dress(g: Record<string, any>, face = 0, beast = '') {
     if (beast) { let b = this.lookCache.get(beast); if (!b) { b = { beast, kind: 'dog', skin: '#000', hair: '#000', style: 'short', shirt: '#000', pants: '#000', shoes: '#000', gearKey: 'beast' + beast }; this.lookCache.set(beast, b); } return b; }
-    const key = (g.outfit || '') + '|' + (g.acc || '') + '|' + (g.shoes || '') + (face ? '|' + face : '');
+    const key = (g.outfit || '') + '|' + (g.acc || '') + '|' + (g.shoes || '') + '|' + (g.eyes || '') + '|' + (g.face || '') + (face ? '|' + face : '');
     let lk = this.lookCache.get(key);
     if (!lk) {
       const col: Record<string, [string, string]> = { hoodie: ['#1e1e24', '#1e1e24'], tracksuit: ['#2a4aa8', '#2a4aa8'], leather: ['#2a1c16', '#1e1e24'], tiedye: ['#c84ad8', '#3ad0c0'], crewhood: ['#8a1a1a', '#8a1a1a'], cghood: ['#5a1a2a', '#5a1a2a'], puffer: ['#e8622a', '#e8622a'], bomber: ['#1f4a3a', '#e0a030'], jersey: ['#f4f2ea', '#1a5a3a'], hivis: ['#d8f03a', '#1e1e24'], raincoat: ['#f2b81a', '#f2b81a'], suit: ['#23262e', '#23262e'], robe: ['#8aa0b8', '#8aa0b8'], mail: ['#9aa2ae', '#9aa2ae'], varsity: ['#7a1a2a', '#efe6d2'], helmet: ['#1e1e24', '#1e1e24'] };
       const c = col[g.outfit || ''] || ['#1e1e24', '#1e1e24'];
-      lk = { ...LOOKS.player, shirt: c[0], hood: c[1], cast: 'marmito', face, outfit: g.outfit || '', acc: g.acc || '', gshoes: g.shoes || '', gearKey: key };
+      lk = { ...LOOKS.player, shirt: c[0], hood: c[1], cast: 'marmito', face, outfit: g.outfit || '', acc: g.acc || '', eyes: g.eyes || '', fitem: g.face || '', gshoes: g.shoes || '', gearKey: key };
       this.lookCache.set(key, lk);
     }
     return lk;
@@ -392,6 +393,7 @@ export class Game {
     this.world.ents = this.world.ents.filter(e => !!e.def && !!e.home);
     const away = this.clock - ((this.world as any).leftAt ?? -1e9), fresh = away > 90;
     this.world.resetTraffic(this.drive, fresh);   // back within a minute and a half: the same cars, a little further on
+    if (fresh || !(this.world as any).loose) resetLoose(this.world); else for (const c of looseOf(this.world)) if (c.held) { c.held = null; [c.x, c.y, c.ang] = c.home; c.tip = 0; }   // the chairs: back at their tables after a while
     for (const e of this.world.ents) { e.x = e.home.x; e.y = e.home.y; e.px = e.x * T; e.py = e.y * T; e.moving = false; e.dir = e.def!.dir; e.busy = false; }
     spawnPeds(this);
     this.refreshNpcs();
@@ -418,7 +420,7 @@ export class Game {
     f.xp = xpFor(f.level); p.push(f); this.placeFollower();
   }
   async upgradeMenu(who: string, priceMul = 1) {
-    const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'ACCESSORY']];
+    const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'ACCESSORY'], ['eyes', 'GLASSES'], ['face', 'FACE']];
     for (;;) {
       const p = this.save.party;
       const fi = await this.ui.choose([...p.map(f => f.name), 'DONE'], { cancel: p.length, title: `UPGRADE WHOSE GEAR? $${this.save.money}`, x: 2, y: 2 });
@@ -436,7 +438,7 @@ export class Game {
   }
   /** gear made better with crystals from the other side: further than any shop can take it */
   async glassUpgrade(who: string) {
-    const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'EXTRA']], have = () => (this.save.bag.moonglass || 0) + (this.save.bag.dreamglass || 0);
+    const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'EXTRA'], ['eyes', 'GLASSES'], ['face', 'FACE']], have = () => (this.save.bag.moonglass || 0) + (this.save.bag.dreamglass || 0);
     for (;;) {
       const f = this.save.party[0]; f.gearLv = f.gearLv || {}; const price = (k: Slot) => 3 + (f.gearLv![k] || 0) * 2;
       const i = await this.ui.choose([...slots.map(([k, n]) => (f.gearLv![k] || 0) >= 6 ? `${n} MAX` : `${n} +${f.gearLv![k] || 0}   ${price(k)} CRYSTALS`), 'DONE'], { cancel: 4, title: `YOU HAVE ${have()} CRYSTALS` }); if (i === 4 || i < 0) return;
@@ -510,6 +512,7 @@ export class Game {
   migrate() {
     if ((this.save.map === 'moon' || this.save.map === 'dream' || this.save.map === 'dwarfs') && !this.save.flags.trip) { this.save.map = 'home'; this.save.x = 1; this.save.y = 4; }
     if (!this.save.wide) { this.save.x = RM.x(this.save.map, this.save.x); this.save.y = RM.y(this.save.map, this.save.y); this.save.wide = 1; }
+    for (const f of this.save.party) for (const id of [f.gear?.acc]) if (id && SLOT_OF[id] && f.gear) { const s = SLOT_OF[id]; if (!f.gear[s]) { f.gear[s] = id; if (f.gearLv?.acc) { f.gearLv[s] = f.gearLv.acc; delete f.gearLv.acc; } } delete f.gear.acc; }   // glasses and masks have their own slots now
     for (const f of this.save.party) if (f.name === 'BUDDY') { f.name = 'TANK'; f.arch = 'tamaloo'; delete f.look; this.set('tamalooJoined'); }
     // v5.0: the story moved to Port Mercy, so old saves learn the new names (every flag and map id stayed the same)
     const N: Record<string, string> = { MARMITO: 'MARS', TAMALOO: 'TANK', PETAR: 'PETE', NEK: 'ZEKE', 'THE FREAK': 'ZEKE', 'KORMAZ BIKER': 'RUST SAINT', PANAZ: 'REDLINE', 'GIONI GOON': 'JOHNNY GOON', 'GIONI GUNMAN': 'JOHNNY GUNMAN', RUFIAN: 'SNITCH' };
@@ -621,11 +624,12 @@ export class Game {
     const p = this.player;
     const party = this.save.party.filter(f => f.hp > 0);
     if (!party.length) party.push(this.save.party[0]);
-    br.addAlly(party[0], p.px + 8, p.py + 13, 'p1', p.dir);
-    if (party[1]) {
+    br.addAlly(party[0], p.px + 8, p.py + 13, 'p1', p.dir); br.noProps = !!this.coop;
+    { const cr = (p as any).heldChair as Loose | undefined, b1 = br.bodies[0] as any; if (cr) { b1.wpn0 = b1.weapon; b1.weapon = CHAIR; b1.chair = cr; cr.held = b1; (p as any).heldChair = null; } }   // the chair comes into the fight with you
+    if (party[1] && !this.coop) {   // online, friends fight together and the crew stays home
       const fo = this.follower;
       const fx = fo ? fo.px + 8 : p.x * T + 8 - DX[p.dir] * 12, fy = fo ? fo.py + 13 : p.y * T + 13 - DY[p.dir] * 12;
-      br.addAlly(party[1], fx, fy, pads.p2 !== null ? 'p2' : 'ai', p.dir);
+      if (pads.p2 !== null) br.addAlly(party[1], fx, fy, 'p2', p.dir); else br.reserve = { f: party[1], x: fx, y: fy };   // alone: he comes when you call him (Y)
     }
     for (const [a, l] of opts.allies || []) { const f = makeFighter(a, l); br.addAlly(f, p.x * T + 8 + (Math.random() - 0.5) * 30, p.y * T + 13 + (Math.random() - 0.5) * 20, 'ai', p.dir); }
     if (rank(this) >= 5 && trainer !== 'POLICE' && !(opts.allies || []).length) { const f = makeFighter(['hooligan', 'graffiti', 'pickpocket', 'thug'][nf % 4], Math.max(3, this.save.party[0].level - 1), 'A LOCAL'); br.addAlly(f, p.x * T + 8 + 18, p.y * T + 13 + 8, 'ai', p.dir); this.ui.toast('A LOCAL JUMPS IN TO HELP'); }
@@ -642,6 +646,7 @@ export class Game {
     this.brawl = br; this.scene = 'brawl';
     br.settle();
     const res = await br.run(); this.coop?.fights.finish(res.outcome);
+    for (const b of br.bodies as any[]) if (b.chair) { if (b.ctl === 'p1' && b.state !== 'down' && b.chair.held === b) { (p as any).heldChair = b.chair; b.chair.held = p; } else br.dropChair(b, true); b.chair = null; if (b.wpn0) b.weapon = b.wpn0; }
     if (!open && !this.coop?.guest) this.world.traffic.reopen(); (this.world as any).fighters = null;
     this.scene = 'world'; this.brawl = null;
     for (const e of ents) { const d = e.def; e.hidden = !!d && (this.anyFlag(d.hideIf) || (!!d.showIf && !this.anyFlag(d.showIf))); }
@@ -690,7 +695,7 @@ export class Game {
   openFight(b: Brawl, dt: number) {
     b.update(dt); const me = b.bodies.find(q => q.ctl === 'p1'), p = this.player; if (me) { p.px = me.x - 8; p.py = me.y - 13; p.x = p.fx = Math.round(p.px / T); p.y = p.fy = Math.round(p.py / T); p.dir = me.dir; p.moving = false; }
     b.cam = { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 }; this.save.time += dt; const guest = !!this.coop?.guest; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
-    this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); if (me && Math.random() < dt * 0.7) scatter(this, me.x, me.y, 70);
+    this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); if (me && Math.random() < dt * 0.7) scatter(this, me.x, me.y, 70);
   }
   private levelUp(f: Fighter) { if (f.xp < xpFor(f.level + 1) || f.level >= 50) return false; const before = statOf(f, 'hp'); f.level++; f.hp += statOf(f, 'hp') - before; return true; }
   /** somebody else in the group won a fight of the story */
@@ -703,7 +708,7 @@ export class Game {
   /** somebody else's fight, with me in it: the street goes on around us */
   helping(b: Brawl, dt: number) {
     const guest = !!this.coop?.guest, p = this.player; this.coop!.fights.mirrorFrame(dt); this.save.time += dt; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
-    this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); if (!guest && Math.random() < dt * 0.7) scatter(this, p.px + 8, p.py + 8, 70);
+    this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); if (!guest && Math.random() < dt * 0.7) scatter(this, p.px + 8, p.py + 8, 70);
   }
   async rewards(foes: Fighter[], allies: Fighter[], trainer: string | undefined, money: number, quick = false) {
     const tell = async (long: string, short: string) => { if (quick) this.ui.toast(short); else await this.say(long); };   // in the street the news comes as a note: no stopping
@@ -922,7 +927,7 @@ export class Game {
     }
   }
   async equipMenu(f: Fighter) {
-    const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'ACCESSORY']];
+    const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'ACCESSORY'], ['eyes', 'GLASSES'], ['face', 'FACE']];
     for (;;) {
       const opts = [...slots.map(([k, n]) => `${n}: ${f.gear?.[k] ? GEAR[f.gear[k]!].name : '-'}`), 'BACK'];
       const si = await this.ui.choose(opts, { cancel: 4, title: `${f.name}'S GEAR`, x: 96, y: 40 });
@@ -1779,6 +1784,11 @@ export class Game {
     if (!up) {
       let best: Ent | null = null, bd = 1e9; for (const e of this.world.ents) { if (e.hidden || (e.z || 0) > 2.5) continue; const dx = e.px + 8 - cx, dy = e.py + 8.5 - cy, d = Math.hypot(dx, dy); if (d > 25) continue; const f = (dx * c + dy * s) / (d || 1); if (f < 0.35 && d > 9) continue; const side = Math.abs(-dx * s + dy * c); if ((e as any).seat ? side > 6 || f < 0.7 : side > 11) continue; const m = d + side * 0.8; if (m < bd) { bd = m; best = e; } }
       if (best) { const ent = best, dx = ent.px - p.px, dy = ent.py - p.py; return { ...this.actOf(ent), run: () => { turn(p, Math.atan2(dy, dx)); this.runScript(() => this.talk(ent), this.turnFor(ent), ent); } }; }
+    }
+    // a chair: pick it up, or put down the one you carry
+    if (!up && !this.coop && !this.drive) {
+      const cr = (p as any).heldChair as Loose | undefined; if (cr) return { x: cx + c * 10, y: cy + s * 10, h: 20, verb: 'Put down', run: () => { putDown(this.world, cr, cx + c * 9, cy + s * 9, Math.atan2(-c, -s) + Math.PI, false); (p as any).heldChair = null; sfx.play('bump'); } };
+      const ch = nearChair(this.world, cx + c * 7, cy + s * 7, 12); if (ch) return { x: ch.x, y: ch.y, h: 14, verb: 'Pick up', run: () => { ch.held = p; ch.tip = 0; (p as any).heldChair = ch; sfx.play('select'); if (!this.flag('chairTip')) { this.set('chairTip'); this.ui.toast(pads.used ? 'X: SWING IT  ·  Y: PUT IT DOWN' : 'C: SWING IT  ·  Y: PUT IT DOWN'); } } };
     }
     const seen = new Set<string>(), tiles: [number, number][] = [[p.x + DX[p.dir], p.y + DY[p.dir]]]; for (const [d, q] of [[11, 0], [17, 0], [12, 6], [12, -6]]) tiles.push([Math.floor((cx + c * d - s * q) / T), Math.floor((cy + s * d + c * q) / T)]);
     if ((this.world.def as any).dream || (this.world.def as any).wild) tiles.push([p.x, p.y]);   // crystals: standing right on one counts

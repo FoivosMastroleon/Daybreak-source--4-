@@ -9,7 +9,7 @@ export const setWide = (w: number) => { LW = w; };
 export const GFX: string = (() => { try { return localStorage.getItem('xaravgi-gfx') || 'cine'; } catch { return 'cine'; } })();
 export const D = GFX === 'hd' || GFX === 'cine' ? 5 : 3;
 
-import { PadSetup, readPad } from './padread';
+import { PadSetup, readPad, rstickOf } from './padread';
 export type Dir = 'up' | 'down' | 'left' | 'right';
 export const DX: Record<Dir, number> = { up: 0, down: 0, left: -1, right: 1 };
 export const DY: Record<Dir, number> = { up: -1, down: 1, left: 0, right: 0 };
@@ -38,7 +38,7 @@ const KEYMAP: Record<string, string> = {
   KeyX: 'b', Escape: 'b', Backspace: 'b', KeyK: 'b',
   KeyC: 'x', KeyL: 'x', KeyV: 'y', Semicolon: 'y', KeyY: 'a', KeyB: 'b',
   Enter: 'start', KeyN: 'map', KeyI: 'inv', KeyG: 'emote', KeyO: 'obj', KeyQ: 'tabl', KeyE: 'tabr',
-  ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'jump', KeyT: 'form',
+  ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'jump', KeyT: 'form', KeyR: 'lock',
 };
 
 export class Input {
@@ -67,8 +67,10 @@ export class Input {
   vec() { if (this.stick) return this.stick; return { x: (this.isHeld('right') ? 1 : 0) - (this.isHeld('left') ? 1 : 0), y: (this.isHeld('down') ? 1 : 0) - (this.isHeld('up') ? 1 : 0) }; }
   /** the left stick, when it's being used (any angle, not just eight) */
   stick: { x: number; y: number } | null = null;
+  /** the right stick, when it's pushed (lock-on targets, the emote wheel) */
+  rstick: { x: number; y: number } | null = null;
   endFrame() { this.pressed.clear(); }
-  clear() { this.src.clear(); this.dirOrder = []; this.stick = null; }
+  clear() { this.src.clear(); this.dirOrder = []; this.stick = null; this.rstick = null; }
 }
 export const input = new Input();   // player 1: keyboard + any controller that isn't player 2's
 export const input2 = new Input();  // player 2: the controller that pressed SELECT/BACK
@@ -100,11 +102,11 @@ export type PadCtx = 'foot' | 'drive' | 'fight' | 'ui';
 const PAD: Record<PadCtx, Record<string, string>> = {
   foot: { A: 'jump', B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'inv', RB: 'run', RT: 'form', RS: 'obj' },
   drive: { B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'inv', RB: 'run', RT: 'form', RS: 'obj' },
-  fight: { A: 'jump', B: 'b', X: 'x', Y: 'y', START: 'start', SELECT: 'map', LB: 'inv', RB: 'run', RT: 'form', RS: 'obj' },
+  fight: { A: 'jump', B: 'b', X: 'x', Y: 'y', START: 'start', SELECT: 'map', LB: 'inv', RB: 'grab', RT: 'form', RS: 'lock' },
   ui: { A: 'a', B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'left', RB: 'right' },
 };
 const held = new Map<string, Map<string, string>>();   // what each button meant when it went down, so letting go always releases the same thing
-export const pads = { p2: null as number | null, p1: null as number | null, tabs: false, wheel: () => false, events: [] as string[], ctx: (() => 'ui') as () => PadCtx, used: false, setup: null as PadSetup | null, kbAt: -999 };
+export const pads = { p2: null as number | null, p1: null as number | null, tabs: false, wheel: () => false, events: [] as string[], ctx: (() => 'ui') as () => PadCtx, used: false, setup: null as PadSetup | null, kbAt: -999, blocked: false };
 /** a button of the Xbox layout goes down or up (controllers and the buttons on a phone's screen) */
 export function padButton(k: string, on: boolean, src: string, target: Input = input) {
   if (k === 'SELECT' && !on && sel.has(src)) { const q = sel.get(src)!; sel.delete(src); if (q.fired) q.target.up('emote', src); else { q.target.down('map', src); q.target.up('map', src); } return; }
@@ -132,6 +134,7 @@ export function pollPads(dt = 1 / 60) {
   const list = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((p): p is Gamepad => !!p && p.connected !== false), time = performance.now() / 1000;
   // one that was switched off or changed its mode comes back as another one: it must not count as a second controller
   for (const i of [...padPrev.keys()]) if (!list.some(p => p.index === i)) { drop(i); padPrev.delete(i); twin.delete(i); edges.delete(i); sticksIn.delete(i); for (const k of [...pairs.keys()]) if (k.split(',').includes(String(i))) pairs.delete(k); }
+  if (pads.blocked) { for (const p of list) { drop(p.index); padPrev.set(p.index, readPad(p)); } return; }   // an HTML window has the controller (net/padnav.ts)
   if (pads.setup) { for (const p of list) { drop(p.index); padPrev.set(p.index, readPad(p)); } pads.setup.update(list, dt); if (pads.setup.closed) pads.setup = null; return; }
   for (const pad of list) {
     const now = readPad(pad); let ax = pad.axes[0] || 0, ay = pad.axes[1] || 0; const mag = Math.hypot(ax, ay), on = mag > 0.35;
@@ -156,6 +159,7 @@ export function pollPads(dt = 1 / 60) {
     for (const k of now) if (!prev.has(k)) padButton(k, true, src, target);
     for (const k of prev) if (!now.has(k)) padButton(k, false, src, target);
     if (on) { const l = Math.hypot(ax, ay) || 1; target.stick = { x: ax / l, y: ay / l }; (target as any).stickBy = pad.index; } else if ((target as any).stickBy === pad.index) { target.stick = null; (target as any).stickBy = undefined; }
+    { const r = rstickOf(pad); if (r) { const l = Math.hypot(r.x, r.y) || 1; target.rstick = { x: r.x / l, y: r.y / l }; (target as any).rBy = pad.index; } else if ((target as any).rBy === pad.index) { target.rstick = null; (target as any).rBy = undefined; } }
     padPrev.set(pad.index, now);
   }
 }

@@ -174,8 +174,8 @@ export class PauseView {
     const X = x + 50; hi.text(X, 19, f.name, UI_C.text, 'b', 'left', undefined, 64, 900); hi.text(X, 31.4, `${A.name[0]}${A.name.slice(1).toLowerCase()}${A.type === 'NORMAL' ? '' : ', ' + A.type.toLowerCase()}`, UI_C.dim, 's', 'left', undefined, 64, 600);
     const mx = statOf(f, 'hp'), B: [string, number, number, string][] = [['Health', f.hp, mx, UI_C.green], ['Attack', statOf(f, 'atk') + gs.atk, 160, UI_C.accent], ['Defence', statOf(f, 'def') + gs.def, 160, UI_C.cyan], ['Speed', statOf(f, 'spd') + gs.spd, 160, UI_C.text]];
     B.forEach(([k, v, m, c], i) => { const y = 42 + i * 10.6; hi.text(X, y, k, C0 + '0.6)', 'xs', 'left', undefined, undefined, 600); hi.text(LW - 10, y, i ? String(v) : `${Math.ceil(v)}/${m}`, UI_C.text, 'xs', 'right', undefined, undefined, 800); bar(hi, X, y + 5.8, LW - 10 - X, 1.6, v / m, c); });
-    const nm: [string, string][] = [['Weapon', f.gear?.weapon ? GEAR[f.gear.weapon].name : WEAPONS[gs.weapon].name], ['Outfit', f.gear?.outfit ? GEAR[f.gear.outfit].name : '-'], ['Shoes', f.gear?.shoes ? GEAR[f.gear.shoes].name : '-'], ['Extra', f.gear?.acc ? GEAR[f.gear.acc].name : '-']];
-    nm.forEach(([k, v], i) => { const y = 118 + i * 8.6; hi.text(x, y, k, C0 + '0.5)', 's', 'left', undefined, undefined, 600); hi.text(x + 26, y, v, v === '-' ? C0 + '0.3)' : UI_C.text, 's', 'left', undefined, 82, 700); });
+    const nm: [string, string][] = [['Weapon', f.gear?.weapon ? GEAR[f.gear.weapon].name : WEAPONS[gs.weapon].name], ['Outfit', f.gear?.outfit ? GEAR[f.gear.outfit].name : '-'], ['Shoes', f.gear?.shoes ? GEAR[f.gear.shoes].name : '-'], ['Extra', f.gear?.acc ? GEAR[f.gear.acc].name : '-'], ['Glasses', f.gear?.eyes ? GEAR[f.gear.eyes].name : '-'], ['Face', f.gear?.face ? GEAR[f.gear.face].name : '-']];
+    nm.forEach(([k, v], i) => { const y = 112 + i * 7.6; hi.text(x, y, k, C0 + '0.5)', 's', 'left', undefined, undefined, 600); hi.text(x + 26, y, v, v === '-' ? C0 + '0.3)' : UI_C.text, 's', 'left', undefined, 82, 700); });
     this.foot(hi, [[this.ok(), 'Gear and order'], [this.back(), 'Back to the street']]);
   }
   private drawJobs(hi: Hi) {
@@ -202,7 +202,7 @@ export class PauseView {
       const K: [string[], string][][] = [
         [[['Arrows', 'WASD'], 'Walk'], [['Shift', 'B', 'X'], 'Run (hold), dodge (tap)'], [['F'], 'Jump'], [['Y', 'Z', 'Space'], 'Talk, take, open, get in a car'], [['C', 'L'], 'Punch'], [['Tab', 'N'], 'Map (tap Tab)'], [['Tab', 'G'], 'Emotes (hold Tab)'], [['O'], 'Show or hide the objective'], [['I'], 'Items'], [['T'], 'Change shape'], [['Enter', 'Esc'], 'Menu'], [['P', 'M'], 'Depth blur, music']],
         [[['Arrows', 'WASD'], 'Drive where you point'], [['B', 'X'], 'Brake'], [['Y', 'Z'], 'Get out (when slow)'], [['Tab', 'N'], 'Map'], [['O'], 'Show or hide the objective'], [['Enter', 'Esc'], 'Menu']],
-        [[['Arrows', 'WASD'], 'Move'], [['C', 'Z'], 'Punch. When the bar is full, C is the special'], [['X', 'B'], 'Dodge, hold to run away'], [['F'], 'Jump'], [['V'], 'Eat something'], [['T'], 'Change shape']],
+        [[['Arrows', 'WASD'], 'Move'], [['C', 'Z'], 'Punch. When the bar is full, C is the special'], [['X', 'B'], 'Dodge, hold to run away'], [['F'], 'Jump. Then C: flying kick'], [['G'], 'Grab. G again: throw'], [['R'], 'Lock on. Q / E: next one'], [['V'], 'Call your crew, or eat'], [['T'], 'Change shape']],
         [[['Q', 'E'], 'Previous or next section'], [['Arrows'], 'Move'], [['Z', 'Space'], 'Choose'], [['X', 'Esc'], 'Back'], [['C'], 'Zoom the map, switch the items list'], [['Enter'], 'Close the menu']]];
       K[this.page].forEach(([ks, t], r) => { const y = 34 + r * 10.4; let x = 82; for (const k of ks) x += this.key(hi, x, y, k) + 1.6; hi.text(136, y + 0.9, t, UI_C.text, 'd', 'left', undefined, 98, 600); hi.vec(c => { c.fillStyle = C0 + '0.07)'; c.fillRect(82, y + 9, 150, 0.4); }); });
     } else if (i === 1) this.controller(hi);
@@ -220,7 +220,7 @@ export class PauseView {
     const X = 156, Y = 92, P = this.page, T: Record<string, string>[] = [
       { LS: 'Walk', RS: 'Click: objective', DP: 'Walk', A: 'Jump', B: 'Hold: run. Tap: dodge', X: 'Punch', Y: 'Talk, take, get in', LB: 'Items', RB: 'Run', RT: 'Change shape', SE: 'Tap: map. Hold: emotes', ST: 'Menu' },
       { LS: 'Drive where you point', RS: 'Click: objective', DP: 'Drive', A: '', B: 'Brake', X: '', Y: 'Get out (when slow)', LB: 'Items', RB: '', RT: '', SE: 'Map', ST: 'Menu' },
-      { LS: 'Move', RS: '', DP: 'Move', A: 'Jump', B: 'Tap: dodge. Hold: run away', X: 'Punch, special when full', Y: 'Eat something', LB: '', RB: 'Run', RT: 'Change shape', SE: '', ST: '' },
+      { LS: 'Move', RS: 'Click: lock on. Push: next', DP: 'Move', A: 'Jump. Then X: flying kick', B: 'Tap: dodge. Hold: run away', X: 'Punch, special when full', Y: 'Call your crew, or eat', LB: '', RB: 'Grab. Again: throw', RT: 'Change shape', SE: '', ST: '' },
       { LS: 'Move', RS: '', DP: 'Move', A: 'Choose', B: 'Back', X: 'Zoom map, switch items', Y: 'Choose', LB: 'Previous section', RB: 'Next section', RT: '', SE: 'Map', ST: 'Close the menu' }], t = T[P];
     const at: Record<string, [number, number]> = { LS: [-25, -7], DP: [-13, 7], RS: [13, 7], A: [25, -1.5], B: [30.5, -7], X: [19.5, -7], Y: [25, -12.5], LB: [-24, -20.5], RB: [24, -20.5], RT: [27, -25], SE: [-6, -8], ST: [6, -8] };
     hi.vec(c => {

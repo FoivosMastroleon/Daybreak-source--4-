@@ -2,6 +2,26 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v7.2: lock-on, glasses and masks, the online window with a controller
+- **Lock-on** (`locking()` in `brawl.ts`): in a fight, the right stick click (R on the keyboard) locks on the nearest enemy; you walk any way and keep facing him, and punches, kicks and throws go at him. Push the right stick toward another enemy (Q / E on the keyboard) to switch; click again to let go. When he goes down, the next one is picked. A yellow ring marks him. The right stick is read for every kind of controller (`rstickOf` in `padread.ts`).
+- **Emotes**: either stick picks on the wheel.
+- **Portrait**: the animated face in the corner has 96 frames instead of 24 (`avatar()` in `r3d/index.ts`), so it no longer stutters.
+- **Glasses and face slots** (`Slot` in `data.ts`): glasses (Rave Glasses, Frank's Shades, new Aviators) and face things (Bandana, Balaclava, Gas Mask, new Paper Mask) have their own slots, so you can wear a cap, glasses and a mask at once. Old saves are moved over (`migrate()`). The thrift shop sells the new two.
+- **The online window with a controller** (`src/net/padnav.ts`): the stick or the arrows move between the buttons, A presses, B goes back, and a box to type in opens a keyboard on the screen (A types, X deletes, Y space, Start done). The game doesn't see the controller while the window is open (`pads.blocked`).
+- **Friends' looks online**: the People tab shows you and your friends first, with the faces and clothes you chose; the lobby shows each player's face next to the name.
+- Tests: `test/online/lock.py`, `lobbypad.py`, `slots.py`.
+
+## v7.1: chairs, flying kicks, throws, a crew you call
+- **Crew in fights** (`startBattle` in `game.ts`, `reserve` / `call()` in `brawl.ts`): alone, you fight by yourself and a sign (Y on a controller, V on the keyboard) brings your crew member running in. With a second controller player 2 plays him from the start. Online, no crew comes.
+- **Flying kick** (`jumpKick`, `kicking`): jump, then punch while in the air. Whoever it meets lands on the floor (`floor` state: down a moment, then back up). Enemies do it from a few steps away.
+- **Grab and throw** (`grab`, `holding`, `throwOut`, `flying`, `struggle`): RB or G grabs whoever is right in front, punch knees him (up to 3), grab again (or a direction) throws him. He knocks over whoever he lands on; into a wall hurts more. Big enemies grab you too: mash any button to break free. Bosses can't be grabbed. Online, only the fighters your own PC moves can be grabbed.
+- **Chairs** (`src/loose.ts`, `r3d/loose3d.ts`): the chairs at the café tables, the terraces and the restaurant tables are loose. Y picks one up on the street, C swings it, Y puts it down; it comes into a fight with you. In a fight, RB / G next to a chair picks it up. A chair hit knocks people down; it breaks after 3 hits. Whoever is hit drops his chair. Chairs fall over when somebody crashes into them, when they're punched, or when a car drives through, and they're back at their tables when you come back after a while. Tough enemies pick them up too. Single player only for now.
+- **Bosses** (`heavy()` in `brawl.ts`): the big bosses no longer flinch at every punch (the Mayor never got a hit in). They take a few, stagger once and come back angry.
+- **Traffic**: a car that meets something in its lane backs up a car length and steers out round it while it rolls, instead of sliding sideways (`traffic.ts`, `pulled`). Traffic lights only at real crossroads, smaller, one head on the post, plain white stop lines (`r3d/signals.ts`).
+- **The town's daily routine was not running** (the townspeople's walks, the benches, the passers-by): the tick hook in `story3.ts` replaced the others instead of adding to them. Fixed; it now calls them first.
+- More things to stand on: barrels, mine carts, braziers, desks, flower pots (`PERCH` in `world.ts`).
+- Tests: `test/online/moves.py`, `chairs.py`, `crew.py`, `boss2.py`.
+
 ## Full screen
 The picture is always 176 units high; its width follows the window, from 240 (the old shape) to 420 (ultra-wide): `resize()` in `game.ts`, `LW` in `core.ts`. Menus are laid out for 240 and drawn in the middle (`Hi.narrow` in `ui.ts`); the map uses the full width. `src/screen.ts` switches it: F11 or Alt+Enter, Settings, or the button under the picture in a browser. The Windows program starts in full screen and remembers what you chose.
 
@@ -136,11 +156,14 @@ If WebGL isn't available the game falls back to the original 2D renderer.
 | Punch, special | C | X |
 | Jump | F | A |
 | Run (hold), dodge (tap) | B or X | B |
-| Eat in a fight | V | Y |
+| Flying kick | F, then C in the air | A, then X in the air |
+| Grab, throw (in fights); pick up a chair | G | RB |
+| Call your crew, or eat (in fights) | V | Y |
 | Items | I | LB |
 | Change shape | T | RT |
 | Map (tap), emotes (hold) | Tab | Select |
-| Objective | O | Right stick click |
+| Lock on (in fights), next target | R, then Q / E | Right stick click, then push it |
+| Objective (on foot) | O | Right stick click |
 | Menu | Enter | Start |
 
 In menus: A or Y (Z) is OK, B (X) is back. Driving: B or X brakes, Y or Z gets out. Player 2: Start on a second controller. The game shows the same list in Menu > CONTROLS.

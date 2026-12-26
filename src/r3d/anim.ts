@@ -7,7 +7,7 @@ import { animateBeast } from './beasts';
 import { emote } from './emo';
 
 export interface AnimState {
-  mode: 'idle' | 'walk' | 'run' | 'guard' | 'attack' | 'windup' | 'hurt' | 'down' | 'dodge' | 'aim' | 'special' | 'ride' | 'throw' | 'swing' | 'yoga' | 'emote';
+  mode: 'idle' | 'walk' | 'run' | 'guard' | 'attack' | 'windup' | 'hurt' | 'down' | 'dodge' | 'aim' | 'special' | 'ride' | 'throw' | 'swing' | 'yoga' | 'emote' | 'jkick' | 'grab' | 'knee' | 'held' | 'thrown' | 'floor';
   phase: number;     // gait phase (radians), advance by distance
   t: number;         // time in current action
   dur: number;       // action duration
@@ -17,7 +17,7 @@ export interface AnimState {
   smoke?: number;    // 0..1: hand to mouth (or leaning over the bong)
   smokeBong?: boolean;
   climb?: boolean;    // on a ladder: hands and feet alternate
-  sitK?: number; sitPose?: number; sitUp?: boolean;   // sitting down 0..1, which way he sits, on the way up
+  sitK?: number; sitPose?: number; sitUp?: boolean; carry?: number;   // sitting down 0..1, which way he sits, on the way up
   fall?: boolean; crumple?: number; fly?: number; flyMove?: boolean; flyFast?: boolean; flyDown?: number; bank?: number; fv?: number;
   speed: number;     // ground speed (units/s) for gait blending
   time: number;      // free-running clock
@@ -85,6 +85,25 @@ export function animate(k: any, A: AnimState, dt: number) {
     guard(); const u = clamp01(A.t / Math.max(0.05, A.dur)), out = u < 0.3 ? ease(u / 0.3) : 1 - ease(clamp01((u - 0.55) / 0.45));
     T.hipX1 = 0.1 + out * 1.6; T.knee1 = -1.4 + out * 1.3; T.ankle1 = -0.3 * out; T.spineX = -0.1 + out * 0.3; T.knee0 = -0.2; T.hipX0 = -0.05; T.shZ0 = -0.22 - out * 0.4; T.shZ1 = 0.22 + out * 0.4;
   }
+  if (m === 'jkick') {   // flying kick: the front leg straight out, the other folded under, arms flung back for balance
+    guard(); const u = clamp01(A.t / 0.12);
+    T.hipX1 = 0.2 + 1.35 * u; T.knee1 = -1.5 + 1.45 * u; T.ankle1 = -0.45 * u; T.hipX0 = 0.9; T.knee0 = -1.9; T.ankle0 = 0.3; T.spineX = 0.12 * u; T.spineY = 0.35; T.shX0 = 0.2; T.shX1 = 0.3; T.shZ0 = -0.95; T.shZ1 = 0.85; T.el0 = T.el1 = 0.5; T.neckX = -0.1;
+  }
+  if (m === 'grab' || m === 'knee') {   // both hands on his collar
+    T.shX0 = T.shX1 = 1.3; T.el0 = T.el1 = 1.05; T.shZ0 = 0.08; T.shZ1 = -0.08; T.spineX = -0.12; T.knee0 = T.knee1 = -0.28; T.hipX0 = T.hipX1 = 0.18; T.bodyY = -0.04;
+    if (m === 'knee') { T.hipX1 = 1.5; T.knee1 = -1.7; T.spineX = -0.28; T.shX0 = T.shX1 = 1.05; T.el0 = T.el1 = 1.4; T.bodyY = 0.02; }
+  }
+  if (m === 'held') {   // lifted by the collar, kicking
+    const w = Math.sin(tm * 19), w2 = Math.sin(tm * 23 + 1);
+    T.shX0 = 1.0 + 0.35 * w; T.shX1 = 1.0 - 0.35 * w; T.el0 = T.el1 = 1.6; T.shZ0 = -0.3; T.shZ1 = 0.3; T.spineX = 0.18; T.neckX = 0.35; T.hipX0 = 0.3 + 0.35 * w2; T.hipX1 = 0.3 - 0.35 * w2; T.knee0 = T.knee1 = -0.6; T.ankle0 = T.ankle1 = -0.3;
+  }
+  if (m === 'thrown') {   // flat in the air, arms and legs everywhere
+    const w = Math.sin(tm * 21); T.lie = 1.25; T.shZ0 = -1.5 - 0.3 * w; T.shZ1 = 1.5 + 0.3 * w; T.shX0 = T.shX1 = 0.4; T.el0 = T.el1 = 0.5; T.hipX0 = 0.5 + 0.3 * w; T.hipX1 = 0.2 - 0.3 * w; T.knee0 = T.knee1 = -0.7; T.neckX = -0.3;
+  }
+  if (m === 'floor') {   // down, a beat on the ground, back up on one knee
+    const d = Math.max(0.5, A.dur || 1), up = clamp01((A.t - (d - 0.42)) / 0.42), lie = ease(clamp01(A.t / 0.18)) * (1 - ease(up));
+    T.lie = lie * Math.PI / 2; T.shZ0 = -1.2 * lie; T.shZ1 = 1.1 * lie; T.el0 = T.el1 = 0.5; T.knee0 = -0.5 - 1.3 * Math.sin(up * Math.PI); T.knee1 = -0.2 - 0.6 * Math.sin(up * Math.PI); T.hipX0 = 0.4 + 1.2 * Math.sin(up * Math.PI); T.bodyY = -0.3 * Math.sin(up * Math.PI); T.neckX = -0.2 * lie;
+  }
   if (m === 'windup') { guard(); const sh = Math.sin(tm * 40) * 0.03; T.shX1 = -0.7 + sh; T.el1 = 1.7; T.spineY = -0.3; T.knee0 = T.knee1 = -0.55; T.hipX0 = T.hipX1 = 0.35; T.bodyY = -0.12; }
   if (m === 'aim') { guard(); T.shX1 = 1.5; T.el1 = 0.05; T.shZ1 = 0.05; T.shX0 = 1.35; T.el0 = 0.4; T.shZ0 = 0.25; T.spineY = 0.3; }
   if (m === 'hurt') {
@@ -127,6 +146,8 @@ export function animate(k: any, A: AnimState, dt: number) {
     T.spineX -= 0.62 * mid; T.neckX += 0.35 * mid; T.hipX0 += 0.3 * mid; T.hipX1 += 0.3 * mid;
     if (A.sitUp) { T.shX0 += 0.35 * mid; T.shX1 += 0.35 * mid; T.el0 += 0.35 * mid; T.el1 += 0.35 * mid; } else { T.shX0 -= 0.75 * mid; T.shX1 -= 0.75 * mid; T.el0 -= 0.3 * mid; T.el1 -= 0.3 * mid; T.neckY += 0.5 * mid; }
   }
+  // ---- carrying a chair over his head (carry 1..2: 2 = brought down in a swing) ----
+  if (A.carry && A.carry > 0 && (m === 'idle' || m === 'walk' || m === 'run' || m === 'guard')) { const sw = A.carry - 1; T.shX0 = T.shX1 = 2.8 - 1.5 * sw; T.el0 = T.el1 = 0.45 + 0.2 * sw; T.shZ0 = -0.28; T.shZ1 = 0.28; T.spineX += 0.25 * sw; }
   // ---- smoking ----
   if (A.smoke && A.smoke > 0 && (m === 'idle' || m === 'walk')) {
     const s = A.smoke;
@@ -136,11 +157,11 @@ export function animate(k: any, A: AnimState, dt: number) {
   // ---- jump overlay ----
   if (A.jump >= 0) {
     const j = A.jump, crouch = j < 0.14 ? Math.sin(j / 0.14 * Math.PI) : j > 0.86 ? Math.sin((j - 0.86) / 0.14 * Math.PI) : 0, air = j >= 0.1 && j <= 0.9 ? Math.sin((j - 0.1) / 0.8 * Math.PI) : 0;
-    T.knee0 = Math.min(T.knee0, -0.9 * crouch - 1.1 * air); T.knee1 = Math.min(T.knee1, -0.9 * crouch - 0.5 * air);
+    if (m !== 'jkick' && m !== 'thrown') { T.knee0 = Math.min(T.knee0, -0.9 * crouch - 1.1 * air); T.knee1 = Math.min(T.knee1, -0.9 * crouch - 0.5 * air);
     T.hipX0 = Math.max(T.hipX0, 0.6 * crouch + 1.0 * air); T.hipX1 = Math.max(T.hipX1, 0.5 * crouch + 0.3 * air);
-    T.ankle0 = T.ankle1 = 0.5 * crouch;
-    if (m !== 'attack' && m !== 'swing') { T.shX0 = T.shX1 = 0.4 * crouch + 1.6 * air; T.shZ0 = -0.2 - 0.5 * air; T.shZ1 = 0.2 + 0.5 * air; T.el0 = T.el1 = 0.5 + 0.4 * air; }
-    T.spineX += -0.25 * crouch + 0.1 * air; T.bodyY += -0.22 * crouch;
+    T.ankle0 = T.ankle1 = 0.5 * crouch; }
+    if (m !== 'attack' && m !== 'swing' && m !== 'jkick' && m !== 'thrown' && m !== 'grab' && m !== 'knee') { T.shX0 = T.shX1 = 0.4 * crouch + 1.6 * air; T.shZ0 = -0.2 - 0.5 * air; T.shZ1 = 0.2 + 0.5 * air; T.el0 = T.el1 = 0.5 + 0.4 * air; }
+    if (m !== 'thrown') { T.spineX += -0.25 * crouch + 0.1 * air; T.bodyY += -0.22 * crouch; }
   }
   // ---- a bad landing: down on one knee, hands on the ground ----
   if (A.crumple && A.crumple > 0) { const c = Math.min(1, A.crumple * 2.2); for (const [q, v] of [['bodyY', -0.42], ['spineX', -0.75], ['neckX', 0.3], ['hipX0', 1.7], ['knee0', -2.0], ['hipX1', 0.3], ['knee1', -1.75], ['shX0', 1.1], ['shX1', 1.1], ['el0', 0.15], ['el1', 0.15], ['shZ0', -0.2], ['shZ1', 0.2]] as [string, number][]) T[q] += (v - T[q]) * c; }
@@ -161,7 +182,7 @@ export function animate(k: any, A: AnimState, dt: number) {
   } else A.fv = 0;
   // ---- smooth toward target ----
   let C = cur.get(k); if (!C) { C = { ...T }; cur.set(k, C); }
-  const fast = m === 'emote' || m === 'dodge' || m === 'walk' || m === 'run' || m === 'attack' || m === 'swing' || m === 'throw' || m === 'special' || m === 'hurt' || A.jump >= 0;
+  const fast = m === 'emote' || m === 'jkick' || m === 'grab' || m === 'knee' || m === 'held' || m === 'thrown' || m === 'floor' || m === 'dodge' || m === 'walk' || m === 'run' || m === 'attack' || m === 'swing' || m === 'throw' || m === 'special' || m === 'hurt' || A.jump >= 0;
   const a = 1 - Math.exp(-dt * (fast ? 26 : 10));
   const slow = 1 - Math.exp(-dt * 6); for (const j of J) C[j] += (T[j] - C[j]) * (j === 'lie' ? 1 : j === 'pitch' || j === 'roll' ? slow : A.fly > 0 ? Math.min(a, 1 - Math.exp(-dt * 8)) : a);
   // ---- apply ----

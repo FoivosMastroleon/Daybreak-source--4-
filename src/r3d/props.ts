@@ -253,7 +253,7 @@ export function makeProp(o, ctx): PropOut | null {
     case 'cafetable': case 'terrace': {
       cyl(0.42, 0.42, 0.05, std('#f2f0ea', { r: 0.4 }), 0, 0.74, 0, g, 18); cyl(0.04, 0.04, 0.74, metal, 0, 0, 0, g, 6);
       const ch = std(o.t === 'terrace' ? '#3a6a9a' : '#8a5a32', { r: 0.6 });
-      for (const s of [-1, 1]) { box(0.42, 0.05, 0.42, ch, s * 0.55, 0.45, 0, g); box(0.05, 0.45, 0.42, ch, s * 0.76, 0.45, 0, g); for (const t of [-1, 1]) box(0.04, 0.45, 0.04, ch, s * 0.55 + t * 0.17, 0, 0.17, g); }
+      void ch;   // (the chairs are loose things now: src/loose.ts)
       break;
     }
     case 'counter': box(W, 1.05, D - 0.1, std('#6a4a30', { r: 0.6 }), 0, 0, 0, g); box(W + 0.05, 0.06, D, std('#e8e2d8', { r: 0.25 }), 0, 1.05, 0, g); break;

@@ -117,7 +117,8 @@ export function open(g: Game) {
 const slots = () => EMOTES[W.page].length;
 function wheel(g: Game, dt: number) {
   W.t += dt; const n = slots(), close = (snd = true) => { W.on = false; if (snd) sfx.play('close'); }, go = () => { const m = EMOTES[W.page][W.sel]; close(false); if (m) play(g, m); };
-  if (input.stick) { const a = Math.atan2(input.stick.y, input.stick.x), i = Math.round(((a + Math.PI / 2) / (Math.PI * 2)) * n); const s = ((i % n) + n) % n; if (s !== W.sel) { W.sel = s; sfx.play('move'); } W.moved = true; }
+  const st = input.rstick || input.stick;   // either stick picks
+  if (st) { const a = Math.atan2(st.y, st.x), i = Math.round(((a + Math.PI / 2) / (Math.PI * 2)) * n); const s = ((i % n) + n) % n; if (s !== W.sel) { W.sel = s; sfx.play('move'); } W.moved = true; }
   else for (const [k, d] of [['left', -1], ['right', 1], ['up', -1], ['down', 1]] as [string, number][]) if (input.hit(k)) { W.sel = W.sel < 0 ? (k === 'left' ? n - 1 : k === 'right' ? 1 % n : k === 'up' ? 0 : Math.floor(n / 2)) : (W.sel + d + n) % n; W.moved = true; sfx.play('move'); }
   if (input.hit('x') || input.hit('tabr') || input.hit('tabl')) { W.page = (W.page + (input.hit('tabl') ? EMOTES.length - 1 : 1)) % EMOTES.length; W.sel = Math.min(W.sel, slots() - 1); sfx.play('select'); return; }
   if (input.hit('a') && W.sel >= 0) { go(); return; }
@@ -142,7 +143,7 @@ export function render(g: Game, hi: Hi) {
   if (m) { const w = m.name.split(' '); w.forEach((q, i) => hi.text(cx, cy - 4 - (w.length - 1) * 3.6 + i * 7.4, q, col, 'm', 'center', undefined, 40, 900)); } else hi.text(cx, cy - 3, 'EMOTES', col, 's', 'center', undefined, undefined, 800, 0.08);
   // pages
   const tw = PAGES.map(q => Hi.width(q.toUpperCase(), 's', 800) + 12), W0 = tw.reduce((a, b) => a + b, 0); let x = cx - W0 / 2; PAGES.forEach((q, i) => { const w = tw[i], X = x; if (i === W.page) hi.vec(c => { c.globalAlpha = e; cutRect(c, X, 8, w, 9, 2); c.fillStyle = UI_C.accent; c.fill(); }); hi.text(X + w / 2, 9.8, q.toUpperCase(), i === W.page ? UI_C.accentDk : `rgba(243,238,226,${0.7 * e})`, 's', 'center', undefined, undefined, 800); x += w; });
-  hi.text(cx, LH - 12, pads.used ? 'Left stick: choose  ·  let go of Select or A: do it  ·  LB / RB: page  ·  B: close' : 'Arrows: choose  ·  let go of the key or Z: do it  ·  Q / E: page  ·  X: close', `rgba(243,238,226,${0.75 * e})`, 'xs', 'center', 'rgba(0,0,0,0.7)', LW - 12, 600);
+  hi.text(cx, LH - 12, pads.used ? 'Either stick: choose  ·  let go of Select or A: do it  ·  LB / RB: page  ·  B: close' : 'Arrows: choose  ·  let go of the key or Z: do it  ·  Q / E: page  ·  X: close', `rgba(243,238,226,${0.75 * e})`, 'xs', 'center', 'rgba(0,0,0,0.7)', LW - 12, 600);
 }
 void (0 as unknown as Dir);
 (window as any).__emo = { W, EMOTES, play, open, crowd };

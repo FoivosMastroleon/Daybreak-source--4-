@@ -148,18 +148,25 @@ export function meet(g: Game, who: string) {
 export class PeopleView {
   sel = 0; scroll = 0; t = 0; done: (() => void) | null = null;
   faces = new Map<string, CanvasImageSource | null>();
-  constructor(public g: Game) {}
+  /** online: you and your friends first, as they look now */
+  L: Person[];
+  constructor(public g: Game) {
+    const c = (g as any).coop; this.L = PEOPLE;
+    if (c?.s?.camp) { const s = c.s, F = s.camp.founders as { id: string; name: string }[], P = s.camp.players || {};
+      const mine = F.map(f => { const q = P[f.id] || {}, me = f.id === s.me, lv = q.party?.[0]?.level; return { key: 'co_' + f.id, name: f.name.toUpperCase(), look: '', role: me ? 'That\'s you.' : 'Your friend, on another PC.', color: me ? GREEN : BLUE, names: [], had: () => true, traits: [lv ? `Level ${lv}.` : 'Just started.', `$${q.money || 0} in the pocket.`, `Respect ${q.respect || 0}.`], co: { face: q.face || 0, gear: q.party?.[0]?.gear || {}, me } } as Person & { co: any }; });
+      this.L = [...mine, ...PEOPLE.filter(p => p.key !== 'marmito')]; }
+  }
   open(): Promise<void> { return new Promise(r => { this.done = r; }); }
   face(p: Person) {
     if (this.faces.has(p.key)) return this.faces.get(p.key)!;
-    const look = p.key === 'marmito' ? this.g.playerLook() : LOOKS[p.look];
-    const img = this.g.r3d && look ? this.g.r3d.faceCanvas(look, p.key === 'marmito' ? 'player' : 'codex-' + p.key) : null;
+    const co = (p as any).co, look = co ? (co.me ? this.g.playerLook() : this.g.dress(co.gear, co.face)) : p.key === 'marmito' ? this.g.playerLook() : LOOKS[p.look];
+    const img = this.g.r3d && look ? this.g.r3d.faceCanvas(look, co ? 'codex-' + p.key + '-' + co.face : p.key === 'marmito' ? 'player' : 'codex-' + p.key) : null;
     this.faces.set(p.key, img); return img;
   }
   update(dt: number) {
     this.t += dt;
     if (!this.done) return;
-    const C = 4, N = PEOPLE.length;
+    const C = 4, N = this.L.length;
     if (input.hit('left')) { if (this.sel % C > 0) { this.sel--; sfx.play('move'); } else sfx.play('bump'); }
     else if (input.hit('right')) { if (this.sel % C < C - 1 && this.sel < N - 1) { this.sel++; sfx.play('move'); } else sfx.play('bump'); }
     else if (input.hit('up')) { if (this.sel >= C) { this.sel -= C; sfx.play('move'); } else sfx.play('bump'); }
@@ -169,12 +176,12 @@ export class PeopleView {
   }
   render(hi: Hi) {
     const g = this.g, C = 4, cw = 29, ch = 39, gx = 7, gy = 24, gap = 3;
-    const met = PEOPLE.filter(p => hasMet(g, p)).length;
+    const met = this.L.filter(p => hasMet(g, p)).length;
     hi.vec(c => { const gr = c.createLinearGradient(0, 0, 0, LH); gr.addColorStop(0, '#101317'); gr.addColorStop(1, '#0d1013'); c.fillStyle = gr; c.fillRect(0, 0, LW, LH); });
-    hi.text(8, 15.6, `Met ${met} of ${PEOPLE.length}`, UI_C.dim, 'xs', 'left', undefined, undefined, 700);
+    hi.text(8, 15.6, `Met ${met} of ${this.L.length}`, UI_C.dim, 'xs', 'left', undefined, undefined, 700);
     // the grid of cards
-    for (let i = this.scroll * C; i < Math.min(PEOPLE.length, (this.scroll + 3) * C); i++) {
-      const p = PEOPLE[i], r = Math.floor(i / C) - this.scroll, x = gx + (i % C) * (cw + gap), y = gy + r * (ch + gap) - (i === this.sel ? 1.5 : 0), on = i === this.sel, known = hasMet(g, p);
+    for (let i = this.scroll * C; i < Math.min(this.L.length, (this.scroll + 3) * C); i++) {
+      const p = this.L[i], r = Math.floor(i / C) - this.scroll, x = gx + (i % C) * (cw + gap), y = gy + r * (ch + gap) - (i === this.sel ? 1.5 : 0), on = i === this.sel, known = hasMet(g, p);
       const img = known ? this.face(p) : null;
       hi.vec(c => {
         const s = c.getTransform().a;
@@ -196,10 +203,10 @@ export class PeopleView {
       hi.text(x + cw / 2, y + ch - 8.4, nm, known ? '#ffffff' : 'rgba(255,255,255,0.4)', 'xs', 'center', undefined, cw - 2, 800);
     }
     // scroll hint
-    const rows = Math.ceil(PEOPLE.length / C);
+    const rows = Math.ceil(this.L.length / C);
     if (rows > 3) { const h = 3 * (ch + gap) - gap, bh = h * 3 / rows, by = gy + h * this.scroll / rows; hi.vec(c => { c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(gx + C * (cw + gap) - 1, gy, 1.2, h); c.fillStyle = UI_C.accent; c.fillRect(gx + C * (cw + gap) - 1, by, 1.2, bh); }); }
     // the big card for the selected person
-    const p = PEOPLE[this.sel], known = hasMet(g, p), X = 136, Y = 18, W = 97, H = 150;
+    const p = this.L[this.sel], known = hasMet(g, p), X = 136, Y = 18, W = 97, H = 150;
     hi.vec(c => {
       const s = c.getTransform().a;
       c.save(); c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 8 * s; cutRect(c, X, Y, W, H, 7);

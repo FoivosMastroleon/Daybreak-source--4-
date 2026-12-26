@@ -1,0 +1,27 @@
+from bt import *
+async def f(g):
+    await boot(g)
+    await g.go('xaravgi',22,20,12,js=C); await g.E("step(.3);0"); await g.E(C+"0")
+    await g.E("""window.P=()=>{const p=game.player;return [p.px.toFixed(0),p.py.toFixed(0),'z'+(p.z||0),'form',game.form&&game.form.id,'E',__forms.S.e.toFixed(1),'fly',(game.flyH||0).toFixed(1),game.busy?'BUSY':'',game.ui.toasts.map(t=>t.t||t.text||t).join('|').slice(0,160)].join(' ')};
+      window.TT=()=>{const r=game.ui.toasts.map(t=>t.t||t.text||JSON.stringify(t));game.ui.toasts=[];return r.join(' | ')};for(const k in __forms.FORMS)__forms.learn(game,k);0""")
+    pr=lambda s: print(s)
+    # walking speed of each
+    for n in ['','wolf','bear','cat','fox','frog','mole','golem']:
+        r=await g.E("""(n)=>{__forms.formOff(game);game.world.ents.forEach(e=>{e.hidden=true});game.loadMap('avenue',20,14,'right');game.world.ents.forEach(e=>{e.hidden=true});game.world.vehicles.length=0;step(.1);__forms.S.e=60;if(n)__forms.change(game,n);step(.1);const x=game.player.px;__input.down('right');__input.down('b');step(1);__input.up('b');__input.up('right');step(.4);return n+' run px/s '+(game.player.px-x).toFixed(0)+' '+TT()}""",n); print(r)
+    # menu with T
+    print(await g.E("__forms.formOff(game);step(.1);tap('form',.05);game.ui.choice?JSON.stringify(game.ui.choice.opts):'no menu'")); print(await g.E("tap('b',.05);step(.3);P()"))
+    # cat to a roof
+    r=await g.E("""(()=>{game.loadMap('avenue',20,14,'up');game.world.ents.forEach(e=>{e.hidden=true});step(.1);const w=game.world,o=[];for(const b of w.def.blds){const x=b.x+Math.floor(b.w/2)-(b.door!==undefined?1:0),y=b.y+b.h;if(w.blocked(x,y,game.player)||w.warpTiles.has(x+','+y))continue;const p=game.player;p.x=p.fx=x;p.y=p.fy=y;p.px=x*16;p.py=y*16;p.z=p.zFrom=0;p.dir='up';p.faceA=undefined;p.moving=false;__forms.S.e=60;__forms.change(game,'cat');step(.05);tap('x',.05);step(2.5);o.push(b.kind+' perch '+w.perch[(b.y+b.h-1)*w.w+x]+' -> z '+p.z);if(o.length===1){__input.down('down');step(.05);tap('jump',.05);step(2.2);__input.up('down');o.push('jump off: z '+p.z+' hp '+game.save.party[0].hp+' '+TT())}p.z=p.zFrom=0}return o.join('\\n')})()"""); print(r)
+    # wolf / bear / frog / golem on people
+    for n in ['wolf','bear','frog','golem','fox']:
+        r=await g.E("""(n)=>{__forms.formOff(game);game.loadMap('avenue',24,14,'right');step(.1);game.save.wanted=0;const w=game.world,p=game.player;const ped=w.ents.filter(e=>e.def&&e.def.ped!==undefined&&!/kid|teen/.test(e.def.look));if(!ped.length)return 'no peds';w.ents.forEach(e=>{if(!ped.slice(0,2).includes(e))e.hidden=true});let i=0;for(const e of ped.slice(0,2)){e.hidden=false;e.busy=false;e.seat=null;e.sitK=0;e.walk=null;e.roam=undefined;e.moving=false;e.x=e.fx=26+i;e.y=e.fy=14;e.px=e.x*16;e.py=e.y*16;e.dir='right';e.faceA=0;e.faceDir='right';e.def.roam=false;i++}w.vehicles.length=0;__forms.S.e=60;__forms.S.cd=0;__forms.change(game,n);p.dir='right';p.faceA=0;p.faceDir='right';step(.04);tap('x',.05);step(1.1);return n+' down:'+ped.slice(0,2).map(e=>(e.downT||0).toFixed(1)).join(',')+' wanted '+game.wanted.toFixed(2)+' moved '+(p.px-24*16).toFixed(0)+' '+TT()}""",n); print(r)
+    # frog leap
+    print(await g.E("""(()=>{__forms.formOff(game);game.loadMap('xaravgi',22,20,'right');step(.1);game.world.ents.forEach(e=>e.hidden=true);__forms.S.e=60;__forms.change(game,'frog');step(.1);const o=[];for(const [d,r] of [['right',0],['right',1],['left',1],['up',1],['down',1]]){const x=game.player.px,y=game.player.py;__input.down(d);if(r)__input.down('b');step(.04);const q=__walk.plan(game);tap('jump',.05);step(1.6);__input.up(d);if(r)__input.up('b');step(.6);o.push(d+' '+r+' plan '+q.kind+' '+q.d+' moved '+Math.hypot(game.player.px-x,game.player.py-y).toFixed(0)+' z '+game.player.z+' inside '+__walk.inside(game,game.player.px+8,game.player.py+8.5))}return o.join('\\n')})()"""))
+    # mole
+    print(await g.E("""(()=>{__forms.formOff(game);game.loadMap('panorama',30,14,'right');step(.1);__forms.S.e=60;__forms.change(game,'mole');step(.1);tap('x',.05);const o=['dig '+game.digging];for(const d of ['right','down','left','up','right','down','left','up']){__input.down(d);step(2);__input.up(d);o.push(TT())}tap('x',.05);step(.6);o.push('dig '+game.digging+' '+P());return o.join('\\n')})()"""))
+    # hawk
+    print(await g.E("""(()=>{__forms.formOff(game);game.loadMap('avenue',24,14,'right');step(.1);__forms.S.e=60;__forms.change(game,'hawk');step(.1);const o=[P()];tap('x',.05);step(2);o.push(P());__input.down('up');step(1.2);__input.up('up');step(.3);tap('x',.05);o.push(P());tap('a',.05);step(4);o.push(P());tap('jump',.05);step(2);o.push(P());__forms.S.e=.5;step(6);o.push(P());return o.join('\\n')})()"""))
+    # a fight as a wolf, change in the middle
+    print(await g.E("""(()=>{__forms.formOff(game);game.loadMap('avenue',24,14,'right');step(.1);__forms.S.e=60;__forms.change(game,'wolf');step(.1);game.runScript(()=>game.startBattle([['thug',8],['thug',8]],undefined,0,[],{}));return 1})()"""))
+    await g.E("W8()"); print(await g.E("""(async()=>{for(let i=0;i<10;i++){step(.1);await W8()}const b=game.brawl,m=b.bodies.find(q=>q.ctl==='p1'),o=[m.weapon.name,JSON.stringify(b.mods()),m.look.beast];tap('form',.05);o.push(m.weapon.name,m.look.beast||'human');tap('form',.05);o.push(m.weapon.name);for(let i=0;i<300&&game.scene==='brawl';i++){const f=b.bodies.filter(q=>q.side==='foe'&&!q.gone&&q.f.hp>0)[0];if(f){m.x=f.x-9;m.y=f.y;m.dir='right'}tap('a',.05);step(.1);await W8()}o.push(game.scene,'hp '+game.save.party[0].hp);return o.join(' ; ')})()"""))
+run(f)

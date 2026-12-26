@@ -24,11 +24,12 @@ window.sbot=async(maxSim)=>{const K=['up','down','left','right','run'];const off
    if(F('o2Roof')&&!game.busy&&!F('ch3Start')&&game.player.z>2){game.loadMap('xaravgi',22,20,'down')}
    if(F('o3Start')&&!F('o3Talk')&&game.drugT.lsd<=0&&game.save.bag.lsd>0){game.save.bag.lsd--;log.push('[lsd]');void game.runScript(()=>game.takeDrug('lsd'));S(3);continue}
    if(F('o5Start')&&!F('o5String')&&(game.save.bag.moonglass||0)<10){game.save.bag.moonglass=12;log.push('[crystals], respect '+game.save.respect)}
+   if(F('o5Start')&&!F('o5Done')&&(game.save.respect||0)<(game.flag('o5Need')||50)){log.push('[respect '+game.save.respect+' -> '+game.flag('o5Need')+']');game.save.respect=game.flag('o5Need')||50}
    if(game.save.map==='forest'&&F('o5Start')&&!F('o5String')){game.loadMap('forest',23,8,'up');S(.2);log.push('[to Hank]');await (async()=>{void game.runScript(()=>__SCRIPTS.thymios(game,null))})();S(.1);continue}
    if(F('o6Start')&&!F('o6Done')&&game.player.z<2){game.save.time=Math.floor(game.save.time/1440)*1440+22.5*60;roof('xaravgi:7');log.push('[night roof]');S(1.5);continue}
    if(F('o6Done')&&!F('ch7Start')&&game.player.z>2){game.loadMap('xaravgi',22,20,'down')}
   }
-  const n=Object.keys(game.save.flags).filter(k=>game.save.flags[k]).length;if(n!==flags){flags=n;prog=sim;const o=String(game.flag('obj')||'');if(log[log.length-1]!==o)log.push(o)}
+  const n=Object.keys(game.save.flags).filter(k=>game.save.flags[k]).length;if(n!==flags){flags=n;prog=sim;const o=String(game.flag('obj')||'');if(log[log.length-1]!==o)log.push(o+'  @day '+Math.floor(game.save.time/1440)+' '+Math.floor(game.save.time%1440/60)+'h')}
   if(sim-prog>260)return 'STALL '+game.save.map+' '+p.x+','+p.y+' target '+JSON.stringify(game.__lastTarget);
   if(game.save.map==='xaravgi'&&/bus/.test(String(game.flag('obj')))&&!game.busBot){}
   game.set('wp',null);const h=game.guideTile(); if(!h){S(.5);continue}
@@ -47,7 +48,11 @@ async def f(g):
         await g.E("(s)=>{game.resume(s)}", json.load(open('/home/claude/sbot_save.json')))
     await g.E("step(1);0"); await g.E(C+"0"); await g.E("step(.2);0"); await g.E(C+"0"); await g.E(J); t0=time.time(); r='time'
     if len(sys.argv)<=2: await g.E("game.newSave();game.scene='world';game.loadMap('home',1,5,'down');game.set('beganStory',1);0")
-    while time.time()-t0<float(sys.argv[1]) and r=='time': r=await g.E("sbot(60)")
+    seen=0
+    while time.time()-t0<float(sys.argv[1]) and r=='time':
+        r=await g.E("sbot(60)"); L=await g.E("log")
+        for x in L[seen:]: print('>',x,flush=True)
+        seen=len(L); json.dump(await g.E("JSON.parse(JSON.stringify(game.save))"),open('/home/claude/sbot_save.json','w'))
     print(r,flush=True); print('\n'.join(await g.E("log"))); print(await g.E("fightsLog.join(' ')")); print(await g.E("[game.save.map,game.player.x,game.player.y,game.flag('obj'),JSON.stringify(game.save.bag),game.save.time|0].join(' | ')")); print(await g.E("Object.keys(game.save.flags).filter(k=>game.save.flags[k]).join(' ')"))
     json.dump(await g.E("JSON.parse(JSON.stringify(game.save))"),open('/home/claude/sbot_save.json','w'))
 run(f)

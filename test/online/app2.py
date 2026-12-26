@@ -10,7 +10,7 @@ class S(http.server.SimpleHTTPRequestHandler):
     def copyfile(s,src,out):
         while (b:=src.read(200000)): out.write(b); time.sleep(slow[0])
 def page(t,extra=''):
-    s=open(APP+'/Daybreak.html').read(); i=s.index('name="daybreak" content="')+25; s=s[:i]+str(t)+s[s.index('"',i):]; s=s.replace('content="7.0.0"','content="7.0.1"',1).replace('<title>Daybreak</title>','<title>Daybreak new</title>',1)
+    s=open(APP+'/Daybreak.html').read(); i=s.index('name="daybreak" content="')+25; s=s[:i]+str(t)+s[s.index('"',i):]; s=s.replace('content="7.0.1"','content="7.0.2"',1).replace('<title>Daybreak</title>','<title>Daybreak new</title>',1)
     if extra: s=s.replace('<script',extra+'<script',1)
     b=s.encode(); open(D+'/Daybreak.html','wb').write(b); json.dump({'time':t,'version':'7.0.1','game':{'sha256':hashlib.sha256(b).hexdigest(),'size':len(b)},'notes':['Full screen: the picture fills your whole screen','The game now updates itself when you open it','The whole story can be played online with friends','Smoother online play on a bad connection']},open(D+'/latest.json','w'))
 async def launcher(p,pw):

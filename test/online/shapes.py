@@ -1,0 +1,8 @@
+import sys; sys.path.insert(0, '/home/claude'); from h import *
+async def f(g):
+    print(await g.E("""(() => { const seen = {}, o = []; for (const id in game.maps) { const m = game.maps[id]; for (const q of m.objs) { const sz = objSize(q), solid = !!(OBJ[q.t] && OBJ[q.t].solid), k = q.t + ' ' + sz.w + 'x' + sz.h + (q.v !== undefined && ['busstop','lamp'].includes(q.t) ? ' v' + q.v : ''); if (seen[k]) { seen[k].n++; continue; } if (['car','bike','scooter'].includes(q.t)) continue;
+      const p = __makeProp({...q, x: 10, y: 10}, { wallNorth: () => false, fenceDir: () => ({ h: true, v: false }), statue: null }); if (!p) continue; p.obj.updateMatrixWorld(true); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, top = 0; const C = p.obj.matrixWorld.elements;
+      p.obj.traverse(h => { if (!h.isMesh || !h.visible) return; const a = h.geometry.attributes.position, e = h.matrixWorld.elements; for (let i = 0; i < a.count; i++) { const X = a.getX(i), Y = a.getY(i), Z = a.getZ(i), y = e[1]*X + e[5]*Y + e[9]*Z + e[13]; top = Math.max(top, y); if (y < 0.12 || y > 1.25) continue; const x = e[0]*X + e[4]*Y + e[8]*Z + e[12], z = e[2]*X + e[6]*Y + e[10]*Z + e[14]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } });
+      const px = v => Math.round((v / 1.5 * 16 - 160) * 10) / 10; seen[k] = { n: 1, solid, s: x1 < x0 ? 'none' : [px(x0), px(z0), px(x1), px(z1)].join(','), full: [0, 0, sz.w * 16, sz.h * 16].join(','), top: top.toFixed(1) }; } }
+      return Object.entries(seen).map(([k, v]) => `${k.padEnd(18)} n${String(v.n).padEnd(4)} ${v.solid ? 'SOLID' : '-    '} body ${v.s.padEnd(24)} tiles ${v.full} top ${v.top}`).join('\\n'); })()"""))
+run(f)
