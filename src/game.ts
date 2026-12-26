@@ -26,6 +26,7 @@ import { Vehicle, box, overlap, maxSpeed, label, angleWrap, dir4, stepAI, tc, ou
 import { questTarget, objectiveNow, Target } from './story2';
 import { Law, tryCarjack, carInReach, spawnPeds } from './law';
 import { InvView, Entry } from './inventory';
+import { nearDrop, takeDrop, nameOf as dropName } from './drops';
 import { playIntro, cineUpdate, cineCamera, cineWorldFx, cineUI, Cine } from './intro';
 
 export interface Save {
@@ -406,7 +407,7 @@ export class Game {
   anyFlag(expr?: string) { return !!expr && expr.split('|').some(f => this.flag(f)); }
   /** Show/hide characters according to story flags */
   refreshNpcs() {
-    if (this.coop?.guest && !this.coop.settling) { this.coop.refresh(); return; }
+    if (this.coop?.pics && !this.coop.settling) { this.coop.refresh(); return; }
     for (const e of this.world.ents) {
       const d = e.def; if (!d) continue;
       e.hidden = this.anyFlag(d.hideIf) || (!!d.showIf && !this.anyFlag(d.showIf)) || !!(e as any).away;
@@ -578,7 +579,7 @@ export class Game {
     for (const sd of [...side, d]) if (this.world.roamOk(e.x + DX[sd], e.y + DY[sd]) && this.world.step(e, sd, 4)) { e.roam = undefined; e.wanderT = 1.5; return; }
   }
   async warp(map: string, x: number, y: number, dir: Dir) {
-    if (this.coop) { const p = this.player; if (!await this.coop.leave(map, x, y, dir)) { p.px -= DX[p.dir] * 6; p.py -= DY[p.dir] * 6; return; } if (SCRIPTS.onEnter) await SCRIPTS.onEnter(this, null as any); return; }
+    if (this.coop) { const p = this.player; if (!await this.coop.leave(map, x, y, dir)) { p.px -= DX[p.dir] * 6; p.py -= DY[p.dir] * 6; return; } if (SCRIPTS.onEnter && !this.coop.othersJob()) await SCRIPTS.onEnter(this, null as any); return; }
     await this.fadeTo(1);
     const prev = this.save.map;
     this.loadMap(map, x, y, dir);
@@ -624,7 +625,7 @@ export class Game {
     const p = this.player;
     const party = this.save.party.filter(f => f.hp > 0);
     if (!party.length) party.push(this.save.party[0]);
-    br.addAlly(party[0], p.px + 8, p.py + 13, 'p1', p.dir); br.noProps = !!this.coop;
+    br.addAlly(party[0], p.px + 8, p.py + 13, 'p1', p.dir);
     { const cr = (p as any).heldChair as Loose | undefined, b1 = br.bodies[0] as any; if (cr) { b1.wpn0 = b1.weapon; b1.weapon = CHAIR; b1.chair = cr; cr.held = b1; (p as any).heldChair = null; } }   // the chair comes into the fight with you
     if (party[1] && !this.coop) {   // online, friends fight together and the crew stays home
       const fo = this.follower;
@@ -634,7 +635,7 @@ export class Game {
     for (const [a, l] of opts.allies || []) { const f = makeFighter(a, l); br.addAlly(f, p.x * T + 8 + (Math.random() - 0.5) * 30, p.y * T + 13 + (Math.random() - 0.5) * 20, 'ai', p.dir); }
     if (rank(this) >= 5 && trainer !== 'POLICE' && !(opts.allies || []).length) { const f = makeFighter(['hooligan', 'graffiti', 'pickpocket', 'thug'][nf % 4], Math.max(3, this.save.party[0].level - 1), 'A LOCAL'); br.addAlly(f, p.x * T + 8 + 18, p.y * T + 13 + 8, 'ai', p.dir); this.ui.toast('A LOCAL JUMPS IN TO HELP'); }
     const foes = team.map(([a, l]) => makeFighter(a, l));
-    const guest = !!this.coop?.guest; if (guest) for (const e of ents) this.coop!.drive(e);
+    const guest = !!this.coop?.pics; if (guest) for (const e of ents) this.coop!.drive(e);
     foes.forEach((f, i) => { if (ents[i]) { const e = ents[i]; br.addFoe(f, { x: e.px + 8, y: e.py + 13, ent: e }); e.hidden = true; } });
     br.queueFoes(foes.slice(ents.length), Math.max(0, 3 - ents.length));
     this.brawlHidden = ents;
@@ -646,8 +647,8 @@ export class Game {
     this.brawl = br; this.scene = 'brawl';
     br.settle();
     const res = await br.run(); this.coop?.fights.finish(res.outcome);
-    for (const b of br.bodies as any[]) if (b.chair) { if (b.ctl === 'p1' && b.state !== 'down' && b.chair.held === b) { (p as any).heldChair = b.chair; b.chair.held = p; } else br.dropChair(b, true); b.chair = null; if (b.wpn0) b.weapon = b.wpn0; }
-    if (!open && !this.coop?.guest) this.world.traffic.reopen(); (this.world as any).fighters = null;
+    for (const b of br.bodies as any[]) if (b.chair) { const mate = b.net && this.coop?.others.get(b.net)?.b; if (b.ctl === 'p1' && b.state !== 'down' && b.chair.held === b) { (p as any).heldChair = b.chair; b.chair.held = p; } else if (mate && b.state !== 'down' && b.chair.held === b) { b.chair.held = mate; mate.heldChair = b.chair; } else br.dropChair(b, true); b.chair = null; if (b.wpn0) b.weapon = b.wpn0; }   // a friend keeps his chair too
+    if (!open && !this.coop?.pics) this.world.traffic.reopen(); (this.world as any).fighters = null;
     this.scene = 'world'; this.brawl = null;
     for (const e of ents) { const d = e.def; e.hidden = !!d && (this.anyFlag(d.hideIf) || (!!d.showIf && !this.anyFlag(d.showIf))); }
     for (const b of res.foes) if (open && b.ent && (b.ent.def as any)?.ped !== undefined) { const q = b.ent, tx = Math.floor(b.x / T), ty = Math.floor((b.y - 4) / T); if (!this.world.solid[ty * this.world.w + tx] && !this.world.warpTiles.has(tx + ',' + ty)) { q.x = q.fx = tx; q.y = q.fy = ty; q.px = tx * T; q.py = ty * T; q.moving = false; } }   // they end up where the fight ended
@@ -694,7 +695,7 @@ export class Game {
   /** a fight out in the street: the camera and the clock stay with you, and everybody else gets on with their evening */
   openFight(b: Brawl, dt: number) {
     b.update(dt); const me = b.bodies.find(q => q.ctl === 'p1'), p = this.player; if (me) { p.px = me.x - 8; p.py = me.y - 13; p.x = p.fx = Math.round(p.px / T); p.y = p.fy = Math.round(p.py / T); p.dir = me.dir; p.moving = false; }
-    b.cam = { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 }; this.save.time += dt; const guest = !!this.coop?.guest; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
+    b.cam = { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 }; this.save.time += dt; const guest = !!this.coop?.pics; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
     this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); if (me && Math.random() < dt * 0.7) scatter(this, me.x, me.y, 70);
   }
   private levelUp(f: Fighter) { if (f.xp < xpFor(f.level + 1) || f.level >= 50) return false; const before = statOf(f, 'hp'); f.level++; f.hp += statOf(f, 'hp') - before; return true; }
@@ -707,7 +708,7 @@ export class Game {
   }
   /** somebody else's fight, with me in it: the street goes on around us */
   helping(b: Brawl, dt: number) {
-    const guest = !!this.coop?.guest, p = this.player; this.coop!.fights.mirrorFrame(dt); this.save.time += dt; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
+    const guest = !!this.coop?.pics, p = this.player; this.coop!.fights.mirrorFrame(dt); this.save.time += dt; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
     this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); if (!guest && Math.random() < dt * 0.7) scatter(this, p.px + 8, p.py + 8, 70);
   }
   async rewards(foes: Fighter[], allies: Fighter[], trainer: string | undefined, money: number, quick = false) {
@@ -1147,17 +1148,17 @@ export class Game {
     if ((this.player as any).smokeT > 0) (this.player as any).smokeT = Math.max(0, (this.player as any).smokeT - dt);
     this.save.time += dt * ((window as any).__seat?.st === 'sit' ? 10 : 1);   // 1 real second = 1 game minute: a day lasts 24 minutes. On a bench the time flies
     this.world.policeActive = this.wanted >= 1;
-    const frozen = (this.busy && !this.cine) || this.ui.active, guest = !!this.coop && this.coop.guest && (!this.cine || !!(this.cine as any).street);   // (a film has a world of its own, a mission's intro happens right here) together, the world goes on while one of you talks or reads a menu
-    this.world.update(dt, this.player, frozen && !this.coop, guest ? this.coop!.driven : undefined);
+    const frozen = (this.busy && !this.cine) || this.ui.active, guest = !!this.coop && this.coop.guest && (!this.cine || !!(this.cine as any).street), pics = guest && this.coop!.pics;   // (a film has a world of its own, a mission's intro happens right here) together, the world goes on while one of you talks or reads a menu
+    this.world.update(dt, this.player, frozen && !this.coop, pics ? this.coop!.driven : undefined);
     if (this.cine) { cineUpdate(this, this.cine, dt, input.hit('a'), input.hit('start')); return; }
     if (this.pendingIntro && !this.busy && !this.ui.active && this.fade === 0 && this.scene === 'world') { const pi = this.pendingIntro; this.pendingIntro = null; this.runScript(() => missionIntro(this, pi.m, pi.text)); return; }
     const fo = this.follower;
     if (fo && fo.jumpT && fo.jumpT > 0) fo.jumpT = Math.max(0, fo.jumpT - dt);
     if (fo && fo.moving && !this.fclimb) { fo.t = fo.t + dt * fo.speed; if (fo.t >= 1) { (fo as any).carry = Math.min(0.05, (fo.t - 1) / fo.speed); fo.t = 1; fo.moving = false; } fo.px = (fo.fx + (fo.x - fo.fx) * fo.t) * T; fo.py = (fo.fy + (fo.y - fo.fy) * fo.t) * T; }
     trail(this, dt); streetTick(this, dt);
-    if (!guest && !(frozen && !this.coop) && this.fade === 0 && !(this.world.def as any).dream) { const q = this.coop ? this.coop.prey(frozen) : this; if (q) this.law.tick(q, dt); }
+    if (!pics && !(frozen && !this.coop) && this.fade === 0 && !(this.world.def as any).dream) { const q = this.coop && !guest ? this.coop.prey(frozen) : this; if (q) this.law.tick(q, dt); }
     if (this.chase && !frozen && this.fade === 0) this.updateChase(dt);
-    if (!frozen && this.fade === 0) for (const v of this.world.vehicles) if (v.ai && (guest ? (v as any).mine : !(v as any).by)) {
+    if (!frozen && this.fade === 0) for (const v of this.world.vehicles) if (v.ai && (pics ? (v as any).mine : !(v as any).by)) {
       // AI drivers (race rivals, Nio, the courier) can't drive through you or parked vehicles: they get held up behind
       const ox = v.x, oy = v.y, oa = v.ang, before = this.vehPen(v, ox, oy, oa).veh;
       const hold = v.tag === 'arman' && this.aiYield(v, dt);   // Arman brakes for traffic, parked cars and people
@@ -1502,7 +1503,7 @@ export class Game {
         o.x += Math.cos(v.ang) * push; o.y += Math.sin(v.ang) * push; o.ang += (Math.random() - 0.5) * 0.08 * Math.min(1, Math.abs(v.speed) / 60);
         const pen = this.vehPen(o, o.x, o.y, o.ang); if (pen.wall > 0 || pen.car > 0) { o.x = ox; o.y = oy; o.ang = oa; } else this.coop?.nudged(o);
       }
-      if (hit.car && this.coop?.guest) this.coop.s.toHost({ k: 'honk', id: hit.car.id }); if (hit.car) { hit.car.stopT = Math.max(hit.car.stopT || 0, 1.5); hit.car.honkT = 1.6; }
+      if (hit.car && this.coop?.pics) this.coop.s.toHost({ k: 'honk', id: hit.car.id }); if (hit.car) { hit.car.stopT = Math.max(hit.car.stopT || 0, 1.5); hit.car.honkT = 1.6; }
       if (Math.abs(v.speed) > 25) sfx.play('bump');
       // slide along walls: lose the part of your speed that goes into the obstacle; bounce only off a head-on hit
       const into = hx && hy ? 1 : hx ? Math.abs(Math.cos(v.ang)) : Math.abs(Math.sin(v.ang)), impact = Math.abs(v.speed) * into;
@@ -1524,7 +1525,7 @@ export class Game {
         sfx.play('bump'); v.speed *= 0.88; this.shakeT = 0.1; }
     }
     // people on the pavement dive out of the way of a car coming at them
-    if (!this.coop?.guest) this.dive(v);
+    if (!this.coop?.pics) this.dive(v);
     p.x = Math.max(0, Math.min(W.w - 1, Math.floor(v.x / T))); p.y = Math.max(0, Math.min(W.h - 1, Math.floor(v.y / T)));
     p.px = v.x - 8; p.py = v.y - 8; p.dir = dir4(v.ang); p.moving = false;
     // a stopped car next to a cop = you get pulled out
@@ -1539,7 +1540,7 @@ export class Game {
     const v = this.drive!;
     if (this.coop) {
       const sp = v.speed; v.speed = 0; if (!await this.coop.leave(w.to, w.tx, w.ty, w.face)) { const back = sp < 0 ? 14 : -14; v.x += Math.cos(v.ang) * back; v.y += Math.sin(v.ang) * back; return; }
-      if (SCRIPTS.onEnter) await SCRIPTS.onEnter(this, null as any); return;
+      if (SCRIPTS.onEnter && !this.coop?.othersJob()) await SCRIPTS.onEnter(this, null as any); return;
     }
     await this.fadeTo(1);
     this.world.vehicles = this.world.vehicles.filter(o => o !== v);
@@ -1783,18 +1784,23 @@ export class Game {
     // somebody close by, roughly in front of you
     if (!up) {
       let best: Ent | null = null, bd = 1e9; for (const e of this.world.ents) { if (e.hidden || (e.z || 0) > 2.5) continue; const dx = e.px + 8 - cx, dy = e.py + 8.5 - cy, d = Math.hypot(dx, dy); if (d > 25) continue; const f = (dx * c + dy * s) / (d || 1); if (f < 0.35 && d > 9) continue; const side = Math.abs(-dx * s + dy * c); if ((e as any).seat ? side > 6 || f < 0.7 : side > 11) continue; const m = d + side * 0.8; if (m < bd) { bd = m; best = e; } }
+      if (best && bd > 12) { const fx = p.x + DX[p.dir], fy = p.y + DY[p.dir]; if (this.world.def.objs.some(o => o.t === 'busstop' && fx >= o.x && fy >= o.y && fx < o.x + objSize(o).w && fy < o.y + objSize(o).h)) best = null; }   // facing the bus stop with somebody waiting beside it: the bus wins
       if (best) { const ent = best, dx = ent.px - p.px, dy = ent.py - p.py; return { ...this.actOf(ent), run: () => { turn(p, Math.atan2(dy, dx)); this.runScript(() => this.talk(ent), this.turnFor(ent), ent); } }; }
     }
+    // something somebody put down
+    if (!up && !this.drive) { const d = nearDrop(this, cx + c * 6, cy + s * 6, 11); if (d) return { x: d.x, y: d.y, h: 10, verb: 'Pick up ' + dropName(d), run: () => takeDrop(this, d) }; }
     // a chair: pick it up, or put down the one you carry
-    if (!up && !this.coop && !this.drive) {
+    if (!up && !this.drive) {
       const cr = (p as any).heldChair as Loose | undefined; if (cr) return { x: cx + c * 10, y: cy + s * 10, h: 20, verb: 'Put down', run: () => { putDown(this.world, cr, cx + c * 9, cy + s * 9, Math.atan2(-c, -s) + Math.PI, false); (p as any).heldChair = null; sfx.play('bump'); } };
       const ch = nearChair(this.world, cx + c * 7, cy + s * 7, 12); if (ch) return { x: ch.x, y: ch.y, h: 14, verb: 'Pick up', run: () => { ch.held = p; ch.tip = 0; (p as any).heldChair = ch; sfx.play('select'); if (!this.flag('chairTip')) { this.set('chairTip'); this.ui.toast(pads.used ? 'X: SWING IT  ·  Y: PUT IT DOWN' : 'C: SWING IT  ·  Y: PUT IT DOWN'); } } };
     }
     const seen = new Set<string>(), tiles: [number, number][] = [[p.x + DX[p.dir], p.y + DY[p.dir]]]; for (const [d, q] of [[11, 0], [17, 0], [12, 6], [12, -6]]) tiles.push([Math.floor((cx + c * d - s * q) / T), Math.floor((cy + s * d + c * q) / T)]);
     if ((this.world.def as any).dream || (this.world.def as any).wild) tiles.push([p.x, p.y]);   // crystals: standing right on one counts
     for (const [x, y] of tiles) { const k = x + ',' + y; if (seen.has(k)) continue; seen.add(k); const q = this.actAt(x, y); if (q) return q; }
+    { const car = carInReach(this); if (car) return this.stealAct(car); }   // nothing in front: a car right next to you
     return null;
   }
+  private stealAct(car: any): Act { return { x: car.x + car.w / 2, y: car.y + car.h / 2, h: 17, verb: 'Steal', run: () => { tryCarjack(this); } }; }
   interact() {
     const a = this.findAct(); if (!a) return;
     a.run();
@@ -1811,7 +1817,8 @@ export class Game {
     let e = this.world.entAt(fx, fy);
     if (!e && this.world.def.objs.some(o => (o.t === 'counter' || o.t === 'table') && fy === o.y && fx >= o.x && fx < o.x + objSize(o).w)) e = this.world.entAt(fx + DX[p.dir], fy + DY[p.dir]);
     if (e) { const ent = e; return { ...this.actOf(ent), run: () => this.runScript(() => this.talk(ent), this.turnFor(ent), ent) }; }
-    const car = carInReach(this); if (car) return { x: car.x + car.w / 2, y: car.y + car.h / 2, h: 17, verb: 'Steal', run: () => { tryCarjack(this); } };
+    const stop = this.world.def.objs.find(o => o.t === 'busstop' && fx >= o.x && fy >= o.y && fx < o.x + objSize(o).w && fy < o.y + objSize(o).h); if (stop) { const z = objSize(stop); return { x: stop.x * T + z.w * 8, y: stop.y * T + z.h * 8, h: Math.min(26, 5 + (PERCH[stop.t] || 1) * T / 1.5), verb: VERB[stop.t] || 'Use', run: () => { this.lastObj = stop; this.runScript(() => SCRIPTS.obj_busstop(this, null as any), 'story'); } }; }
+    const car = carInReach(this); if (car && overlap({ x: fx * T - 3, y: fy * T - 3, w: T + 6, h: T + 6 }, car)) return this.stealAct(car);   // only the car on this spot: a bus stop or a bench in front of you comes first
     const lockedMsg = this.world.def.locked?.[`${fx},${fy}`];
     if (lockedMsg) return { ...tile, h: 14, verb: 'Look', run: () => this.runScript(() => this.say(lockedMsg)) };
     // doors you can't enter

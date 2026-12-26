@@ -41,13 +41,18 @@ export class PadNav {
   /** to the nearest thing that way */
   move(dir: string) {
     const L = this.items(), c = this.current(); if (!L.length) return; if (!c) { this.focus(L.find(e => e.classList.contains('main')) || L[0]); return; }
-    const r = c.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let best: HTMLElement | null = null, bs = 1e9;
+    const r = c.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, vert = dir === 'up' || dir === 'down';
+    const C: { e: HTMLElement; main: number; side: number }[] = [];
     for (const e of L) {
       if (e === c) continue; const q = e.getBoundingClientRect(), dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy;
-      const main = dir === 'up' ? -dy : dir === 'down' ? dy : dir === 'left' ? -dx : dx, side = dir === 'up' || dir === 'down' ? Math.abs(dx) : Math.abs(dy);
-      if (main < 4) continue; const s = main + side * 2.2; if (s < bs) { bs = s; best = e; }
+      const main = dir === 'up' ? -dy : dir === 'down' ? dy : dir === 'left' ? -dx : dx, side = vert ? Math.abs(dx) : Math.abs(dy);
+      if (main >= 4) C.push({ e, main, side });
     }
-    if (best) this.focus(best);
+    if (!C.length) return;
+    // up and down go to the next row first, then the closest thing on it; left and right stay on the same row if they can
+    let pool = C; if (vert) { const m0 = Math.min(...C.map(o => o.main)); pool = C.filter(o => o.main <= m0 + 14); } else { const row = C.filter(o => o.side < Math.max(14, r.height / 2)); if (row.length) pool = row; }
+    let best = pool[0]; for (const o of pool) if ((vert ? o.side + o.main * 0.2 : o.main + o.side * 2.2) < (vert ? best.side + best.main * 0.2 : best.main + best.side * 2.2)) best = o;
+    this.focus(best.e);
   }
   private activate() {
     const c = this.current(); if (!c) { this.move('down'); return; }

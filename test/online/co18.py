@@ -8,7 +8,7 @@ MEAS="""(async(ms)=>{const o=[...game.coop.others.values()][0],R=[],t0=performan
 let fr=0,ju=0,n=0,st=0;for(let i=1;i<R.length;i++){const dt=(R[i][0]-R[i-1][0])/1000,d=Math.hypot(R[i][1]-R[i-1][1],R[i][2]-R[i-1][2]);st+=R[i][3];if(d>40)continue;n++;if(d<.05)fr++;if(d/dt>190)ju++}return JSON.stringify({frozen:Math.round(100*fr/n)+'%',jumps:Math.round(100*ju/n)+'%',stopped:st,delay:o.clock.delay?Math.round(o.clock.delay*1000):140})})"""
 async def f(b):
     H,G=await meet2(b); await H.E("game.runScript(()=>game.warp('xaravgi',22,24,'down'),'story');0"); await G.until("game.coop.mapId()==='xaravgi'&&!game.busy&&game.fade===0",15); await asyncio.sleep(2)
-    for w in(H,G): await w.E("game.calmT=game.clock+9999;game.set('driveTut');game.set('driveTut2');0")
+    for w in(H,G): await w.E("game.calmT=game.clock+9999;game.set('driveTut');game.set('driveTut2');game.set('seenAvenue');0")
     if len(sys.argv)<2 or sys.argv[1]=='smooth':
         for p in P:
             await line([H,G],p); await asyncio.sleep(3)

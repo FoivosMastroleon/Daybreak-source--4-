@@ -25,7 +25,7 @@ window.sbot=async(maxSim)=>{const K=['up','down','left','right','run'];const off
    if(F('o3Start')&&!F('o3Talk')&&game.drugT.lsd<=0&&game.save.bag.lsd>0){game.save.bag.lsd--;log.push('[lsd]');void game.runScript(()=>game.takeDrug('lsd'));S(3);continue}
    if(F('o5Start')&&!F('o5String')&&(game.save.bag.moonglass||0)<10){game.save.bag.moonglass=12;log.push('[crystals], respect '+game.save.respect)}
    if(F('o5Start')&&!F('o5Done')&&(game.save.respect||0)<(game.flag('o5Need')||50)){log.push('[respect '+game.save.respect+' -> '+game.flag('o5Need')+']');game.save.respect=game.flag('o5Need')||50}
-   if(game.save.map==='forest'&&F('o5Start')&&!F('o5String')){game.loadMap('forest',23,8,'up');S(.2);log.push('[to Hank]');await (async()=>{void game.runScript(()=>__SCRIPTS.thymios(game,null))})();S(.1);continue}
+   if(game.save.map==='forest'&&F('o5Start')&&!F('o5String')){game.loadMap('forest',23,8,'up');S(.2);log.push('[to Hank]');for(let k=0;k<40&&game.busy;k++){if(ui.say||ui.choice)tap('a',.04);S(.1);await W8()}game.runScript(()=>__SCRIPTS.thymios(game,null));for(let k=0;k<80&&!F('o5String');k++){if(ui.say||ui.choice)tap('a',.04);S(.1);await W8()}log.push('[Hank: '+F('o5String')+']');continue}
    if(F('o6Start')&&!F('o6Done')&&game.player.z<2){game.save.time=Math.floor(game.save.time/1440)*1440+22.5*60;roof('xaravgi:7');log.push('[night roof]');S(1.5);continue}
    if(F('o6Done')&&!F('ch7Start')&&game.player.z>2){game.loadMap('xaravgi',22,20,'down')}
   }

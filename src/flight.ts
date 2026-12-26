@@ -10,12 +10,13 @@ import { HOOKS } from './story';
 import type { Game } from './game';
 import { input } from './core';
 import { sfx } from './sfx';
+import { turn } from './walk';
 
 type Dir = 'up' | 'down' | 'left' | 'right';
 const DX: Record<Dir, number> = { up: 0, down: 0, left: -1, right: 1 };
 const DY: Record<Dir, number> = { up: -1, down: 1, left: 0, right: 0 };
 
-const F = { st: 'off' as 'off' | 'up' | 'fly' | 'down', h: 0, base: 0, top: 10, land: 0, t: 0, map: '', target: null as null | { x: number; y: number; z: number }, hint: 0, hold: false, bank: 0, v: 0 };
+const F = { st: 'off' as 'off' | 'up' | 'fly' | 'down', h: 0, base: 0, top: 10, land: 0, t: 0, map: '', target: null as null | { x: number; y: number; z: number }, hint: 0, hold: false, bank: 0, v: 0, vx: 0, vy: 0 };
 
 /** how many different substances are working right now */
 export function highCount(g: Game) {
@@ -81,12 +82,12 @@ function flight(g: Game, dt: number): boolean {
   if (F.st === 'up') { const u = Math.min(1, F.t / (hawk ? 1.5 : 2.6)); F.h = F.base + (F.top - F.base) * ease(u); if (u >= 1) { F.st = 'fly'; if (!F.hint) { F.hint = 1; g.ui.toast('ARROWS: FLY  ·  RUN: FASTER  ·  Z: LAND (ROOFS TOO)'); } } }
   if (F.st === 'fly') F.h = F.top + Math.sin(F.t * 1.6) * 0.35;
   if ((F.st === 'up' || F.st === 'fly') && n < 3) {
-    F.st = 'down'; F.t = 0; F.target = landingSpot(g, p.x, p.y); F.land = F.target.z;
+    F.st = 'down'; F.t = 0; F.vx = F.vy = 0; a.flyMove = false; F.target = landingSpot(g, p.x, p.y); F.land = F.target.z;
     g.ui.toast(hawk ? 'YOUR WINGS ARE TIRED' : 'ONE OF THEM WORE OFF. GRAVITY REMEMBERS YOU');
   }
   if (F.st === 'down') {
-    const tg = F.target!, there = p.x === tg.x && p.y === tg.y && !p.moving;
-    if (!p.moving && !there) glideTo(g, tg.x, tg.y, hawk ? 9 : 6);
+    const tg = F.target!; if (!p.moving) { const gx = tg.x * T - p.px, gy = tg.y * T - p.py, gd = Math.hypot(gx, gy), st = (hawk ? 9 : 6) * T * dt; if (gd <= st) { p.px = tg.x * T; p.py = tg.y * T; } else { p.px += gx / gd * st; p.py += gy / gd * st; turn(p, Math.atan2(gy, gx)); } p.x = p.fx = Math.round(p.px / T); p.y = p.fy = Math.round(p.py / T); }
+    const there = Math.abs(p.px - tg.x * T) < 0.5 && Math.abs(p.py - tg.y * T) < 0.5 && !p.moving;
     // a swoop, not a lift: sink while gliding over, flare just above the ground
     const left = F.h - F.land, near = there || Math.abs(p.x - tg.x) + Math.abs(p.y - tg.y) <= 1;
     if (there || near) { F.h = Math.max(F.land, F.h - dt * Math.max(1.6, Math.min(hawk ? 14 : 9, left * (hawk ? 3.2 : 2.1)))); if (there && F.h <= F.land + 0.03) { touchDown(g); return true; } }
@@ -95,22 +96,23 @@ function flight(g: Game, dt: number): boolean {
   a.flyH = F.h; a.flyK = Math.max(0, Math.min(1, (F.h - Math.min(F.base, F.land || 0)) / 8)); a.flyPose = Math.max(0, Math.min(1, (F.h - (F.st === 'down' ? F.land : F.base)) / 1.2));
   a.flyDown = F.st === 'down' ? Math.max(0, 1 - (F.h - F.land) / 3) : 0;   // legs come forward for the landing
   // trail of colour behind him (drawn by the 3D renderer from flyTrail)
-  a.flyTrail = F.st === 'fly' && p.moving && !hawk;
+  a.flyTrail = F.st === 'fly' && (p.moving || a.flyMove) && !hawk;
   if (hawk && F.st === 'fly' && input.hit('x')) HOOKS.screech?.(g);
   if (F.st === 'down' || p.moving) return true;
   // the menu would save you inside a building: not up here. Map and bag are fine.
   if (input.hit('start')) { g.ui.toast('THE MENU IS ON THE GROUND. YOU ARE NOT.'); return true; }
   if (input.hit('map')) { g.runScript(() => (g as any).openMap()); return true; }
   if (input.hit('inv')) { g.runScript(() => (g as any).openInventory()); return true; }
-  if (F.st === 'fly' && (input.hit('a') || input.hit('jump'))) { F.st = 'down'; F.t = 0; F.target = landingSpot(g, p.x, p.y); F.land = F.target.z; F.hold = true; sfx.play('jump'); return true; }
-  const d = input.dir() as Dir | null; if (!d) return true;
-  const other = [...(input as any).dirOrder].reverse().find((q: Dir) => q !== d && input.isHeld(q) && (DX[q] !== 0) !== (DX[d] !== 0)) as Dir | undefined;
-  let dx = DX[d] + (other ? DX[other] : 0), dy = DY[d] + (other ? DY[other] : 0);
-  if (p.x + dx < 1 || p.x + dx > w.w - 2) dx = 0; if (p.y + dy < 1 || p.y + dy > w.h - 2) dy = 0;
-  p.dir = d; if (!dx && !dy) return true;
-  const run = input.isHeld('b') || input.isHeld('run'), sp = (run ? 8 : 5) * (hawk ? 1.35 : 1) * (F.st === 'up' ? 0.6 : 1);
-  p.fx = p.x; p.fy = p.y; p.x += dx; p.y += dy; p.moving = true; p.t = 0; p.speed = dx && dy ? sp / Math.SQRT2 : sp; p.steps++; a.flyFast = run;
-  p.diag = dx && dy ? { dx, dy } : null; p.resolve = () => { p.diag = null; };
+  if (F.st === 'fly' && (input.hit('a') || input.hit('jump'))) { F.st = 'down'; F.t = 0; F.vx = F.vy = 0; a.flyMove = false; F.target = landingSpot(g, p.x, p.y); F.land = F.target.z; F.hold = true; sfx.play('jump'); return true; }
+  // free flying: any direction, the stick's angle as it is, with a little drift like a real glide
+  const v = input.vec(), m = Math.hypot(v.x, v.y), held = m > 0.01, ux = held ? v.x / Math.max(1, m) : 0, uy = held ? v.y / Math.max(1, m) : 0;
+  const run = input.isHeld('b') || input.isHeld('run'), sp = T * (run ? 8 : 5) * (hawk ? 1.35 : 1) * (F.st === 'up' ? 0.6 : 1), k = 1 - Math.exp(-dt * (held ? 7 : 4));
+  F.vx += (ux * sp - F.vx) * k; F.vy += (uy * sp - F.vy) * k; const s2 = Math.hypot(F.vx, F.vy);
+  if (s2 < 1.5 && !held) { F.vx = F.vy = 0; p.moving = false; a.flyMove = false; a.flyFast = false; return true; }
+  p.px = Math.max(T, Math.min((w.w - 2) * T, p.px + F.vx * dt)); p.py = Math.max(T, Math.min((w.h - 2) * T, p.py + F.vy * dt));
+  if (held) turn(p, Math.atan2(uy, ux)); p.diag = null;
+  const tx = Math.round(p.px / T), ty = Math.round(p.py / T); if (tx !== p.x || ty !== p.y) p.steps++; p.x = p.fx = tx; p.y = p.fy = ty;
+  a.flyMove = s2 > sp * 0.25; a.flyFast = run && a.flyMove;
   void T;
   return true;
 }

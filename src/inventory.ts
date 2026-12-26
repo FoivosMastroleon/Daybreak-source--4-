@@ -1,5 +1,6 @@
 // Items (the ITEMS section of the menu, or I): three tabs of cards with drawn icons.
 // ITEMS = food, drinks and tools you can use · GEAR = what you own and who wears it · KEY ITEMS = story things you carry.
+import { whyNot, dropOne } from './drops';
 import { LW, LH, input, pads } from './core';
 import { Hi, UI_C, panel, pill, cutRect } from './ui';
 import { ITEMS, GEAR, EFFECTS } from './data';
@@ -101,7 +102,7 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: string, cx: number, 
 function shadeHex(c: string) { const n = parseInt(c.slice(1), 16), f = (v: number) => Math.round(v * 0.7); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
 
 export class InvView {
-  tab = 0; sel = 0; scroll = 0; t = 0; busy = false;
+  tab = 0; sel = 0; scroll = 0; t = 0; busy = false; dropT = -9;
   private res: ((e: Entry | null) => void) | null = null;
   constructor(public g: Game) {}
   next(): Promise<Entry | null> { return new Promise(r => { this.res = r; }); }
@@ -109,7 +110,7 @@ export class InvView {
   private setTab(d: number) { this.tab = (this.tab + d + TABS.length) % TABS.length; this.sel = 0; this.scroll = 0; sfx.play('move'); }
   update(dt: number) {
     this.t += dt;
-    if (this.g.ui.toasts.length && !this.busy) this.g.ui.toasts = []; // keep the screen clean
+    if (this.g.ui.toasts.length && !this.busy && this.t - this.dropT > 1.6) this.g.ui.toasts = []; // keep the screen clean (a drop says so for a moment)
     if (this.busy || this.g.ui.active || !this.res) return;
     const L = this.list(), C = this.tab === 1 ? 4 : 5;
     if (input.hit('x') || input.hit('map')) this.setTab(1);
@@ -118,6 +119,7 @@ export class InvView {
     else if (input.hit('up')) { if (this.sel >= C) { this.sel -= C; sfx.play('move'); } else sfx.play('bump'); }
     else if (input.hit('down')) { if (this.sel + C < L.length) { this.sel += C; sfx.play('move'); } else sfx.play('bump'); }
     else if (input.hit('a') && L[this.sel]) { sfx.play('select'); const r = this.res; this.res = null; r(L[this.sel]); }
+    else if (input.hit('y') && L[this.sel]) { const e = L[this.sel], why = whyNot(this.g, e); if (why) { sfx.play('bump'); this.g.ui.toast(why); } else if (dropOne(this.g, e)) this.dropT = this.t; }
     else if (input.hit('b') || input.hit('start') || input.hit('inv')) { const r = this.res; this.res = null; r(null); }
     this.sel = Math.max(0, Math.min(this.sel, L.length - 1));
     const row = Math.floor(this.sel / C); if (row < this.scroll) this.scroll = row; if (row > this.scroll + 2) this.scroll = row - 2;
@@ -164,8 +166,9 @@ export class InvView {
       const fx = this.tab === 1 && GEAR[e.id]?.effect ? EFFECTS[GEAR[e.id].effect!] : null;
       hi.text(12, py + (fx ? 11 : 12.5), e.desc, UI_C.dim, fx ? 'xs' : 's', 'left', undefined, LW - 24, 500);
       if (fx) hi.text(12, py + 17.6, `${fx[0]}: ${fx[1]}`, UI_C.accent, 'xs', 'left', undefined, LW - 24, 700);
-      hi.text(LW - 12, py + 22.5, `${e.use ? `${pads.used ? 'A' : 'Z'}: ${e.use.toLowerCase()}  ·  ` : ''}${pads.used ? 'B' : 'X'}: close`, 'rgba(255,255,255,0.4)', 'xs', 'right', undefined, undefined, 600);
+      hi.text(LW - 12, py + 22.5, `${e.use ? `${pads.used ? 'A' : 'Z'}: ${e.use.toLowerCase()}  ·  ` : ''}${e.tab !== 2 && !e.note ? `${pads.used ? 'Y' : 'V'}: drop one  ·  ` : ''}${pads.used ? 'B' : 'X'}: close`, 'rgba(255,255,255,0.4)', 'xs', 'right', undefined, undefined, 600);
       const sl = this.tab === 1 ? setLine(g, e.id) : ''; if (e.note || sl) hi.text(12, py + 23.5, [e.note, sl].filter(Boolean).join('  ·  '), e.note ? UI_C.green : UI_C.dim, 'xs', 'left', undefined, LW - 80, 800);
     }
   }
 }
+(window as any).__inv = { entries };

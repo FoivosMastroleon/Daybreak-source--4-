@@ -3,6 +3,7 @@
  * wearing, his health next to him as a burning blunt (the more he's hurt, the further it has burned down), his weapon
  * under it, money, time and respect top right, the minimap bottom left. The objective comes and goes (ui.ts).
  */
+import { dropsOf } from './drops';
 import { LW, LH, T } from './core';
 import type { Game } from './game';
 import { Hi, UI_C, cutRect } from './ui';
@@ -91,12 +92,18 @@ const GROUND_C: Record<string, string> = { r: '#3a3d46', s: '#a8a49a', p: '#c4b4
 const GREEN = new Set(['tree', 'orange', 'pine', 'cypress', 'bush', 'hedge', 'planter', 'palm']);
 let mmCache: { key: string; cv: HTMLCanvasElement } | null = null;
 
+/** tiles of street drawn around the map on the minimap (none indoors or in dreams) */
+const mmMargin = (g: Game) => { const d = g.world.def as any; return d.indoor || d.dream || d.sewer ? 0 : 16; };
 function minimapBase(g: Game) {
   const w = g.world, def = w.def, key = g.save.map + '|' + w.w + 'x' + w.h;
   if (mmCache && mmCache.key === key) return mmCache.cv;
-  const cv = document.createElement('canvas'); cv.width = w.w * MM_PX; cv.height = w.h * MM_PX;
+  const G = mmMargin(g), cv = document.createElement('canvas'); cv.width = (w.w + 2 * G) * MM_PX; cv.height = (w.h + 2 * G) * MM_PX;
   const c = cv.getContext('2d')!;
   c.fillStyle = '#101216'; c.fillRect(0, 0, cv.width, cv.height);
+  // outside the map the streets carry on (the edge stretched out, a little darker), as they do in 3D
+  if (G) { for (let y = -G; y < w.h + G; y++) for (let x = -G; x < w.w + G; x++) { if (x >= 0 && y >= 0 && x < w.w && y < w.h) continue; const ch = def.ground[Math.max(0, Math.min(w.h - 1, y))][Math.max(0, Math.min(w.w - 1, x))]; c.fillStyle = GROUND_C[ch] || '#80808a'; c.fillRect((x + G) * MM_PX, (y + G) * MM_PX, MM_PX, MM_PX); }
+    c.fillStyle = 'rgba(10,12,16,0.32)'; c.fillRect(0, 0, cv.width, G * MM_PX); c.fillRect(0, (w.h + G) * MM_PX, cv.width, G * MM_PX); c.fillRect(0, G * MM_PX, G * MM_PX, w.h * MM_PX); c.fillRect((w.w + G) * MM_PX, G * MM_PX, G * MM_PX, w.h * MM_PX); }
+  c.translate(G * MM_PX, G * MM_PX);
   for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
     const ch = def.ground[y][x]; c.fillStyle = GROUND_C[ch] || '#80808a'; c.fillRect(x * MM_PX, y * MM_PX, MM_PX, MM_PX);
   }
@@ -140,11 +147,13 @@ function minimap(g: Game, hi: Hi, x0: number, y0: number, MW: number, MH: number
     c.save(); cutRect(c, x0 - 0.9, y0 - 0.9, MW + 1.8, MH + 1.8, 5.4); c.fillStyle = 'rgba(12,14,17,0.92)'; c.fill();
     cutRect(c, x0, y0, MW, MH, 5); c.clip(); c.fillStyle = '#15181c'; c.fillRect(x0, y0, MW, MH);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.filter = 'saturate(0.55) brightness(0.9)';
-    c.drawImage(base, cx - px * SC, cy - py * SC, w.w * SC, w.h * SC); c.filter = 'none';
+    { const G = mmMargin(g); c.drawImage(base, cx - (px + G) * SC, cy - (py + G) * SC, (w.w + 2 * G) * SC, (w.h + 2 * G) * SC); } c.filter = 'none';
     const inside = (x: number, y: number, m = 0) => x > x0 - 2 + m && x < x0 + MW + 2 - m && y > y0 - 2 + m && y < y0 + MH + 2 - m;
     // traffic and parked vehicles
     for (const v of w.activeCars()) { const x = cx + ((v.x + v.w / 2) / T - px) * SC, y = cy + ((v.y + v.h / 2) / T - py) * SC; if (!inside(x, y)) continue; c.fillStyle = (v as any).police ? (Math.floor(g.clock * 6) % 2 ? '#ff3a3a' : '#3a7aff') : UI_C.text; c.fillRect(x - 1, y - 1, 2, 2); }
     for (const v of w.vehicles) { const x = cx + (v.x / T - px) * SC, y = cy + (v.y / T - py) * SC; if (!inside(x, y)) continue; c.fillStyle = v.police ? '#4a7aff' : v.kind === 'car' ? v.color : '#c8c8d0'; c.globalAlpha = 0.85; c.fillRect(x - 0.9, y - 0.9, 1.8, 1.8); c.globalAlpha = 1; }
+    // things on the ground
+    for (const d of dropsOf(g)) { if (d.m !== g.save.map) continue; const x = cx + (d.x / T - px) * SC, y = cy + (d.y / T - py) * SC; if (!inside(x, y)) continue; c.fillStyle = UI_C.accent; c.fillRect(x - 0.7, y - 0.7, 1.4, 1.4); }
     // people with something to say: small dots
     for (const e of w.ents) { if (e.hidden || !(e.def as any)?.name) continue; const x = cx + (e.px / T + 0.5 - px) * SC, y = cy + (e.py / T + 0.5 - py) * SC; if (!inside(x, y)) continue; c.fillStyle = (e.def as any)?.trainer ? UI_C.red : UI_C.text; c.beginPath(); c.arc(x, y, 0.7, 0, Math.PI * 2); c.fill(); }
     // the friends you play with

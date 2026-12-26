@@ -1,6 +1,7 @@
 // Marmito on foot, free of the tile grid: he walks, runs, rolls and jumps in any of eight directions from exactly where
 // he stands, slides along whatever he bumps into and steps round corners by himself. Streets, benches, car roofs and
 // rooftops all use the same code. (Everybody else still walks from tile to tile; p.x / p.y is the tile he's nearest to.)
+import { shove } from './loose';
 import { T, DX, DY, Dir, input, clamp } from './core';
 import type { Game } from './game';
 import type { World } from './world';
@@ -57,12 +58,29 @@ export function inside(g: Game, fx: number, fy: number, r = BODY_R, over = 0): n
   return b;
 }
 export const roofFits = (w: World, fx: number, fy: number, z: number, m = 3) => [[-m, -m], [m, -m], [-m, m], [m, m]].every(([a, b]) => Math.abs(roofAt(w, fx + a, fy + b) - z) < 0.6) && !w.ents.some(e => !e.hidden && (e.z || 0) > 2.5 && (e.px + 8 - fx) ** 2 + (e.py + 8.5 - fy) ** 2 < 36);
+/** the walls and props a body here overlaps, one by one (only asked when he is already stuck in something) */
+function stuckIn(g: Game, fx: number, fy: number, r = BODY_R): Set<any> {
+  const w = g.world, out = new Set<any>();
+  for (let y = Math.floor((fy - r) / T); y <= Math.floor((fy + r) / T); y++) for (let x = Math.floor((fx - r) / T); x <= Math.floor((fx + r) / T); x++) {
+    const o = x < 0 || y < 0 || x >= w.w || y >= w.h, k = y * w.w + x;
+    if ((o || w.full[k] || w.def.ground[y][x] === 'X') && circleRect(fx, fy, r, x * T, y * T, x * T + T, y * T + T)) out.add(o ? 'out' : k);
+    if (o) continue; for (const s of w.shapeAt[k]) if (!(s.soft && w.knocked.has(s.tiles[0])) && circleRect(fx, fy, r, s.x0, s.y0, s.x1, s.y1)) out.add(s);
+  }
+  return out;
+}
 /** may he be there, at the height he's at now? */
-function fits(g: Game, px: number, py: number, cur: number): boolean {
+function fits(g: Game, px: number, py: number, cur: number, from?: Set<any>): boolean {
   const p = g.player, z = p.z || 0, fx = px + 8, fy = py + 8.5;
   if (z > 2.5) return roofFits(g.world, fx, fy, z);
-  if (z > 0) return Math.abs(topAt(g.world, fx, fy) - z) < 0.45;
-  return !(inside(g, fx, fy) & ~cur & ~((g as any).digging ? DYN | PEOPLE : 0));
+  if (z > 0) {   // up on a bench, a table, a car: the next spot has to be about as high, never through a wall
+    const t = topAt(g.world, fx, fy); if (Math.abs(t - z) >= 0.45 || inside(g, fx, fy, BODY_R, z + 0.5) & FULL) return false;
+    if (t === 0) { const b = inside(g, fx, fy); if (b & (FULL | DYN)) return false; if (b & SHAPE) for (const q of stuckIn(g, fx, fy)) if (!from?.has(q)) return false; }   // stepping down off a low bench: onto free ground only
+    return true;
+  }
+  const now = inside(g, fx, fy); if (now & ~cur & ~((g as any).digging ? DYN | PEOPLE : 0)) return false;
+  // already stuck in a wall or a table: he may work his way out, but not walk on through the next one
+  if (now & (FULL | SHAPE) && from) { for (const q of stuckIn(g, fx, fy)) if (!from.has(q)) return false; }
+  return true;
 }
 
 let vx = 0, vy = 0, push = 0;
@@ -94,7 +112,7 @@ export function walk(g: Game, dt: number): void {
   let len = Math.hypot(vx, vy) * dt; if (!held && len < 0.12) { vx = vy = 0; push = 0; return; }
   const n = Math.max(1, Math.ceil(len / 1.6)); len /= n; const ux = vx / (Math.hypot(vx, vy) || 1), uy = vy / (Math.hypot(vx, vy) || 1); let stuck = 0;
   for (let i = 0; i < n; i++) {
-    const cur = z > 0 ? 0 : inside(g, p.px + 8, p.py + 8.5), ok = (x: number, y: number) => fits(g, x, y, cur), X = p.px + ux * len, Y = p.py + uy * len, mx = Math.abs(ux) > 0.25, my = Math.abs(uy) > 0.25;
+    const zz = p.z || 0, cur = zz > 0 ? 0 : inside(g, p.px + 8, p.py + 8.5), from = zz > 0 || cur & (FULL | SHAPE) ? stuckIn(g, p.px + 8, p.py + 8.5) : undefined, ok = (x: number, y: number) => fits(g, x, y, cur, from), X = p.px + ux * len, Y = p.py + uy * len, mx = Math.abs(ux) > 0.25, my = Math.abs(uy) > 0.25;
     if (ok(X, Y)) { p.px = X; p.py = Y; }
     else if (mx && my && ok(p.px + Math.sign(ux) * len * 0.92, p.py)) p.px += Math.sign(ux) * len * 0.92;     // along the wall, nearly at full speed
     else if (mx && my && ok(p.px, p.py + Math.sign(uy) * len * 0.92)) p.py += Math.sign(uy) * len * 0.92;
@@ -103,9 +121,10 @@ export function walk(g: Game, dt: number): void {
       let best = 0; for (let q = 1; q <= 7 && !best; q++) for (const s of [1, -1]) { const ax = mx ? Math.sign(ux) * 2 : s * q, ay = mx ? s * q : Math.sign(uy) * 2; if (ok(p.px + ax, p.py + ay) && ok(p.px + (mx ? 0 : s * 0.8), p.py + (mx ? s * 0.8 : 0))) { best = s; break; } }
       if (best) { if (mx) p.py += best * Math.min(len * 0.8, 1); else p.px += best * Math.min(len * 0.8, 1); } else stuck++;
     } else stuck++;
-    if (stuck) break; tileChange(g); if (g.busy || g.scene !== 'world' || p.moving || g.player !== p) return;
+    if (stuck) break; if (z > 0 && z <= 2.5) p.z = p.zFrom = topAt(w, p.px + 8, p.py + 8.5); tileChange(g); if (g.busy || g.scene !== 'world' || p.moving || g.player !== p) return;
   }
-  if (z > 0 && !roof) p.z = p.zFrom = topAt(w, p.px + 8, p.py + 8.5) || z; else if (roof) p.z = p.zFrom = roofAt(w, p.px + 8, p.py + 8.5) || z;
+  if (z === 0) shove(w, p.px + 8, p.py + 8.5, 5.2, Math.hypot(vx, vy));   // chairs in the way get pushed
+  if (z > 0 && !roof) p.z = p.zFrom = topAt(w, p.px + 8, p.py + 8.5);   // walked off something low: back on the ground else if (roof) p.z = p.zFrom = roofAt(w, p.px + 8, p.py + 8.5) || z;
   if (!stuck || !held) { push = 0; return; }
   vx *= 0.2; vy *= 0.2; push += dt;
   // off the edge of a bench or a car: step down

@@ -1,11 +1,12 @@
 // @ts-nocheck
+import { shared } from './shared';
 // Plants for the cinematic look: lumpy leafy canopies covered in leaf cards (trees, pines, cypresses, bushes, hedges)
 // and real grass: thousands of little tufts on the lawns and weedy patches, swaying in the wind (one instanced draw).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const _m = new Map();
-const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, f()), _m.get(k));
+const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
 const hash = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
 const tex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 

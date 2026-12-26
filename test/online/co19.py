@@ -10,7 +10,7 @@ async def f(b):
     async def to(m,x,y):
         for _ in range(3):
             await asyncio.gather(*[w.E(SKIP) for w in(H,G)]); await asyncio.sleep(.8)
-        await H.E(f"game.runScript(()=>game.warp('{m}',{x},{y},'down'),'story');0"); t=[await w.until(f"game.coop.mapId()==='{m}'&&!game.busy&&game.fade===0",15) for w in(H,G)]; ok('at '+m,None not in t,t); await asyncio.sleep(1.5)
+        await warp_all(m,x,y,'down'); t=[await w.until(f"game.coop.mapId()==='{m}'&&!game.busy&&game.fade===0",15) for w in(H,G)]; ok('at '+m,None not in t,t); await asyncio.sleep(1.5)
     async def both(k,t=25):
         for _ in range(int(t/1.2)):
             for w in(D,O): await w.E("game.cine&&(game.cine.skip=true);0"); await answer(w,2)
@@ -38,10 +38,10 @@ async def f(b):
     if await get("v.tag==='binocar'") is not None:
         await ride(); await D.E("game.coop.leave('avenue',20,14,'right');0"); t=[await w.until("game.coop.mapId()==='avenue'&&game.fade===0",15) for w in(D,O)]; await asyncio.sleep(1); s=json.loads(await D.E("JSON.stringify(game.guideTile())")); print('pin',s); await put(s['x']*16+8,s['y']*16+8); r=await both('binoCarDone'); ok('3 the green car is delivered',r is True,[t,r])
     # 4 tailing Nitro
-    await flags('ch4Done','ch5Start','ch5Active','ch5Tail','forestDone'); await to('xaravgi',22,24); await D.E("game.runScript(()=>game.warp('avenue',6,14,'right'),'story');0"); t=[await w.until("game.coop.mapId()==='avenue'&&game.fade===0&&!game.busy",15) for w in(H,G)]; await asyncio.sleep(1.5); w8=[await w.E("game.watch&&game.watch.label") for w in(D,O)]; print('who has it',w8); W=D if w8[0] else O; ok('4 one of them has the mission, both see Nitro',bool(w8[0]) != bool(w8[1]) and all([await w.E("game.world.vehicles.filter(v=>v.tag==='nio').length===1") for w in(D,O)]),w8)
+    await flags('ch4Done','ch5Start','ch5Active','ch5Tail','forestDone'); await to('xaravgi',22,24); await warp_all('avenue',6,14,'right'); t=[await w.until("game.coop.mapId()==='avenue'&&game.fade===0&&!game.busy",15) for w in(H,G)]; await asyncio.sleep(1.5); w8=[await w.E("game.watch&&game.watch.label") for w in(D,O)]; print('who has it',w8); W=D if w8[0] else O; solo=await W.E("game.coop.alone"); ok('4 one of them has the mission, Nitro is there'+(' (he runs that street himself)' if solo else ', both see him'),bool(w8[0]) != bool(w8[1]) and all([await w.E("game.world.vehicles.filter(v=>v.tag==='nio').length===1") for w in((W,) if solo else (D,O))]),w8)
     await W.E("window.FO=setInterval(()=>{const n=game.world.vehicles.find(v=>v.tag==='nio');if(n&&game.watch){const p=game.player;p.px=n.x-8-90*Math.cos(n.ang);p.py=n.y-8-90*Math.sin(n.ang);p.x=p.fx=Math.round(p.px/16);p.y=p.fy=Math.round(p.py/16);p.moving=false}},60);0"); t=await W.until("!game.watch||!!game.ui.say",60); await W.E("clearInterval(FO);0"); D,O=(W,H if W is G else G); r=await both('ch5Tailed',40); ok('  and tails him to the van',r is True,[t,r])
     # 5 the courier
-    await flags('ch5Done','ch6Start','ch6Proof','ch6Card'); await off('ch5Active','ch5Tail'); await to('xaravgi',22,24); await D.E("game.runScript(()=>game.warp('avenue',18,14,'right'),'story');0"); [await w.until("game.coop.mapId()==='avenue'&&game.fade===0&&!game.busy",15) for w in(H,G)]; await asyncio.sleep(1.5); w8=[await w.E("game.watch&&game.watch.label") for w in(D,O)]; print('who has it',w8); W=D if w8[0] else O; D,O=(W,H if W is G else G)
+    await flags('ch5Done','ch6Start','ch6Proof','ch6Card'); await off('ch5Active','ch5Tail'); await to('xaravgi',22,24); await warp_all('avenue',18,14,'right'); [await w.until("game.coop.mapId()==='avenue'&&game.fade===0&&!game.busy",15) for w in(H,G)]; await asyncio.sleep(1.5); w8=[await w.E("game.watch&&game.watch.label") for w in(D,O)]; print('who has it',w8); W=D if w8[0] else O; D,O=(W,H if W is G else G)
     for d in(50,14):
         await W.E(f"window.FO&&clearInterval(FO);window.FO=setInterval(()=>{{const n=game.world.vehicles.find(v=>v.tag==='courier');if(n&&game.watch){{const p=game.player;p.px=n.x-8-{d};p.py=n.y-8;p.x=p.fx=Math.round(p.px/16);p.y=p.fy=Math.round(p.py/16);p.moving=false}}}},60);0"); await asyncio.sleep(2.5)
     await W.E("clearInterval(FO);0"); r=await both('ch6CardGot',40); ok('5 the courier is caught',r is True,r)

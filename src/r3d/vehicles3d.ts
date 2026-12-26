@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { shared } from './shared';
 // Cars, police cars, taxis, vans, motorbikes and scooters: smooth lofted bodies in the same rounded, toy-like but
 // detailed style as the characters and trees. Models face +x (so rotation.y = -heading).
 // One car = 2 tiles long and just under 1 tile wide, exactly the box the traffic and collisions use.
@@ -7,7 +8,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeModel } from './merge';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const _m = new Map(); const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, f()), _m.get(k));
+const _m = new Map(); const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.4, metalness: o.m ?? 0.3, emissive: o.e ?? 0, emissiveIntensity: o.ei ?? 1, side: o.ds ? THREE.DoubleSide : THREE.FrontSide });
 const smat = (k, c, o) => memo('m' + k, () => mat(c, o));
 export interface Veh3 { g: THREE.Group; wheels: THREE.Mesh[]; head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; blue?: THREE.MeshStandardMaterial; red?: THREE.MeshStandardMaterial; beam?: THREE.Mesh; rider?: THREE.Group; top?: number }

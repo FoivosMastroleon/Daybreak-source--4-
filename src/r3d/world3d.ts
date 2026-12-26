@@ -43,7 +43,10 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
   const splat = GFX !== 'cur', gm = splat ? groundMaterial(def, Wt, Ht, gt) : null; if (gm && def.sewer) gm.color.set('#8c8a6c');
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(Wt * S_T, Ht * S_T), gm || new THREE.MeshStandardMaterial({ map: gt, roughness: 0.92 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(Wt * S_T / 2, 0, Ht * S_T / 2); ground.receiveShadow = true; if (!def.dream) group.add(ground);
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(Wt * S_T + 400, Ht * S_T + 400), std(def.indoor ? '#0a0a0e' : splat ? '#3c3c42' : '#26242a', { r: 1 }));
+  // past the edge of the map the ground simply carries on: the same surfaces, the edge tiles stretched outwards (no black hole)
+  const cont = !!gm && !def.indoor && !def.dream && def.mood !== 'forest' && !def.sewer, og = new THREE.PlaneGeometry(Wt * S_T + 400, Ht * S_T + 400);
+  if (cont) { const P = og.attributes.position, U = og.attributes.uv; for (let i = 0; i < P.count; i++) { const X = P.getX(i) + Wt * S_T / 2, Z = -P.getY(i) + Ht * S_T / 2; U.setXY(i, X / (Wt * S_T), 1 - Z / (Ht * S_T)); } }
+  const outer = new THREE.Mesh(og, cont ? gm! : std(def.indoor ? '#0a0a0e' : splat ? '#3c3c42' : '#26242a', { r: 1 }));
   outer.rotation.x = -Math.PI / 2; outer.position.set(Wt * S_T / 2, -0.03, Ht * S_T / 2); outer.receiveShadow = true; if (!def.dream && def.mood !== 'forest') group.add(outer);
   out.mood = def.mood; const holes = new Set(def.dream ? def.objs.filter(o => o.t === 'crack').map(o => o.x + ',' + o.y) : []);
   if (def.dream) group.add(voidBelow(def.mood, Wt * S_T, Ht * S_T, out));

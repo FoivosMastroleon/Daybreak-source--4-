@@ -1,10 +1,5 @@
-Flying kick: jump, then punch in the air
-Grab and throw (RB or G); enemies do both too
-Lock on: click the right stick (R); push it to pick another
-Pick up chairs and hit people with them
-Your crew comes into a fight only when you call (Y or V)
-New gear slots for glasses and face things (masks)
-The online window works with a controller, with a keyboard on screen
-Bosses fight back properly (the Mayor hits now)
-Cars back up and steer round things; fewer traffic lights
-Townspeople walk their routes and sit on benches again
+Online: everybody goes where he likes, nobody gets pulled along to the next area
+Online: a passenger in a friend's car goes where the car goes
+Drop things from the bag (Y or V) so a friend can pick them up, online too
+Fixed a slow leak of graphics memory that could crash the window after a long time
+A log file of errors and crashes (Open the log folder, in the online window)

@@ -23,13 +23,23 @@ class W:
         return None
     async def shot(s,name,n=2):
         await s.E(f"(async()=>{{for(let i=0;i<{n};i++){{game.lastTime=performance.now()-33;game.blind=false;game.frame(performance.now());game.blind=true;await new Promise(r=>setTimeout(r,0))}}}})()"); await s.pg.screenshot(path=O+name+'.jpg',type='jpeg',quality=88)
+PAGES=[]
+async def warp_all(m,x,y,d='down'):
+    """everybody goes on his own now: send each player that is in the game"""
+    for i,w in enumerate(PAGES):
+        try:
+            if w.pg.is_closed() or not await w.E("!!game.coop&&game.coop.entered&&!game.coop.left"): continue
+            for _ in range(3):
+                await w.until("!game.busy&&game.fade===0",10); await w.E(f"game.runScript(()=>game.warp('{m}',{x+i},{y},'{d}'));0")
+                if await w.until(f"game.coop.mapId()==='{m}'&&game.fade===0",10) is not None: break
+        except Exception: pass
 async def game(b,name,gfx='cur',store=None,ctx=None):
     c=ctx or await b.new_context(viewport={'width':1100,'height':860}); await c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(('file:','data:','blob:')) else r.abort())
     await c.add_init_script(FAST); await c.add_init_script(LINE); await c.add_init_script(f"window.__post=window.__post||[];window.__noAdapt=true;window.__pause=true;window.__badtrip=false;try{{localStorage.setItem('xaravgi-gfx','{gfx}');"+(''.join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)});" for k,v in (store or {}).items()))+"}catch(e){}")
     if not ctx: q=await c.new_page(); await q.goto('file:///home/claude/net_blank.html')
     pg=await c.new_page(); w=W(pg,name); w.c=c; pg.on('pageerror',lambda e:err(name,e)); pg.on('console',lambda m:print('CON',name,m.text[:300]) if m.type in('error','warning') and 'GPU stall' not in m.text and 'ERR_' not in m.text else None)
     await pg.goto('file://'+GAME); await pg.wait_for_function('!!window.game&&!!game.player',timeout=90000)
-    await w.E("game.blind=true;window.BT=setInterval(()=>game.frame(performance.now()),33);0"); return w
+    await w.E("game.blind=true;window.BT=setInterval(()=>game.frame(performance.now()),33);0"); PAGES.append(w); return w
 async def watch(w):
     s=await w.c.new_cdp_session(w.pg); await s.send('Debugger.enable')
     async def stack(p):
@@ -62,7 +72,7 @@ async def online(w,name,face):
 def go(f):
     async def m():
         async with async_playwright() as p:
-            b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'])
+            b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--enable-precise-memory-info','--js-flags=--expose-gc','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'])
             try: await f(b)
             finally: await b.close()
     asyncio.run(m()); print('FAILED: '+'; '.join(bad) if bad else 'ALL OK')

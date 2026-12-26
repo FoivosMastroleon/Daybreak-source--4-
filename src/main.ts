@@ -4,6 +4,7 @@ import { W as emo } from './emotes';
 import { music } from './audio';
 import { Lobby, BUILD } from './net/lobby';
 import { desk } from './disk';
+import { glog, recent } from './log';
 import { canFull, fullOn, setFull } from './screen';
 import './story2';
 import './story3'; // chapters 2–7
@@ -73,10 +74,15 @@ function start() {
     hot?.ready?.((d: any) => { if (d?.save) game.resume(d.save); });
   } catch { /* not running inside claude.ai */ }
   // one mistake somewhere must not freeze the whole game: it goes on with the next frame, and says what happened
-  const seen = new Map<string, number>(); let row = 0; const box = document.getElementById('oops')!, rep = () => `Daybreak ${BUILD}, ${game.coop ? (game.coop.host ? 'online, host' : 'online, guest') : 'alone'}, ${game.save?.map}, ${game.scene}\n` + [...seen].map(([k, n]) => `${n}x ${k}`).join('\n\n').slice(0, 4000);
-  const oops = (e: any) => { const k = String(e?.stack || e).split('\n').slice(0, 7).join('\n').replace(/file:\S*\/|https?:\S*\//g, ''); seen.set(k, (seen.get(k) || 0) + 1); if (seen.size <= 8 && seen.get(k) === 1) { console.error(e); box.hidden = false; } };
+  const seen = new Map<string, number>(); let row = 0; const box = document.getElementById('oops')!, rep = () => `Daybreak ${BUILD}, ${game.coop ? (game.coop.host ? 'online, host' : 'online, guest') : 'alone'}, ${game.save?.map}, ${game.scene}\n` + [...seen].map(([k, n]) => `${n}x ${k}`).join('\n\n').slice(0, 4000) + '\n\nLast lines of the log:\n' + recent(30);
+  const oops = (e: any) => { const k = String(e?.stack || e).split('\n').slice(0, 7).join('\n').replace(/file:\S*\/|https?:\S*\//g, ''); seen.set(k, (seen.get(k) || 0) + 1); { const n = seen.get(k)!; if (n === 1 || n === 10 || n === 100 || n % 1000 === 0) glog(`!! error (${n}x) in ${game.save?.map}, ${game.scene}${game.coop ? game.coop.host ? ', online host' : ', online guest' : ''}: ${k}`); } if (seen.size <= 8 && seen.get(k) === 1) { console.error(e); box.hidden = false; } };
   document.getElementById('oopsCopy')!.onclick = async e => { const b = e.target as HTMLElement; try { await navigator.clipboard.writeText(rep()); b.textContent = 'Copied'; } catch { prompt('Copy this:', rep()); } setTimeout(() => { box.hidden = true; b.textContent = 'Copy report'; }, 1200); (document.getElementById('screen') as HTMLElement)?.focus(); };
   document.getElementById('oopsNo')!.onclick = () => { box.hidden = true; }; (window as any).__oops = oops;
-  const loop = (t: number) => { requestAnimationFrame(loop); if ((window as any).__pause) return; try { game.frame(t); row = 0; } catch (e) { oops(e); if (++row > 40) { row = 0; game.rescue(); } } };   // __pause: tests step the game themselves
+  addEventListener('error', e => { if (e.error) oops(e.error); else glog('!! page error: ' + (e.message || 'unknown')); });
+  addEventListener('unhandledrejection', e => oops(e.reason || 'a promise failed'));
+  // freezes: a frame that comes seconds after the one before (while the window is visible) is written down, and so is the memory now and then
+  let lastT = 0, memT = 0; const mem = () => { const m = (performance as any).memory; return m ? Math.round(m.usedJSHeapSize / 1e6) + ' MB' : '?'; };
+  glog(`game ${BUILD} ready, ${navigator.userAgent.replace(/.*(Chrome\/[\d.]+).*/, '$1')}, memory ${mem()}`);
+  const loop = (t: number) => { requestAnimationFrame(loop); if (lastT && t > 15000 && t - lastT > 2500 && !document.hidden) glog(`!! the game stood still for ${((t - lastT) / 1000).toFixed(1)} s in ${game.save?.map}, ${game.scene}${game.coop ? ', online' : ''} (memory ${mem()})`); lastT = t; if (t - memT > 300000) { memT = t; glog(`memory ${mem()}, ${game.save?.map}, ${game.scene}`); } if ((window as any).__pause) return; try { game.frame(t); row = 0; } catch (e) { oops(e); if (++row > 40) { row = 0; game.rescue(); } } };   // __pause: tests step the game themselves
   requestAnimationFrame(loop);
 }

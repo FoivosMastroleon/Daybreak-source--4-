@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { shared } from './shared';
 // The Parnitha forest and the two other worlds: mushrooms, hives, the Pigeon King, the Queen of the Moon, floating
 // islands and the void around them, plus the "the city changes" effect when something is eaten in the street.
 import * as THREE from 'three';
@@ -8,7 +9,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const S_T = 1.5, KERB = 0.11;
-export const _m = new Map(), memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, f()), _m.get(k));
+export const _m = new Map(), memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
 export const hash = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
 export const std = (c, o = {}) => memo('m' + c + JSON.stringify(o), () => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.75, metalness: o.m ?? 0, emissive: o.e ?? 0, emissiveIntensity: o.ei ?? 1, side: o.dbl ? THREE.DoubleSide : THREE.FrontSide }));
 const ni = g => g.index ? g.toNonIndexed() : g;

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { shared } from './shared';
 // 3D models for every map object type. World units: 1 tile = S_T units, objects placed at their tile footprint.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -13,7 +14,7 @@ import { canopy, pineTiers, cypressShape, bushShape, hedgeCards, foliageCore, fo
 export const S_T = 1.5;          // units per tile
 export const S_P = S_T / T;      // units per pixel
 const _m = new Map();
-const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, f()), _m.get(k));
+const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
 export const std = (c, o = {}) => memo('std' + c + JSON.stringify(o), () => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.75, metalness: o.m ?? 0, emissive: o.e ?? 0x000000, emissiveIntensity: o.ei ?? 1, transparent: !!o.op, opacity: o.op ?? 1 }));
 export function canvasTex(w, h, draw, repeat?) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } return t; }
 const leafTex = memo('leafTex', () => canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.25})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 0, 7); g.fill(); } }, [2, 2]));

@@ -2,6 +2,23 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v7.4: online apart, dropping things, the log file, a memory leak
+- **Online, each his own way** (`net/coop.ts`): walking out of an area takes only you. The host runs the people and traffic of the map he is on; a guest on another map runs that map himself (`alone`), with real people, traffic and police, and his punches are judged there. When the host comes to his map he switches back to the host's street (`split()`); when the host leaves, he builds it again and runs it. A guest in the middle of a mission keeps his own street until it's done. The save keeps each player's map (`players[id].map`). A passenger goes along when the driver changes area. Arriving somewhere doesn't start a mission somebody else is already doing (`othersJob()`). With three players, two guests on a map without the host each run their own copy of the street (they see each other, not the same passers-by).
+- **Drop things** (`src/drops.ts`, `r3d/drops3d.ts`): in the bag, Y (V on the keyboard) puts one of the selected thing on the ground (not key items, not what you wear). It shows as a small bag with an orange marker, and on the minimap. Anybody can pick it up (Pick up ...). Online the host keeps the list in the save and makes sure only one person gets it; alone it waits in your save.
+- **Log file** (`src/log.ts`, `app/main.cjs`): errors, freezes of more than 2.5 s, memory every 5 minutes, online events (who is here, who is host, connection states, who went where), window crashes and "not answering" go to `%APPDATA%\Daybreak\logs\daybreak.log` (the one before: `daybreak.old.log`, at 2 MB). "Open the log folder" in the online window. The error report includes the last lines.
+- **Graphics memory**: areas dropped from the 3D cache now give their buffers and textures back, and so do people and cars that leave (`freeGroup()` in `r3d/index.ts`; shared parts are kept, `r3d/shared.ts`). Before, every change of area left a little behind, which could crash the window after a long session.
+- Tests: `test/online/co22.py` (apart), `drops.py`, `drop1.py`, `soak.py`, `gpumem.py`; the online tests now send each player on his own (`warp_all` in `net_h.py`).
+
+## v7.3: online chairs and throws, rooftops, bus stops, collisions, flying, the edge of the map
+- **Online chairs** (`src/net/chairs.ts`): picking up, carrying, putting down and knocking over a chair shows on every PC (chairs are numbered the same everywhere). A friend who walks into your fight carrying a chair keeps it in his hands; grabs, knees and throws by a friend (`fg` messages in `net/fight.ts`) and enemies grabbing a friend (he mashes free) all work. The owner of the fight decides what a friend's grab got.
+- **Rooftops**: punches work up there (`punch.ts`).
+- **Bus stops**: facing the stop always gives Ride. A car next to you only offers Steal when it is the thing you face or nothing else is (`actAt` / `findAct` in `game.ts`).
+- **Collisions** (`walk.ts`): standing on something low (a bench) and stepping off now puts you back on the ground; before, you stayed "up" and could walk through walls and onto tables. Somebody stuck in a wall can work his way out but not walk on into the next one. Chairs get shoved aside (`shove()` in `loose.ts`), in the street and in fights.
+- **Flying** (`flight.ts`): free, smooth movement at any angle of the stick, with a little drift, and a smooth glide down to the landing spot. Animals on foot turn to face the way they walk.
+- **The edge of the map**: in 3D the ground carries on past the edge (the edge tiles stretched out under the outskirts, `world3d.ts`); the minimap does the same, a little darker (`hud.ts`).
+- **Controller in menus** (`padnav.ts`): up and down go to the next row first, so from the faces you land on Start / Join, not on the buttons below.
+- Tests: `test/online/co21.py` (online chairs and throws), `lobby2.py` (host and join with only a controller), and `fixes.py`, `jumps.py`, `coll.py`.
+
 ## v7.2: lock-on, glasses and masks, the online window with a controller
 - **Lock-on** (`locking()` in `brawl.ts`): in a fight, the right stick click (R on the keyboard) locks on the nearest enemy; you walk any way and keep facing him, and punches, kicks and throws go at him. Push the right stick toward another enemy (Q / E on the keyboard) to switch; click again to let go. When he goes down, the next one is picked. A yellow ring marks him. The right stick is read for every kind of controller (`rstickOf` in `padread.ts`).
 - **Emotes**: either stick picks on the wheel.

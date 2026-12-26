@@ -22,15 +22,14 @@ export function drawLoose(r, game, dt) {
   const w = game.world, L = w && w.loose; const seen = r.looseSeen || (r.looseSeen = new Map());
   for (const [id, m] of seen) if (!L || !L.some(c => c.id === id && !c.gone) || r.looseWorld !== w) { m.parent?.remove(m); seen.delete(id); }
   r.looseWorld = w; if (!L || game.scene === 'title') return;
-  const pin = game.player && r.insts.get(game.player);
   for (const c of L) {
     if (c.gone) continue; let m = seen.get(c.id);
     if (!m) { m = chairMesh(c.color, c.steel); m.k = 0; r.scene.add(m); seen.set(c.id, m); }
-    const holder = c.held;
-    if (holder && holder !== game.player) { m.visible = false; continue; }   // in a fighter's hand: drawn as his weapon
-    if (holder === game.player) {   // over his head, upside down, legs up
-      m.visible = !!pin && game.scene === 'world' && !game.player.hidden; if (!pin) continue;
-      const y = pin.k.root.position.y, a = pin.yaw, sw = game.player.punchT > 0 ? Math.sin(Math.min(1, 1 - game.player.punchT / (game.player.punchD || 0.4)) * Math.PI) : 0;
+    const holder = c.held, hin = holder && !holder.ctl && !holder.remote ? r.insts.get(holder) : null;
+    if (holder && !hin) { m.visible = false; continue; }   // in a fighter's hand (drawn as his weapon), or somewhere else
+    if (hin) {   // over his head, upside down, legs up (you, or a friend)
+      const e = holder, pin = hin; m.visible = game.scene === 'world' && !e.hidden;
+      const y = pin.k.root.position.y, a = pin.yaw, sw = e.punchT > 0 ? Math.sin(Math.min(1, 1 - e.punchT / (e.punchD || 0.4)) * Math.PI) : 0;
       m.position.set(pin.x - Math.sin(a) * (0.1 + 0.55 * sw), y + 2.2 - 0.95 * sw, pin.z - Math.cos(a) * (0.1 + 0.55 * sw)); m.rotation.set(Math.PI - 1.2 * sw, a, 0, 'YXZ'); m.k = 0; continue;
     }
     m.visible = true; m.k += ((c.tip ? 1 : 0) - m.k) * Math.min(1, dt * 12);

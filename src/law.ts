@@ -107,7 +107,7 @@ function crime(g: Game, base: number) {
   g.addWanted(cop ? base + 1 : eyes > 1 ? base : base * 0.5);
 }
 export const streetCrime = crime;
-function vanish(g: Game, e: Ent) { if (g.coop?.guest) g.coop.vanish(e.id); const W = g.world; const i = W.ents.indexOf(e); if (i >= 0) W.ents.splice(i, 1); }
+function vanish(g: Game, e: Ent) { if (g.coop?.pics) g.coop.vanish(e.id); const W = g.world; const i = W.ents.indexOf(e); if (i >= 0) W.ents.splice(i, 1); }
 SCRIPTS.walker = async (g, e) => {
   const t = PEDS[(e.def as any).ped ?? 5];
   const i = await g.ask(rnd(t.hello), ['CHAT', 'ROB', 'FIGHT', 'LEAVE'], t.name, 3);

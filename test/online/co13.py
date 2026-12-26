@@ -12,7 +12,8 @@ async def three(b):
     return H,G,K
 ST="JSON.stringify([game.coop.host,game.coop.stopped,game.coop.mapId(),game.scene,game.busy,game.world.ents.filter(e=>!e.hidden).length,game.world.activeCars().length,game.world.vehicles.length,Math.floor(game.save.time)])"
 async def go_to(L,m,x,y): 
-    await L[0].E(f"game.runScript(()=>game.warp('{m}',{x},{y},'down'),'story');0"); [await w.until(f"game.coop.mapId()==='{m}'&&game.fade===0&&!game.busy",15) for w in L]; await asyncio.sleep(2)
+    await warp_all(m,x,y)   # (everybody goes on his own now)
+    [await w.until(f"game.coop.mapId()==='{m}'&&game.fade===0&&!game.busy",15) for w in L]; await asyncio.sleep(2)
 async def leaves(H,L,how):
     T0=time.time()
     if how=='close': await H.pg.close(run_before_unload=False)
@@ -91,15 +92,16 @@ TL="JSON.stringify([game.watch&&game.watch.label,game.world.vehicles.filter(v=>v
 async def tail(b,how):
     # the player who does a driving mission leaves: the host, then (another group) a friend
     for own in('host','friend'):
-        H,G,K=await three(b); print('----',own,'tails Nitro and leaves:',how); await H.E("game.set('ch5Active');game.set('ch5Tail');game.set('seenAvenue');0"); await asyncio.sleep(1.3)
+        H,G,K=await three(b); print('----',own,'tails Nitro and leaves:',how); await H.E("game.set('seenAvenue');0"); await asyncio.sleep(1.3)
         w=H if own=='host' else K; L=[G,K] if own=='host' else [H,G]
-        await w.E("game.runScript(async()=>{await game.warp('avenue',30,14,'down');await __SCRIPTS.onEnter(game,null)},'story');0"); [await x.until("game.coop.mapId()==='avenue'&&game.fade===0&&!game.busy",15) for x in(H,G,K)]; await asyncio.sleep(2); q=[await x.E(TL) for x in(w,*L)]; ok('he has the mission, the others see Nitro',json.loads(q[0])[0] is not None and all(json.loads(x)[1]==1 for x in q),q)
+        await warp_all('avenue',30,14); [await x.until("game.coop.mapId()==='avenue'&&game.fade===0&&!game.busy",15) for x in(H,G,K)]; await asyncio.sleep(1); await H.E("game.set('ch5Active');game.set('ch5Tail');0"); await asyncio.sleep(1.5)   # (everybody goes on his own now: all there first, then the mission)
+        await w.E("game.runScript(async()=>{await __SCRIPTS.onEnter(game,null)},'story');0"); await asyncio.sleep(3); q=[await x.E(TL) for x in(w,*L)]; ok('he has the mission, the others see Nitro',json.loads(q[0])[0] is not None and all(json.loads(x)[1]==1 for x in q),q)
         print('new host after',await leaves(w,L,how)); await asyncio.sleep(7 if own=='friend' else 3); q=[await x.E(TL) for x in L]; n=[x for x in L if await x.E("!!game.watch")]; ok('one of the others has it now, and there is one Nitro',len(n)==1 and all(json.loads(x)[1]==1 for x in q),q); await alive(L,'the avenue lives')
         for x in L: await x.pg.close()
 async def film(b,how):
     H,G,K=await three(b); await go_to([H,G,K],'xaravgi',22,24); print('---- the next host is watching a film'); await G.E("game.runScript(()=>game.filmFor(-1));0"); await G.until("!!game.cine",5); await asyncio.sleep(2)
     if how=='goto': print('handed',await H.E("(()=>{const s=game.coop.s;return s.handOver(s.online().find(i=>game.coop.others.get(i)&&!game.coop.others.get(i).map))})()")); await asyncio.sleep(1.5)
-    print('new host after',await leaves(H,[G,K],how),G.n if await G.E("game.coop.host") else K.n); await asyncio.sleep(3); print([await x.E(ST) for x in(G,K)]); await G.E(SKIP); await asyncio.sleep(6); await alive([G,K],'together after the film')
+    print('new host after',await leaves(H,[G,K],how),G.n if await G.E("game.coop.host") else K.n); await asyncio.sleep(3); print([await x.E(ST) for x in(G,K)]); await G.E(SKIP); await asyncio.sleep(3); await warp_all('xaravgi',22,24); await asyncio.sleep(4); await alive([G,K],'together after the film')
 async def film0(b,how):
     H,G,K=await three(b); await go_to([H,G,K],'xaravgi',22,24); await G.E("game.runScript(()=>game.filmFor(-1));0"); await G.until("!!game.cine",5)
     for i in range(16):

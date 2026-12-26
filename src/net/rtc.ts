@@ -1,3 +1,4 @@
+import { glog } from '../log';
 // The free connection: PCs talk directly to each other over WebRTC. No server and no account.
 //
 // First contact is made with codes sent through any chat: one player makes an invite(), the other answers it with join(), the first
@@ -38,7 +39,7 @@ export class RtcTransport implements Transport {
   private line(n: string, id: string): Line {
     const pc = new RTCPeerConnection({ iceServers: this.ice }), l: Line = { pc, id, ok: false, mine: b64(crypto.getRandomValues(new Uint8Array(16))), sure: pc.createDataChannel('sure', { negotiated: true, id: 0 }), fast: pc.createDataChannel('fast', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 }) };
     this.lines.set(n, l); const end = (why?: 'failed') => { if (this.lines.get(n) !== l) return; this.lines.delete(n); clearTimeout(l.gone); clearTimeout(l.late); if (l.ok && this.open.get(l.id) === l) this.open.delete(l.id); try { pc.close(); } catch { /* closed already */ } if (why && l.id && !l.ok) this.onNote(l.id, why); this.look(); };
-    (l as any).end = end; pc.onconnectionstatechange = () => { const s = pc.connectionState; clearTimeout(l.gone); if (s === 'failed' || s === 'closed') end('failed'); else if (s === 'disconnected') l.gone = setTimeout(() => end('failed'), 4000); };
+    (l as any).end = end; pc.onconnectionstatechange = () => { const s = pc.connectionState; glog(`net: line to ${String(l.id || '?').slice(0, 6)} ${s}`); clearTimeout(l.gone); if (s === 'failed' || s === 'closed') end('failed'); else if (s === 'disconnected') l.gone = setTimeout(() => end('failed'), 4000); };
     l.sure.onclose = () => end('failed'); l.sure.onopen = () => l.sure.send(JSON.stringify({ q: l.mine }));
     l.sure.onmessage = l.fast.onmessage = e => { let m: any; try { m = JSON.parse(e.data); } catch { return; } if (l.ok) this.read(l.id, m); else void this.prove(l, m, end); };
     return l;

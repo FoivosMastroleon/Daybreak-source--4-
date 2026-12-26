@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { shared } from './shared';
 // Street furniture and interiors, second generation: turned metal, planked and grained wood, stitched cushions.
 // makeProp() asks here first (cinematic and sharp graphics); anything not listed keeps its older model.
 import * as THREE from 'three';
@@ -6,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { S_T, std, canvasTex } from './props';
 import { VEND_C } from '../gfx';
 
-const _m = new Map(); const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, f()), _m.get(k));
+const _m = new Map(); const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
 const add = (p, geo, mat, x = 0, y = 0, z = 0, r?, s?, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (r) m.rotation.set(...r); if (s) m.scale.set(...s); m.castShadow = cast; m.receiveShadow = true; p.add(m); return m; };
 const box = (p, w, h, d, m, x, y, z, r?) => add(p, memo(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), m, x, y, z, r);
 const rb = (p, w, h, d, rad, m, x, y, z, r?) => add(p, memo(`r${w},${h},${d},${rad}`, () => new RoundedBoxGeometry(w, h, d, 3, rad)), m, x, y, z, r);

@@ -61,3 +61,13 @@ export function looseTick(w: World, dt: number) {
     for (const v of w.vehicles) if (Math.abs(v.speed) > 12 && touchesBody(v, c.x, c.y, 3)) { const a = v.ang; if (!c.tip) { c.tip = 1; c.tipA = a; } c.vx = Math.cos(a) * Math.abs(v.speed) * 0.9; c.vy = Math.sin(a) * Math.abs(v.speed) * 0.9; }
   }
 }
+/** somebody walks or runs into a chair: it gets shoved out of the way (and falls over if he was going fast) */
+export function shove(w: World, x: number, y: number, r: number, sp: number) {
+  const L = (w as any).loose as Loose[] | undefined; if (!L) return;
+  for (const c of L) {
+    if (c.held || c.gone) continue; const dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy); if (d >= r) continue;
+    const ux = d > 0.01 ? dx / d : 1, uy = d > 0.01 ? dy / d : 0, nx = x + ux * r, ny = y + uy * r, t = Math.floor(nx / T), u = Math.floor(ny / T);
+    if (t >= 0 && u >= 0 && t < w.w && u < w.h && !w.full[u * w.w + t]) { c.x = nx; c.y = ny; }
+    if (sp > 70 && !c.tip) { c.tip = 1; c.tipA = Math.atan2(uy, ux); c.vx += ux * sp * 0.5; c.vy += uy * sp * 0.5; }
+  }
+}

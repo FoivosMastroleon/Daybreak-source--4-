@@ -17,7 +17,7 @@ const DIRS: Dir[] = ['up', 'down', 'left', 'right'];
 const kid = (e: E) => /^kid|teen/.test(String((e.def as any)?.look || '')), dog = (e: E) => (e.look as any)?.kind === 'dog';
 
 export function punch(g: Game) {
-  const p = g.player as any; if (p.punchT > 0 || p.moving || (p.z || 0) > 2.5) return;
+  const p = g.player as any; if (p.punchT > 0 || p.moving || (p.jumpT || 0) > 0 || ((g as any).flyH || 0) > 0 || p.glide) return;   // on a roof is fine, in the air is not
   p.punchC = g.clock - (p.punchAt ?? -9) < 0.75 ? ((p.punchC || 0) % 3) + 1 : 1; p.punchAt = g.clock; p.punchT = p.punchD = p.punchC === 3 ? 0.42 : 0.32; p.punchHit = false; p.gait = '';
 }
 /** once a frame, in the street and during street fights: punches landing, people reeling, running, phoning */
@@ -42,10 +42,11 @@ export function scatter(g: Game, x: number, y: number, r = 90) { for (const e of
 export function knockSoft(w: Game['world'], tx: number, ty: number, a: number) { const k = ty * w.w + tx; if (tx < 0 || ty < 0 || tx >= w.w || ty >= w.h || !w.soft[k] || w.knocked.has(k)) return false; for (const q of w.shapeAt[k]) if (q.soft) for (const kk of q.tiles) { w.knocked.set(kk, a); w.solid[kk] = 0; w.low[kk] = 0; w.perch[kk] = 0; } w.knocked.set(k, a); w.solid[k] = 0; w.low[k] = 0; w.perch[k] = 0; return true; }
 function land(g: Game) {
   const p = g.player as any, w = g.world, a = facing(p), c = Math.cos(a), s = Math.sin(a), cx = p.px + 8, cy = p.py + 8.5; let best: E | null = null, bd = 99;
-  for (const e of w.ents as E[]) { if (e.hidden || (e.z || 0) > 2.5 || (e.downT || 0) > 0) continue; const dx = e.px + 8 - cx, dy = e.py + 8.5 - cy, d = Math.hypot(dx, dy); if (d > 19 || (dx * c + dy * s) / (d || 1) < 0.45) continue; if (d < bd) { bd = d; best = e; } }
+  for (const e of w.ents as E[]) { if (e.hidden || Math.abs((e.z || 0) - (p.z || 0)) > 2.5 || (e.downT || 0) > 0) continue; const dx = e.px + 8 - cx, dy = e.py + 8.5 - cy, d = Math.hypot(dx, dy); if (d > 19 || (dx * c + dy * s) / (d || 1) < 0.45) continue; if (d < bd) { bd = d; best = e; } }
   if (best) { hitPerson(g, best, a); return; }
   if ((w.def as any).dream) { const o = w.def.objs.find(o => o.t === 'glassnode' && !(o as any).gone && Math.hypot(o.x * T + 8 - cx, o.y * T + 8 - cy) < 22 && (o.x * T + 8 - cx) * c + (o.y * T + 8 - cy) * s > -4); if (o) { g.lastObj = o as any; g.runScript(() => SCRIPTS.obj_glassnode(g, null as any)); return; } }
-  // chairs, cars, bins, cafe tables
+  // chairs, cars, bins, cafe tables (down on the street)
+  if ((p.z || 0) > 2.5) return;
   const hx = cx + c * 9, hy = cy + s * 9; if (tipNear(w, hx, hy, p.heldChair ? 11 : 6, cx, cy)) { sfx.play('bump'); g.shakeT = 0.06; return; } for (const v of w.vehicles) { const { l, w: wd } = bodyDims(v), C = Math.cos(v.ang), S = Math.sin(v.ang), dx = hx - v.x, dy = hy - v.y; if (Math.abs(dx * C + dy * S) < l + 2 && Math.abs(-dx * S + dy * C) < wd + 2) { (v as any).shakeT = 0.35; sfx.play('hit'); (v as any).dents = ((v as any).dents || 0) + 1; if ((v as any).dents === 4) { g.ui.toast('CAR ALARM'); (v as any).shakeT = 1; streetCrime(g, 0.3); } return; } }
   const tx = Math.floor(hx / T), ty = Math.floor(hy / T), k = ty * w.w + tx;
   if (tx >= 0 && ty >= 0 && tx < w.w && ty < w.h && w.soft[k] && !w.knocked.has(k) && w.hitShapes(hx, hy, 2)) { for (const q of w.shapeAt[k]) if (q.soft) for (const kk of q.tiles) { w.knocked.set(kk, a); w.solid[kk] = 0; w.low[kk] = 0; w.perch[kk] = 0; } w.knocked.set(k, a); w.solid[k] = 0; w.low[k] = 0; w.perch[k] = 0; sfx.play('bump'); g.shakeT = 0.08; tipNear(w, tx * T + 8, ty * T + 8, 13, cx, cy); }
@@ -65,7 +66,7 @@ export function hitPerson(g: Game, e: E, a: number) {
   const p = g.player as any, w = g.world, d = e.def as any, back = (Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? (Math.cos(a) > 0 ? 'right' : 'left') : Math.sin(a) > 0 ? 'down' : 'up') as Dir, name = d?.name || 'Passer-by';
   if (dog(e)) { g.ui.toast((g as any).form ? 'HE\'S JUST SAYING HELLO' : 'NOT A DOG. NEVER A DOG'); return; } if (kid(e)) { g.ui.toast('HE\'S A KID. NO'); return; }
   if (e.busy && !(e.panic! > 0)) return;
-  if (g.coop?.guest && d?.ped !== undefined) { sfx.play('hit'); g.shakeT = Math.max(g.shakeT, 0.08); e.hurtT = 0.35; g.coop.hit(e.id, a, p.punchC || 1); return; }   // the host knows what he does about it
+  if (g.coop?.pics && d?.ped !== undefined) { sfx.play('hit'); g.shakeT = Math.max(g.shakeT, 0.08); e.hurtT = 0.35; g.coop.hit(e.id, a, p.punchC || 1); return; }   // the host knows what he does about it
   const L = g.save.party[0].level; sfx.play('hit'); g.shakeT = Math.max(g.shakeT, 0.08);
   if (e.id.startsWith('cop')) { e.hurtT = 0.3; g.addWanted(1); g.runScript(async () => { await g.wait(0.35); await g.trainerEncounter(e); }, 'story', e); return; }
   if (d?.trainer && !g.flag(d.trainer.flag)) { e.hurtT = 0.3; g.runScript(async () => { await g.wait(0.35); await g.trainerEncounter(e); }, 'story', e); return; }

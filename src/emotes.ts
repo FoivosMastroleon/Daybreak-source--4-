@@ -95,7 +95,7 @@ export function update(g: Game, dt: number): boolean {
   if (input.hit('emote')) { open(g); return true; }
   if (!g.flag('emoteTip') && (freeT += dt) > 6 && !g.ui.toasts.length) { g.set('emoteTip'); g.ui.toast(pads.used ? 'HOLD SELECT: EMOTES' : 'HOLD TAB: EMOTES'); g.ui.toast(pads.used ? 'CLICK THE RIGHT STICK: OBJECTIVE' : 'O: SHOW THE OBJECTIVE'); }
   if (was) {
-    was.t += dt; if (!was.seen && was.t >= was.at) { was.seen = true; if (!g.coop?.guest) react(g, was.id, was.who && !was.who.hidden ? was.who : null); }
+    was.t += dt; if (!was.seen && was.t >= was.at) { was.seen = true; if (!g.coop?.pics) react(g, was.id, was.who && !was.who.hidden ? was.who : null); }
     const v = input.vec(); if ((v.x || v.y || ['jump', 'x', 'a', 'b', 'run', 'form'].some(k => input.hit(k))) && was.t > 0.12 || (was.end && was.t >= was.end)) { p.emote = null; if (input.hit('b') || input.hit('run')) input.pressed.delete('b'); }
   }
   return false;

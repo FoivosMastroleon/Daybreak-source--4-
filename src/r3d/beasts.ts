@@ -1,10 +1,11 @@
 // @ts-nocheck
+import { shared } from './shared';
 // The animals you can turn into: wolf, bear, cat, hawk, frog, mole, fox and a man made of stone.
 // Each one is sculpted from smooth lofts (tubes with a changing cross-section), coloured per vertex, and rigged:
 // hips, knees, a neck, a jaw, ears, a tail in links, wings. Feet at y = 0, facing -z, like the people.
 import * as THREE from 'three';
 
-const _m = new Map(), memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, f()), _m.get(k));
+const _m = new Map(), memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
 const hash = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
 const cl = v => Math.max(0, Math.min(1, v)), sm = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
 const C = c => new THREE.Color(c);

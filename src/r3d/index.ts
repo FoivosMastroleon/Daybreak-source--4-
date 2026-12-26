@@ -17,9 +17,18 @@ import { makeChar, lookToCast, setLookRefs, CAST3D } from './chars';
 import { animate, newAnim } from './anim';
 import { YOGA_E, finger } from './emo';
 import { buildWorld3D, W3 } from './world3d';
+import { SHARED } from './shared';
+const TEX_KEYS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap', 'displacementMap'];
+/** everything a map built goes back: buffers, textures, shader programs */
+export function freeGroup(g: any) {
+  const geos = new Set<any>(), mats = new Set<any>(), texs = new Set<any>();
+  g.traverse((o: any) => { if (o.geometry) geos.add(o.geometry); if (o.isInstancedMesh && o.dispose) { try { o.dispose(); } catch { /* */ } } for (const m of [].concat(o.material || [])) { if (!m) continue; mats.add(m); for (const k of TEX_KEYS) if ((m as any)[k]) texs.add((m as any)[k]); } });
+  const own = (x: any) => !SHARED.has(x); for (const x of geos) if (own(x)) x.dispose(); for (const x of texs) if (own(x)) x.dispose(); for (const x of mats) if (own(x)) x.dispose();
+}
 import { makeCar3D, makeBike3D } from './vehicles3d';
 import { S_P, S_T, softTex } from './props';
 import { drawLoose, chairMesh } from './loose3d';
+import { drawDrops } from './drops3d';
 
 setLookRefs(LOOKS);
 // soft contact shadow under everyone (grounds them even where the shadow map is blurry)
@@ -212,11 +221,12 @@ export class R3D {
       w3 = buildWorld3D(world, { statue: (pose?: number, mat?: any) => this.statue(pose, mat) });
       this.worlds.set(world, w3);
       // keep a few maps; free the textures of the rest
-      if (this.worlds.size > 4) { const [old, ow] = this.worlds.entries().next().value; this.worlds.delete(old); ow.group.traverse((o: any) => { if (o.isMesh && o.material) for (const m of [].concat(o.material)) { if (m.map && m.map.isCanvasTexture) m.map.dispose(); if (m.emissiveMap && m.emissiveMap.isCanvasTexture) m.emissiveMap.dispose(); } }); }
+      // keep a few maps; the oldest one gives its memory on the graphics card back (anything it shares with the others is simply sent up again when it's next drawn)
+      if (this.worlds.size > 4) { const [old, ow] = this.worlds.entries().next().value; this.worlds.delete(old); freeGroup(ow.group); }
     }
     this.w3 = w3; this.curWorld = world; this.scene.add(w3.group);
     if (!w3.group.userData.frozen) { w3.group.updateMatrixWorld(true); w3.group.traverse((o: any) => { o.matrixAutoUpdate = false; }); w3.group.userData.frozen = true; }
-    for (const v of this.vinsts.values()) this.scene.remove(v.g); this.vinsts.clear();
+    for (const v of this.vinsts.values()) { this.scene.remove(v.g); freeGroup(v.g); } this.vinsts.clear();
   }
   statue(pose = -1, mat?: any) { const k = makeChar({ ...CAST3D.marmito, cap: null, hairStyle: 'curly', hair: '#ece8df', skin: '#ece8df', top: { kind: 'tee', color: '#ece8df' }, pants: '#ece8df', shoe: '#ece8df', sole: '#ece8df', beard: '#ece8df', freckles: false, iris: '#d8d4cc' }); const sm = mat || new THREE.MeshStandardMaterial({ color: 0xece8df, roughness: 0.35 }); k.root.traverse((o: any) => { if (o.isMesh) o.material = sm; });
     if (pose === 1) { k.shoulders[1].rotation.x = -1.2; k.shoulders[0].rotation.x = 1.3; k.elbows[0].rotation.x = 0.8; k.hips[0].rotation.x = 0.9; k.knees[0].rotation.x = -1.0; k.hips[1].rotation.x = -0.4; k.spine.rotation.x = 0.15; }
@@ -238,7 +248,7 @@ export class R3D {
     it.seen = this.frameNo; it.k.root.visible = true;
     return it;
   }
-  release(owner: any, it: Inst) { it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); const l = this.pool.get(it.key) || []; if (l.length < 4) l.push(it); this.pool.set(it.key, l); this.setFade(it, 1); this.setFlash(it, 0); }
+  release(owner: any, it: Inst) { it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); const l = this.pool.get(it.key) || []; if (l.length < 4) l.push(it); else freeGroup(it.k.root); this.pool.set(it.key, l); this.setFade(it, 1); this.setFlash(it, 0); }
   setFlash(it: Inst, f: number) { for (const m of it.k.mats) if (m.emissive) { m.emissive.setRGB(f, f, f); m.emissiveIntensity = 1; } }
   setFade(it: Inst, a: number) { const tr = a < 0.99; if (!tr && !it.fadeMats) return; for (const m of it.k.mats) { if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } m.opacity = a; } it.fadeMats = tr; }
   /** place + animate one person. pos in game pixels (feet), yaw target, mode */
@@ -358,7 +368,7 @@ export class R3D {
       if (roll) { it.A.t = e.rollDur - e.rollT; }
       if (e.shakeT > 0) { const k = e.shakeT; it.k.root.position.x += Math.sin(now * 0.08) * 0.07 * k; it.k.root.position.z += Math.cos(now * 0.097) * 0.05 * k; }
       if (e === game.player && game.flyH > 0) {   // flying: up in the air, arms out, a shadow far below
-        const ground = it.el || 0, fy = game.flyH; it.k.root.position.y = fy + ground; it.A.fly = game.flyPose || 0; it.A.flyMove = !!e.moving; it.A.flyFast = !!game.flyFast; it.A.flyDown = game.flyDown || 0; { const tr = wrapA(yawE - it.yaw); it.A.bank = Math.max(-0.7, Math.min(0.7, tr * 1.6)); }
+        const ground = it.el || 0, fy = game.flyH; it.k.root.position.y = fy + ground; it.A.fly = game.flyPose || 0; it.A.flyMove = !!e.moving || !!game.flyMove; it.A.flyFast = !!game.flyFast; it.A.flyDown = game.flyDown || 0; { const tr = wrapA(yawE - it.yaw); it.A.bank = Math.max(-0.7, Math.min(0.7, tr * 1.6)); }
         if (it.blob) { it.blob.position.y = 0.03 + ground + (e.z || 0) * 0; const k = 1 / (1 + fy * 0.25); it.blob.scale.set(k, 1, k); }
         if (!game.form && Math.random() < dt * 9) { const an = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 0.5; this.puff(new THREE.Vector3(it.x + Math.cos(an) * r, fy + ground + 0.3 + Math.random() * 1.6, it.z + Math.sin(an) * r), new THREE.Color().setHSL(Math.random(), 0.9, 0.7).getHex(), 0.12 + Math.random() * 0.1, 0.9, new THREE.Vector3(0, 0.4, 0), true, 0.8); }   // sparkles around him so you can spot him from up high
         if (game.flyTrail && Math.random() < dt * 22) this.puff(new THREE.Vector3(it.x + (Math.random() - 0.5) * 0.4, fy + ground + 0.6 + Math.random() * 0.8, it.z + (Math.random() - 0.5) * 0.4), new THREE.Color().setHSL((performance.now() / 1200 + Math.random() * 0.2) % 1, 1, 0.6).getHex(), 0.3 + Math.random() * 0.25, 1.3, new THREE.Vector3(0, -0.3, 0), true, 0.6);
@@ -394,7 +404,7 @@ export class R3D {
       this.setFade(it, b.state === 'down' && b.side === 'foe' ? Math.max(0, 1 - Math.max(0, b.t - 0.6) / 0.5) : 1);
       this.weapon(it, wk);
     }
-    drawLoose(this, game, dt);
+    drawLoose(this, game, dt); drawDrops(this, game, dt);
     // --- vehicles ---
     const vseen = new Set();
     const night = this.night;
@@ -424,7 +434,7 @@ export class R3D {
       vv.pit = (vv.pit || 0) + (ka * 0.022 - (vv.pit || 0)) * Math.min(1, dt * 6); g3.rotation.order = 'YXZ'; g3.rotation.z = vv.pit;
       const rate = vv.pa === undefined || dt <= 0 ? 0 : wrapA((c.ang ?? 0) - vv.pa) / dt; vv.pa = c.ang ?? 0; vv.rol = (vv.rol || 0) + (Math.max(-0.05, Math.min(0.05, rate * 0.018)) - (vv.rol || 0)) * Math.min(1, dt * 6); g3.rotation.x = -vv.rol; carLights(vv, c, now);
     }
-    for (const [k, v] of this.vinsts) if (!vseen.has(k)) { this.scene.remove(v.g); this.vinsts.delete(k); }
+    for (const [k, v] of this.vinsts) if (!vseen.has(k)) { this.scene.remove(v.g); freeGroup(v.g); this.vinsts.delete(k); }
     for (const [owner, it] of this.insts) if (it.seen !== this.frameNo) this.release(owner, it);
     // riders that were released from the pool stay attached to bikes: fix parenting
     for (const [owner, it] of this.insts) if (owner && owner.kind && owner.kind !== 'car' && it.k.root.parent && it.k.root.parent.parent !== this.vinsts.get(owner)?.g) { /* handled by sync */ }

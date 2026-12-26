@@ -20,6 +20,14 @@ function run() {
   app.on('second-instance', () => { const w = win || small; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
   app.on('window-all-closed', () => app.quit());
   const mine = e => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame;
+  // the log file: what went wrong, for whoever has to find out why (logs/daybreak.log next to the saves; the one before is daybreak.old.log)
+  const logs = path.join(home, 'logs'), logF = path.join(logs, 'daybreak.log'); let logN = 0, logT = 0;
+  const log = line => { try { const now = Date.now(); if (now - logT > 1000) { logT = now; logN = 0; } if (++logN > 60) return; fs.mkdirSync(logs, { recursive: true }); try { if (fs.statSync(logF).size > 2e6) fs.renameSync(logF, path.join(logs, 'daybreak.old.log')); } catch { /* new file */ } fs.appendFileSync(logF, new Date().toISOString() + '  ' + String(line).replace(/\r?\n/g, '\n    ').slice(0, 4000) + '\n'); } catch { /* a log must never stop the game */ } };
+  log(`---- Daybreak ${app.getVersion()} starts (Electron ${process.versions.electron}, ${process.platform} ${require('os').release()}, ${Math.round(require('os').totalmem() / 1e9)} GB)`);
+  ipcMain.on('log', (e, line) => { if (mine(e)) log(String(line)); });
+  ipcMain.on('logs', e => { if (mine(e)) { try { fs.mkdirSync(logs, { recursive: true }); } catch { /* */ } void shell.openPath(logs); } });
+  app.on('child-process-gone', (_, d) => log(`!! ${d.type} process gone: ${d.reason} (exit ${d.exitCode})${d.name ? ' ' + d.name : ''}`));
+  process.on('uncaughtException', x => log('!! program error: ' + (x && x.stack || x)));
   ipcMain.on('disk', (e, what, ...a) => { try { if (!mine(e) || !['get', 'set', 'del', 'keys'].includes(what)) throw new Error('no'); e.returnValue = { value: files[what](...a.map(String)) ?? null }; } catch (x) { e.returnValue = { error: String(x.message || x) }; } });
   ipcMain.on('folder', e => { if (mine(e)) void shell.openPath(saves); }); ipcMain.on('update', async e => {
     if (!mine(e)) return; const r = await dialog.showOpenDialog(win, { title: 'Choose the new Daybreak.html', filters: [{ name: 'Daybreak', extensions: ['html'] }], properties: ['openFile'] }), f = r.filePaths[0]; if (r.canceled || !f) return;
@@ -56,7 +64,9 @@ function run() {
     const may = ['clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'pointerLock']; S.setPermissionRequestHandler((_, p, cb) => cb(may.includes(p))); S.setPermissionCheckHandler((_, p) => may.includes(p));
     c.on('before-input-event', (e, k) => { if (k.type === 'keyDown' && (k.key === 'F11' || (k.key === 'Enter' && k.alt))) { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); } });
     win.on('enter-full-screen', tellFull); win.on('leave-full-screen', tellFull);
-    c.on('render-process-gone', (_, d) => { if (bye) return; const i = dialog.showMessageBoxSync(win, { type: 'error', message: 'The game stopped working.', detail: `Reason: ${d.reason}. Your last save is safe.`, buttons: ['Start it again', 'Close'], defaultId: 0 }); if (i === 0) void c.loadURL(url()); else app.exit(0); });
+    c.on('unresponsive', () => log('!! the game window stopped answering')); c.on('responsive', () => log('the game window answers again'));
+    c.on('console-message', (...a) => { const m = a[1] && typeof a[1] === 'object' ? a[1] : { level: a[1], message: a[2], lineNumber: a[3] }; const lv = m.level; if (lv === 3 || lv === 'error') log('console error: ' + m.message); });
+    c.on('render-process-gone', (_, d) => { log(`!! the game window crashed: ${d.reason} (exit ${d.exitCode})`); if (bye) return; const i = dialog.showMessageBoxSync(win, { type: 'error', message: 'The game stopped working.', detail: `Reason: ${d.reason}. Your last save is safe.`, buttons: ['Start it again', 'Close'], defaultId: 0 }); if (i === 0) void c.loadURL(url()); else app.exit(0); });
     // closing: friends get the game handed over first; a one-player game is asked about
     win.on('close', async e => {
       const b = win.getNormalBounds(); try { fs.writeFileSync(look, JSON.stringify({ ...b, max: win.isMaximized(), full: win.isFullScreen() })); } catch { /* it opens at its usual place then */ }

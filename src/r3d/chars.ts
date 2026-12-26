@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { shared } from './shared';
 // Stylized-realistic 3D characters (long faces, droopy lids, big noses), built procedurally.
 // Rigged for animation: body > pelvis (legs: hip > knee > ankle) and spine (arms: shoulder > elbow > wrist, neck > head).
 // Every 2D `Look` in the game maps onto these through lookToCast().
@@ -8,7 +9,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const _memo = new Map(); const memo = (k, f) => _memo.has(k) ? _memo.get(k) : (_memo.set(k, f()), _memo.get(k));
+const _memo = new Map(); const memo = (k, f) => _memo.has(k) ? _memo.get(k) : (_memo.set(k, shared(f())), _memo.get(k));
 function tex(w, h, draw, srgb = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 const fabricNormal = tex(128, 128, (g, w, h) => {
   const img = g.createImageData(w, h);

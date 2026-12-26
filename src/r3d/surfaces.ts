@@ -216,7 +216,7 @@ export function groundMaterial(def, W, H, paint, o = {}) {
         vec2 gP = vec2(vMapUv.x, 1.0 - vMapUv.y) * gSize; gPick(gP);
         float gM = gN(gP * 0.23) * 0.6 + gN(gP * 0.61 + 11.0) * 0.4;
         vec3 gC = gA.rgb * mix(0.84, 1.14, gM) * mix(vec3(1.0, 0.97, 0.9), vec3(0.97, 1.0, 1.02), gN(gP * 0.17 + 31.0)) * gR.a;
-        vec4 pt = texture2D(map, vMapUv); float worn = smoothstep(0.1, 0.62, gN(gP * 7.0) * 0.45 + gN(gP * 19.0) * 0.3 + gA.a * 0.5); float pa = pt.a * mix(1.0, worn, 0.55);
+        vec4 pt = texture2D(map, vMapUv); float worn = smoothstep(0.1, 0.62, gN(gP * 7.0) * 0.45 + gN(gP * 19.0) * 0.3 + gA.a * 0.5); float pa = pt.a * mix(1.0, worn, 0.55) * step(0.0, vMapUv.x) * step(vMapUv.x, 1.0) * step(0.0, vMapUv.y) * step(vMapUv.y, 1.0);
         gC = mix(gC, pt.rgb * mix(0.86, 1.06, gA.a), pa);
         diffuseColor.rgb *= gC;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR.b * mix(0.86, 1.08, gM), 0.05, 1.0);')
