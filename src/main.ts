@@ -58,7 +58,7 @@ addEventListener('drop', e => { e.preventDefault(); const fs = Array.from(e.data
 function start() {
   const game = new Game(cv);
   pads.wheel = () => emo.on; pads.ctx = () => game.ui.active || game.cine || emo.on || game.scene === 'title' || game.hiding ? 'ui' : game.scene === 'brawl' ? 'fight' : game.busy ? 'ui' : game.drive || game.riding ? 'drive' : 'foot';
-  (window as any).game = game; (window as any).__input = input;
+  (window as any).game = game; (window as any).__input = input; (window as any).__pads = pads;
   game.online = location.protocol === 'file:' && typeof RTCPeerConnection !== 'undefined' && !!globalThis.crypto?.subtle; (window as any).__lobby = new Lobby(game);
   // a hidden window gets no frames, but the others still need this PC: a small worker keeps the game going without drawing it
   let beat: Worker | null = null; setInterval(() => { if (game.coop && !beat) try { beat = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),40)']))); beat.onmessage = () => { if (document.hidden && game.coop && !(window as any).__pause) { game.blind = true; game.frame(performance.now()); game.blind = false; } }; } catch { /* then it pauses while hidden */ } else if (!game.coop && beat) { beat.terminate(); beat = null; } }, 1000);

@@ -1072,8 +1072,9 @@ export class Game {
     while (pads.events.length) {
       const ev = pads.events.shift();
       if (this.scene === 'title') continue;
-      if (this.coop) { pads.p2 = null; if (ev === 'p2join') this.ui.toast('ONLINE: ONE PLAYER PER PC'); continue; }
-      if (ev === 'p2join') this.joinP2(); else { this.ui.toast('PLAYER 2 LEFT'); this.placeFollower(); }
+      if (ev === 'p2need') { this.ui.toast('PLAYER 2 NEEDS A SECOND CONTROLLER'); continue; }
+      if (this.coop) { pads.p2 = null; if (ev !== 'p2leave') this.ui.toast('ONLINE: ONE PLAYER PER PC'); continue; }
+      if (ev !== 'p2leave') { this.joinP2(); this.ui.toast(ev === 'p2lone' ? 'IN FIGHTS THE CONTROLLER IS TANK, THE KEYBOARD IS YOU' : 'TANK FOLLOWS YOU. PLAYER 2 PLAYS HIM IN FIGHTS'); } else { this.ui.toast('PLAYER 2 LEFT'); this.placeFollower(); }
     }
     this.update(dt);
     this.render();
@@ -1938,6 +1939,7 @@ export class Game {
     if (this.cine) cineUI(this.hiUI, this.cine);
     if (this.loading) this.drawLoading(this.hiUI);
     if (HOOKS.overlay) HOOKS.overlay(this, this.hiUI);
+    if (pads.setup) this.drawPadSetup(this.hiUI, pads.setup);
     if (this.hiding && !this.busy) {
       const hy = LH - 26; panel(this.hiUI, LW / 2 - 70, hy, 140, 18, { r: 9 });
       this.hiUI.text(LW / 2, hy + 3.2, 'HIDING IN THE DUMPSTER', UI_C.text, 's', 'center', undefined, undefined, 800);
@@ -2002,6 +2004,16 @@ export class Game {
       hi.text(sx - 6, 21.2, tag, this.law.evading || this.hiding ? UI_C.green : '#ff8a7a', 'xs', 'right', 'rgba(0,0,0,0.8)', undefined, 800);
     }
     if (HOOKS.hud) HOOKS.hud(this, hi);
+  }
+
+  private drawPadSetup(hi: Hi, s: NonNullable<typeof pads.setup>) {
+    const x = LW / 2, [k, where] = s.step || ['', '']; hi.vec(c => { c.fillStyle = '#080a0c'; c.fillRect(0, 0, LW, LH); });
+    hi.text(x, 26, 'Set up the controller', UI_C.text, 'b', 'center', undefined, undefined, 900);
+    if (s.over) { hi.text(x, 78, s.over, UI_C.text, 'n', 'center', undefined, LW - 30, 700); hi.text(x, 96, 'Press any key or button', UI_C.dim, 's', 'center', undefined, undefined, 600); return; }
+    const n = ({ SELECT: 'Select', START: 'Start', LS: 'Left stick', RS: 'Right stick', up: 'Up', down: 'Down', left: 'Left', right: 'Right' } as Record<string, string>)[k] || k;
+    hi.text(x, 56, 'Press', UI_C.dim, 'n', 'center', undefined, undefined, 600); hi.text(x, 65, n, UI_C.accent, 't', 'center', undefined, undefined, 900); hi.text(x, 91, where, UI_C.text, 'n', 'center', undefined, undefined, 600);
+    hi.vec(c => { c.fillStyle = 'rgba(243,238,226,0.16)'; c.fillRect(x - 60, 112, 120, 2.4); c.fillStyle = UI_C.accent; c.fillRect(x - 60, 112, 120 * s.i / s.count, 2.4); });
+    hi.text(x, 122, `${s.i + 1} of ${s.count}`, UI_C.dim, 's', 'center', undefined, undefined, 600); hi.text(x, LH - 22, s.pad === null ? 'On the keyboard: Esc stops' : 'It has no such button? Wait a few seconds, or press Space. Esc stops', UI_C.dim, 's', 'center', undefined, LW - 20, 600);
   }
 
   titleOverlay(g: CanvasRenderingContext2D, hi: Hi) {

@@ -1,4 +1,3 @@
-Full screen: the picture fills your whole screen
-The game now updates itself when you open it
-The whole story can be played online with friends
-Smoother online play on a bad connection
+Controllers with another button order work now, arrows too
+Your controller no longer stops when Tank joins or when it reconnects
+New: Menu, Controls, Set up teaches the game any controller

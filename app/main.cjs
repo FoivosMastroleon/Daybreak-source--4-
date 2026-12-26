@@ -38,7 +38,8 @@ function run() {
     void w.loadFile('launcher.html'); tell({ version: label(page()), say: 'Looking for a newer version', part: -1 });
     try {
       const j = await up.look(), want = j && up.need(j, when(page())), mb = n => (n / 1048576).toFixed(1), bar = (n, all) => tell({ say: `Getting the new version: ${mb(n)} of ${mb(all)} MB`, part: n / all }), notes = j && Array.isArray(j.notes) ? j.notes.slice(0, 12).map(x => String(x).slice(0, 200)) : [];
-      if (want === 'program' && process.platform === 'win32') { tell({ notes }); const f = await up.program(j, bar); tell({ say: 'Installing it. The game opens again by itself.', part: 1 }); spawn(f, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref(); setTimeout(() => process.kill(process.pid, 'SIGKILL'), 1200); await new Promise(() => {}); }
+      const f = want === 'program' && process.platform === 'win32' && (tell({ notes }), await up.program(j, bar).catch(x => { console.error('program:', x.message); return ''; }));   // not there: the new game alone will do
+      if (f) { tell({ say: 'Installing it. The game opens again by itself.', part: 1 }); spawn(f, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref(); setTimeout(() => process.kill(process.pid, 'SIGKILL'), 1200); await new Promise(() => {}); }
       if (want && when(page()) < j.time) { await up.game(j, bar); tell({ version: label(page()), notes, say: 'You have the newest version.', part: -1, play: true }); if (notes.length) await Promise.race([new Promise(r => { play = r; }), new Promise(r => setTimeout(r, 15000))]); }
       else tell({ say: j ? 'You have the newest version.' : 'Could not check for a newer version. Starting the one you have.' });
     } catch (x) { console.error('update:', x.message); tell({ say: 'The new version could not be downloaded. Starting the one you have.', part: -1 }); }

@@ -1,6 +1,7 @@
 // The menu: one screen, nine sections across the top. LB/RB (Q/E) or the arrows move between them.
 // Game · Map · Items · Crew · Jobs · People · Respect · Settings · Controls
 import { LW, LH, input, pads, GFX } from './core';
+import { PadSetup, kindOf, readPad } from './padread';
 import { fullOn, canFull, setFull } from './screen';
 import type { Game } from './game';
 import { Hi, UI_C, panel, bar, selRow, slant, cutRect, wrapW } from './ui';
@@ -67,7 +68,7 @@ export class PauseView {
     if (input.hit('up')) { let k = i - 1; while (k >= 0 && L[k].off) k--; if (k < 0) { top(); return; } i = k; sfx.play('move'); }
     else if (input.hit('down')) { let k = i + 1; while (k < n && L[k].off) k++; if (k < n) { i = k; sfx.play('move'); } else sfx.play('bump'); }
     else if (input.hit('left') || input.hit('right')) { const d = input.hit('right') ? 1 : -1; if (r?.adj) { r.adj(d); sfx.play('move'); } else if (this.tab === 'settings') sfx.play('bump'); else this.step(d, 'arrows'); }
-    else if (this.tab === 'controls' && (input.hit('a') || input.hit('x'))) { this.page = (this.page + 1) % 4; sfx.play('select'); }
+    else if (this.tab === 'controls' && !r?.act && (input.hit('a') || input.hit('x'))) { this.page = (this.page + 1) % 4; sfx.play('select'); }
     else if (input.hit('a') && r) { if (r.act) { sfx.play('select'); this.send(r.act); } else if (r.adj) { r.adj(1); sfx.play('select'); } else sfx.play('bump'); }
     this.idx[this.tab] = i;
   }
@@ -106,7 +107,7 @@ export class PauseView {
         { label: 'Graphics', value: () => GN[this.gfx] + (this.gfx !== GFX ? ' *' : ''), adj: d => { this.gfx = G[(G.indexOf(this.gfx) + d + 3) % 3]; }, act: async () => { if (this.gfx === GFX) { this.gfx = G[(G.indexOf(GFX) + 1) % 3]; return; } const k = await g.ui.choose([`SWITCH TO ${GN[this.gfx].toUpperCase()} AND RESTART`, 'CANCEL'], { cancel: 1, title: 'Needs a quick restart. Your game is saved first.', center: true, y: 70 }); if (k === 0) { store('xaravgi-gfx', this.gfx); g.persist(); location.reload(); } else this.gfx = GFX; } },
       ];
     }
-    if (this.tab === 'controls') return [{ label: 'Keyboard' }, { label: 'Xbox controller' }, { label: 'Two players' }];
+    if (this.tab === 'controls') return [{ label: 'Keyboard' }, { label: 'Xbox controller' }, { label: 'Two players' }, { label: 'Set up', act: async () => { pads.setup = new PadSetup(); } }];
     return [];
   }
   gfx = GFX; saved = -9;
@@ -205,7 +206,13 @@ export class PauseView {
         [[['Q', 'E'], 'Previous or next section'], [['Arrows'], 'Move'], [['Z', 'Space'], 'Choose'], [['X', 'Esc'], 'Back'], [['C'], 'Zoom the map, switch the items list'], [['Enter'], 'Close the menu']]];
       K[this.page].forEach(([ks, t], r) => { const y = 34 + r * 10.4; let x = 82; for (const k of ks) x += this.key(hi, x, y, k) + 1.6; hi.text(136, y + 0.9, t, UI_C.text, 'd', 'left', undefined, 98, 600); hi.vec(c => { c.fillStyle = C0 + '0.07)'; c.fillRect(82, y + 9, 150, 0.4); }); });
     } else if (i === 1) this.controller(hi);
-    else [['Joining', 'Connect a second controller and press Start on it. With one controller and the keyboard, press both sticks in on the controller.'], ['On the street', 'Player 2 walks with you as the first member of your crew. The camera keeps both of you in the picture.'], ['In a fight', 'Both of you fight at the same time, with the same buttons: X punch, B dodge, A jump, Y eat.'], ['Leaving', 'Press both sticks in again. The crew member goes back to following you.']].forEach(([h, t], k) => { const y = 36 + k * 30; hi.text(82, y, h, UI_C.accent, 'n', 'left', undefined, undefined, 800); wrapW(t, 148, 'd', 500).slice(0, 3).forEach((l, q) => hi.text(82, y + 8 + q * 7, l, UI_C.text, 'd', 'left', undefined, undefined, 500)); });
+    else if (i === 3) {
+      const L = [...(navigator.getGamepads?.() || [])].filter((p): p is Gamepad => !!p), K: Record<string, string> = { own: 'You set this one up yourself.', standard: 'Known: Xbox layout.', xraw: 'Xbox layout.', dinput: 'Unusual button order. The game guesses it.' }; let y = 36;
+      hi.text(82, y, 'Your controller', UI_C.accent, 'n', 'left', undefined, undefined, 800); y += 9; if (!L.length) { hi.text(82, y, 'None is connected, or no button was pressed yet.', UI_C.text, 'd', 'left', undefined, 148, 500); y += 9; }
+      for (const p of L.slice(0, 3)) { hi.text(82, y, p.id.replace(/\s*\(.*$/, '').slice(0, 34) || 'Controller', UI_C.text, 'd', 'left', undefined, 148, 700); hi.text(82, y + 7, K[kindOf(p)], UI_C.dim, 'd', 'left', undefined, 148, 500); hi.text(82, y + 14, 'Pressed now: ' + ([...readPad(p)].join(', ') || 'nothing'), UI_C.text, 'd', 'left', undefined, 148, 500); y += 25; }
+      wrapW(`Wrong buttons? Choose Set up and press each button once when the game asks. It is remembered.`, 148, 'd', 500).forEach((l, q) => hi.text(82, y + 4 + q * 7, l, UI_C.text, 'd', 'left', undefined, undefined, 500));
+    }
+    else [['Joining', 'Connect a second controller and press Start on it. With one controller and the keyboard, hold both sticks in on the controller.'], ['On the street', 'Tank follows you by himself. If there is only one controller, it walks and drives for you, like the keyboard.'], ['In a fight', 'Player 2 is Tank, with the same buttons: X punch, B dodge, A jump, Y eat.'], ['Leaving', 'Hold both sticks in again. The crew member goes back to following you.']].forEach(([h, t], k) => { const y = 36 + k * 30; hi.text(82, y, h, UI_C.accent, 'n', 'left', undefined, undefined, 800); wrapW(t, 148, 'd', 500).slice(0, 3).forEach((l, q) => hi.text(82, y + 8 + q * 7, l, UI_C.text, 'd', 'left', undefined, undefined, 500)); });
     this.foot(hi, i < 2 ? [[this.ok(), 'On foot, car, fight, menus'], [this.back(), 'Back to the street']] : [[this.back(), 'Back to the street']]);
   }
   /** a controller with every button named */

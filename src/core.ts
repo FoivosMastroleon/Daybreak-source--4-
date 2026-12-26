@@ -9,6 +9,7 @@ export const setWide = (w: number) => { LW = w; };
 export const GFX: string = (() => { try { return localStorage.getItem('xaravgi-gfx') || 'cine'; } catch { return 'cine'; } })();
 export const D = GFX === 'hd' || GFX === 'cine' ? 5 : 3;
 
+import { PadSetup, readPad } from './padread';
 export type Dir = 'up' | 'down' | 'left' | 'right';
 export const DX: Record<Dir, number> = { up: 0, down: 0, left: -1, right: 1 };
 export const DY: Record<Dir, number> = { up: -1, down: 1, left: 0, right: 0 };
@@ -74,6 +75,7 @@ export const input2 = new Input();  // player 2: the controller that pressed SEL
 
 export function bindKeyboard() {
   window.addEventListener('keydown', e => {
+    if (pads.setup) { e.preventDefault(); if (e.repeat) return; if (pads.setup.over) pads.setup = null; else if (e.code === 'Escape') pads.setup.stop(); else if (e.code === 'Space') pads.setup.skip(); return; } pads.kbAt = performance.now() / 1000;
     if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) padButton('SELECT', true, 'kb'); return; }   // tap: map, hold: emotes, the same as SELECT on a controller
     const k = e.code === 'Escape' && ['foot', 'drive'].includes(pads.ctx()) ? 'start' : KEYMAP[e.code];   // Esc: the menu on the street, back everywhere else
     if (k) { e.preventDefault(); if (!e.repeat) input.down(k); }
@@ -101,9 +103,8 @@ const PAD: Record<PadCtx, Record<string, string>> = {
   fight: { A: 'jump', B: 'b', X: 'x', Y: 'y', START: 'start', SELECT: 'map', LB: 'inv', RB: 'run', RT: 'form', RS: 'obj' },
   ui: { A: 'a', B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'left', RB: 'right' },
 };
-const PHYS: [number, string][] = [[0, 'A'], [1, 'B'], [2, 'X'], [3, 'Y'], [4, 'LB'], [5, 'RB'], [7, 'RT'], [8, 'SELECT'], [9, 'START'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right'], [10, 'LS'], [11, 'RS']];
 const held = new Map<string, Map<string, string>>();   // what each button meant when it went down, so letting go always releases the same thing
-export const pads = { p2: null as number | null, p1: null as number | null, tabs: false, wheel: () => false, events: [] as string[], ctx: (() => 'ui') as () => PadCtx, used: false };
+export const pads = { p2: null as number | null, p1: null as number | null, tabs: false, wheel: () => false, events: [] as string[], ctx: (() => 'ui') as () => PadCtx, used: false, setup: null as PadSetup | null, kbAt: -999 };
 /** a button of the Xbox layout goes down or up (controllers and the buttons on a phone's screen) */
 export function padButton(k: string, on: boolean, src: string, target: Input = input) {
   if (k === 'SELECT' && !on && sel.has(src)) { const q = sel.get(src)!; sel.delete(src); if (q.fired) q.target.up('emote', src); else { q.target.down('map', src); q.target.up('map', src); } return; }
@@ -116,26 +117,42 @@ export function padButton(k: string, on: boolean, src: string, target: Input = i
 const sel = new Map<string, { t: number; fired: boolean; target: Input }>();
 const padPrev = new Map<number, Set<string>>();
 
+/** one controller can show up twice (as itself and as an "Xbox" one): both change at the same moment. The second one is left out */
+const twin = new Set<number>(), edges = new Map<number, { n: number; at: number }>(), pairs = new Map<string, number>(), sticksIn = new Map<number, number>(), aims = new Map<number, Input>();   // aims: who a controller plays right now
+function twins(list: Gamepad[], i: number, now: number) {
+  const e = edges.get(i) || { n: 0, at: -1 }; e.n++; e.at = now; edges.set(i, e);
+  for (const p of list) { const f = edges.get(p.index); if (p.index === i || !f || now - f.at > 0.06) continue; const k = [i, p.index].sort().join(), m = (pairs.get(k) || 0) + 1; pairs.set(k, m); if (m >= 3 && m >= 0.8 * Math.min(e.n, f.n)) mirror(list, i, p.index); }
+}
+function mirror(list: Gamepad[], a: number, b: number) { const q = (i: number) => (list.find(p => p.index === i)?.mapping === 'standard' ? 0 : 100) + i, out = q(a) > q(b) ? a : b; twin.add(out); drop(out); }
+/** let go of everything this controller holds */
+function drop(i: number) { const t = aims.get(i) || input; for (const k of [...(held.get('pad' + i)?.keys() || [])]) padButton(k, false, 'pad' + i, t); sel.delete('pad' + i); if ((t as any).stickBy === i) { t.stick = null; (t as any).stickBy = undefined; } if (pads.p1 === i) pads.p1 = null; if (pads.p2 === i) { pads.p2 = null; pads.events.push('p2leave'); } }
+
 export function pollPads(dt = 1 / 60) {
   for (const [src, q] of sel) if (!q.fired && (q.t += dt) > 0.28) { q.fired = true; if (pads.ctx() === 'foot') q.target.down('emote', src); }
-  const list = navigator.getGamepads ? navigator.getGamepads() : [];
+  const list = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((p): p is Gamepad => !!p && p.connected !== false), time = performance.now() / 1000;
+  // one that was switched off or changed its mode comes back as another one: it must not count as a second controller
+  for (const i of [...padPrev.keys()]) if (!list.some(p => p.index === i)) { drop(i); padPrev.delete(i); twin.delete(i); edges.delete(i); sticksIn.delete(i); for (const k of [...pairs.keys()]) if (k.split(',').includes(String(i))) pairs.delete(k); }
+  if (pads.setup) { for (const p of list) { drop(p.index); padPrev.set(p.index, readPad(p)); } pads.setup.update(list, dt); if (pads.setup.closed) pads.setup = null; return; }
   for (const pad of list) {
-    if (!pad) continue;
-    const now = new Set<string>();
-    for (const [i, k] of PHYS) if (pad.buttons[i]?.pressed) now.add(k);
-    let ax = pad.axes[0] || 0, ay = pad.axes[1] || 0; const mag = Math.hypot(ax, ay), on = mag > 0.35;
+    const now = readPad(pad); let ax = pad.axes[0] || 0, ay = pad.axes[1] || 0; const mag = Math.hypot(ax, ay), on = mag > 0.35;
     if (on) { if (Math.abs(ax) < Math.abs(ay) * 0.3) ax = 0; if (Math.abs(ay) < Math.abs(ax) * 0.3) ay = 0; if (Math.abs(ax) > mag * 0.38) now.add(ax < 0 ? 'left' : 'right'); if (Math.abs(ay) > mag * 0.38) now.add(ay < 0 ? 'up' : 'down'); }
-    const prev = padPrev.get(pad.index) || new Set<string>(), src = 'pad' + pad.index, fresh = [...now].some(k => !prev.has(k)); if (fresh) pads.used = true;
+    let prev = padPrev.get(pad.index) || new Set<string>(); const src = 'pad' + pad.index, fresh = [...now].some(k => !prev.has(k)); if (fresh) { pads.used = true; if (!twin.has(pad.index)) twins(list, pad.index, time); }
+    if (twin.has(pad.index)) { padPrev.set(pad.index, now); continue; }
     if (fresh && pads.p1 === null && pads.p2 !== pad.index) pads.p1 = pad.index;
-    // a second player: both sticks pressed in, or START on a second controller
-    const both = now.has('LS') && now.has('RS') && !(prev.has('LS') && prev.has('RS')), second = now.has('START') && !prev.has('START') && pads.p2 === null && pads.p1 !== null && pads.p1 !== pad.index;
+    // a second player: both sticks held in for a moment, or START on a second controller
+    const t0 = sticksIn.get(pad.index) || 0, t1 = now.has('LS') && now.has('RS') ? t0 + dt : 0; sticksIn.set(pad.index, t1); const both = t0 < 0.5 && t1 >= 0.5, alone = !list.some(p => p.index !== pad.index && !twin.has(p.index));
+    const second = now.has('START') && !prev.has('START') && pads.p2 === null && pads.p1 !== null && pads.p1 !== pad.index;
+    if (second && time - (edges.get(pads.p1!)?.at ?? -9) < 0.1) { mirror(list, pad.index, pads.p1!); padPrev.set(pad.index, now); continue; }
+    if (both && alone && pads.p2 === null && time - pads.kbAt > 120) { pads.events.push('p2need'); padPrev.set(pad.index, now); continue; }   // the only controller, and nobody is at the keyboard: don't take it away
     if (both || second) {
-      const from = pads.p2 === pad.index ? input2 : input; for (const k of prev) padButton(k, false, src, from); from.stick = null;
-      if (pads.p2 === null) { pads.p2 = pad.index; if (pads.p1 === pad.index) pads.p1 = null; pads.events.push('p2join'); }
+      const from = aims.get(pad.index) || input; aims.delete(pad.index); for (const k of prev) padButton(k, false, src, from); from.stick = null;
+      if (pads.p2 === null) { pads.p2 = pad.index; if (pads.p1 === pad.index) pads.p1 = null; pads.events.push(alone ? 'p2lone' : 'p2join'); }
       else if (pads.p2 === pad.index) { pads.p2 = null; pads.events.push('p2leave'); }
       padPrev.set(pad.index, now); continue;
     }
-    const target = pads.p2 === pad.index ? input2 : input;
+    // player 2 fights as Tank. The only controller there is still walks and drives for whoever holds it
+    const target = pads.p2 === pad.index && (!alone || pads.ctx() === 'fight') ? input2 : input, was = aims.get(pad.index) || target; aims.set(pad.index, target);
+    if (was !== target) { for (const k of [...(held.get(src)?.keys() || [])]) padButton(k, false, src, was); was.stick = null; prev = new Set(); }
     for (const k of now) if (!prev.has(k)) padButton(k, true, src, target);
     for (const k of prev) if (!now.has(k)) padButton(k, false, src, target);
     if (on) { const l = Math.hypot(ax, ay) || 1; target.stick = { x: ax / l, y: ay / l }; (target as any).stickBy = pad.index; } else if ((target as any).stickBy === pad.index) { target.stick = null; (target as any).stickBy = undefined; }

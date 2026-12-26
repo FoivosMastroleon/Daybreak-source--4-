@@ -43,7 +43,7 @@ class Updater {
   }
   async program(j, tell) {
     this.note({ tries: this.m.program === j.program.version ? (this.m.tries || 0) + 1 : 1, program: j.program.version }); const d = path.join(this.home, 'update'); fs.mkdirSync(d, { recursive: true });
-    const to = path.join(d, PROGRAM); await move(await this.get(j.base + PROGRAM, j.program, to, tell), to); return to;
+    const to = path.join(d, PROGRAM); let last; for (const b of [j.base, ...this.bases.filter(x => x !== j.base)]) try { await move(await this.get(b + PROGRAM, j.program, to, tell), to); return to; } catch (e) { last = e; } throw last;   // the installer is too big for the files of a project: it is usually in the Release
   }
   /** a new page that failed to start twice is put away, and the one before it is used */
   starting(time) { if (this.m.trying !== time) return; if ((this.m.starts || 0) >= 2) { this.note({ bad: time, trying: 0 }); try { fs.unlinkSync(path.join(this.home, GAME)); } catch { /* */ } } else this.note({ starts: (this.m.starts || 0) + 1 }); }

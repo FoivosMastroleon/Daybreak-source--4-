@@ -129,8 +129,24 @@ If WebGL isn't available the game falls back to the original 2D renderer.
     node build.mjs        # -> dist/index.html (one self-contained file, open it in any browser)
 
 ## Controls
-Keyboard: arrows/WASD move · Z talk/attack · X back/dodge (hold to run) · F jump (up onto benches, hedges, bins, dumpsters, garden walls and parked car roofs, then walk along or jump down; hold run + F to vault over low things; dodges in fights) · C special · V eat · Enter menu · P depth blur on/off.
-Controllers: A attack · B dodge · LB jump · X special · Y eat · START menu · SELECT/BACK on a 2nd controller = Player 2 joins.
+| | Keyboard | Xbox controller |
+|---|---|---|
+| Move | Arrows or WASD | Left stick or D-pad |
+| Talk, take, get in or out | Y or Z | Y |
+| Punch, special | C | X |
+| Jump | F | A |
+| Run (hold), dodge (tap) | B or X | B |
+| Eat in a fight | V | Y |
+| Items | I | LB |
+| Change shape | T | RT |
+| Map (tap), emotes (hold) | Tab | Select |
+| Objective | O | Right stick click |
+| Menu | Enter | Start |
+
+In menus: A or Y (Z) is OK, B (X) is back. Driving: B or X brakes, Y or Z gets out. Player 2: Start on a second controller. The game shows the same list in Menu > CONTROLS.
+
+Controllers (`src/padread.ts`): the order of the buttons depends on the controller. Known ones use the browser's standard order; others are read as DirectInput (X, A, B, Y, arrows on axis 9), and Menu > CONTROLS > Set up asks for each button once and remembers it per controller. One that disconnects and comes back is still yours, and one that shows up twice counts once (`pollPads` in `src/core.ts`). Player 2 plays Tank in fights; on the street Tank follows. Test: `test/online/pad3.py`.
+
 Phones get on-screen buttons.
 
 Vehicles: walk up to any parked car, scooter or motorbike and press Z to steal it (witnesses and cops raise your wanted level). Driving: Up = gas, Down = brake then reverse, Left/Right = steer (lane assist straightens you along streets), hold X = handbrake, Z = get out when slow. Street exits work on wheels (the square connects south to Patision Avenue and west along Evripidou St straight to Panorama; blue plates name the streets, green signs point the way); Stavros Auto on Patision Avenue buys stolen rides.
