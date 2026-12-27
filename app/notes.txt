@@ -1,5 +1,6 @@
-Online: everybody goes where he likes, nobody gets pulled along to the next area
-Online: a passenger in a friend's car goes where the car goes
-Drop things from the bag (Y or V) so a friend can pick them up, online too
-Fixed a slow leak of graphics memory that could crash the window after a long time
-A log file of errors and crashes (Open the log folder, in the online window)
+Levels go up to 100, skill points every 5 levels, and rivals and your crew stay close to your level
+Money matters: 7 new weapons, better gear, 11 skins, boxing lessons, and you can pay the police
+Smoother fights: you move, run and bump into things exactly like on the street
+Fewer cars, but drivers run, call the police or fight you, and a car that hits you knocks you down
+New police: a search circle on the map, fines, patrol cars from three stars
+Wider streets, clear green gates where you change area, no more standing on water

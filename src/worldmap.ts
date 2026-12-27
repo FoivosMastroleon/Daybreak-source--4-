@@ -11,7 +11,8 @@ interface Placed { id: string; x: number; y: number; w: number; h: number; name:
 
 const CAT_C: Record<Cat, string> = { you: '#4ade80', story: '#ff7a1f', job: '#ffd23d', place: '#b48cff', shop: '#4cc9f0', police: '#ff5a5f', home: '#4ade80' };
 const U = 3;            // atlas logical units per tile
-const RES = 4;          // atlas pixels per logical unit (crisp when zoomed)
+const PAD = 60;         // tiles of city drawn around the sheet
+const RES = 3;          // atlas pixels per logical unit (crisp when zoomed)
 
 /** Fixed places worth finding. Characters with jobs are added from the job list at runtime. */
 export const PLACES: Pin[] = [
@@ -73,6 +74,19 @@ function dark(c: string, k: number) {
 }
 
 (window as any).__layout = layout;
+// ---- the city between and around the areas: blocks of houses with streets, so no map ends in a grey or black margin
+const BX = 13, BY = 10, frac = (a: number, b: number) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+/** what stands on a tile of the sheet that belongs to no area: r = street, s = pavement, h = a house (0..1 picks its roof), g = a little green */
+export function filler(x: number, y: number): { t: 'r' | 's' | 'h' | 'g'; n: number } {
+  const bx = Math.floor(x / BX), by = Math.floor(y / BY), ix = x - bx * BX, iy = y - by * BY; if (ix < 2 || iy < 2) return { t: 'r', n: 0 }; if (ix === 2 || iy === 2 || ix === BX - 1 || iy === BY - 1) return { t: 's', n: 0 };
+  const cut = 5 + Math.floor(frac(bx, by) * 4), part = ix < cut ? 0 : 1; return { t: frac(bx * 3 + 7, by * 5 + part) < 0.12 ? 'g' : 'h', n: frac(bx * 2 + part, by * 7) };
+}
+let laid: { k: number; l: Placed[] } | null = null;
+/** where every area lies on the sheet (worked out once) */
+export function sheet(maps: Record<string, MapDef>): Placed[] { const k = Object.keys(maps).length; if (!laid || laid.k !== k) laid = { k, l: layout(maps) }; return laid.l; }
+export interface ExitMark { to: string; name: string; side: 'L' | 'R' | 'T' | 'B'; x0: number; y0: number; x1: number; y1: number; cx: number; cy: number }
+export const exitsOf = (m: MapDef): ExitMark[] => ((m as any).exits || []) as ExitMark[];
+export const EXIT_C = '#2fd06a';
 export class WorldMap {
   placed: Placed[]; minX: number; minY: number; W: number; H: number;
   atlas: HTMLCanvasElement;
@@ -90,14 +104,16 @@ export class WorldMap {
     const s = this.at(this.pins[this.sel]); if (s) this.cam = { ...s };
   }
   static cache: { key: string; c: HTMLCanvasElement } | null = null;
-  key() { return this.placed.map(p => `${p.id}${p.x},${p.y}`).join('|'); }
+  key() { return 'v2' + this.placed.map(p => `${p.id}${p.x},${p.y}`).join('|'); }
   /** atlas position (in tiles, from the sheet's top-left) of a pin, or null if its map isn't on the sheet */
   at(p?: { map: string; x: number; y: number }) { if (!p) return null; const m = this.placed.find(q => q.id === p.map); return m ? { x: m.x - this.minX + p.x + 0.5, y: m.y - this.minY + p.y + 0.5 } : null; }
 
   draw(): HTMLCanvasElement {
     const c = document.createElement('canvas'), k = U * RES;
-    c.width = this.W * k; c.height = this.H * k;
-    const g = c.getContext('2d')!;
+    c.width = (this.W + 2 * PAD) * k; c.height = (this.H + 2 * PAD) * k;
+    const g = c.getContext('2d')!; g.translate(PAD * k, PAD * k);
+    // the rest of the city: quieter than the places you can go
+    for (let y = -PAD; y < this.H + PAD; y++) for (let x = -PAD; x < this.W + PAD; x++) { const f = filler(x + this.minX, y + this.minY); g.fillStyle = f.t === 'r' ? '#2b2e35' : f.t === 's' ? '#4a4a48' : f.t === 'g' ? '#3a5236' : ['#4d4a4a', '#54483f', '#46464e', '#514b43'][Math.floor(f.n * 4)]; g.fillRect(x * k, y * k, k + 0.5, k + 0.5); }
     for (const pl of this.placed) {
       const m = this.maps[pl.id], ox = (pl.x - this.minX) * k, oy = (pl.y - this.minY) * k;
       for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
@@ -125,7 +141,12 @@ export class WorldMap {
         g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, w - 2, h - 2);
         if (b.signBg) { g.fillStyle = b.signBg; g.fillRect(x, y + h - k * 0.9, w, k * 0.9); }
       }
-      g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 3; g.strokeRect(ox + 1.5, oy + 1.5, m.w * k - 3, m.h * k - 3);
+      g.strokeStyle = 'rgba(12,14,18,0.85)'; g.lineWidth = 5; g.strokeRect(ox + 2.5, oy + 2.5, m.w * k - 5, m.h * k - 5);
+    }
+    // the ways from one area into the next: a green gate across the street
+    for (const pl of this.placed) for (const e of exitsOf(this.maps[pl.id])) {
+      const ox = (pl.x - this.minX) * k, oy = (pl.y - this.minY) * k, v = e.side === 'L' || e.side === 'R', x = ox + (e.side === 'R' ? this.maps[pl.id].w : e.side === 'L' ? 0 : e.x0) * k, y = oy + (e.side === 'B' ? this.maps[pl.id].h : e.side === 'T' ? 0 : e.y0) * k, n = (v ? e.y1 - e.y0 : e.x1 - e.x0) + 1;
+      g.fillStyle = EXIT_C; if (v) g.fillRect(x - 7, y, 14, n * k); else g.fillRect(x, y - 7, n * k, 14);
     }
     return c;
   }
@@ -171,9 +192,17 @@ export class WorldMap {
       g.save(); g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
       g.fillStyle = '#141824'; g.fillRect(vx, vy, vw, vh);
       g.imageSmoothingEnabled = true; (g as any).imageSmoothingQuality = 'high';
-      g.drawImage(atlas, ox, oy, W * tile, H * tile);
+      g.drawImage(atlas, ox - PAD * tile, oy - PAD * tile, (W + 2 * PAD) * tile, (H + 2 * PAD) * tile);
       g.restore();
     });
+    // the ways between areas: an arrow in each gate (both ways)
+    hi.vec(g => { g.save(); g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
+      for (const p of this.placed) for (const e of exitsOf(this.maps[p.id])) {
+        const x = ox + (p.x - this.minX + (e.side === 'L' ? 0 : e.side === 'R' ? p.w : e.cx + 0.5)) * tile, y = oy + (p.y - this.minY + (e.side === 'T' ? 0 : e.side === 'B' ? p.h : e.cy + 0.5)) * tile, r = this.zoom ? 3 : 1.7; if (x < vx || x > vx + vw || y < vy || y > vy + vh) continue;
+        const a = ({ L: Math.PI, R: 0, T: -Math.PI / 2, B: Math.PI / 2 } as any)[e.side] as number, back = exitsOf(this.maps[e.to] || ({} as any)).some(q => q.to === p.id); if (back && e.to < p.id) continue;   // one badge per gate
+        g.save(); g.translate(x, y); g.beginPath(); g.arc(0, 0, r + 0.7, 0, Math.PI * 2); g.fillStyle = '#0f3d20'; g.fill(); g.lineWidth = 0.5; g.strokeStyle = '#ffffff'; g.stroke(); g.rotate(a); g.fillStyle = '#ffffff';
+        for (const s of back ? [1, -1] : [1]) { g.beginPath(); g.moveTo(s * r * 0.85, 0); g.lineTo(s * r * 0.15, -r * 0.55); g.lineTo(s * r * 0.15, r * 0.55); g.closePath(); g.fill(); } g.restore();
+      } g.restore(); });
     // area names
     for (const p of this.placed) {
       const cx = ox + (p.x - this.minX + p.w / 2) * tile, cy = oy + (p.y - this.minY + p.h / 2) * tile;
@@ -215,6 +244,7 @@ export class WorldMap {
       const dx = lx; hi.vec(g => { g.fillStyle = CAT_C[c]; g.beginPath(); g.arc(dx + 2.5, LH - 5.2, 1.8, 0, Math.PI * 2); g.fill(); });
       hi.text(lx + 5.5, LH - 7.4, t, UI_C.dim, 'xs', 'left', undefined, undefined, 700);
     }
+    { const t = 'Way out', X = lx - Hi.width(t, 'xs', 700) - 9; hi.vec(g => { g.fillStyle = EXIT_C; g.fillRect(X + 0.4, LH - 6.6, 4, 2.8); }); hi.text(X + 5.5, LH - 7.4, t, UI_C.dim, 'xs', 'left', undefined, undefined, 700); }
     // info panel for the selected pin
     const p = this.pins[this.sel];
     if (p) {

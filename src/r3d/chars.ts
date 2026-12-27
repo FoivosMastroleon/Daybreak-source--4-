@@ -84,6 +84,20 @@ export const CAST3D = {
     top: { kind: 'tee', color: '#f2efe6' }, pants: '#4a4a52', shoe: '#5a3a24', sole: '#3a2418', mouth: 'smile', height: 0.94, bulk: 1.15 },
 };
 
+/** the skins you can buy: everything he has on */
+const SKINS3D = {
+  sk_beach: { top: { kind: 'tee', color: '#ffffff', pattern: 'tiedye' }, pants: '#e8c878', shoe: '#ff7a3a', sole: '#ffd8b0', cap: { color: '#e8d8a0', bucket: true }, glasses: '#1a1a22' },
+  sk_jail: { top: { kind: 'zip', color: '#f07a1a', trim: '#d8640a', zip: '#8a3a00', back: ['PORT MERCY', 'COUNTY'], ink: '#2a1a10' }, pants: '#f07a1a', shoe: '#f4f4f4', sole: '#d8d8d8' },
+  sk_chef: { top: { kind: 'tee', color: '#f6f4ee', trim: '#c8302a' }, apron: '#c8302a', pants: '#2a2a32', shoe: '#1a1a1e', sole: '#3a3a42', cap: { color: '#ffffff', beanie: true } },
+  sk_captain: { top: { kind: 'jacket', color: '#1c2a52', inner: '#f4f4f0', chain: true }, pants: '#f0ece0', shoe: '#f4f4f4', sole: '#c8b890', cap: { color: '#f4f4f4', sailor: true } },
+  sk_night: { top: { kind: 'zip', color: '#0e0f13', trim: '#3affd8', zip: '#3affd8', shine: 0.4 }, pants: '#0e0f13', stripes: true, legStripes: true, shoe: '#14161c', sole: '#3affd8', glow: true, hi: '#0e0f13' },
+  sk_racer: { top: { kind: 'zip', style: 'biker', color: '#b81e22', trim: '#f4f4f4', zip: '#f4f4f4', shine: 0.5, back: ['REDLINE', '43'], ink: '#ffffff' }, pants: '#8a1418', shoe: '#1a1a1e', sole: '#b81e22', helmet: '#c8282a', gloves: '#1a1a1e' },
+  sk_shadow: { top: { kind: 'hoodie', color: '#101014', hood: '#101014', hoodUp: true, sash: '#b81e22' }, pants: '#101014', shoe: '#101014', sole: '#1e1e24', mask: '#101014', belt: false },
+  sk_white: { top: { kind: 'jacket', color: '#f4f2ec', inner: '#1a1a1e', hanky: '#e8c060', chain: true }, tie: '#e8c060', pants: '#f4f2ec', shoe: '#f8f8f4', sole: '#c8b890' },
+  sk_space: { top: { kind: 'zip', style: 'puffer', color: '#eef0f4', trim: '#f07a1a', zip: '#f07a1a', shine: 0.35, back: ['MOON', 'CREW'], ink: '#2a4a9a' }, pants: '#e4e8ee', shoe: '#cfd4dc', sole: '#8a94a4', boots: 'work', helmet: '#f4f6fa', backpack: true, gloves: '#cfd4dc' },
+  sk_gold: { top: { kind: 'jacket', color: '#d8a62a', inner: '#1a1408', chain: true, hanky: '#ffffff', shine: 0.7 }, pants: '#c8961e', shoe: '#f2c94c', sole: '#8a6414', watch: true },
+  sk_king: { top: { kind: 'jacket', color: '#a81a28', inner: '#f4ecd8', long: true, sash: '#e8c060', chain: true }, pants: '#5a1420', shoe: '#e8c060', sole: '#8a6414', crown: true },
+};
 // ---------- 2D Look -> 3D cast ----------
 function hstr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
 /** the people you can be in a co-op campaign: the same clothes on somebody else (0 = Mars) */
@@ -116,12 +130,16 @@ export function lookToCast(look, key = '') {
       case 'crewhood': L.top = { kind: 'hoodie', color: '#8a1a1a', hood: '#8a1a1a', hoodUp: true, back: ['REDLINE', 'CREW'], front: ['RL'], ink: '#f4e9d0' }; break;
       case 'cghood': L.top = { kind: 'hoodie', color: '#5a1a2a', hood: '#5a1a2a', hoodUp: true, back: ['CG43', 'BIG HOUSE'], front: ['43'], ink: '#f2c230' }; break;
     }
+    const SK = SKINS3D[look.skinId]; if (look.outfit === 'kevlar') { L.top = { kind: 'zip', style: 'puffer', color: '#23262c', trim: '#15171b', zip: '#5a5e66', back: ['NOT A', 'COP'], ink: '#e8e8e8' }; }
+    if (look.outfit === 'velvet') { L.top = { kind: 'zip', color: '#6a2a8a', trim: '#e8c060', zip: '#e8c060', shine: 0.5 }; L.pants = '#6a2a8a'; L.stripes = L.legStripes = true; }
     if (look.outfit === 'helmet') { L.helmet = '#c8282a'; L.top = { ...L.top, hoodUp: false }; }
     if (look.gshoes === 'sneakers') { L.shoe = '#f4f4f4'; L.sole = '#ffffff'; L.hi = '#d8262e'; }
     if (look.gshoes === 'boots') { L.shoe = '#a8682e'; L.sole = '#2a1a10'; L.boots = 'work'; }
     if (look.gshoes === 'cowboy') { L.shoe = '#7a3a1c'; L.sole = '#2a1610'; L.boots = 'cowboy'; }
     if (look.gshoes === 'volts') { L.shoe = '#c6ff2e'; L.sole = '#3affd8'; L.glow = true; L.hi = '#1a1c22'; }
     if (look.gshoes === 'slippers') { L.shoe = '#ff9ec4'; L.sole = '#f4d0de'; L.bunny = true; }
+    if (look.gshoes === 'steel') { L.shoe = '#4a4e56'; L.sole = '#1a1a1e'; L.boots = 'work'; }
+    if (look.gshoes === 'moons') { L.shoe = '#d8dee8'; L.sole = '#7ad8ff'; L.glow = true; L.hi = '#8a94a4'; }
     if (look.gshoes === 'waders') L.waders = '#5a6a3a';
     const bare = () => { L.top = { ...L.top, hoodUp: false }; };
     for (const a of [look.acc, look.eyes, look.fitem]) {   // the accessory, the glasses, the face
@@ -141,9 +159,12 @@ export function lookToCast(look, key = '') {
     if (a === 'pharaoh') L.cartouche = true;
     if (a === 'balaclava') L.mask = '#141418';
     if (a === 'gasmask') L.gasmask = true;
+    if (a === 'nightvis') L.glasses = '#3aff7a'; if (a === 'signet') L.gloves = '#2a1c16'; if (a === 'wallet') L.belt = true;
     if (a === 'rave') L.glasses = '#20c0ff'; if (a === 'aviators') L.glasses = '#d0a040'; if (a === 'surgical') L.bandana = '#9cc8e4';
     if (a === 'goldchain' || a === 'pharaoh') L.top.chain = true;
     }
+    // a skin goes over all of it; the glasses and what covers the face stay on
+    if (SK) { const keep = { glasses: L.glasses, mask: L.mask, gasmask: L.gasmask, bandana: L.bandana }; Object.assign(L, { vest: false, apron: null, tie: null, stripes: false, legStripes: false, pj: false, waders: null, strap: false, boots: null, bunny: false, hi: null, glow: false, helmet: null, cap: null, crown: false, backpack: false, belt: false }, JSON.parse(JSON.stringify(SK))); for (const k in keep) if (keep[k]) L[k] = keep[k]; }
     return L;
   }
   for (const k in NAMED) if (LOOKREF[k] === look) return CAST3D[NAMED[k]];

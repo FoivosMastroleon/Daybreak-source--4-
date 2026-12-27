@@ -3,7 +3,7 @@
 import { whyNot, dropOne } from './drops';
 import { LW, LH, input, pads } from './core';
 import { Hi, UI_C, panel, pill, cutRect } from './ui';
-import { ITEMS, GEAR, EFFECTS } from './data';
+import { ITEMS, GEAR, EFFECTS, healOf, statOf } from './data';
 import { mannequin, wornWith, setLine } from './wearview';
 import type { Game } from './game';
 import { sfx } from './sfx';
@@ -35,13 +35,13 @@ const TABS = ['ITEMS', 'GEAR', 'KEY ITEMS'];
 export function entries(g: Game, tab: number): Entry[] {
   if (tab === 0) return Object.keys(g.save.bag).filter(k => g.save.bag[k] > 0 && ITEMS[k]).map(k => {
     const it = ITEMS[k];
-    const stat = it.drug === 'coke' ? 'SPEED · 45s' : it.drug === 'lsd' ? 'NO PAIN · 75s' : it.drug === 'pey' ? 'SPIRIT SIGHT · 90s' : it.zoap ? 'SUPERPOWERS · 90s' : it.party ? 'FULL HEAL · CREW' : it.stars ? '-1 STAR' : it.recruit ? 'RECRUIT' : `+${it.heal} HP${it.speed ? ' · FAST' : ''}`;
+    const stat = it.drug === 'coke' ? 'SPEED · 45s' : it.drug === 'lsd' ? 'NO PAIN · 75s' : it.drug === 'pey' ? 'SPIRIT SIGHT · 90s' : it.zoap ? 'SUPERPOWERS · 90s' : it.party ? 'FULL HEAL · CREW' : it.stars ? '-1 STAR' : it.recruit ? 'RECRUIT' : `+${healOf(k, statOf(g.save.party[0], 'hp'))} HP${it.speed ? ' · FAST' : ''}`;
     return { tab, id: k, name: it.name, count: g.save.bag[k], icon: it.icon, color: it.color, desc: it.desc, stat, use: it.recruit ? undefined : 'USE' };
   });
   if (tab === 1) {
     const out: Entry[] = [];
-    const st = (id: string) => { const d = GEAR[id]; return [d.atk && `ATK +${d.atk}`, d.def && `DEF +${d.def}`, d.spd && `SPD +${d.spd}`, d.effect && (EFFECTS[d.effect]?.[0] || d.effect.toUpperCase())].filter(Boolean).join(' · '); };
-    const icon = (id: string) => ({ weapon: 'fist', outfit: 'shirt', shoes: 'shoe', acc: 'cap', eyes: 'cap', face: 'cap' } as Record<string, string>)[GEAR[id].slot];
+    const st = (id: string) => { const d = GEAR[id]; return [d.atk && `ATK +${d.atk}`, d.def && `DEF +${d.def}`, d.spd && `SPD +${d.spd}`, d.effect && (EFFECTS[d.effect]?.[0] || d.effect.toUpperCase())].filter(Boolean).join(' · ') || (d.slot === 'skin' ? 'SKIN: A LOOK, WORN OVER YOUR CLOTHES' : ''); };
+    const icon = (id: string) => ({ weapon: 'fist', outfit: 'shirt', shoes: 'shoe', acc: 'cap', eyes: 'cap', face: 'cap', skin: 'shirt' } as Record<string, string>)[GEAR[id].slot];
     for (const f of g.save.party) for (const [, id] of Object.entries(f.gear || {})) if (id && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, icon: icon(id), color: '#ff7a1f', desc: GEAR[id].desc, stat: st(id), note: `ON ${f.name}`, use: 'TAKE OFF' });
     const bag = g.save.gearBag || {};
     for (const id of Object.keys(bag)) if (bag[id] > 0 && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, count: bag[id], icon: icon(id), color: '#4cc9f0', desc: GEAR[id].desc, stat: st(id), use: 'EQUIP' });

@@ -10,7 +10,7 @@ import { InvView } from './inventory';
 import { PeopleView } from './people';
 import { RespectView, RANKS, rank } from './respect';
 import { mannequin, wornWith } from './wearview';
-import { ARCH, GEAR, WEAPONS, Fighter, gearStats, statOf } from './data';
+import { ARCH, GEAR, WEAPONS, Fighter, gearStats, statOf, skillPoints, xpFor, xpNeed } from './data';
 import { HOOKS } from './story';
 import { music } from './audio';
 import { sfx } from './sfx';
@@ -84,6 +84,7 @@ export class PauseView {
     }
     if (this.tab === 'crew') {
       const p = g.save.party, L: Row[] = p.map((f, i) => ({ label: f.name, value: () => `Lv ${f.level}`, act: async () => { const o = ['CHANGE GEAR', ...(i > 0 ? ['PUT IN FRONT'] : []), 'BACK'], k = o[await g.ui.choose(o, { cancel: o.length - 1, title: f.name, x: 96, y: 40 })]; if (k === 'CHANGE GEAR') await g.equipMenu(f); else if (k === 'PUT IN FRONT') { p.splice(i, 1); p.unshift(f); this.idx.crew = 0; g.placeFollower(); await g.say(`${f.name} now leads the crew.`); } } }));
+      { L.push({ label: 'Skills', value: () => (skillPoints(p[0]) ? `${skillPoints(p[0])} point${skillPoints(p[0]) > 1 ? 's' : ''} to spend` : 'All spent'), act: () => g.skillMenu() }); }
       if (p.length > 1) { const flip = () => { g.set('solo', !g.flag('solo')); g.placeFollower(); }; L.push({ label: 'Crew on the street', value: () => (g.flag('solo') ? 'Stay back' : 'Follow me'), adj: flip }); }
       return L;
     }
@@ -168,14 +169,15 @@ export class PauseView {
   }
   private drawCrew(hi: Hi) {
     const g = this.g, L = this.rows(), p = g.save.party; this.title(hi, 'Crew'); this.list(hi, 40, 104, L, 12);
-    const f: Fighter = p[Math.min(this.idx.crew ?? 0, p.length - 1)], A = ARCH[f.arch], gs = gearStats(f), x = 122, lead = f === p[0], r3 = (g as any).r3d;
+    const f: Fighter = p[this.idx.crew ?? 0] || p[0], A = ARCH[f.arch], gs = gearStats(f), x = 122, lead = f === p[0], r3 = (g as any).r3d;
     if (lead) mannequin(g, hi, x, 20, 44, 92, wornWith(g, null), true);
     else { const im = r3?.faceCanvas(f.look && (window as any).LOOKS?.[f.look] || A.look, 'crew-' + f.name) as HTMLCanvasElement | null; hi.vec(c => { cutRect(c, x, 20, 44, 50); const gr = c.createLinearGradient(0, 20, 0, 70); gr.addColorStop(0, '#3a424c'); gr.addColorStop(1, '#191d22'); c.fillStyle = gr; c.fill(); c.save(); c.clip(); if (im) c.drawImage(im, x - 3, 20, 50, 50); c.restore(); }); }
     const X = x + 50; hi.text(X, 19, f.name, UI_C.text, 'b', 'left', undefined, 64, 900); hi.text(X, 31.4, `${A.name[0]}${A.name.slice(1).toLowerCase()}${A.type === 'NORMAL' ? '' : ', ' + A.type.toLowerCase()}`, UI_C.dim, 's', 'left', undefined, 64, 600);
+    { const y = 84.6, nx = xpNeed(f.level), at = Math.max(0, f.xp - xpFor(f.level)), top = f.level >= 100; hi.text(X, y, `Level ${f.level}`, UI_C.text, 'xs', 'left', undefined, undefined, 800); hi.text(LW - 10, y, top ? 'MAX' : `${at}/${nx} XP`, C0 + '0.6)', 'xs', 'right', undefined, undefined, 600); bar(hi, X, y + 5.8, LW - 10 - X, 1.6, top ? 1 : at / nx, UI_C.accent); }
     const mx = statOf(f, 'hp'), B: [string, number, number, string][] = [['Health', f.hp, mx, UI_C.green], ['Attack', statOf(f, 'atk') + gs.atk, 160, UI_C.accent], ['Defence', statOf(f, 'def') + gs.def, 160, UI_C.cyan], ['Speed', statOf(f, 'spd') + gs.spd, 160, UI_C.text]];
     B.forEach(([k, v, m, c], i) => { const y = 42 + i * 10.6; hi.text(X, y, k, C0 + '0.6)', 'xs', 'left', undefined, undefined, 600); hi.text(LW - 10, y, i ? String(v) : `${Math.ceil(v)}/${m}`, UI_C.text, 'xs', 'right', undefined, undefined, 800); bar(hi, X, y + 5.8, LW - 10 - X, 1.6, v / m, c); });
-    const nm: [string, string][] = [['Weapon', f.gear?.weapon ? GEAR[f.gear.weapon].name : WEAPONS[gs.weapon].name], ['Outfit', f.gear?.outfit ? GEAR[f.gear.outfit].name : '-'], ['Shoes', f.gear?.shoes ? GEAR[f.gear.shoes].name : '-'], ['Extra', f.gear?.acc ? GEAR[f.gear.acc].name : '-'], ['Glasses', f.gear?.eyes ? GEAR[f.gear.eyes].name : '-'], ['Face', f.gear?.face ? GEAR[f.gear.face].name : '-']];
-    nm.forEach(([k, v], i) => { const y = 112 + i * 7.6; hi.text(x, y, k, C0 + '0.5)', 's', 'left', undefined, undefined, 600); hi.text(x + 26, y, v, v === '-' ? C0 + '0.3)' : UI_C.text, 's', 'left', undefined, 82, 700); });
+    const nm: [string, string][] = [['Weapon', f.gear?.weapon ? GEAR[f.gear.weapon].name : WEAPONS[gs.weapon].name], ['Outfit', f.gear?.outfit ? GEAR[f.gear.outfit].name : '-'], ['Shoes', f.gear?.shoes ? GEAR[f.gear.shoes].name : '-'], ['Extra', f.gear?.acc ? GEAR[f.gear.acc].name : '-'], ['Glasses', f.gear?.eyes ? GEAR[f.gear.eyes].name : '-'], ['Face', f.gear?.face ? GEAR[f.gear.face].name : '-'], ['Skin', f.gear?.skin ? GEAR[f.gear.skin].name : '-']];
+    nm.forEach(([k, v], i) => { const y = 112 + i * 6.9; hi.text(x, y, k, C0 + '0.5)', 's', 'left', undefined, undefined, 600); hi.text(x + 26, y, v, v === '-' ? C0 + '0.3)' : UI_C.text, 's', 'left', undefined, 82, 700); });
     this.foot(hi, [[this.ok(), 'Gear and order'], [this.back(), 'Back to the street']]);
   }
   private drawJobs(hi: Hi) {

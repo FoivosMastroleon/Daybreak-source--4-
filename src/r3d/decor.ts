@@ -66,8 +66,6 @@ export function buildDecor(world: any, el?: (x: number, z: number) => number): T
     bag: new Batch(bagGeo(), new THREE.MeshPhysicalMaterial({ color: '#23242a', roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4 })),
     crate: new Batch(new THREE.BoxGeometry(0.45, 0.32, 0.38), M('#b8925a', { r: 0.85 })),
     box: new Batch(new THREE.BoxGeometry(0.5, 0.4, 0.45), M('#c8a878', { r: 0.95 })),
-    bollard: new Batch(new THREE.CylinderGeometry(0.055, 0.065, 0.62, 8), M('#5a5e66', { r: 0.4, m: 0.5 })),
-    bollardTop: new Batch(new THREE.SphereGeometry(0.065, 8, 6), M('#5a5e66', { r: 0.4, m: 0.5 }), false),
     can: new Batch(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 8), M('#ffffff', { r: 0.3, m: 0.7 }), false),
     paper: new Batch(new THREE.IcosahedronGeometry(0.07, 0), M('#f2f0ea', { r: 0.95 }), false),
     butt: new Batch(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 4), M('#f0e0c8'), false),
@@ -135,18 +133,10 @@ export function buildDecor(world: any, el?: (x: number, z: number) => number): T
         if (H(b.x, b.y, 26) < 0.45) B.dish.add(x0 + 0.9, Hb + 0.35, z0 + (b.h - f) * 0.4 * S_T + 0.6, { rx: -1.0 });
       }
     }
-    // ---- kerbside bollards, litter, stains, leaves ----
+    // ---- litter, stains, leaves ----
     const trees = def.objs.filter((o: any) => o.t === 'tree' || o.t === 'orange');
     for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) {
       const t = gch(x, y);
-      if ((t === 's' || t === 'p') && free(x, y) && !npcAt.has(x + ',' + y)) {
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          if (gch(x + dx, y + dy) !== 'r' || cross.has((x + dx) + ',' + (y + dy))) continue;
-          if ((x + y) % 2 || H(x, y, 30 + dx * 3 + dy) > 0.5) continue;
-          const bx = (x + 0.5 + dx * 0.42) * S_T, bz = (y + 0.5 + dy * 0.42) * S_T;
-          reg(bx, bz, 0.7); B.bollard.add(bx, 0.31, bz); B.bollardTop.add(bx, 0.62, bz);
-        }
-      }
       if ('sprd.,'.includes(t) && !world.solid[y * Wt + x]) {
         const r = H(x, y, 40);
         if (r < 0.1) { const n = 1 + Math.floor(H(x, y, 41) * 3); for (let k = 0; k < n; k++) { const lx = (x + H(x, y, 42 + k)) * S_T, lz = (y + H(x, y, 50 + k)) * S_T, w = H(x, y, 60 + k);

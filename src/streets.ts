@@ -62,12 +62,14 @@ export function addBusStops(maps: Record<string, MapDef>, sizeOf: SizeOf) {
     const W = m.w, H = m.h, solid = solidGrid(m, sizeOf);
     const g = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H ? 'X' : m.ground[y][x];
     const doors = m.blds.map(b => doorTile(b));
-    const free = (x: number, y: number) => x >= 1 && y >= 1 && x < W - 1 && y < H - 1 && !solid[y * W + x] && g(x, y) === 's';
+    let paved = false;
+    const free = (x: number, y: number) => x >= 1 && y >= 1 && x < W - 1 && y < H - 1 && !solid[y * W + x] && (g(x, y) === 's' || (paved && g(x, y) === 'p'));
     const nearThing = (x: number, y: number, r: number) => m.warps.some(w => Math.abs(w.x - x) + Math.abs(w.y - y) <= r) || doors.some(d => Math.abs(d.x - x) <= 1 && Math.abs(d.y - y) <= 2) || (m.ladders || []).some(l => Math.abs(l.x - x) + Math.abs(l.y - y) <= 2);
     const arrival = (x: number, y: number) => { for (const [ax, ay] of [[x - 1, y], [x + 2, y], [x, y - 1], [x + 1, y - 1], [x, y + 1]]) if (free(ax, ay) && !nearThing(ax, ay, 0)) return { ax, ay }; return null; };
     const have = m.objs.find(o => o.t === 'busstop');
     if (have) { solid[have.y * W + have.x] = 0; solid[have.y * W + have.x + 1] = 0; const a = arrival(have.x, have.y) || { ax: have.x - 1, ay: have.y }; (m as any).bus = { x: have.x, y: have.y, ...a } as BusStop; continue; }
     let best: BusStop | null = null, bs = 1e9;
+    for (const q of [false, true]) { if (best) break; paved = q;   // (the pavement first, then the paving stones of a square)
     for (let y = 1; y < H - 2; y++) for (let x = 1; x < W - 2; x++) {
       if (!free(x, y) || !free(x + 1, y)) continue;
       const south = g(x, y + 1) === 'r' && g(x + 1, y + 1) === 'r', north = g(x, y - 1) === 'r' && g(x + 1, y - 1) === 'r';
@@ -90,6 +92,7 @@ export function addBusStops(maps: Record<string, MapDef>, sizeOf: SizeOf) {
       if (!a) continue;
       const sc = Math.abs(x - W / 2) + Math.abs(y - H / 2) * 1.3;
       if (sc < bs) { bs = sc; best = { x, y, ...a, v: east ? 2 : 3, tall: 1 } as any; }
+    }
     }
     if (!best) continue;
     m.objs.push({ t: 'busstop', x: best.x, y: best.y, v: (best as any).v, ...((best as any).tall ? { w: 1, h: 2 } : {}) } as any);

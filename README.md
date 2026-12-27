@@ -2,6 +2,17 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v7.5: levels to 100, money, smoother fights, drivers, the police, wider streets
+
+- **Levels** (`src/levels.ts`, `src/data.ts`): up to 100. Rivals are picked around the player's level (`foeLevel`), groups are weaker one by one (`gangK`), the crew is never more than two levels behind. A skill point every 5 levels (Menu > Crew > Skills).
+- **Money**: gear with a level (`lvl` in `GEAR`), upgrades to +5, skins (slot `skin`: only the look, `SKINS3D` in `r3d/chars.ts`), training with Karl once a day, fines. Losing a fight costs a fifth of what you carry, $600 at most.
+- **Fights** (`src/brawl.ts`): the same body and the same walls as the street, smoothed movement, buffered buttons, exact facing.
+- **Cars** (`src/traffic.ts`, `src/law.ts`): about 60% of the cars. `dragged` = a driver pulled out (runs and calls the police, or fights), `hitCar` = you punch a car with somebody in it, `vehicleHit` = you get knocked down, `runOver` = you knock somebody down. Online all of this runs where the street runs.
+- **Police** (`src/law.ts`): crimes count by who saw them, `last` + `radius` = the search circle (minimap), stars go out faster outside it, `payFine` up to 3 stars, patrol cars from 3 stars even when you're on foot.
+- **Streets** (`src/widen.ts` `broaden`, `src/worldmap.ts` `filler`/`exitsOf`): one more tile of road where the pavement allows it, city blocks instead of grey edges on both maps, green gates between areas.
+- **Water**: nobody stands on it. Boats, pools and fountains are no longer things to jump on.
+- Tests: `test/online/co23.py` (cars, drivers, police and skins for host and friend), `balance.py`.
+
 ## v7.4: online apart, dropping things, the log file, a memory leak
 - **Online, each his own way** (`net/coop.ts`): walking out of an area takes only you. The host runs the people and traffic of the map he is on; a guest on another map runs that map himself (`alone`), with real people, traffic and police, and his punches are judged there. When the host comes to his map he switches back to the host's street (`split()`); when the host leaves, he builds it again and runs it. A guest in the middle of a mission keeps his own street until it's done. The save keeps each player's map (`players[id].map`). A passenger goes along when the driver changes area. Arriving somewhere doesn't start a mission somebody else is already doing (`othersJob()`). With three players, two guests on a map without the host each run their own copy of the street (they see each other, not the same passers-by).
 - **Drop things** (`src/drops.ts`, `r3d/drops3d.ts`): in the bag, Y (V on the keyboard) puts one of the selected thing on the ground (not key items, not what you wear). It shows as a small bag with an orange marker, and on the minimap. Anybody can pick it up (Pick up ...). Online the host keeps the list in the save and makes sure only one person gets it; alone it waits in your save.

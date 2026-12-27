@@ -1,12 +1,12 @@
 // Real-time street brawls, fought on the map itself (screen-locked like Streets of Rage).
 // Up to two players (P1 keyboard/controller, P2 second controller) or AI crew vs a gang.
 import { box, touchesBody } from './vehicles';
-import { circleRect } from './shapes';
+import { circleRect, BODY_R } from './shapes';
 import { sfx } from './sfx';
 import { T, LW, LH, Dir, DX, DY, Input, input, input2, clamp, pads } from './core';
 import { R, P, mkCanvas, oval, blit, ell } from './gfx';
 import { charSprite, Look } from './sprites';
-import { ARCH, LOOKS, ITEMS, WEAPONS, WeaponDef, Fighter, statOf, gearStats, effectiveness, makeFighter } from './data';
+import { ARCH, LOOKS, ITEMS, WEAPONS, WeaponDef, Fighter, statOf, gearStats, effectiveness, makeFighter, healOf, hitK, skill } from './data';
 import type { World, Ent } from './world';
 import { nearChair, putDown, tipNear, shove, CHAIR, CHAIR_HITS, Loose } from './loose';
 import { Hi, UI_C, panel, bar, pill, rrect, yBubble } from './ui';
@@ -57,16 +57,19 @@ export class Brawl {
   /** online: a friend's fighter was hit or helped up */
   onNet: ((b: Body, what: 'hit' | 'hurt' | 'up' | 'floor' | 'held' | 'thrown' | 'free') => void) | null = null;
   // ---------- setup ----------
+  /** each foe's share of health when they come in numbers (levels.ts) */
+  gang = 1;
   makeBody(f: Fighter, side: 'ally' | 'foe', x: number, y: number, ctl: Ctl, dir: Dir): Body {
     const a = ARCH[f.arch], g = gearStats(f);
     const look = f.look ? LOOKS[f.look] : a.look;
     const b: Body = {
       id: nextId++, side, f, look, name: f.name, arch: f.arch, x, y, vx: 0, vy: 0, dir,
-      max: Math.round(statOf(f, 'hp') * (side === 'foe' && a.boss ? a.boss : 1)), atk: statOf(f, 'atk') + g.atk, def: statOf(f, 'def') + g.def, spd: statOf(f, 'spd') + g.spd,
+      max: Math.round(statOf(f, 'hp') * (side === 'foe' ? a.boss || this.gang : 1)), atk: statOf(f, 'atk') + g.atk, def: statOf(f, 'def') + g.def, spd: statOf(f, 'spd') + g.spd,
       weapon: WEAPONS[g.weapon] || WEAPONS.fists, ai: a.ai || 'melee', effects: g.effects,
       state: 'idle', t: 0, dur: 0, combo: 0, comboT: 0, hit: new Set(), inv: 0, flash: 0, meter: 0, cd: 0.6 + Math.random() * 0.6, ctl, anim: 0,
       reviveT: 0, gone: false, aimX: 0, aimY: 0, tx: x, ty: y, think: 0,
     };
+    { const q = b as any; q.spdK = Math.max(1, b.spd); q.pace0 = 1 + (a.base.spd - 55) / 260 + g.raw * 0.01 + 0.03 * skill(f, 'feet'); }
     if (f.hp <= 0) f.hp = 1;
     if (side === 'foe') f.hp = b.max;
     this.bodies.push(b);
@@ -139,7 +142,7 @@ export class Brawl {
   untangle() {
     const me = this.bodies.find(b => b.side === 'ally' && b.ctl === 'p1' && !b.gone) || this.bodies.find(b => b.side === 'ally' && !b.gone); if (!me) return;
     let best: { n: number; i: number; j: number } | null = null; const total = this.tw * this.th, seen = new Uint8Array(total), here = this.field(me.x, me.y);
-    if (here.n < 60) {
+    if (here.n < 60 && !this.free_) {
       for (let j = 0; j < this.th; j++) for (let i = 0; i < this.tw; i++) { if (seen[j * this.tw + i] || !this.cellOk(i, j)) continue; const f = this.field(this.ax(i, j), this.ay(i, j)); for (let k = 0; k < total; k++) if (f.d[k] >= 0) seen[k] = 1; if (!best || f.n > best.n) best = { n: f.n, i, j }; }
       if (best && best.n > here.n * 1.5) { const f = this.field(this.ax(best.i, best.j), this.ay(best.i, best.j)); let bk = -1, bd = 1e9; for (let k = 0; k < total; k++) if (f.d[k] >= 0) { const i = k % this.tw, jj = (k - i) / this.tw, q = Math.hypot(this.ax(i, jj) - me.x, this.ay(i, jj) - me.y); if (q < bd) { bd = q; bk = k; } } if (bk >= 0) { const i = bk % this.tw, jj = (bk - i) / this.tw; this.put(me, this.ax(i, jj), this.ay(i, jj)); me.inv = Math.max(me.inv, 0.6); } }
     }
@@ -221,18 +224,22 @@ export class Brawl {
     for (const v of w.vehicles) if (v.kind === 'car' && touchesBody(v, px, py, 1)) return true;
     return false;
   }
-  free(x: number, y: number) {
-    if (x < this.bx0 + 5 || x > this.bx1 - 5 || y < this.by0 + 14 || y > this.by1 - 2) return false;
-    if (!this.room(x, y)) return false; const w = this.world, fy = y + (this.k3 < 1 ? -4.5 : 1), r = this.k3 < 1 ? 4.4 : 4.5;
-    for (const v of w.vehicles) if (touchesBody(v, x, fy, r)) return false;
-    for (const c of w.activeCars()) if (circleRect(x, fy, r, c.x, c.y, c.x + c.w, c.y + c.h)) return false;
-    for (const e of w.ents) if (!e.hidden && (e.px + 8 - x) ** 2 + (e.py + 8.5 - fy) ** 2 < 42) return false;
-    return true;
+  /** what a body standing here would be inside of: 1 = walls and props, 2 = cars, 4 = people, 8 = outside the area of the fight. The same body, shapes and sizes as on the street (walk.ts) */
+  bits(x: number, y: number): number {
+    const w = this.world; let b = x < this.bx0 + 5 || x > this.bx1 - 5 || y < this.by0 + 14 || y > this.by1 - 2 ? 8 : 0; if (!this.room(x, y)) b |= 1;
+    const fy = y + (this.k3 < 1 ? -4.5 : 1), r = this.k3 < 1 ? BODY_R : 4.5;
+    for (const v of w.vehicles) if (touchesBody(v, x, fy, r)) { b |= 2; break; }
+    if (!(b & 2)) for (const c of w.activeCars()) if (circleRect(x, fy, r, c.x, c.y, c.x + c.w, c.y + c.h)) { b |= 2; break; }
+    for (const e of w.ents) if (!e.hidden && !(e as any).seat && (e.px + 8 - x) ** 2 + (e.py + 8.5 - fy) ** 2 < 39) { b |= 4; break; }
+    return b;
   }
+  free(x: number, y: number) { return this.bits(x, y) === 0; }
   /** room for a whole body here, arms and all, next to walls, props and flower pots (b.y is 4.5px below the feet you see: that's where walls have to be checked) */
   room(x: number, y: number) {
-    const w = this.world, fy = y + (this.k3 < 1 ? -4.5 : 1); if (this.k3 >= 1) return !w.hits(x, fy, 4.5, false); if (w.bulky(x, fy, 6.6)) return false;
-    for (const d of w.decor) if ((d.x - x) ** 2 + (d.y - fy) ** 2 < (d.r + 3.6) ** 2) return false; return true;
+    const w = this.world, fy = y + (this.k3 < 1 ? -4.5 : 1); if (this.k3 >= 1) return !w.hits(x, fy, 4.5, false);
+    for (let v = Math.floor((fy - BODY_R) / T); v <= Math.floor((fy + BODY_R) / T); v++) for (let u = Math.floor((x - BODY_R) / T); u <= Math.floor((x + BODY_R) / T); u++) if ((u < 0 || v < 0 || u >= w.w || v >= w.h || w.full[v * w.w + u] || w.def.ground[v][u] === 'X') && circleRect(x, fy, BODY_R, u * T, v * T, u * T + T, v * T + T)) return false;
+    if (w.hitShapes(x, fy, BODY_R)) return false;
+    for (const d of w.decor) if ((d.x - x) ** 2 + (d.y - fy) ** 2 < (d.r + 1.6) ** 2) return false; return true;
   }
   /** move somebody without the picture jumping: what you see glides over (see ox, oy in the renderer) */
   put(b: Body, x: number, y: number) { const q = b as any, d = Math.hypot(x - b.x, y - b.y); if (d < 40) { q.ox = (q.ox || 0) + b.x - x; q.oy = (q.oy || 0) + b.y - y; } else { q.ox = q.oy = 0; } b.x = x; b.y = y; }
@@ -247,18 +254,33 @@ export class Brawl {
   }
   /** at the start (and whenever someone ends up inside a prop or outside the arena): put them back on free ground */
   settle() { for (const b of this.bodies) if (!b.gone && !this.free(b.x, b.y)) { const q = this.nearestFree(b.x, b.y); this.put(b, q.x, q.y); } this.ok = null; this.fields.clear(); this.untangle(); }
-  move(b: Body, dx: number, dy: number) {
-    if (!this.free(b.x, b.y)) {   // a car rolled up, somebody stepped in: out of it, a little each frame
-      const q = this.nearestFree(b.x, b.y), d = Math.hypot(q.x - b.x, q.y - b.y), k = Math.min(1, 2.2 / (d || 1)); if (d > 40 || !this.room(b.x, b.y)) this.put(b, q.x, q.y); else { b.x += (q.x - b.x) * k; b.y += (q.y - b.y) * k; } return; }
-    // in steps of at most 2.5px, so a hard knockback or a dodge can never jump over (or into) a wall, a fence or a car
-    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2.5)), sx = dx / n, sy = dy / n;
-    let bx = false, by = false;
+  /** move somebody, sliding along whatever he bumps into and slipping round corners, exactly like walking down the street */
+  move(b: Body, dx: number, dy: number, held = false) {
+    let cur = this.bits(b.x, b.y);
+    if (cur & 3) {   // a car rolled up, a throw ended in a corner: out of it, gently, without taking the controls away
+      const q = this.nearestFree(b.x, b.y), d = Math.hypot(q.x - b.x, q.y - b.y); if (d > 40) { this.put(b, q.x, q.y); return; } const k = Math.min(1, 1.6 / (d || 1)); b.x += (q.x - b.x) * k; b.y += (q.y - b.y) * k; cur = this.bits(b.x, b.y);
+    }
+    const len0 = Math.hypot(dx, dy); if (len0 < 1e-4) return; const n = Math.max(1, Math.ceil(len0 / 1.6)), len = len0 / n, ux = dx / len0, uy = dy / len0, mx = Math.abs(ux) > 0.25, my = Math.abs(uy) > 0.25, ok = (x: number, y: number) => !(this.bits(x, y) & ~(cur & ~1));
     for (let i = 0; i < n; i++) {
-      if (sx && !bx) { if (this.free(b.x + sx, b.y)) b.x += sx; else { bx = true; b.vx = 0; } }
-      if (sy && !by) { if (this.free(b.x, b.y + sy)) b.y += sy; else { by = true; b.vy = 0; } }
-      if ((bx || !sx) && (by || !sy)) break;
+      const X = b.x + ux * len, Y = b.y + uy * len, sx = Math.sign(ux) * len * 0.92, sy = Math.sign(uy) * len * 0.92;
+      if (ok(X, Y)) { b.x = X; b.y = Y; }
+      else if (mx && my && ok(b.x + sx, b.y)) { b.x += sx; b.vy *= 0.5; }
+      else if (mx && my && ok(b.x, b.y + sy)) { b.y += sy; b.vx *= 0.5; }
+      else {
+        let best = 0; if (held && !(mx && my)) for (let q = 1; q <= 7 && !best; q++) for (const s of [1, -1]) { const ax = mx ? Math.sign(ux) * 2 : s * q, ay = mx ? s * q : Math.sign(uy) * 2; if (ok(b.x + ax, b.y + ay) && ok(b.x + (mx ? 0 : s * 0.8), b.y + (mx ? s * 0.8 : 0))) { best = s; break; } }
+        if (!best) { b.vx = b.vy = 0; const q = b as any; q.mx = q.my = 0; break; } if (mx) b.y += best * Math.min(len * 0.8, 1); else b.x += best * Math.min(len * 0.8, 1);
+      }
     }
   }
+  /** walk: up to speed and to a stop the way he does on the street (wx, wy = the speed he wants, px a second) */
+  go(b: Body, wx: number, wy: number, dt: number) {
+    const q = b as any, held = !!(wx || wy), k = 1 - Math.exp(-dt * (held ? (b.ctl === 'ai' ? 10 : 18) : 24)); q.mx = (q.mx || 0) + (wx - (q.mx || 0)) * k; q.my = (q.my || 0) + (wy - (q.my || 0)) * k;
+    if (!held && Math.hypot(q.mx, q.my) < 5) { q.mx = q.my = 0; return; } this.move(b, q.mx * dt, q.my * dt, held);
+  }
+  /** quick or slow on his feet: who he is, what he's wearing, his skills. Never his level: at level 100 you still run like a person */
+  pace(b: Body) { const q = b as any; return Math.max(0.8, Math.min(1.45, q.pace0 * (b.spd / Math.max(1, q.spdK)))); }
+  /** which way he looks, as a vector */
+  look(b: Body): [number, number] { const a = (b as any).ang; if (a !== undefined) { const c = Math.cos(a), s = Math.sin(a); if (c * DX[b.dir] + s * DY[b.dir] > 0.5) return [c, s]; } return [DX[b.dir], DY[b.dir]]; }
 
   // ---------- combat helpers ----------
   alive(side: 'ally' | 'foe') { return this.bodies.filter(b => b.side === side && b.state !== 'down' && !b.gone); }
@@ -268,7 +290,7 @@ export class Brawl {
     return best;
   }
   faceTo(b: Body, x: number, y: number) {
-    const dx = x - b.x, dy = y - b.y;
+    const dx = x - b.x, dy = y - b.y; if (dx || dy) (b as any).ang = Math.atan2(dy, dx);
     b.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
   }
   startAttack(b: Body) {
@@ -289,21 +311,25 @@ export class Brawl {
     const eff = effectiveness(ARCH[att.arch].type, ARCH[def.arch].type);
     const mult = eff > 1 ? 1.25 : eff < 1 ? 0.8 : 1;
     const crit = Math.random() < (att.effects.has('crit') ? 0.18 : 0.06); if (def.effects.has('tough')) base *= 0.85;
-    const lv = 1 + att.f.level * 0.05;
-    let dmg = Math.max(1, Math.round(base * lv * (att.atk / (att.atk + def.def)) * 2 * mult * (crit ? 1.5 : 1) * (0.85 + Math.random() * 0.3)));
+    // online: a friend many levels above or below fights as if he were close to the level of this fight, so it is fair for everybody
+    const near = (l: number, o: number) => Math.max(o - 2, Math.min(o + 2, l)), aL = att.net ? near(att.f.level, def.f.level) : att.f.level, dL = def.net ? near(def.f.level, att.f.level) : def.f.level;
+    const lv = hitK(aL) * (2.1 * def.f.level + 10) / (2.1 * dL + 10) * (att.side === 'ally' ? 1 + 0.04 * skill(att.f, 'power') : 1), atkS = att.atk * (1.1 * aL + 5) / (1.1 * att.f.level + 5), defS = def.def * (1.1 * dL + 5) / (1.1 * def.f.level + 5);
+    let dmg = Math.max(1, Math.round(base * lv * (atkS / (atkS + defS)) * 2 * mult * (crit ? 1.5 : 1) * (0.85 + Math.random() * 0.3)));
     if ((def as any).open > 0) dmg = Math.round(dmg * 1.9);
+    if (this.heavy(att)) dmg = Math.max(1, Math.round(dmg * 0.72));   // a boss has the health of three: he doesn't need the fists of three
     def.f.hp = Math.max(0, def.f.hp - dmg);
     if (def.effects.has('thorns') && att.f.hp > 1) { const back = Math.min(att.f.hp - 1, Math.max(1, Math.round(dmg * 0.2))); att.f.hp -= back; this.floaters.push({ x: att.x, y: att.y - 26, text: String(back), color: '#c8d0dc', t: 0.6 }); }
     if (att.effects.has('vamp') && att.f.hp < att.max) att.f.hp = Math.min(att.max, att.f.hp + Math.max(1, Math.round(dmg * 0.12)));
     def.flash = 0.15; def.inv = 0.14; sfx.play('hit');
     const ang = Math.atan2(def.y - fromY, def.x - fromX);
     def.vx = Math.cos(ang) * 55 * kb; def.vy = Math.sin(ang) * 55 * kb;
-    att.meter = Math.min(100, att.meter + (att.effects.has('meter') ? 16 : 8)); def.meter = Math.min(100, def.meter + 5);
+    att.meter = Math.min(100, att.meter + (att.effects.has('meter') ? 16 : 8) * (1 + 0.15 * skill(att.f, 'show'))); def.meter = Math.min(100, def.meter + 5);
     this.floaters.push({ x: def.x, y: def.y - 22, text: String(dmg) + (crit ? '!' : ''), color: def.side === 'foe' ? (crit ? '#ffd23a' : '#ffffff') : '#ff7a6a', t: 0.7 });
     this.shake = Math.max(this.shake, crit || kb > 1.5 ? 0.18 : 0.08);
     if (def.f.hp <= 0) { this.letGo(def); def.state = 'down'; def.t = 0; def.vx *= 1.6; def.vy *= 1.6; (def as any).lay = this.world.layAngle(def.x, def.y - 4.5, ang + Math.PI); }
     else if (knock && !this.heavy(def)) { this.letGo(def); def.state = 'floor'; def.t = 0; def.dur = 1.05; def.inv = 1.15; }   // on the ground, then back up
     else if (this.heavy(def)) { const q = def as any, busy = ['windup', 'attack', 'special', 'aim'].includes(def.state); def.vx *= 0.3; def.vy *= 0.3; q.poise = (q.poise || 0) + kb; if (q.poise >= (busy ? 4.5 : 2.6)) { q.poise = 0; def.state = 'hurt'; def.t = 0; def.dur = 0.3; q.rage = 1; def.cd = 0; } }   // a boss doesn't flinch at every punch: it takes a few, then he staggers once and comes back angry
+    else if (def.side === 'foe' && ((def as any).took = this.t - ((def as any).tookT || -9) < 0.9 ? ((def as any).took || 0) + 1 : 1, (def as any).tookT = this.t, (def as any).took > 3) && kb < 1.6) { (def as any).took = 0; def.inv = 0.3; def.cd = 0; def.vx *= 0.4; def.vy *= 0.4; }   // nobody lets himself be hit forever: after three in a row he shrugs one off and swings back
     else if (def.state !== 'attack' || kb > 1.3) { def.state = 'hurt'; def.t = 0; def.dur = 0.22 + 0.06 * kb; }
     if ((def as any).chair && ['hurt', 'floor', 'down'].includes(def.state)) this.dropChair(def, true);
     if (knock || kb > 1.5 || def.state === 'down') tipNear(this.world, def.x, def.y - 4.5, 9, fromX, fromY - 4.5);
@@ -353,13 +379,14 @@ export class Brawl {
       if (b.state === 'enter') { const tg = this.nearest(b, 'ally'); if (tg) this.faceTo(b, tg.x, tg.y); if (b.t >= 0.45) b.state = 'idle'; continue; }
       if (b.state === 'attack') {
         const k = b.t / b.dur;
-        if (k > 0.3 && k < 0.75) this.meleeHits(b);
+            if (k > 0.3 && k < 0.75) this.meleeHits(b);
+        if (k > 0.55 && (b as any).bufB > 0 && b.cd <= 0) { b.state = 'idle'; continue; }   // a dodge gets you out of the end of a swing
         if (b.t >= b.dur) { b.state = 'idle'; b.comboT = 0.32; if (b.side === 'foe') b.cd = ((b.ai === 'melee' ? 0.9 : 1.2) + Math.random() * 0.8) * (this.heavy(b) ? 0.6 : 1); }
         this.physics(b, dt); continue;
       }
       if (b.state === 'special') {
         if (b.t > 0.15 && b.t < 0.45) for (const o of this.bodies) if (o.side !== b.side && !b.hit.has(o.id) && Math.hypot(o.x - b.x, o.y - b.y) < 30 * this.k3) { b.hit.add(o.id); this.damage(b, o, b.weapon.dmg * 2.2 + 6, 2.2, b.x, b.y); }
-        b.dir = (['down', 'left', 'up', 'right'] as Dir[])[Math.floor(b.t * 16) % 4];
+        b.dir = (['down', 'left', 'up', 'right'] as Dir[])[Math.floor(b.t * 16) % 4]; (b as any).ang = undefined;
         if (b.t >= 0.55) b.state = 'idle';
         continue;
       }
@@ -392,7 +419,7 @@ export class Brawl {
         if (st.ax === undefined || Math.hypot(b.x - st.ax, b.y - (st.ay ?? b.y)) > 8 || b.state !== 'walk') { st.ax = b.x; st.ay = b.y; b.reviveT = 0; }
         else b.reviveT += dt;
         void px; void py;
-        if (b.reviveT > 3.5) { const sp = this.spawnPoint(); b.x = sp.x; b.y = sp.y; st.ax = sp.x; st.ay = sp.y; b.reviveT = 0; b.state = 'enter'; b.t = 0; }
+        if (b.reviveT > (this.free_ ? 7 : 3.5) && !((b as any).orbT > 0 && b.cd > 0)) { const sp = this.spawnPoint(); b.x = sp.x; b.y = sp.y; st.ax = sp.x; st.ay = sp.y; b.reviveT = 0; b.state = 'enter'; b.t = 0; }
       }
       else this.playerControl(b, b.ctl === 'p1' ? input : input2, dt);
       this.physics(b, dt);
@@ -425,7 +452,7 @@ export class Brawl {
   }
   /** a hit lands only if the target is in front, within the weapon's reach (fist, blade or swing) and roughly in line */
   meleeHits(b: Body) {
-    const far = b.ctl === 'net' ? 2 : 0, r = this.rch(b) + far, fx = DX[b.dir], fy = DY[b.dir], t3 = this.k3 < 1;
+    const far = b.ctl === 'net' ? 2 : 0, r = this.rch(b) + far, [fx, fy] = this.look(b), t3 = this.k3 < 1;
     const swing = b.weapon.kind === 'club' || b.weapon.kind === 'chain' || b.weapon.kind === 'bottle' || b.weapon.kind === 'chair', chair = b.weapon.kind === 'chair'; let landed = 0;
     const maxF = r + (t3 ? 0.5 : 5), maxL = (t3 ? 5.5 : 10) * (swing ? 1.35 : 1);
     for (const o of this.bodies) {
@@ -433,26 +460,27 @@ export class Brawl {
       const dx = o.x - b.x, dy = o.y - b.y, fwd = dx * fx + dy * fy, lat = Math.abs(dx * fy - dy * fx);
       // somebody close on the diagonal counts too: otherwise two people standing still can miss each other forever
       // 2D sprites are chunky, so the flat fallback keeps its original, more generous box
-      const cx = b.x + fx * r * 0.65, cy = b.y + fy * r * 0.65, hw = (fy === 0 ? r * 0.6 : r * 0.7) + 5, hh = (fx === 0 ? r * 0.6 : 10) + 7;
+      const cx = b.x + fx * r * 0.65, cy = b.y + fy * r * 0.65, hw = (DY[b.dir] === 0 ? r * 0.6 : r * 0.7) + 5, hh = (DX[b.dir] === 0 ? r * 0.6 : 10) + 7;
       const inBox = t3 ? (fwd > -2 && fwd < maxF && lat < maxL || fwd > 0 && lat <= fwd * 1.05 && Math.hypot(dx, dy) < maxF) : (Math.abs(o.x - cx) < hw && Math.abs(o.y - cy) < hh);
       if (inBox) {
         b.hit.add(o.id);
         const fin = b.combo === 3;
         this.damage(b, o, b.weapon.dmg * (fin ? 1.4 : 1), b.weapon.kb * (fin ? 2.2 : 1), b.x, b.y, chair); landed++;
+        if (b.weapon.stun && Math.random() < b.weapon.stun && o.f.hp > 0 && !this.heavy(o) && o.ctl !== 'net') { o.state = 'hurt'; o.t = 0; o.dur = 0.9; o.vx = o.vy = 0; o.flash = 0.3; this.floaters.push({ x: o.x, y: o.y - 30, text: 'SHOCKED', color: '#8ad8ff', t: 0.8 }); }
       }
     }
     if (chair && landed) this.wearChair(b);
   }
   playerControl(b: Body, inp: Input, dt: number) {
     const v = inp.vec();
-    const sprint = this.free_ && b.cd < 0.25 && (inp.isHeld('b') || inp.isHeld('run')), sp = (62 + b.spd * 0.9) * (sprint ? 1.35 : 1);
+    const q0 = b as any, sprint = inp.isHeld('b') || inp.isHeld('run'), sp = T * (sprint ? 5.4 : 3.7) * this.pace(b), early = q0.bufA > 0, earlyB = q0.bufB > 0; q0.bufA = q0.bufB = 0;   // the same walk and run as on the street; a button pressed a moment too early still counts
     if ((b.jumpT || 0) > 0.06 && (inp.hit('a') || inp.hit('x'))) { { const lk = (b as any).lock as Body | null; this.jumpKick(b, lk ? { x: lk.x - b.x, y: lk.y - b.y } : v.x || v.y ? v : { x: DX[b.dir], y: DY[b.dir] }); } return; }   // in the air, a punch becomes a flying kick
     if (inp.hit('grab') || inp.hit('emote')) { if (v.x || v.y) this.faceVec(b, v); this.grab(b); return; }
-    if (inp.hit('a')) { this.aimAt(b, v); this.startAttack(b); return; }
+    if (inp.hit('a') || early) { this.aimAt(b, v); this.startAttack(b); return; }
     if (inp.hit('jump') && !(b.jumpT && b.jumpT > 0)) { b.jumpT = 0.5; b.inv = Math.max(b.inv, 0.42); sfx.play('jump'); }
-    if (inp.hit('b') && b.cd <= 0) {
+    if ((inp.hit('b') || earlyB) && b.cd <= 0) {
       const d = (v.x || v.y) ? v : { x: DX[b.dir], y: DY[b.dir] }; const n = Math.hypot(d.x, d.y) || 1;
-      b.state = 'dodge'; b.t = 0; b.dur = 0.42; b.vx = d.x / n * 140; b.vy = d.y / n * 140; b.inv = b.effects.has('dodge') ? 0.45 : 0.32; b.cd = 0.55; if (v.x || v.y) this.faceVec(b, v); sfx.play('jump'); return;
+      b.state = 'dodge'; b.t = 0; b.dur = 0.42; b.vx = d.x / n * 140; b.vy = d.y / n * 140; b.inv = (b.effects.has('dodge') ? 0.45 : 0.32) + 0.02 * skill(b.f, 'feet'); b.cd = 0.55; if (v.x || v.y) this.faceVec(b, v); sfx.play('jump'); return;
     }
     if (b.ctl === 'p1' && (inp.hit('inv') || inp.hit('map'))) this.glass(b);
     if (inp.hit('x') && b.meter < 100) { this.aimAt(b, v); this.startAttack(b); return; }   // C hits, like in the street, until the special is ready
@@ -460,10 +488,10 @@ export class Brawl {
     if (inp.hit('y')) { if (this.reserve && b.ctl === 'p1') this.call(b); else this.eat(b); }
     if (v.x || v.y) {
       const n = Math.hypot(v.x, v.y);
-      this.move(b, v.x / n * sp * dt, v.y / n * sp * dt);
-      const d = inp.dir(); if (d) b.dir = d; (b as any).ang = Math.atan2(v.y, v.x); const lk = (b as any).lock as Body | null; if (lk) { this.faceTo(b, lk.x, lk.y); (b as any).ang = Math.atan2(lk.y - b.y, lk.x - b.x); }   // locked on: walk any way, keep facing him
+      this.go(b, v.x / n * sp, v.y / n * sp, dt);
+      this.faceVec(b, v); const lk = (b as any).lock as Body | null; if (lk) { this.faceTo(b, lk.x, lk.y); (b as any).ang = Math.atan2(lk.y - b.y, lk.x - b.x); }   // locked on: walk any way, keep facing him
       b.state = 'walk'; (b as any).fast = sprint;
-    } else b.state = 'idle';
+    } else { this.go(b, 0, 0, dt); b.state = 'idle'; }
   }
   // ---------------------------------------------------------------- flying kicks, grabs and throws
   /** a jump kick: off the ground, one leg out, whoever it meets ends up on the floor */
@@ -561,10 +589,16 @@ export class Brawl {
   }
   // ---------------------------------------------------------------- lock-on (right stick click, R): face one enemy; the right stick (or Q / E) picks another
   /** an attack goes where the stick points, or at the one you're locked on */
-  aimAt(b: Body, v: { x: number; y: number }) { const lk = (b as any).lock as Body | null; if (lk) this.faceTo(b, lk.x, lk.y); else if (v.x || v.y) this.faceVec(b, v); }
+  aimAt(b: Body, v: { x: number; y: number }) {
+    const lk = (b as any).lock as Body | null, held = !!(v.x || v.y), k = this.k3; if (held && !lk) this.faceVec(b, v); let to = lk;
+    if (!to) { const a = (() => { const [c, s] = this.look(b); return Math.atan2(s, c); })(); let bs = 1e9; for (const o of this.bodies) if (o.side !== b.side && !o.gone && o.state !== 'down') { const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy), da = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - a), Math.cos(Math.atan2(dy, dx) - a))); if (d > 52 * k || da > (held ? 0.9 : d < 26 * k ? 2.4 : 1.2)) continue; const sc = d + da * 14; if (sc < bs) { bs = sc; to = o; } } }
+    if (!to) return; this.faceTo(b, to.x, to.y);   // the punch goes to the one you mean, with a short step in if he's just out of reach
+    const d = Math.hypot(to.x - b.x, to.y - b.y), gap = Math.min(15, d - this.rch(b) + 2.5); if (gap > 0 && b.ctl !== 'net') { b.vx = (to.x - b.x) / d * gap * 10; b.vy = (to.y - b.y) / d * gap * 10; }
+  }
   private lockable(o: Body) { return o.side === 'foe' && !o.gone && o.state !== 'down'; }
   locking(b: Body, inp: Input) {
-    const q = b as any; let lk = q.lock as Body | null;
+    const q = b as any; if (b.state !== 'idle' && b.state !== 'walk') { q.mx = q.my = 0; if (b.state !== 'held' && b.state !== 'grab') { if (inp.hit('a') || (inp.hit('x') && b.meter < 100)) q.bufA = 0.3; if (inp.hit('b')) q.bufB = 0.3; } } q.bufA = Math.max(0, (q.bufA || 0) - 1 / 60); q.bufB = Math.max(0, (q.bufB || 0) - 1 / 60);
+    let lk = q.lock as Body | null;
     if (lk && !this.lockable(lk)) { lk = q.lock = this.nearestFoe(b, null); }
     if (inp.hit('lock')) { if (lk) { q.lock = null; return; } lk = q.lock = this.nearestFoe(b, null); if (lk) sfx.play('tick'); return; }
     if (!lk) return;
@@ -579,7 +613,7 @@ export class Brawl {
     let best: Body | null = null, bs = 1e9; for (const o of this.bodies) { if (o === cur || !this.lockable(o)) continue; const oa = Math.atan2(o.y - b.y, o.x - b.x), da = Math.abs(Math.atan2(Math.sin(oa - a), Math.cos(oa - a))); if (da > 1.3) continue; const s = da * 60 + Math.hypot(o.x - b.x, o.y - b.y) * 0.3; if (s < bs) { bs = s; best = o; } }
     return best;
   }
-  faceVec(b: Body, v: { x: number; y: number }) { b.dir = Math.abs(v.x) >= Math.abs(v.y) ? (v.x > 0 ? 'right' : 'left') : (v.y > 0 ? 'down' : 'up'); }
+  faceVec(b: Body, v: { x: number; y: number }) { (b as any).ang = Math.atan2(v.y, v.x); b.dir = Math.abs(v.x) >= Math.abs(v.y) ? (v.x > 0 ? 'right' : 'left') : (v.y > 0 ? 'down' : 'up'); }
   /** a crystal from the other side, smashed on the ground: everybody close loses their guard. Bosses too: that's what it's for */
   glass(b: Body) {
     const id = ['moonglass', 'dreamglass'].find(k => (this.bag[k] || 0) > 0); if (!id) { this.floaters.push({ x: b.x, y: b.y - 24, text: 'NO CRYSTALS', color: '#ff7a6a', t: 0.8 }); return; }
@@ -589,11 +623,11 @@ export class Brawl {
   }
   eat(b: Body) {
     const food = Object.keys(this.bag).filter(k => (this.bag[k] || 0) > 0 && ITEMS[k]?.heal && ITEMS[k].brawl !== false && !ITEMS[k].party).sort((a, c) => ITEMS[a].heal! - ITEMS[c].heal!);
-    const miss = b.max - b.f.hp, id = food.find(k => ITEMS[k].heal! >= miss) || food[food.length - 1];
+    const miss = b.max - b.f.hp, id = food.find(k => healOf(k, b.max) >= miss) || food[food.length - 1];
     if (!id) { this.floaters.push({ x: b.x, y: b.y - 24, text: 'NO FOOD', color: '#ff7a6a', t: 0.8 }); return; }
     if (b.f.hp >= b.max) return;
     this.bag[id]--; this.onEat(id);
-    const h = ITEMS[id].heal!; b.f.hp = Math.min(b.max, b.f.hp + h);
+    const h = healOf(id, b.max); b.f.hp = Math.min(b.max, b.f.hp + h);
     this.floaters.push({ x: b.x, y: b.y - 24, text: '+' + h, color: '#7aff7a', t: 0.9 });
   }
   /** Y: the crew member runs in from the side */
@@ -608,7 +642,7 @@ export class Brawl {
     const tg = this.nearest(b, enemySide);
     if (!tg) { b.state = 'idle'; return tokens; }
     const dx = tg.x - b.x, dy = tg.y - b.y, d = Math.hypot(dx, dy) || 1;
-    const sp = (b.side === 'ally' ? 58 : 40) + b.spd * 0.6;
+    const far = d > 46, sp = T * (far ? (b.side === 'ally' ? 5.2 : 4.7) : b.side === 'ally' ? 3.9 : 3.3) * this.pace(b); (b as any).fast = far;
     b.think -= dt;
     // the tough ones grab a chair when one is close
     if (b.side === 'foe' && b.ai === 'melee' && !(b as any).chair && !this.heavy(b) && b.state !== 'windup' && Math.random() < dt * 4 && ARCH[b.arch].type !== 'BRAINS' && this.pickChair(b)) return tokens;
@@ -627,17 +661,20 @@ export class Brawl {
       // from a few steps away, now and then: a running jump kick
       const near = t3 ? [15, 36] : [24, 54]; if (b.side === 'foe' && b.cd <= 0 && tokens > 0 && b.think <= 0 && d > near[0] && d < near[1] && Math.abs(dy) < d * 0.7) { b.think = 0.8 + Math.random() * 0.7; if (Math.random() < (this.heavy(b) ? 0.12 : 0.35)) { tokens--; this.faceTo(b, tg.x, tg.y); b.state = 'windup'; b.t = 0; b.dur = 0.3; (b as any).next = 'jkick'; return tokens; } }
       if (ed > (t3 ? 1 : 3) && !(inRange && b.cd > 0)) {   // (stopping earlier than that is stopping just out of reach, and then nobody ever hits anybody)
-        const wait = b.side === 'foe' && b.cd > 0 && d < 40; // hang back while on cooldown
-        let st = wait ? { x: -dx / d * 0.4, y: -dy / d * 0.4 } : this.steer(b, this.free(wantX, wantY) ? wantX : tg.x, this.free(wantX, wantY) ? wantY : tg.y);
-        st = this.unstick(b, st, dt);
-        this.move(b, st.x * sp * dt, st.y * sp * dt); this.faceTo(b, tg.x, tg.y); b.state = 'walk';
-      } else { b.state = 'idle'; this.faceTo(b, tg.x, tg.y); }
+        const u = b as any, wait = b.side === 'foe' && b.cd > 0 && d < 42 * (t3 ? 0.8 : 1);
+        let st: { x: number; y: number };
+        if (wait) {   // waiting for his moment: he keeps his distance and walks round you, instead of stepping back and forth
+          if ((u.orbT = (u.orbT || 0) - dt) <= 0) { u.orbT = 1 + Math.random() * 1.6; u.orb = Math.random() < 0.5 ? 1 : -1; } const out = d < 17 ? -0.7 : d > 25 ? 0.5 : 0; st = { x: dx / d * out - dy / d * u.orb * 0.42, y: dy / d * out + dx / d * u.orb * 0.42 };
+          if (!this.free(b.x + st.x * 7, b.y + st.y * 7)) { u.orb = -u.orb; u.orbT = 0.8; st = { x: 0, y: 0 }; }
+        } else st = this.unstick(b, this.steer(b, this.free(wantX, wantY) ? wantX : tg.x, this.free(wantX, wantY) ? wantY : tg.y), dt);
+        this.go(b, st.x * sp, st.y * sp, dt); if (far && !wait) this.faceVec(b, { x: u.mx || dx, y: u.my || dy }); else this.faceTo(b, tg.x, tg.y); b.state = Math.hypot(u.mx, u.my) > 6 ? 'walk' : 'idle';
+      } else { this.go(b, 0, 0, dt); b.state = 'idle'; this.faceTo(b, tg.x, tg.y); }
       if (b.side === 'ally' && b.f.hp < b.max * 0.3 && b.think <= 0) { this.eat(b); b.think = 4; }
     } else {
       const want = b.ai === 'gun' ? 95 : 70;
-      if (d < want - 15) { this.move(b, -dx / d * sp * dt, -dy / d * sp * dt); b.state = 'walk'; }
-      else if (d > want + 20 || !this.clearLine(b.x, b.y - 8, tg.x, tg.y - 8)) { const st = this.unstick(b, this.steer(b, tg.x, tg.y), dt); this.move(b, st.x * sp * dt, st.y * sp * dt); b.state = 'walk'; }
-      else b.state = 'idle';
+      if (d < want - 15) { this.go(b, -dx / d * sp, -dy / d * sp, dt); b.state = 'walk'; }
+      else if (d > want + 20 || !this.clearLine(b.x, b.y - 8, tg.x, tg.y - 8)) { const st = this.unstick(b, this.steer(b, tg.x, tg.y), dt); this.go(b, st.x * sp, st.y * sp, dt); b.state = 'walk'; }
+      else { this.go(b, 0, 0, dt); b.state = 'idle'; }
       this.faceTo(b, tg.x, tg.y);
       if (b.cd <= 0 && tokens > 0 && this.clearLine(b.x, b.y - 8, tg.x, tg.y - 8)) {
         tokens--;
@@ -834,3 +871,5 @@ function lying(look: Look) {
   return c;
 }
 export { makeFighter, clamp };
+
+(window as any).__Brawl = Brawl;

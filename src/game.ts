@@ -1,7 +1,8 @@
 // Game controller: scenes, player control, script API, day/night, saving.
 import { disk, desk } from './disk';
 import { sfx } from './sfx';
-import { walk, jump, roll, trail, unstick, facing, turn, plan } from './walk';
+import { walk, jump, roll, trail, unstick, facing, turn, plan, inside, glide } from './walk';
+import { circleRect } from './shapes';
 import { punch, streetTick, scatter } from './punch';
 import { looseOf, resetLoose, nearChair, putDown, looseTick, CHAIR, CHAIR_HITS, tipNear, Loose } from './loose';
 import { WorldMap, PLACES, Pin } from './worldmap';
@@ -15,7 +16,7 @@ import { World, Ent, makeEnt, PERCH } from './world';
 import { Traffic } from './traffic';
 import { RespectView, RANKS, rank, cost, lose, respectTick } from './respect';
 import { buildXaravgi, buildInteriors, buildPanorama, buildKormaz, buildPetarSt, buildPetarHome, MapDef, NpcDef } from './maps';
-import { LOOKS, ARCH, ITEMS, MOVES, GEAR, WEAPONS, Fighter, Slot, makeFighter, statOf, xpFor, gearStats , SLOT_OF } from './data';
+import { LOOKS, ARCH, ITEMS, MOVES, GEAR, WEAPONS, Fighter, Slot, makeFighter, statOf, xpFor, xpNeed, healOf, SKILLS, SKILL_MAX, SLOTS, UPGRADES, SkillId, skill, skillPoints, gearStats, SLOT_OF } from './data';
 import { UI, Hi, yBubble, UI_C, panel, pill, bar, starShape, rrect, wrapW, fontOf } from './ui';
 import { PauseView, Tab } from './pause';
 import { update as emotes, tickCrowd, render as emoteWheel } from './emotes';
@@ -24,8 +25,9 @@ export type BattleResult = 'win' | 'lose' | 'run';
 import { SCRIPTS, HOOKS } from './story';
 import { Vehicle, box, overlap, maxSpeed, label, angleWrap, dir4, stepAI, tc, outline, insideVeh, dims, touchesBody } from './vehicles';
 import { questTarget, objectiveNow, Target } from './story2';
-import { Law, tryCarjack, carInReach, spawnPeds } from './law';
+import { Law, tryCarjack, carInReach, spawnPeds, runOver, payFine, fightHeat } from './law';
 import { InvView, Entry } from './inventory';
+import { crewLevel, fixXp, foeLevel, gangK, levelUp, syncCrew } from './levels';
 import { nearDrop, takeDrop, nameOf as dropName } from './drops';
 import { playIntro, cineUpdate, cineCamera, cineWorldFx, cineUI, Cine } from './intro';
 
@@ -44,7 +46,7 @@ import { drawHud } from './hud';
 import type { Coop } from './net/coop';
 import { Campaign, SOLO, fromFlat, saveView } from './net/campaign';
 import { findMission, missionIntro } from './missions';
-import { widenMaps, RM, tidyStreets } from './widen';
+import { widenMaps, RM, tidyStreets, broaden } from './widen';
 import { addBarriers, addBusStops, stashSigns, placeSigns, addLamps } from './streets';
 import { addRoofs, clearEntrances, lootNow } from './roofs';
 import { PeopleView, meet } from './people';
@@ -237,12 +239,12 @@ export class Game {
   /** somebody in these clothes: `face` = which of the co-op characters (0 = Mars), `beast` = the shape he's in */
   dress(g: Record<string, any>, face = 0, beast = '') {
     if (beast) { let b = this.lookCache.get(beast); if (!b) { b = { beast, kind: 'dog', skin: '#000', hair: '#000', style: 'short', shirt: '#000', pants: '#000', shoes: '#000', gearKey: 'beast' + beast }; this.lookCache.set(beast, b); } return b; }
-    const key = (g.outfit || '') + '|' + (g.acc || '') + '|' + (g.shoes || '') + '|' + (g.eyes || '') + '|' + (g.face || '') + (face ? '|' + face : '');
+    const key = (g.outfit || '') + '|' + (g.acc || '') + '|' + (g.shoes || '') + '|' + (g.eyes || '') + '|' + (g.face || '') + '|' + (g.skin || '') + (face ? '|' + face : '');
     let lk = this.lookCache.get(key);
     if (!lk) {
       const col: Record<string, [string, string]> = { hoodie: ['#1e1e24', '#1e1e24'], tracksuit: ['#2a4aa8', '#2a4aa8'], leather: ['#2a1c16', '#1e1e24'], tiedye: ['#c84ad8', '#3ad0c0'], crewhood: ['#8a1a1a', '#8a1a1a'], cghood: ['#5a1a2a', '#5a1a2a'], puffer: ['#e8622a', '#e8622a'], bomber: ['#1f4a3a', '#e0a030'], jersey: ['#f4f2ea', '#1a5a3a'], hivis: ['#d8f03a', '#1e1e24'], raincoat: ['#f2b81a', '#f2b81a'], suit: ['#23262e', '#23262e'], robe: ['#8aa0b8', '#8aa0b8'], mail: ['#9aa2ae', '#9aa2ae'], varsity: ['#7a1a2a', '#efe6d2'], helmet: ['#1e1e24', '#1e1e24'] };
       const c = col[g.outfit || ''] || ['#1e1e24', '#1e1e24'];
-      lk = { ...LOOKS.player, shirt: c[0], hood: c[1], cast: 'marmito', face, outfit: g.outfit || '', acc: g.acc || '', eyes: g.eyes || '', fitem: g.face || '', gshoes: g.shoes || '', gearKey: key };
+      lk = { ...LOOKS.player, shirt: c[0], hood: c[1], cast: 'marmito', face, skinId: g.skin || '', outfit: g.outfit || '', acc: g.acc || '', eyes: g.eyes || '', fitem: g.face || '', gshoes: g.shoes || '', gearKey: key };
       this.lookCache.set(key, lk);
     }
     return lk;
@@ -321,7 +323,7 @@ export class Game {
     addStreetSigns(this.maps);
     addTheMap(this.maps); addKritis(this.maps); addVending(this.maps);
     if (HOOKS.extendMaps) HOOKS.extendMaps(this.maps);
-    widenMaps(this.maps); HOOKS.cityMaps?.(this.maps); stashSigns(this.maps); tidyStreets(this.maps, objSize); addRoofs(this.maps, objSize); dressPanorama(this.maps, objSize); clearEntrances(this.maps, objSize); addBarriers(this.maps, objSize); addBusStops(this.maps, objSize); placeSigns(this.maps, objSize); addLamps(this.maps, objSize);
+    widenMaps(this.maps); HOOKS.cityMaps?.(this.maps); broaden(this.maps, objSize); stashSigns(this.maps); tidyStreets(this.maps, objSize); addRoofs(this.maps, objSize); dressPanorama(this.maps, objSize); clearEntrances(this.maps, objSize); addBarriers(this.maps, objSize); addBusStops(this.maps, objSize); placeSigns(this.maps, objSize); addLamps(this.maps, objSize);
     // long fences (one object several tiles long) were drawn in 3D as a single panel: the rest was an invisible wall.
     // Split them into one fence per tile so every blocked tile has a fence you can see.
     for (const m of Object.values(this.maps)) {
@@ -356,7 +358,7 @@ export class Game {
     if (n > 0 && this.save.party[0]) { const fx = gearStats(this.save.party[0]).effects; if (fx.has('mask')) n *= 0.5; if (fx.has('quiet')) n *= 0.75; }
     const before = Math.floor(this.wanted);
     this.save.wanted = clamp(this.wanted + n, 0, 5);
-    if (n > 0) this.law.alarm(this);
+    if (n > 0 && Math.floor(this.save.wanted) >= 1) { this.law.alarm(this); this.coop?.hunt(this.me); } if (before >= 1 && this.save.wanted < 1 && n < 0) this.ui.toast('THE POLICE LOST INTEREST');
     if (Math.floor(this.save.wanted) > before) this.ui.toast(`WANTED LEVEL: ${Math.floor(this.save.wanted)} STAR${Math.floor(this.save.wanted) > 1 ? 'S' : ''}`);
   }
   objective(text: string) {
@@ -370,7 +372,7 @@ export class Game {
   beat: (() => Promise<void>) | null = null;
   addMoney(n: number) { this.save.money = Math.max(0, this.save.money + n); if (n) { this.ui.toast(`${n > 0 ? "+" : "-"}$${Math.abs(n)}`); sfx.play(n > 0 ? 'coin' : 'pay'); } }
   /** paid by the story: online, everybody who's there gets it, not only the one who did the talking */
-  reward(n: number) { this.addMoney(n); this.coop?.gift({ money: n }); }
+  reward(n: number) { this.addMoney(n); const k = Math.max(0.3, Math.min(1, n / 300)); this.gainXp(xpNeed(this.save.party[0].level) * k); this.coop?.gift({ money: n, job: k }); }
   heal() { for (const f of this.save.party) { f.hp = statOf(f, 'hp'); f.moves.forEach(m => (m.pp = MOVES[m.id]?.pp ?? 10)); } }
 
   loadMap(id: string, x: number, y: number, dir: Dir, keepDrive = false) {
@@ -418,20 +420,20 @@ export class Game {
     if (!gift) this.coop?.gift({ crew: JSON.parse(JSON.stringify(f)) });
     const p = this.save.party;
     if (p.length >= 6) { const i = [...p.keys()].reverse().find(i => i > 1 && ARCH[p[i].arch].recruit > 0); p.splice(i ?? p.length - 1, 1); }
-    f.xp = xpFor(f.level); p.push(f); this.placeFollower();
+    f.level = Math.max(1, Math.min(f.level, crewLevel(p))); f.xp = xpFor(f.level); f.xv = 2; p.push(f); syncCrew(p); this.placeFollower();
   }
   async upgradeMenu(who: string, priceMul = 1) {
-    const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'ACCESSORY'], ['eyes', 'GLASSES'], ['face', 'FACE']];
+    const slots = SLOTS.filter(q => q[0] !== 'skin'), price = (lv: number) => Math.round((UPGRADES[lv] || 0) * priceMul), top = UPGRADES.length;
     for (;;) {
       const p = this.save.party;
       const fi = await this.ui.choose([...p.map(f => f.name), 'DONE'], { cancel: p.length, title: `UPGRADE WHOSE GEAR? $${this.save.money}`, x: 2, y: 2 });
       if (fi === p.length) return;
       const f = p[fi]; f.gearLv = f.gearLv || {};
-      const opts = slots.map(([k, n]) => { const lv = f.gearLv![k] || 0; return lv >= 3 ? `${n} MAX` : `${n} +${lv}  $${Math.round((lv + 1) * 60 * priceMul)}`; });
-      const si = await this.ui.choose([...opts, 'BACK'], { cancel: 4, title: f.name });
-      if (si === 4) continue;
-      const k = slots[si][0], lv = f.gearLv[k] || 0, cost = Math.round((lv + 1) * 60 * priceMul);
-      if (lv >= 3) { await this.say('Can\'t make it any better than that.', who); continue; }
+      const opts = slots.map(([k, n]) => { const lv = f.gearLv![k] || 0; return lv >= top ? `${n} MAX` : `${n} +${lv}  $${price(lv)}`; });
+      const si = await this.ui.choose([...opts, 'BACK'], { cancel: slots.length, title: f.name });
+      if (si === slots.length) continue;
+      const k = slots[si][0], lv = f.gearLv[k] || 0, cost = price(lv);
+      if (lv >= top) { await this.say('Can\'t make it any better than that. I can\'t. Somebody with crystals might.', who); continue; }
       if (this.save.money < cost) { await this.say('No money, no work.', who); continue; }
       this.save.money -= cost; f.gearLv[k] = lv + 1;
       await this.say(`${f.name}'s ${slots[si][1].toLowerCase()} is now +${lv + 1}. ${k === 'weapon' ? 'Hits harder.' : k === 'outfit' ? 'Takes hits better.' : k === 'shoes' ? 'Moves faster.' : 'A little better at everything.'}`, who);
@@ -439,10 +441,10 @@ export class Game {
   }
   /** gear made better with crystals from the other side: further than any shop can take it */
   async glassUpgrade(who: string) {
-    const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'EXTRA'], ['eyes', 'GLASSES'], ['face', 'FACE']], have = () => (this.save.bag.moonglass || 0) + (this.save.bag.dreamglass || 0);
+    const slots = SLOTS.filter(q => q[0] !== 'skin'), have = () => (this.save.bag.moonglass || 0) + (this.save.bag.dreamglass || 0);
     for (;;) {
       const f = this.save.party[0]; f.gearLv = f.gearLv || {}; const price = (k: Slot) => 3 + (f.gearLv![k] || 0) * 2;
-      const i = await this.ui.choose([...slots.map(([k, n]) => (f.gearLv![k] || 0) >= 6 ? `${n} MAX` : `${n} +${f.gearLv![k] || 0}   ${price(k)} CRYSTALS`), 'DONE'], { cancel: 4, title: `YOU HAVE ${have()} CRYSTALS` }); if (i === 4 || i < 0) return;
+      const i = await this.ui.choose([...slots.map(([k, n]) => (f.gearLv![k] || 0) >= 8 ? `${n} MAX` : `${n} +${f.gearLv![k] || 0}   ${price(k)} CRYSTALS`), 'DONE'], { cancel: slots.length, title: `YOU HAVE ${have()} CRYSTALS` }); if (i === slots.length || i < 0) return;
       const k = slots[i][0], c = price(k); if ((f.gearLv[k] || 0) >= 6) continue; if (have() < c) { await this.say(`That takes ${c}. Bring more.`, who); continue; }
       let left = c; for (const id of ['dreamglass', 'moonglass']) { const n = Math.min(left, this.save.bag[id] || 0); this.save.bag[id] = (this.save.bag[id] || 0) - n; left -= n; } f.gearLv[k] = (f.gearLv[k] || 0) + 1; sfx.play('success'); this.ui.toast(`${slots[i][1]} +${f.gearLv[k]}`);
     }
@@ -511,6 +513,7 @@ export class Game {
   }
   /** old saves: the placeholder BUDDY becomes Tamaloo */
   migrate() {
+    syncCrew(this.save.party); for (const f of this.save.party) f.hp = Math.min(f.hp, statOf(f, 'hp'));
     if ((this.save.map === 'moon' || this.save.map === 'dream' || this.save.map === 'dwarfs') && !this.save.flags.trip) { this.save.map = 'home'; this.save.x = 1; this.save.y = 4; }
     if (!this.save.wide) { this.save.x = RM.x(this.save.map, this.save.x); this.save.y = RM.y(this.save.map, this.save.y); this.save.wide = 1; }
     for (const f of this.save.party) for (const id of [f.gear?.acc]) if (id && SLOT_OF[id] && f.gear) { const s = SLOT_OF[id]; if (!f.gear[s]) { f.gear[s] = id; if (f.gearLv?.acc) { f.gearLv[s] = f.gearLv.acc; delete f.gearLv.acc; } } delete f.gear.acc; }   // glasses and masks have their own slots now
@@ -632,9 +635,10 @@ export class Game {
       const fx = fo ? fo.px + 8 : p.x * T + 8 - DX[p.dir] * 12, fy = fo ? fo.py + 13 : p.y * T + 13 - DY[p.dir] * 12;
       if (pads.p2 !== null) br.addAlly(party[1], fx, fy, 'p2', p.dir); else br.reserve = { f: party[1], x: fx, y: fy };   // alone: he comes when you call him (Y)
     }
-    for (const [a, l] of opts.allies || []) { const f = makeFighter(a, l); br.addAlly(f, p.x * T + 8 + (Math.random() - 0.5) * 30, p.y * T + 13 + (Math.random() - 0.5) * 20, 'ai', p.dir); }
+    const L0 = crewLevel(this.save.party); br.gang = gangK(team.length);
+    for (const [a, l] of opts.allies || []) { const f = makeFighter(a, Math.min(L0 + 1, Math.max(L0 - 2, l))); br.addAlly(f, p.x * T + 8 + (Math.random() - 0.5) * 30, p.y * T + 13 + (Math.random() - 0.5) * 20, 'ai', p.dir); }
     if (rank(this) >= 5 && trainer !== 'POLICE' && !(opts.allies || []).length) { const f = makeFighter(['hooligan', 'graffiti', 'pickpocket', 'thug'][nf % 4], Math.max(3, this.save.party[0].level - 1), 'A LOCAL'); br.addAlly(f, p.x * T + 8 + 18, p.y * T + 13 + 8, 'ai', p.dir); this.ui.toast('A LOCAL JUMPS IN TO HELP'); }
-    const foes = team.map(([a, l]) => makeFighter(a, l));
+    const foes = team.map(([a, l]) => makeFighter(a, foeLevel(a, l, L0)));
     const guest = !!this.coop?.pics; if (guest) for (const e of ents) this.coop!.drive(e);
     foes.forEach((f, i) => { if (ents[i]) { const e = ents[i]; br.addFoe(f, { x: e.px + 8, y: e.py + 13, ent: e }); e.hidden = true; } });
     br.queueFoes(foes.slice(ents.length), Math.max(0, 3 - ents.length));
@@ -664,7 +668,7 @@ export class Game {
     }
     if (res.outcome === 'lose') {
       await this.fadeTo(1); if (trainer === 'POLICE') lose(this, 5, 'ARRESTED'); else lose(this, 2, 'YOU LOST');
-      const lost = Math.floor(this.save.money / 2);
+      const lost = Math.min(600, Math.floor(this.save.money * 0.2));   // a fifth of what you carry, never more than $600: saving up for something has to be possible
       this.save.money -= lost;
       this.heal();
       if (this.coop) {   // the others didn't lose: nobody goes home, and no night passes
@@ -698,9 +702,12 @@ export class Game {
     b.cam = { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 }; this.save.time += dt; const guest = !!this.coop?.pics; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
     this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); if (me && Math.random() < dt * 0.7) scatter(this, me.x, me.y, 70);
   }
-  private levelUp(f: Fighter) { if (f.xp < xpFor(f.level + 1) || f.level >= 50) return false; const before = statOf(f, 'hp'); f.level++; f.hp += statOf(f, 'hp') - before; return true; }
+  private grew(f: Fighter) { sfx.play('success'); this.ui.toast(`${f.name}: LEVEL ${f.level}`); if (f === this.save.party[0] && f.level % 5 === 0) this.ui.toast('SKILL POINT! MENU > CREW > SKILLS'); }
   /** somebody else in the group won a fight of the story */
-  gainXp(xp: number) { this.ui.toast(`+${xp} XP`); for (const f of this.save.party) { f.xp += xp; while (this.levelUp(f)) this.ui.toast(`${f.name}: LEVEL ${f.level}`); } }
+  gainXp(xp: number) {
+    const p = this.save.party; for (const f of p) fixXp(f); xp = Math.max(1, Math.min(Math.round(xp), xpNeed(p[0].level)));   // (never more than a level at once: a friend may be far ahead)
+    this.ui.toast(`+${xp} XP`); for (const f of p) { f.xp += xp; while (levelUp(f)) this.grew(f); } syncCrew(p);
+  }
   /** the same error in every frame: get out of whatever is going on, back to the street */
   rescue() {
     const b = this.brawl; if (b) { if (b === this.coop?.fights.mirror) this.coop.fights.quit(); else { this.scene = 'world'; b.resolve?.({ outcome: 'run', foes: [], allies: [] }); } return; }
@@ -715,18 +722,19 @@ export class Game {
     const tell = async (long: string, short: string) => { if (quick) this.ui.toast(short); else await this.say(long); };   // in the street the news comes as a note: no stopping
     this.save.respect += trainer ? 3 : 1;
     if (trainer === 'POLICE') this.addWanted(1);
-    else if (!this.world.def.indoor && !(this.world.def as any).dream && !(this.world.def as any).wild) this.addWanted(this.hour > 7 && this.hour < 20 ? 0.35 : 0.2);
-    const xp = Math.max(1, Math.round(foes.reduce((s, f) => s + ARCH[f.arch].xp * f.level / 7, 0) * (trainer ? 1.5 : 1)));
-    let cash = trainer ? money : foes.reduce((s, f) => s + ri(2, 5) + Math.floor(f.level / 2), 0);
+    else if (!this.world.def.indoor && !(this.world.def as any).dream && !(this.world.def as any).wild) fightHeat(this, !!trainer);
+    const xp = Math.max(1, Math.round(foes.reduce((s, f) => s + ARCH[f.arch].xp * f.level / 7, 0) * (trainer ? 1.5 : 1) * (1 + 0.06 * skill(this.save.party[0], 'smart'))));
+    const L1 = this.save.party[0].level; let cash = trainer ? Math.round(money * (0.8 + L1 / 40)) : foes.reduce((s, f) => s + ri(3, 7) + Math.round(f.level * 0.7), 0); cash = Math.round(cash * (1 + 0.06 * skill(this.save.party[0], 'smart')));
     if (allies.some(f => gearStats(f).effects.has('money'))) cash = Math.round(cash * 1.5);
     if (cash) this.addMoney(cash); if (this.coop) { if (trainer) this.coop.gift({ money: cash, xp }); else if (this.coop.fights.helpers.length) this.coop.gift({ money: cash, xp }, this.coop.fights.helpers); }   // a fight of the story counts for everybody who's there, any other one for those who helped
     await tell(`${allies.map(f => f.name).join(' and ')} gained ${xp} XP!${cash ? ` You picked up $${cash}.` : ''}`, `+${xp} XP${cash ? `  ·  +$${cash}` : ''}`);
     for (const f of allies) {
-      f.xp += xp;
-      while (this.levelUp(f)) {
-        await tell(`${f.name} grew to Lv. ${f.level}! Stronger, faster, slightly more paranoid.`, `${f.name}: LEVEL ${f.level}`);
+      fixXp(f); f.xp += xp;
+      while (levelUp(f)) {
+        if (quick) this.grew(f); else { await this.say(`${f.name} grew to Lv. ${f.level}! Stronger, faster, slightly more paranoid.`); if (f === this.save.party[0] && f.level % 5 === 0) this.ui.toast('SKILL POINT! MENU > CREW > SKILLS'); }
       }
     }
+    syncCrew(this.save.party);
     // gear drops
     const bagG = this.save.gearBag || (this.save.gearBag = {});
     for (const f of foes) {
@@ -743,7 +751,7 @@ export class Game {
         if (i === 0) {
           if (!boss) this.save.bag.beer--;
           if (boss || Math.random() < 0.25 + ARCH[cand.arch].recruit / 255 * 0.6) {
-            cand.hp = Math.ceil(statOf(cand, 'hp') / 2); cand.xp = xpFor(cand.level);
+            cand.hp = Math.ceil(statOf(cand, 'hp') / 2); cand.xp = xpFor(cand.level); cand.xv = 2;
             this.save.party.push(cand); this.placeFollower();
             await this.say(`"...Cheers." The ${cand.name} joined your crew!`);
           } else await this.say(`The ${cand.name} knocks the beer out of your hand and limps away. Rude.`);
@@ -774,13 +782,14 @@ export class Game {
   async trainerEncounter(e: Ent) {
     const tr = e.def!.trainer!;
     HOOKS.standUp?.(this, e); e.busy = true;
-    e.bubble = '!'; e.bubbleT = 0.9; await this.wait(0.9);
+    e.bubble = '!'; e.bubbleT = 0.9; await this.wait(tr.name === 'POLICE' ? 0.4 : 0.9);
     // walk up to the player
     const dir = e.dir;
     let dist = Math.abs(this.player.x - e.x) + Math.abs(this.player.y - e.y);
     if (dist > 1) await this.walk(e, dir, dist - 1, 5);
     this.player.dir = OPP[dir];
-    await this.say(tr.intro, tr.name);
+    if (tr.name === 'POLICE' && this.wanted >= 1 && await payFine(this, e)) { e.busy = false; return; }
+    if (tr.name !== 'POLICE') await this.say(tr.intro, tr.name);
     const r = await this.startBattle(tr.team, tr.name, tr.money, [e], { allies: tr.allies });
     if (r === 'win') { this.set(tr.flag); this.rm(tr.flag).t = this.save.time; await this.say(tr.lose, tr.name); }
     e.busy = false;
@@ -928,11 +937,11 @@ export class Game {
     }
   }
   async equipMenu(f: Fighter) {
-    const slots: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'ACCESSORY'], ['eyes', 'GLASSES'], ['face', 'FACE']];
+    const slots = SLOTS;
     for (;;) {
       const opts = [...slots.map(([k, n]) => `${n}: ${f.gear?.[k] ? GEAR[f.gear[k]!].name : '-'}`), 'BACK'];
-      const si = await this.ui.choose(opts, { cancel: 4, title: `${f.name}'S GEAR`, x: 96, y: 40 });
-      if (si === 4) return;
+      const si = await this.ui.choose(opts, { cancel: slots.length, title: `${f.name}'S GEAR`, x: 96, y: 40 });
+      if (si === slots.length) return;
       const slot = slots[si][0];
       const bagG = this.save.gearBag || (this.save.gearBag = {});
       const owned = Object.keys(bagG).filter(k => bagG[k] > 0 && GEAR[k].slot === slot);
@@ -949,13 +958,24 @@ export class Game {
   async shopGear(ids: string[], who?: string) {
     for (;;) {
       const own = (k: string) => (this.save.gearBag?.[k] || 0) > 0 || this.save.party.some(f => f.gear?.[GEAR[k].slot] === k);
-      const opts = [...ids.map(k => `${GEAR[k].name}  $${cost(this, GEAR[k].price)}${own(k) ? '  (OWNED)' : ''}`), 'DONE'];
+      const lv = this.save.party[0].level, need = (k: string) => (GEAR[k].lvl || 0) > lv, opts = [...ids.map(k => `${GEAR[k].name}  $${cost(this, GEAR[k].price)}${own(k) ? '  (OWNED)' : need(k) ? `  LEVEL ${GEAR[k].lvl}` : ''}`), 'DONE'];
       (this as any).tryOn = ids; const i = await this.ui.choose(opts, { cancel: opts.length - 1, title: `YOU HAVE $${this.save.money}`, x: 6, y: 4 }); (this as any).tryOn = null;
       if (i === opts.length - 1) return;
       const it = GEAR[ids[i]];
+      if (need(ids[i])) { await this.say(`Not for you. Not yet. Come back at level ${it.lvl}.`, who); continue; }
       if (this.save.money < cost(this, it.price)) { await this.say("Come back with real money.", who); continue; }
       this.save.money -= cost(this, it.price); const bagG = this.save.gearBag || (this.save.gearBag = {}); bagG[ids[i]] = (bagG[ids[i]] || 0) + 1;
       sfx.play('coin'); const lead = this.save.party[0]; if (await this.ask(`${it.name}: yours. Put it on now?`, ['WEAR IT', 'LATER'], who, 1) === 0) { lead.gear = lead.gear || {}; const old = lead.gear[it.slot]; if (old) bagG[old] = (bagG[old] || 0) + 1; bagG[ids[i]]--; lead.gear[it.slot] = ids[i]; sfx.play('success'); }
+    }
+  }
+  /** CREW > SKILLS: a point every five levels */
+  async skillMenu() {
+    const ids = Object.keys(SKILLS) as SkillId[];
+    for (;;) {
+      const f = this.save.party[0], n = skillPoints(f), i = await this.ui.choose([...ids.map(k => `${SKILLS[k][0]}  ${'*'.repeat(skill(f, k))}${'-'.repeat(SKILL_MAX - skill(f, k))}   ${SKILLS[k][1]}`), 'BACK'], { cancel: ids.length, title: `${f.name}, LEVEL ${f.level}  ·  ${n} SKILL POINT${n === 1 ? '' : 'S'}`, x: 60, y: 40 });
+      if (i < 0 || i >= ids.length) return; const k = ids[i];
+      if (skill(f, k) >= SKILL_MAX) { this.ui.toast('THAT ONE IS FULL'); continue; } if (!n) { this.ui.toast(`NEXT POINT AT LEVEL ${(Math.floor(f.level / 5) + 1) * 5}`); continue; }
+      const was = statOf(f, 'hp'); f.skills = { ...(f.skills || {}), [k]: skill(f, k) + 1 }; f.hp += statOf(f, 'hp') - was; sfx.play('success'); this.ui.toast(`${SKILLS[k][0]} ${skill(f, k)}/${SKILL_MAX}`);
     }
   }
   // ---------------- inventory ----------------
@@ -982,7 +1002,7 @@ export class Game {
     if (it.zoap) return this.smokeZoap(false);
     if (it.drug) return this.takeDrug(it.drug);
     if ((it as any).trip) return HOOKS.eat ? HOOKS.eat(this, (it as any).trip) : false;
-    if ((it as any).ale) { const f0 = party[0]; HOOKS.formOff?.(this); for (const f of party) f.hp = Math.min(statOf(f, 'hp'), f.hp + 160); (this as any).aleT = 75; sfx.play('success'); await this.say(`(It has a head like a pillow and hits like the wall behind the pillow. ${f0.name}'s fists feel heavier.)`); this.ui.toast('DWARF ALE: +35% DAMAGE FOR 75s'); return true; }
+    if ((it as any).ale) { const f0 = party[0]; HOOKS.formOff?.(this); for (const f of party) f.hp = Math.min(statOf(f, 'hp'), f.hp + Math.max(160, Math.round(statOf(f, 'hp') * 0.5))); (this as any).aleT = 75; sfx.play('success'); await this.say(`(It has a head like a pillow and hits like the wall behind the pillow. ${f0.name}'s fists feel heavier.)`); this.ui.toast('DWARF ALE: +35% DAMAGE FOR 75s'); return true; }
     if (it.recruit) { await this.say(it.desc); return false; }
     if (it.stars) {
       if (this.wanted < 1) { await this.say('(Nobody\'s looking for you. Save the disguise for when they are.)'); return false; }
@@ -1000,7 +1020,7 @@ export class Game {
     if (t >= party.length) return false;
     const f = party[t], max = statOf(f, 'hp');
     if (f.hp >= max && !it.speed) { await this.say(`${f.name} is already at full HP.`); return false; }
-    f.hp = Math.min(max, f.hp + Math.round((it.heal || 0) * (gearStats(f).effects.has('chef') ? 1.5 : 1))); sfx.play('coin');
+    f.hp = Math.min(max, f.hp + Math.round(healOf(id, max) * (gearStats(f).effects.has('chef') ? 1.5 : 1))); sfx.play('coin');
     if (it.speed) { this.speedT = it.speed; this.ui.toast(`RUNNING FASTER FOR ${it.speed}s`); }
     await this.say(`${f.name} had the ${it.name}. HP ${f.hp}/${max}.`);
     return true;
@@ -1019,7 +1039,7 @@ export class Game {
       if (t >= p.length) continue;
       const f = p[t], max = statOf(f, 'hp');
       if (f.hp >= max) { await this.say(`${f.name} is already at full HP.`); continue; }
-      bag[ids[i]]--; f.hp = Math.min(max, f.hp + it.heal);
+      bag[ids[i]]--; f.hp = Math.min(max, f.hp + healOf(ids[i], max));
       await this.say(`${f.name} had a ${it.name}. HP ${f.hp}/${max}.`);
     }
   }
@@ -1139,11 +1159,12 @@ export class Game {
       this.drugT[k] = Math.max(0, this.drugT[k] - dt);
       if (this.drugT[k] === 0) { if (k === 'coke') { this.drugT.crash = 25; this.ui.toast('COMEDOWN: EVERYTHING IS SLOW AND SAD'); } else this.ui.toast(k === 'lsd' ? 'THE WALLS STOP BREATHING' : k === 'pey' ? 'THE SPIRITS GO QUIET' : 'BACK TO NORMAL. ALMOST.'); }
     }
-    if (this.drugT.pey > 0) { this.healAcc += dt; if (this.healAcc > 0.4) { this.healAcc = 0; for (const f of this.save.party) f.hp = Math.min(statOf(f, 'hp'), f.hp + 1); } }
+    if (this.drugT.pey > 0) { this.healAcc += dt; if (this.healAcc > 0.4) { this.healAcc = 0; for (const f of this.save.party) f.hp = Math.min(statOf(f, 'hp'), f.hp + Math.max(1, Math.round(statOf(f, 'hp') / 160))); } }
     if (this.climb) this.updateClimb(dt);
     if (this.fclimb) this.updateFollowerClimb(dt);
     { const lk = this.playerLook(); if (this.player.look !== lk) this.player.look = lk; }
     { const L = this.lean, k = Math.min(1, dt * 10); if (L.t > 0) L.t -= dt; const tx = L.t > 0 && !this.player.moving ? L.x : 0, ty = L.t > 0 && !this.player.moving ? L.y : 0; this.leanCur.x += (tx - this.leanCur.x) * k; this.leanCur.y += (ty - this.leanCur.y) * k; }
+    if (this.coop?.pics && !this.drive && !this.busy && this.scene === 'world' && !(this.player as any).hidden) for (const c of this.world.activeCars() as any[]) if ((c.v || 0) >= 14 && circleRect(this.player.px + 8, this.player.py + 8.5, 4.4, c.x, c.y + 1, c.x + c.w, c.y + c.h - 1)) { const a = c.ang ?? { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[c.dir as Dir]; this.vehicleHit(c, c.v, Math.cos(a), Math.sin(a)); break; }   // a friend's street: its cars are pictures here, but they hit you like the real ones
     if ((this.player as any).rollT > 0) (this.player as any).rollT = Math.max(0, (this.player as any).rollT - dt);
     if ((this.player as any).smokeT > 0) (this.player as any).smokeT = Math.max(0, (this.player as any).smokeT - dt);
     this.save.time += dt * ((window as any).__seat?.st === 'sit' ? 10 : 1);   // 1 real second = 1 game minute: a day lasts 24 minutes. On a bench the time flies
@@ -1184,6 +1205,7 @@ export class Game {
     const p = this.player;
     if (this.hiding) { if (input.hit('a') || input.hit('b') || input.hit('start')) this.unhide(); return; }
     if ((this.player as any).shakeT > 0.45 && !p.moving) return;   // still seeing stars
+    if ((this.player as any).downT > 0) { const q = this.player as any; q.downT -= dt; if (q.downT <= 0) { q.downT = 0; q.crumple = 0.35; } return; }   // flat on your back: you get up in a moment
     if ((this.player as any).crumple > 0) { (this.player as any).crumple -= dt; return; }
     if (this.climb) return;
     if (HOOKS.seat && HOOKS.seat(this, dt)) return;       // on a bench (seat.ts)
@@ -1200,7 +1222,7 @@ export class Game {
     this.checkPerch();
 
     // trainers spotting you
-    if (!this.chase && !(this.coop && (performance.now() / 1000 - this.coop.deniedAt < 2 || performance.now() / 1000 - this.coop.movedT > 6)) && !((p.z || 0) > 2.5) && !((this as any).calmT > this.clock)) for (const e of this.world.ents) {
+    if (!this.chase && !(this.coop && (performance.now() / 1000 - this.coop.deniedAt < 2 || performance.now() / 1000 - this.coop.movedT > (this.wanted >= 1 ? 40 : 6))) && !((p.z || 0) > 2.5) && !((this as any).calmT > this.clock)) for (const e of this.world.ents) {
       const tr = e.def?.trainer;
       if (!tr || e.hidden || e.busy || e.moving || (e as any).seat) continue;
       const beaten = !!this.flag(tr.flag); if (beaten && (tr.range < 1 || this.rematchIn(tr) > 0)) continue;
@@ -1258,10 +1280,11 @@ export class Game {
     const p = this.player as any, W = this.world; src.shakeT = 1;
     if (this.clock - this.hitCdT < 1.6 || p.hidden || p.flying || (p.z || 0) > 0.6 || p.jumpT > 0 || (this as any).digging) return;
     { const F = (this as any).form?.id; if (F === 'golem' || F === 'bear') { this.hitCdT = this.clock; sfx.play('hit'); sfx.play('bump'); this.shakeT = 0.3; src.speed = 0; if ('v' in src) src.v = 0; src.stun = 2; this.ui.toast(F === 'golem' ? 'THE CAR HIT YOU. POOR CAR' : 'THE CAR HIT A BEAR. IT\'S THINKING ABOUT THAT'); return; } }
-    this.hitCdT = this.clock; const f = this.save.party[0], dmg = Math.min(f.hp - 1, Math.max(1, Math.round(f.hp * 0.1))); f.hp -= dmg;
+    this.hitCdT = this.clock; const f = this.save.party[0], hard = Math.min(1, Math.max(0, (speed - 14) / 80)), dmg = Math.max(0, Math.min(f.hp - 1, Math.max(1, Math.round(statOf(f, 'hp') * (0.05 + 0.13 * hard))))); f.hp -= dmg;
     p.shakeT = 1; this.shakeT = Math.max(this.shakeT, 0.35); sfx.play('bump'); sfx.play('hit'); HOOKS.seatOff?.(this);
-    // knocked out of its way
-    if (!p.moving) for (const [ax, ay] of [[-dy, dx], [dy, -dx], [dx, dy]].map(q => q.map(Math.round))) { const x = p.x + ax, y = p.y + ay; if ((ax || ay) && !(ax && ay) && !W.blocked(x, y, p) && !W.warpTiles.has(x + ',' + y)) { p.fx = p.x; p.fy = p.y; p.x = x; p.y = y; p.moving = true; p.t = 0; p.speed = 4.5; p.steps++; p.jumpT = p.jumpDur = 0.22; p.jumpH = 0.25; break; } }
+    // off your feet: the faster it was, the further you fly and the longer you stay down
+    { const A = Math.atan2(dy, dx), side = Math.sin(A) * -(p.px + 8 - (src.x + (src.w || 0) / 2)) + Math.cos(A) * (p.py + 8.5 - (src.y + (src.h || 0) / 2)) >= 0 ? 1 : -1; let best = { d: 0, a: A }; for (const o of [0.35, 0.8, 1.3, 1.57, 0, -0.35, -0.8, -1.3, -1.57]) { const a = A + o * side; let d = 0; for (let k = 2; k <= 14 + 26 * hard; k += 2) { if (inside(this, p.px + 8 + Math.cos(a) * k, p.py + 8.5 + Math.sin(a) * k) & ~4) break; d = k; } const X = p.px + 8 + Math.cos(a) * d, Y = p.py + 8.5 + Math.sin(a) * d; if (d > best.d + 3 && !inside(this, X, Y) && !W.warpTiles.has(Math.floor(X / T) + ',' + Math.floor(Y / T))) best = { d, a }; }
+      turn(p, A + Math.PI); p.gait = ''; p.rollT = 0; p.punchT = 0; p.emote = null; p.downT = 0.85 + 0.75 * hard; if (best.d > 3) glide(this, p.px + Math.cos(best.a) * best.d, p.py + Math.sin(best.a) * best.d, 0, 0.32 + best.d * 0.004, 0.35 + 0.7 * hard, () => sfx.play('land')); }
     const arman = src.tag === 'arman';
     this.ui.toast(`${arman ? 'DASH' : src.police ? 'A POLICE CAR' : 'A CAR'} HIT YOU: -${dmg} HP`);
     this.ui.bark(arman ? 'Dash' : 'Driver', (arman ? ['Bro! BRO! The sauce!', 'Sorry bro! Johnny pays for the bandage. Probably.', 'I have right of way! I have brisket!'] : ['Look where you\'re going, pal!', 'My bumper! Do you know what a bumper costs?!', 'Are you blind or are you a tourist?!', 'I have a green light! ...I HAD a green light!'])[Math.floor(Math.random() * (arman ? 3 : 4))]);
@@ -1398,11 +1421,13 @@ export class Game {
   }
   /** if a vehicle has ended up overlapping something (spawned that way, nudged by traffic), ease it out */
   depenetrate(v: Vehicle) {
-    let cur = this.vehPen(v, v.x, v.y, v.ang).total;
+    // in a friend's street the traffic is only a picture, and his picture of you is a moment old: a car waiting right behind that one must not push you down the road
+    const pen = (x: number, y: number, a: number) => { const q = this.vehPen(v, x, y, a); return this.coop?.pics ? q.total - q.car : q.total; };
+    let cur = pen(v.x, v.y, v.ang);
     for (let it = 0; it < 6 && cur > 0; it++) {
       let best = cur, bx = v.x, by = v.y, ba = v.ang;
-      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, x = v.x + Math.cos(a) * 1.5, y = v.y + Math.sin(a) * 1.5, q = this.vehPen(v, x, y, v.ang).total; if (q < best) { best = q; bx = x; by = y; ba = v.ang; } }
-      for (const da of [-0.04, 0.04]) { const q = this.vehPen(v, v.x, v.y, v.ang + da).total; if (q < best) { best = q; bx = v.x; by = v.y; ba = v.ang + da; } }
+      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, x = v.x + Math.cos(a) * 1.5, y = v.y + Math.sin(a) * 1.5, q = pen(x, y, v.ang); if (q < best) { best = q; bx = x; by = y; ba = v.ang; } }
+      for (const da of [-0.04, 0.04]) { const q = pen(v.x, v.y, v.ang + da); if (q < best) { best = q; bx = v.x; by = v.y; ba = v.ang + da; } }
       if (best >= cur) break;
       v.x = bx; v.y = by; v.ang = ba; cur = best;
     }
@@ -1513,7 +1538,7 @@ export class Game {
       if (impact > 60) this.shakeT = 0.18;
       if (impact > 60 && this.hitCool <= 0) {
         this.hitCool = 1.2;
-        if (hit.ent) { hit.ent.bubble = '!'; hit.ent.bubbleT = 1.4; this.addWanted(hit.ent.id.startsWith('cop') || hit.ent.def?.look === 'cop' ? 1 : 0.3); }
+        if (hit.ent) { hit.ent.bubble = '!'; hit.ent.bubbleT = 1.4; if ((hit.ent.def as any)?.ped !== undefined) { if (this.coop?.pics) this.coop.bowl(hit.ent.id, v.ang); else runOver(this, hit.ent, v.ang); } this.addWanted(hit.ent.id.startsWith('cop') || hit.ent.def?.look === 'cop' ? 1 : 0.3); }
         else if (hit.kind === 'car') this.addWanted(0.25);
       }
     }
@@ -1592,7 +1617,7 @@ export class Game {
     // links between maps: every warp, plus the bus between the square and Panorama
     const links: { from: string; x: number; y: number; to: string }[] = [];
     for (const [id, m] of Object.entries(this.maps)) for (const w of m.warps) links.push({ from: id, x: w.x, y: w.y, to: w.to });
-    links.push({ from: 'xaravgi', x: RM.x('xaravgi', 22), y: RM.y('xaravgi', 4), to: 'panorama' }, { from: 'panorama', x: RM.x('panorama', 5), y: RM.y('panorama', 6), to: 'xaravgi' });
+    for (const [id, to] of [['xaravgi', 'panorama'], ['panorama', 'xaravgi']]) { const b = (this.maps[id] as any).bus; if (b) links.push({ from: id, x: b.x, y: b.y, to }); }
     // BFS over maps from the target back to here
     const prev = new Map<string, string>([[cur, '']]); const q = [cur];
     while (q.length) { const m = q.shift()!; if (m === t.map) break; for (const l of links) if (l.from === m && !prev.has(l.to)) { prev.set(l.to, m); q.push(l.to); } }
@@ -2016,8 +2041,9 @@ export class Game {
     if (this.speedT > 0) { pill(hi, 4, 34.5, 32, 7, 'rgba(54,196,106,0.9)'); hi.text(20, 35.7, `FAST ${Math.ceil(this.speedT)}s`, '#0a1a10', 'xs', 'center', undefined, undefined, 800); }
     const stars = Math.floor(this.wanted);
     if (stars > 0) {
-      const flash = !this.law.evading || Math.floor(this.clock * 4) % 2 === 0, tag = this.hiding ? 'HIDING' : this.world.def.indoor ? 'LYING LOW' : this.law.evading ? 'HIDDEN' : 'SEEN', sx = LW - 8 - 4 * 7.6;
+      const flash = !this.law.evading || Math.floor(this.clock * 4) % 2 === 0, out = this.law.evading && this.law.outside(this), tag = this.hiding ? 'HIDING' : this.world.def.indoor ? 'LYING LOW' : out ? 'GETTING AWAY' : this.law.evading ? 'THEY\'RE SEARCHING' : 'THEY SEE YOU', part = this.wanted - stars, sx = LW - 8 - 4 * 7.6;
       hi.vec(gg => { gg.shadowColor = 'rgba(0,0,0,0.6)'; gg.shadowBlur = 2 * gg.getTransform().a; for (let i = 0; i < 5; i++) { starShape(gg, sx + i * 7.6, 23.6, 3.5); gg.fillStyle = i < stars ? (flash ? '#ffffff' : UI_C.accent) : 'rgba(12,14,17,0.55)'; gg.fill(); } });
+      if (this.law.evading || this.world.def.indoor) hi.vec(gg => { const w = 5 * 7.6 - 0.6, x = sx - 3.5; gg.fillStyle = 'rgba(12,14,17,0.6)'; gg.fillRect(x, 28.4, w, 1.5); gg.fillStyle = out || this.hiding ? UI_C.green : UI_C.accent; gg.fillRect(x, 28.4, w * Math.max(0.02, part), 1.5); });   // how long until the next star goes out
       hi.text(sx - 6, 21.2, tag, this.law.evading || this.hiding ? UI_C.green : '#ff8a7a', 'xs', 'right', 'rgba(0,0,0,0.8)', undefined, 800);
     }
     if (HOOKS.hud) HOOKS.hud(this, hi);

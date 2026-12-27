@@ -4,7 +4,7 @@
 import { T, LW, LH, input } from '../core';
 import type { Game } from '../game';
 import { Brawl, Body } from '../brawl';
-import { ITEMS } from '../data';
+import { ITEMS, healOf } from '../data';
 import { CHAIR, looseOf } from '../loose';
 import { sfx } from '../sfx';
 import type { Coop, Other } from './coop';
@@ -78,11 +78,11 @@ export class Fights {
     br.t += dt; br.banner = Math.max(0, br.banner - dt); br.shake = Math.max(0, br.shake - dt); for (const f of br.floaters) { f.t -= dt; f.y -= dt * 18; } br.floaters = br.floaters.filter((f: any) => f.t > 0); for (const q of br.proj) { q.x += q.vx * dt; q.y += q.vy * dt; }
     for (const b of br.bodies) { b.anim += dt; b.t += dt; b.flash = Math.max(0, b.flash - dt); if (b.jumpT > 0) b.jumpT = Math.max(0, b.jumpT - dt); if (b === me) continue; const a = b.tr as number[][], n = a.length; if (!n) continue; let q = a[n - 1]; if (n > 1 && t < q[0]) { let i = n - 2; while (i > 0 && a[i][0] > t) i--; const p = a[i], z = a[i + 1], k = Math.max(0, Math.min(1, (t - p[0]) / (z[0] - p[0] || 1))); q = [t, p[1] + (z[1] - p[1]) * k, p[2] + (z[2] - p[2]) * k]; } b.x = q[1]; b.y = q[2]; }
     // me
-    me.inv = Math.max(0, me.inv - dt); me.cd -= dt; me.comboT = Math.max(0, me.comboT - dt); const was = me.state, act = (a: string) => this.c.s.send(this.owner, { k: 'fa', n: this.on, a, c: me.combo, d: DIRS.indexOf(me.dir), x: r1(me.x), y: r1(me.y), vx: r1(me.vx), vy: r1(me.vy) });
+    me.inv = Math.max(0, me.inv - dt); me.cd -= dt; me.comboT = Math.max(0, me.comboT - dt); const was = me.state, act = (a: string) => this.c.s.send(this.owner, { k: 'fa', n: this.on, a, c: me.combo, d: DIRS.indexOf(me.dir), g: me.ang === undefined ? 0 : r2(me.ang), x: r1(me.x), y: r1(me.y), vx: r1(me.vx), vy: r1(me.vy) });
     if (me.state !== 'down') br.locking(me, input);
     if (br.endT >= 0 || me.state === 'down') br.physics(me, dt);
     else if (me.state === 'hurt') { if (me.t >= me.dur) me.state = 'idle'; br.physics(me, dt); }
-    else if (me.state === 'attack') { if (me.t >= me.dur) { me.state = 'idle'; me.comboT = 0.32; } br.physics(me, dt); }
+    else if (me.state === 'attack') { if (me.t >= me.dur || (me.t > me.dur * 0.55 && me.bufB > 0 && me.cd <= 0)) { me.state = 'idle'; me.comboT = 0.32; } br.physics(me, dt); }
     else if (me.state === 'special') { me.dir = (['down', 'left', 'up', 'right'] as const)[Math.floor(me.t * 16) % 4]; if (me.t >= 0.55) me.state = 'idle'; }
     else if (me.state === 'dodge') { br.move(me, me.vx * dt, me.vy * dt); if (me.t >= 0.42) { me.state = 'idle'; me.vx = me.vy = 0; } }
     else if (me.state === 'jkick') { br.move(me, me.vx * dt, me.vy * dt); const k = Math.exp(-2.2 * dt); me.vx *= k; me.vy *= k; if (me.t >= me.dur) { me.state = 'idle'; me.vx = me.vy = 0; } }
@@ -113,9 +113,9 @@ export class Fights {
         b!.crowd(1 + this.in.size);   // two against one is no fight
         for (const o of b!.bodies) this.told.add(o.id); this.c.s.send(from, { k: 'fw', n: this.n, you: q.id, open: b!.free_ ? 1 : 0, bx: [b!.bx0, b!.by0, b!.bx1, b!.by1], l: b!.bodies.filter(o => !o.gone).map(o => this.intro(o)) }); this.g.ui.toast(this.c.nameOf(from).toUpperCase() + ' JUMPS IN'); return true; }
       case 'fp': { const q = mine && this.in.get(from) as any; if (q) { q.rx = d.x; q.ry = d.y; if (d.j > 0 && !(q.jumpT > 0)) { q.jumpT = d.j; q.inv = Math.max(q.inv, 0.42); } if (['idle', 'walk'].includes(q.state)) { q.state = STATES[d.s] === 'walk' ? 'walk' : 'idle'; q.dir = DIRS[d.d]; } q.ang = d.a || undefined; q.fast = !!d.f; } return true; }
-      case 'fa': { const q = mine && this.in.get(from) as any; if (!q || q.state === 'down' || q.state === 'hurt') return true; q.dir = DIRS[d.d]; q.x = q.rx = d.x; q.y = q.ry = d.y; if (d.a === 'attack') { q.comboT = 1; q.combo = d.c - 1; b!.startAttack(q); q.combo = d.c; } else if (d.a === 'special') { q.state = 'special'; q.t = 0; q.meter = 0; q.hit.clear(); b!.shake = 0.15; } else if (d.a === 'dodge') { q.state = 'dodge'; q.t = 0; q.vx = d.vx; q.vy = d.vy; q.inv = q.effects.has('dodge') ? 0.45 : 0.32; } else if (d.a === 'jkick') b!.jumpKick(q, { x: d.vx, y: d.vy }); else if (d.a === 'grab') b!.grab(q); return true; }
+      case 'fa': { const q = mine && this.in.get(from) as any; if (!q || q.state === 'down' || q.state === 'hurt') return true; q.dir = DIRS[d.d]; q.ang = d.g || undefined; q.x = q.rx = d.x; q.y = q.ry = d.y; if (d.a === 'attack') { q.comboT = 1; q.combo = d.c - 1; b!.startAttack(q); q.combo = d.c; } else if (d.a === 'special') { q.state = 'special'; q.t = 0; q.meter = 0; q.hit.clear(); b!.shake = 0.15; } else if (d.a === 'dodge') { q.state = 'dodge'; q.t = 0; q.vx = d.vx; q.vy = d.vy; q.inv = q.effects.has('dodge') ? 0.45 : 0.32; } else if (d.a === 'jkick') b!.jumpKick(q, { x: d.vx, y: d.vy }); else if (d.a === 'grab') b!.grab(q); return true; }
       case 'fg': { const q = mine && this.in.get(from) as any; if (!q) return true; if (d.a === 'knee') q.netCmd = 'knee'; else if (d.a === 'throw') q.netCmd = ['throw', d.vx || 0, d.vy || 0]; else if (d.a === 'esc') q.esc = (q.esc || 0) + 1; return true; }
-      case 'fi': { const q = mine && this.in.get(from) as any; if (!q) return true; const h = ITEMS[d.id]?.heal; if (h) { q.f.hp = Math.min(q.max, q.f.hp + h); b!.floaters.push({ x: q.x, y: q.y - 24, text: '+' + h, color: '#7aff7a', t: 0.9 }); } else if (String(d.id).endsWith('glass')) { const bag = b!.bag; b!.bag = { [d.id]: 1 }; b!.glass(q); b!.bag = bag; } return true; }
+      case 'fi': { const q = mine && this.in.get(from) as any; if (!q) return true; const h = ITEMS[d.id]?.heal ? healOf(d.id, q.max) : 0; if (h) { q.f.hp = Math.min(q.max, q.f.hp + h); b!.floaters.push({ x: q.x, y: q.y - 24, text: '+' + h, color: '#7aff7a', t: 0.9 }); } else if (String(d.id).endsWith('glass')) { const bag = b!.bag; b!.bag = { [d.id]: 1 }; b!.glass(q); b!.bag = bag; } return true; }
       case 'fl': { const q = mine && this.in.get(from); if (q) { q.gone = true; this.in.delete(from); b!.crowd(1 + this.in.size); } return true; }
       case 'fw': if (his) this.meet(d.l); else if (!br && d.you) this.enter(from, d); return true;
       case 'fs': { if (!his) return true; this.heard = secs(); this.c.others.get(from)?.clock.see(d.t); br.queue = { length: d.q } as any; [br.bx0, br.by0, br.bx1, br.by1] = d.bx; br.farT = d.f; if (d.s > br.shake) br.shake = d.s; if (d.e && br.endT < 0) { br.endT = 9; br.outcome = d.e; } br.proj = d.p.map((p: any[]) => ({ x: p[0], y: p[1], vx: p[2], vy: p[3], kind: p[4], life: 1 })); const seen = new Set<number>();

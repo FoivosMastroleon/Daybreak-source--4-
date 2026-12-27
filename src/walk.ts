@@ -23,7 +23,7 @@ const at = (w: World, fx: number, fy: number) => { const x = Math.floor(fx / T),
 /** roofs count by their tile; a bench, a hedge or a car only where it really is */
 const roofAt = (w: World, fx: number, fy: number) => { const k = at(w, fx, fy); return k < 0 ? 0 : w.perch[k]; };
 export function topAt(w: World, fx: number, fy: number): number {
-  const k = at(w, fx, fy); if (k < 0) return 0; const h = w.perch[k]; if (h > 2.5 || (h > 0 && w.full[k])) return h;
+  const k = at(w, fx, fy); if (k < 0) return 0; const h = w.perch[k]; if (h > 2.5 || (h > 0 && w.full[k])) return h; if (w.def.ground[Math.floor(fy / T)][Math.floor(fx / T)] === 'X') return 0;   // water, or a hole: there is nothing to stand on, whatever floats there
   let top = 0; for (const s of w.shapeAt[k]) if (!(s.soft && w.knocked.has(s.tiles[0])) && fx > s.x0 - 1.5 && fx < s.x1 + 1.5 && fy > s.y0 - 1.5 && fy < s.y1 + 1.5) top = Math.max(top, topOf(s, fy)); if (top) return top;
   for (const v of w.vehicles) if (v.kind === 'car' && Math.abs(v.speed) < 1 && !(v as any).ai && touchesBody(v, fx, fy, 0.5)) return 1.33;
   for (const c of w.activeCars() as any[]) if (!c.turn && (c.v || 0) < 14 && fx > c.x + 1 && fx < c.x + c.w - 1 && fy > c.y + 1 && fy < c.y + c.h - 1) return 1.33;   // even a car waiting at the light
@@ -46,7 +46,7 @@ export function inside(g: Game, fx: number, fy: number, r = BODY_R, over = 0): n
   const w = g.world; let b = 0;
   for (let y = Math.floor((fy - r) / T); y <= Math.floor((fy + r) / T); y++) for (let x = Math.floor((fx - r) / T); x <= Math.floor((fx + r) / T); x++) {
     const out = x < 0 || y < 0 || x >= w.w || y >= w.h, k = y * w.w + x;
-    if ((out || w.full[k] || w.def.ground[y][x] === 'X') && !(over && !out && w.perch[k] > 0 && w.perch[k] < over) && circleRect(fx, fy, r, x * T, y * T, x * T + T, y * T + T)) b |= FULL;
+    if ((out || w.full[k] || w.def.ground[y][x] === 'X') && !(over && !out && w.full[k] && w.perch[k] > 0 && w.perch[k] < over) && circleRect(fx, fy, r, x * T, y * T, x * T + T, y * T + T)) b |= FULL;
     if (out) continue;
     for (const s of w.shapeAt[k]) { if (s.soft && w.knocked.has(s.tiles[0])) continue; if (over && (over > 4 || (!s.tall && s.t !== 'railing' && s.t !== 'gate'))) continue; if (circleRect(fx, fy, r, s.x0, s.y0, s.x1, s.y1)) b |= SHAPE; }
   }
@@ -57,7 +57,7 @@ export function inside(g: Game, fx: number, fy: number, r = BODY_R, over = 0): n
   if (ghost <= 0) for (const e of w.ents) if (!e.hidden && !(e as any).seat && Math.abs(e.px + 8 - fx) < 7 && (e.px + 8 - fx) ** 2 + (e.py + 8.5 - fy) ** 2 < 39) { b |= PEOPLE; break; }
   return b;
 }
-export const roofFits = (w: World, fx: number, fy: number, z: number, m = 3) => [[-m, -m], [m, -m], [-m, m], [m, m]].every(([a, b]) => Math.abs(roofAt(w, fx + a, fy + b) - z) < 0.6) && !w.ents.some(e => !e.hidden && (e.z || 0) > 2.5 && (e.px + 8 - fx) ** 2 + (e.py + 8.5 - fy) ** 2 < 36);
+export const roofFits = (w: World, fx: number, fy: number, z: number, m = 3) => [[-m, 0], [m, 0], [0, m], [0, -m], [-m * 0.7, -m * 0.7], [m * 0.7, -m * 0.7], [-m * 0.7, m * 0.7], [m * 0.7, m * 0.7]].every(([a, b]) => Math.abs(roofAt(w, fx + a, fy + b) - z) < 0.6) && !w.ents.some(e => !e.hidden && (e.z || 0) > 2.5 && (e.px + 8 - fx) ** 2 + (e.py + 8.5 - fy) ** 2 < 36);
 /** the walls and props a body here overlaps, one by one (only asked when he is already stuck in something) */
 function stuckIn(g: Game, fx: number, fy: number, r = BODY_R): Set<any> {
   const w = g.world, out = new Set<any>();
@@ -105,7 +105,7 @@ export function walk(g: Game, dt: number): void {
     }
     if (z > 2.5 && dirs.length === 1 && dirs[0] === 'down') { const L = g.ladderAt(p.x, p.y + 1); if (L && Math.abs(p.px - L.x * T) < 7.5 && !fits(g, p.px, p.py + 1.5, 0)) { vx = vy = 0; g.startClimb(L, true); return; } }
   }
-  const roof = z > 2.5, sp = T * (z > 0 ? (run ? (roof ? 4.9 : 3.6) : 3.4) : (run ? 5.4 : 3.5)) * (a.buruxiT > 0 ? 0.6 : 1) * (p.punchT > 0 ? 0.35 : 1) * (g.speedT > 0 ? 1.3 : 1) * (g.zoapT > 0 ? 1.4 : 1) * (a.form ? a.form.speed * (a.digging ? 1.5 : 1) : 1) * (a.wade || 1) * (a.fxRun || 1) * (g.drugT.coke > 0 ? 1.6 : g.drugT.crash > 0 ? 0.8 : 1);
+  const roof = z > 2.5, sp = T * (z > 0 ? (run ? (roof ? 5.4 : 4.2) : 3.5) : (run ? 5.4 : 3.5)) * (a.buruxiT > 0 ? 0.6 : 1) * (p.punchT > 0 ? 0.35 : 1) * (g.speedT > 0 ? 1.3 : 1) * (g.zoapT > 0 ? 1.4 : 1) * (a.form ? a.form.speed * (a.digging ? 1.5 : 1) : 1) * (a.wade || 1) * (a.fxRun || 1) * (g.drugT.coke > 0 ? 1.6 : g.drugT.crash > 0 ? 0.8 : 1);
   let ang = Math.atan2(v.y, v.x); if (held && g.dizzyT > 0) ang += Math.sin(g.clock * 2.3) * 0.9 * Math.min(1, g.dizzyT / 6);
   const k = 1 - Math.exp(-dt * (held ? 18 : 24)), wx = held ? Math.cos(ang) * sp : 0, wy = held ? Math.sin(ang) * sp : 0; vx += (wx - vx) * k; vy += (wy - vy) * k;
   if (held) turn(p, ang); p.gait = held ? (run ? 'run' : 'walk') : '';
@@ -124,7 +124,8 @@ export function walk(g: Game, dt: number): void {
     if (stuck) break; if (z > 0 && z <= 2.5) p.z = p.zFrom = topAt(w, p.px + 8, p.py + 8.5); tileChange(g); if (g.busy || g.scene !== 'world' || p.moving || g.player !== p) return;
   }
   if (z === 0) shove(w, p.px + 8, p.py + 8.5, 5.2, Math.hypot(vx, vy));   // chairs in the way get pushed
-  if (z > 0 && !roof) p.z = p.zFrom = topAt(w, p.px + 8, p.py + 8.5);   // walked off something low: back on the ground else if (roof) p.z = p.zFrom = roofAt(w, p.px + 8, p.py + 8.5) || z;
+  if (z > 0 && !roof) p.z = p.zFrom = topAt(w, p.px + 8, p.py + 8.5);   // walked off something low: back on the ground
+  else if (roof) p.z = p.zFrom = roofAt(w, p.px + 8, p.py + 8.5) || z;   // from one roof to the next, a step up or down
   if (!stuck || !held) { push = 0; return; }
   vx *= 0.2; vy *= 0.2; push += dt;
   // off the edge of a bench or a car: step down
@@ -180,7 +181,7 @@ export function plan(g: Game): Plan {
     // running: thin things (a hedge) are cleared; benches, cars, tables, dumpsters... he lands on, once he's off the ground
     if (t > 0 && Math.abs(t - z) >= 0.3 && t - z < reach && !((lg || ck) && d < 40) && (!run || lg || ck || (d >= 3 && wide(w, x, y, c, s, t)))) { const f = [5, 3, 1, 0].find(q => { const [X, Y] = P(d + q); return Math.abs(topAt(w, X, Y) - t) < 0.3; })!; return { d: d + f, a, z: t, dur: Math.max(0.42, Math.min(0.62, 0.34 + d * 0.006)) * (lg ? 1.9 : 1) + Math.max(0, t - z - 1) * 0.1, h: lg ? 2.4 : Math.max(0.45, (t - z) * 0.62 + 0.45), kind: 'jump' }; }
     if (barred(w, x, y, (lg ? 6 : zp ? 3 : 1.4) + z)) break;                                // too tall to jump over
-    if (z > 0 && Math.abs(t - z) < 0.3) { last = d; if (d >= nom && nom) break; continue; }
+    if (z > 0 && t > 0 && Math.abs(t - z) < 0.3) { last = d; if (d >= nom && nom) break; continue; }
     if (inside(g, x, y)) { vault = true; continue; } if (warp(x, y)) continue;
     last = d; if (d >= nom) break;
   }

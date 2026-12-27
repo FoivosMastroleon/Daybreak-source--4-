@@ -145,7 +145,7 @@ export const ARCH: Record<string, Arch> = {
   chelo: { name: 'SMILEY', type: 'STREET', base: { hp: 66, atk: 70, def: 60, spd: 72 }, xp: 150, learn: [[1, 'punch']], look: LOOKS.chelo, recruit: 0, weapon: 'knife', ai: 'melee', boss: 2.4 },
   nezoski: { name: 'NASH', type: 'BRAINS', base: { hp: 62, atk: 72, def: 62, spd: 60 }, xp: 170, learn: [[1, 'punch']], look: LOOKS.nezoski, recruit: 0, weapon: 'gun', ai: 'gun', boss: 2.4 },
   morello: { name: 'PINKY', type: 'STREET', base: { hp: 62, atk: 74, def: 58, spd: 88 }, xp: 180, learn: [[1, 'punch']], look: LOOKS.morello, recruit: 0, weapon: 'knife', ai: 'melee', boss: 2.6, drop: ['rave', 1] },
-  gioni: { name: 'JOHNNY', type: 'MUSCLE', base: { hp: 80, atk: 82, def: 72, spd: 55 }, xp: 300, learn: [[1, 'punch']], look: LOOKS.gioni, recruit: 0, weapon: 'club', ai: 'melee', boss: 3.6, drop: ['goldchain', 1] },
+  gioni: { name: 'JOHNNY', type: 'MUSCLE', base: { hp: 80, atk: 82, def: 72, spd: 55 }, xp: 300, learn: [[1, 'punch']], look: LOOKS.gioni, recruit: 0, weapon: 'club', ai: 'melee', boss: 2.6, drop: ['goldchain', 1] },
   viking: { name: 'INKWELL', type: 'MUSCLE', base: { hp: 78, atk: 80, def: 66, spd: 58 }, xp: 240, learn: [[1, 'punch']], look: LOOKS.karaflodemon, recruit: 0, weapon: 'club', ai: 'melee', boss: 3.2 },
   nio: { name: 'NITRO', type: 'MUSCLE', base: { hp: 64, atk: 68, def: 60, spd: 60 }, xp: 120, learn: [[1, 'punch']], look: LOOKS.nio, recruit: 0, weapon: 'knuckles', ai: 'melee', boss: 1.7 },
   alejandro: { name: 'ALEJANDRO', type: 'MUSCLE', base: { hp: 64, atk: 66, def: 62, spd: 62 }, xp: 120, learn: [[1, 'punch']], look: LOOKS.alejandro, recruit: 0, weapon: 'chain', ai: 'melee', boss: 1.7 },
@@ -189,13 +189,16 @@ export const ITEMS: Record<string, Item> = {
 };
 
 // ---- Runtime fighter ----
-export type Slot = 'weapon' | 'outfit' | 'shoes' | 'acc' | 'eyes' | 'face';
+export type Slot = 'weapon' | 'outfit' | 'shoes' | 'acc' | 'eyes' | 'face' | 'skin';
+/** every slot, for the menus. A skin is only a look: it goes over whatever you're wearing, and the clothes underneath still count */
+export const SLOTS: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'EXTRA'], ['eyes', 'GLASSES'], ['face', 'FACE'], ['skin', 'SKIN']];
+export const UPGRADES = [60, 150, 350, 700, 1300];
 /** glasses and face things used to share the accessory slot: old saves are moved over (Game.migrate) */
 export const SLOT_OF: Record<string, Slot> = { rave: 'eyes', frankshades: 'eyes', aviators: 'eyes', bandana: 'face', balaclava: 'face', gasmask: 'face', surgical: 'face' };
-export interface Fighter { arch: string; name: string; level: number; xp: number; hp: number; moves: { id: string; pp: number }[]; gear?: Partial<Record<Slot, string>>; gearLv?: Partial<Record<Slot, number>>; look?: string }
+export interface Fighter { arch: string; name: string; level: number; xp: number; hp: number; moves: { id: string; pp: number }[]; gear?: Partial<Record<Slot, string>>; gearLv?: Partial<Record<Slot, number>>; look?: string; skills?: Partial<Record<SkillId, number>>; xv?: number }
 
 // ---- Weapons (real-time brawling). dmg per hit, reach in px, dur = swing time (s), kb = knockback ----
-export interface WeaponDef { name: string; dmg: number; reach: number; dur: number; kb: number; kind: 'fist' | 'knuckles' | 'knife' | 'club' | 'chain' | 'bottle' | 'throw' | 'gun' | 'chair'; proj?: 'card' | 'spray' | 'keyboard' | 'bullet' }
+export interface WeaponDef { name: string; dmg: number; reach: number; dur: number; kb: number; kind: 'fist' | 'knuckles' | 'knife' | 'club' | 'chain' | 'bottle' | 'throw' | 'gun' | 'chair'; proj?: 'card' | 'spray' | 'keyboard' | 'bullet'; mesh?: string; stun?: number }
 export const WEAPONS: Record<string, WeaponDef> = {
   fists: { name: 'Fists', dmg: 7, reach: 15, dur: 0.24, kb: 1, kind: 'fist' },
   knuckles: { name: 'Iron Fists', dmg: 10, reach: 15, dur: 0.24, kb: 1.25, kind: 'knuckles' },
@@ -206,12 +209,46 @@ export const WEAPONS: Record<string, WeaponDef> = {
   cards: { name: 'Cards', dmg: 7, reach: 0, dur: 0.3, kb: 0.4, kind: 'throw', proj: 'card' },
   spray: { name: 'Spray Can', dmg: 6, reach: 0, dur: 0.3, kb: 0.3, kind: 'throw', proj: 'spray' },
   keyboard: { name: 'Keyboard', dmg: 9, reach: 0, dur: 0.35, kb: 0.8, kind: 'throw', proj: 'keyboard' },
+  bat: { name: 'Baseball Bat', dmg: 16, reach: 22, dur: 0.37, kb: 2, kind: 'club', mesh: 'bat' },
+  pan: { name: 'Frying Pan', dmg: 14, reach: 17, dur: 0.31, kb: 1.8, kind: 'club', mesh: 'pan' },
+  golf: { name: 'Nine Iron', dmg: 15, reach: 26, dur: 0.4, kb: 1.8, kind: 'club', mesh: 'golf' },
+  hammer: { name: 'Sledgehammer', dmg: 27, reach: 21, dur: 0.6, kb: 3, kind: 'club', mesh: 'hammer' },
+  machete: { name: 'Machete', dmg: 13, reach: 21, dur: 0.26, kb: 0.8, kind: 'knife', mesh: 'machete' },
+  nunchaku: { name: 'Nunchaku', dmg: 10, reach: 21, dur: 0.21, kb: 1, kind: 'chain', mesh: 'nunchaku' },
+  taser: { name: 'Shock Gloves', dmg: 9, reach: 16, dur: 0.24, kb: 0.5, kind: 'knuckles', mesh: 'taser', stun: 0.25 },
   gun: { name: 'Pistol', dmg: 15, reach: 0, dur: 0.2, kb: 1.5, kind: 'gun', proj: 'bullet' },
 };
 
 // ---- Gear: four slots per character ----
-export interface Gear { name: string; slot: Slot; atk?: number; def?: number; spd?: number; weapon?: string; effect?: string; price: number; desc: string }
+export interface Gear { name: string; slot: Slot; atk?: number; def?: number; spd?: number; weapon?: string; effect?: string; price: number; lvl?: number; desc: string }
 export const GEAR: Record<string, Gear> = {
+  // ---- things worth saving for (lvl = you have to be this level to buy it)
+  pan: { name: 'Frying Pan', slot: 'weapon', weapon: 'pan', atk: 3, def: 3, price: 90, desc: 'Cast iron, seasoned since 1961. It has never lost an argument.' },
+  bat: { name: 'Baseball Bat', slot: 'weapon', weapon: 'bat', atk: 6, price: 180, lvl: 8, desc: 'Ash wood, one careful owner. He wasn\'t careful with it.' },
+  nunchaku: { name: 'Nunchaku', slot: 'weapon', weapon: 'nunchaku', atk: 5, spd: 3, price: 320, lvl: 14, desc: 'Very fast. The first person you hit is usually yourself, but that\'s behind you now.' },
+  golf: { name: 'Nine Iron', slot: 'weapon', weapon: 'golf', atk: 7, effect: 'crit', price: 480, lvl: 20, desc: 'The longest reach in town. Shout FORE. It\'s only polite.' },
+  machete: { name: 'Machete', slot: 'weapon', weapon: 'machete', atk: 8, price: 750, lvl: 28, desc: 'For the garden. You don\'t have a garden. Nobody asks.' },
+  taser: { name: 'Shock Gloves', slot: 'weapon', weapon: 'taser', atk: 6, spd: 2, price: 1200, lvl: 36, desc: 'One hit in four leaves them standing there, humming.' },
+  hammer: { name: 'Sledgehammer', slot: 'weapon', weapon: 'hammer', atk: 10, spd: -5, price: 1600, lvl: 45, desc: 'It takes a while to arrive. Nobody is there when it leaves.' },
+  kevlar: { name: 'Quiet Vest', slot: 'outfit', def: 14, spd: -1, effect: 'tough', price: 950, lvl: 30, desc: 'It says NOT A COP on the back. That helps nobody.' },
+  velvet: { name: 'Velvet Tracksuit', slot: 'outfit', def: 9, atk: 6, spd: 5, effect: 'runner', price: 1500, lvl: 42, desc: 'Purple. Soft. You could rob a bank in it and they\'d ask where you bought it.' },
+  steel: { name: 'Steel Stompers', slot: 'shoes', def: 9, atk: 5, spd: -1, effect: 'tough', price: 1100, lvl: 38, desc: 'Boots for people who build bridges, and people who don\'t need them.' },
+  moons: { name: 'Moon Runners', slot: 'shoes', spd: 11, atk: 2, effect: 'jump', price: 1400, lvl: 48, desc: 'Silver, springy, and slightly illegal in the long jump.' },
+  signet: { name: 'Signet Ring', slot: 'acc', atk: 7, def: 3, effect: 'crit', price: 1300, lvl: 40, desc: 'It leaves a little crown wherever it lands.' },
+  wallet: { name: 'Fat Wallet', slot: 'acc', def: 5, spd: 3, effect: 'money', price: 900, lvl: 25, desc: 'It\'s full of receipts. People see the size and pay up.' },
+  nightvis: { name: 'Night Goggles', slot: 'eyes', atk: 4, spd: 4, effect: 'dodge', price: 1000, lvl: 32, desc: 'Everything is green. Everything has always been green.' },
+  // ---- skins: a whole look, worn over everything else. No numbers, all style
+  sk_beach: { name: 'Beach Day', slot: 'skin', price: 150, desc: 'A shirt so loud the neighbors have called about it.' },
+  sk_jail: { name: 'Orange Jumpsuit', slot: 'skin', price: 220, desc: 'Port Mercy County, extra large. Technically still theirs.' },
+  sk_chef: { name: 'Pitmaster', slot: 'skin', price: 260, desc: 'White hat, clean apron. It won\'t stay clean.' },
+  sk_captain: { name: 'Harbor Captain', slot: 'skin', price: 420, desc: 'You don\'t have a boat. You have the jacket.' },
+  sk_night: { name: 'Night Shift', slot: 'skin', price: 600, lvl: 10, desc: 'All black, with stripes that glow. You\'re hard to see and impossible to miss.' },
+  sk_racer: { name: 'Redline Racer', slot: 'skin', price: 850, lvl: 15, desc: 'Red leathers and a helmet. You walk to work in it.' },
+  sk_shadow: { name: 'Rooftop Shadow', slot: 'skin', price: 1100, lvl: 20, desc: 'Black from head to toe, one red belt. You were never here.' },
+  sk_white: { name: 'White Suit', slot: 'skin', price: 1600, lvl: 28, desc: 'For somebody who plans never to eat ribs again.' },
+  sk_space: { name: 'Moon Suit', slot: 'skin', price: 2400, lvl: 38, desc: 'Been there. Bought the suit. The air is optional.' },
+  sk_gold: { name: 'Solid Gold', slot: 'skin', price: 4000, lvl: 55, desc: 'Gold jacket, gold trousers, gold shoes. Subtle was sold out.' },
+  sk_king: { name: 'King of Daybreak', slot: 'skin', price: 10000, lvl: 80, desc: 'A red robe and a crown. The square is yours. So is the rent.' },
   // ---- outfits
   puffer: { name: 'Mountain Puffer', slot: 'outfit', def: 9, spd: -2, effect: 'tough', price: 140, desc: 'You look like a stack of tires. You also feel like one, in the good way.' },
   bomber: { name: 'Port Mercy Bomber', slot: 'outfit', def: 6, atk: 3, effect: 'meter', price: 130, desc: 'Satin, with the harbor stitched on the back by somebody\'s aunt.' },
@@ -284,7 +321,7 @@ export const SETS: { id: string; name: string; parts: string[]; need: number; at
 export const setCount = (f: Fighter, s: { parts: string[] }) => Object.values(f.gear || {}).filter(id => id && s.parts.includes(id)).length;
 export const hasFx = (f: Fighter | undefined, e: string) => !!f && gearStats(f).effects.has(e);
 export function gearStats(f: Fighter) {
-  const g = { atk: 0, def: 0, spd: 0, weapon: ARCH[f.arch].weapon || 'fists', effects: new Set<string>() };
+  const g = { atk: 0, def: 0, spd: 0, raw: 0, weapon: ARCH[f.arch].weapon || 'fists', effects: new Set<string>() };
   for (const id of Object.values(f.gear || {})) {
     const it = id && GEAR[id]; if (!it) continue;
     g.atk += it.atk || 0; g.def += it.def || 0; g.spd += it.spd || 0;
@@ -295,18 +332,40 @@ export function gearStats(f: Fighter) {
   const lv = f.gearLv || {};
   g.atk += 2 * (lv.weapon || 0); g.def += 2 * (lv.outfit || 0); g.spd += 2 * (lv.shoes || 0);
   if (lv.acc) { g.atk += lv.acc; g.def += lv.acc; g.spd += lv.acc; }
+  if (lv.eyes) { g.spd += lv.eyes; g.atk += lv.eyes; } if (lv.face) { g.def += lv.face; g.atk += lv.face; }
+  g.raw = g.spd; const k = gearK(f.level); g.atk = Math.round(g.atk * k); g.def = Math.round(g.def * k); g.spd = Math.round(g.spd * k);
   return g;
 }
 
 export function statOf(f: Fighter, s: 'hp' | 'atk' | 'def' | 'spd') {
   const b = ARCH[f.arch].base[s];
-  return s === 'hp' ? (Math.floor(2 * b * f.level / 100) + f.level + 10) * 4 : Math.floor(2 * b * f.level / 100) + 5;
+  return s === 'hp' ? Math.round((Math.floor(2 * b * f.level / 100) + f.level + 10) * 4 * (1 + 0.05 * skill(f, 'tough'))) : Math.floor(2 * b * f.level / 100) + 5;
 }
-export const xpFor = (lv: number) => lv * lv * lv;
+// ---- Levels (1 to 100). The numbers behind it are explained in levels.ts
+export const MAX_LEVEL = 100;
+/** XP from this level to the next: about two beaten rivals of your own level at the start, nine and a half near the top */
+export const xpNeed = (lv: number) => Math.round(60 * lv / 7 * (1.5 + 0.08 * lv));
+const XP_SUM: number[] = [0, 0]; for (let l = 1; l <= MAX_LEVEL; l++) XP_SUM[l + 1] = XP_SUM[l] + xpNeed(l);
+/** all the XP it takes to be this level */
+export const xpFor = (lv: number) => XP_SUM[Math.max(1, Math.min(MAX_LEVEL + 1, Math.floor(lv)))];
+/** a punch grows with the level exactly as fast as health does: a fair fight takes about as many hits at level 90 as at level 9 */
+export const hitK = (lv: number) => 0.7 + 0.11 * lv;
+/** what clothes and weapons add grows along too (their numbers are for level 20) */
+export const gearK = (lv: number) => (1.1 * lv + 5) / 27;
+/** food: at least what it says, and more for somebody with more health */
+export const healOf = (id: string, max: number) => Math.round(Math.max(ITEMS[id]?.heal || 0, (ITEMS[id]?.heal || 0) * max / 260));
+/** a point every five levels, spent in CREW > SKILLS */
+export type SkillId = 'power' | 'tough' | 'feet' | 'show' | 'smart';
+export const SKILLS: Record<SkillId, [string, string]> = { power: ['HEAVY HANDS', '+4% damage'], tough: ['THICK SKIN', '+5% health'], feet: ['QUICK FEET', '+3% speed, longer dodge'], show: ['SHOWTIME', 'special charges 15% faster'], smart: ['STREET SMART', '+6% money and XP'] };
+export const SKILL_MAX = 5;
+export const skill = (f: Fighter | undefined, k: SkillId) => f?.skills?.[k] || 0;
+export const skillPoints = (f: Fighter) => Math.max(0, Math.floor(f.level / 5) - Object.values(f.skills || {}).reduce((a, b) => a + (b || 0), 0));
 export function makeFighter(arch: string, level: number, name?: string): Fighter {
   const a = ARCH[arch];
   const moves = a.learn.filter(([l]) => l <= level).map(([, m]) => m).slice(-4).map(id => ({ id, pp: MOVES[id].pp }));
-  const f: Fighter = { arch, name: name || a.name, level, xp: xpFor(level), hp: 0, moves };
+  level = Math.max(1, Math.min(MAX_LEVEL, Math.round(level)));
+  const f: Fighter = { arch, name: name || a.name, level, xp: xpFor(level), hp: 0, moves, xv: 2 };
   f.hp = statOf(f, 'hp');
   return f;
 }
+(window as any).__data = { makeFighter, statOf, xpFor, xpNeed, GEAR, ITEMS, ARCH, gearStats, WEAPONS };

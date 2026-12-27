@@ -17,7 +17,7 @@ import type { Game } from '../game';
 import { makeEnt, Ent } from '../world';
 import type { Vehicle } from '../vehicles';
 import type { TCar } from '../traffic';
-import { LOOKS, ITEMS, GEAR } from '../data';
+import { LOOKS, ITEMS, GEAR, xpNeed } from '../data';
 import { sfx } from '../sfx';
 import { ChairSync } from './chairs';
 import { HOOKS, SCRIPTS } from '../story';
@@ -26,8 +26,8 @@ import { Session } from './session';
 import { Fights } from './fight';
 import { newVehicle, idsAbove, nextId } from '../vehicles';
 import { whoIs } from '../schedule';
-import { hitPerson, after } from '../punch';
-import { busted } from '../law';
+import { hitPerson, after, whenFree } from '../punch';
+import { busted, dragged, hitCar, runOver } from '../law';
 import { apply, copy, Op, Campaign, saveView } from './campaign';
 import { glog } from '../log';
 import { dropsOf, giveDrop, valid, Drop } from '../drops';
@@ -308,7 +308,7 @@ export class Coop {
 
   // ---------------------------------------------------------------- what everybody gets
   /** a reward from the story: the others get the same. `crew` joins absent players too */
-  gift(d: { money?: number; respect?: number; gear?: string[]; items?: Record<string, number>; xp?: number; crew?: any; tank?: boolean }, to?: string[]) { if (this.talking) { this.gifts.push([d, to]); return; } if (to) { for (const id of to) this.s.send(id, { k: 'gift', d, me: 1 }); return; } this.s.toAll({ k: 'gift', d }); if (this.host) this.absent(d); }
+  gift(d: { money?: number; respect?: number; gear?: string[]; items?: Record<string, number>; xp?: number; job?: number; crew?: any; tank?: boolean }, to?: string[]) { if (this.talking) { this.gifts.push([d, to]); return; } if (to) { for (const id of to) this.s.send(id, { k: 'gift', d, me: 1 }); return; } this.s.toAll({ k: 'gift', d }); if (this.host) this.absent(d); }
   /** what a scene gives is given when it's over: if it never ends, nobody got anything */
   private gifts: [any, string[] | undefined][] = [];
   private give() { const l = this.gifts; this.gifts = []; const t = this.talking; this.talking = false; for (const [d, to] of l) this.gift(d, to); this.talking = t; }
@@ -317,7 +317,7 @@ export class Coop {
   private absent(d: any) { if (!d.crew && !d.tank) return; for (const f of this.s.missing()) { const p = this.s.camp.players[f.id]; if (d.crew && p && !p.party.some(q => q.name === d.crew.name) && p.party.length < 6) p.party.push(JSON.parse(JSON.stringify(d.crew))); } }
   private got(d: any) {
     const g = this.g, b = g.save.bag, G = g.save.gearBag || (g.save.gearBag = {}); if (d.money) g.addMoney(d.money); if (d.respect) { g.save.respect += d.respect; g.ui.toast('RESPECT +' + d.respect); } for (const k of d.gear || []) { G[k] = (G[k] || 0) + 1; g.ui.toast('GOT: ' + (GEAR[k]?.name || k).toUpperCase()); } for (const k in d.items || {}) { b[k] = Math.max(0, (b[k] || 0) + d.items[k]); g.ui.toast(`${d.items[k] > 0 ? '+' : ''}${d.items[k]} ${(ITEMS[k]?.name || k).toUpperCase()}`); }
-    if (d.xp) g.gainXp(d.xp); if (d.crew && !g.save.party.some(f => f.name === d.crew.name)) { g.addToCrew(d.crew, true); g.ui.toast(d.crew.name + ' JOINED YOUR CREW'); } if (d.tank) g.addTamaloo(true);
+    if (d.xp) g.gainXp(d.xp); if (d.job) g.gainXp(xpNeed(g.save.party[0].level) * Math.min(1, +d.job || 0)); if (d.crew && !g.save.party.some(f => f.name === d.crew.name)) { g.addToCrew(d.crew, true); g.ui.toast(d.crew.name + ' JOINED YOUR CREW'); } if (d.tank) g.addTamaloo(true);
   }
 
   // ---------------------------------------------------------------- things on the ground (drops.ts): the host keeps the list in the save
@@ -327,14 +327,14 @@ export class Coop {
   // ---------------------------------------------------------------- positions
   private sayMe() {
     const g = this.g, p = g.bodies[g.me] as any, b = g.scene === 'brawl' ? g.brawl?.bodies.find(q => q.ctl === 'p1') : null; if (!p) return; const zb = p.z || p.zFrom ? (p.moving ? (p.zFrom || 0) + ((p.z || 0) - (p.zFrom || 0)) * Math.min(1, p.t) : p.z || 0) : 0, d: any = { k: 'p', t: r2(this.at), m: g.cine ? '' : this.mapId(), x: r1(b ? b.x - 8 : p.px), y: r1(b ? b.y - 13 : p.py), d: DIRS.indexOf(b ? b.dir : p.dir), l: this.dress() }; if (this.host) d.T = r1(g.save.time);
-    if (zb || (g as any).flyH) d.z = r2(zb + ((g as any).flyH || 0)); if (p.faceA !== undefined && p.faceDir === p.dir) d.a = r2(p.faceA); if (p.moving) d.v = p.gait === 'run' ? 2 : 1; if (p.jumpT > 0) d.j = [r2(p.jumpT), p.jumpDur, p.jumpH]; if (p.rollT > 0) d.r = [r2(p.rollT), p.rollDur]; if (p.punchT > 0) d.u = [r2(p.punchT), p.punchD, p.punchC]; if (p.emote) d.e = [p.emote.id, r1(p.emote.t), p.emote.dur]; if (p.sitK > 0) d.s = [r2(p.sitK), p.sitPose || 0, p.sitUp ? 1 : 0]; if (p.climbing) d.c = 1; if (p.hidden) d.h = 1; if (p.crumple > 0) d.o = r1(p.crumple);
+    if (zb || (g as any).flyH) d.z = r2(zb + ((g as any).flyH || 0)); if (p.faceA !== undefined && p.faceDir === p.dir) d.a = r2(p.faceA); if (p.moving) d.v = p.gait === 'run' ? 2 : 1; if (p.jumpT > 0) d.j = [r2(p.jumpT), p.jumpDur, p.jumpH]; if (p.rollT > 0) d.r = [r2(p.rollT), p.rollDur]; if (p.punchT > 0) d.u = [r2(p.punchT), p.punchD, p.punchC]; if (p.emote) d.e = [p.emote.id, r1(p.emote.t), p.emote.dur]; if (p.sitK > 0) d.s = [r2(p.sitK), p.sitPose || 0, p.sitUp ? 1 : 0]; if (p.climbing) d.c = 1; if (p.hidden) d.h = 1; if (p.crumple > 0) d.o = r1(p.crumple); if (p.downT > 0) d.dn = r2(p.downT);
     if (b) d.b = 'fight'; else if (g.drive) d.b = 'drive'; else if (g.riding) d.b = 'ride'; else if (g.pause) d.b = 'menu'; else if (g.ui.say || g.ui.choice) d.b = 'talk'; if (g.watch || g.chase) d.w = 1; this.s.toAll(d, false);
   }
   /** what I have on, as text */
-  private dress() { const g = this.g, q = this.s.camp.players[g.me], w = q.party[0].gear || {}, F = (g as any).form; return [q.face || 0, w.outfit || '', w.acc || '', w.shoes || '', F ? F.id : '', w.eyes || '', w.face || ''].join('|'); }
+  private dress() { const g = this.g, q = this.s.camp.players[g.me], w = q.party[0].gear || {}, F = (g as any).form; return [q.face || 0, w.outfit || '', w.acc || '', w.shoes || '', F ? F.id : '', w.eyes || '', w.face || '', w.skin || ''].join('|'); }
   private move(o: Other, dt: number) {
     const b = o.b, live = this.at - o.last < 3 && o.map === this.mapId() && !this.g.cine; o.here = live; if (!live) { b.hidden = true; return; } const q = o.tr.at(o.clock.then); if (!q) { o.here = false; return; }
-    b.px = q[1]; b.py = q[2]; b.x = b.fx = Math.round(q[1] / T); b.y = b.fy = Math.round(q[2] / T); for (const k of ['jumpT', 'rollT', 'punchT', 'crumple']) if (b[k] > 0) b[k] = Math.max(0, b[k] - dt); if (b.emote) b.emote.t += dt; b.hidden = !!o.hid || this.fights.inside(o.id);
+    b.px = q[1]; b.py = q[2]; b.x = b.fx = Math.round(q[1] / T); b.y = b.fy = Math.round(q[2] / T); for (const k of ['jumpT', 'rollT', 'punchT', 'crumple', 'downT']) if (b[k] > 0) b[k] = Math.max(0, b[k] - dt); if (b.emote) b.emote.t += dt; b.hidden = !!o.hid || this.fights.inside(o.id);
   }
 
   // ---------------------------------------------------------------- the host's world
@@ -349,7 +349,7 @@ export class Coop {
     }
     for (const v of w.vehicles as any[]) { const row = [v.id, r1(v.x), r1(v.y), r2(v.ang), Math.round(v.speed), v.kind, v.color, (v.police ? 1 : 0) + (v.sport ? 2 : 0) + (v.stolen ? 4 : 0) + (v.pursuit ? 8 : 0) + (v.ai ? 16 : 0), v.seed ?? null, v.tag || 0, v === g.drive ? '@' + this.s.me : v.by ? '@' + v.by : v.rider ? this.lookOf({ look: v.rider }) : 0], s = JSON.stringify(row), k = 'v' + v.id; if (this.rows.get(k) !== s) { this.rows.set(k, s); V.push(row); } }
     for (const c of w.activeCars() as TCar[]) { const row = [c.id, r1(c.x), r1(c.y), c.w, c.h, DIRS.indexOf(c.dir), r2(c.ang ?? 0), Math.round(c.v || 0), c.color, c.police ? 1 : 0, c.sig || 0, c.honkT > 0.8 ? 1 : 0, c.shakeT ? r1(c.shakeT) : 0], s = JSON.stringify(row), k = 'c' + c.id; if (this.rows.get(k) !== s) { this.rows.set(k, s); C.push(row); } }
-    if (intro.length) this.s.toAll({ k: 'who', m: map, l: intro }); const d: any = { k: 'w', m: map, t: r2(this.at), T: r2(g.save.time), L: r2(w.traffic.clock), ev: g.law.evading ? 1 : 0 }; if (E.length) d.E = E; if (V.length) d.V = V; if (C.length) d.C = C;
+    if (intro.length) this.s.toAll({ k: 'who', m: map, l: intro }); const d: any = { k: 'w', m: map, t: r2(this.at), T: r2(g.save.time), L: r2(w.traffic.clock), ev: g.law.evading ? 1 : 0, la: g.law.last && g.wanted >= 1 && g.law.last.map === map ? [g.law.last.x, g.law.last.y] : 0 }; if (E.length) d.E = E; if (V.length) d.V = V; if (C.length) d.C = C;
     if (full) { d.on = on; d.vs = w.vehicles.map(v => v.id); d.cs = w.activeCars().map(c => c.id); if (w.knocked.size) d.kn = [...w.knocked].slice(0, 60); } this.s.toAll(d, false);
   }
   /** the cars on this map as a guest knows them, and any my own game has put there since the last frame (I took one from the traffic, or arrived in one): myCars() tells the host about those next */
@@ -357,7 +357,7 @@ export class Coop {
   private listCars() { const w = this.g.world, L = [...this.vids.values()]; for (const v of L) this.known.add(v); w.vehicles = [...L, ...w.vehicles.filter(v => !this.known.has(v))]; }
   /** a guest hears about the world */
   private see(d: any) {
-    const g = this.g, w = g.world; if (d.m !== this.mapId()) return; this.world.see(d.t); const dT = d.T - g.save.time; if (Math.abs(dT) > 0.4 && !(this.at < this.tHold && Math.abs(dT) > 3)) { if (dT > 8) this.clockToast(d.T); g.save.time = this.tSeen = d.T; } this.light = { t: d.t, v: d.L }; g.law.evading = !!d.ev;
+    const g = this.g, w = g.world; if (d.m !== this.mapId()) return; this.world.see(d.t); const dT = d.T - g.save.time; if (Math.abs(dT) > 0.4 && !(this.at < this.tHold && Math.abs(dT) > 3)) { if (dT > 8) this.clockToast(d.T); g.save.time = this.tSeen = d.T; } this.light = { t: d.t, v: d.L }; g.law.evading = !!d.ev; g.law.last = d.la ? { x: d.la[0], y: d.la[1], map: d.m } : null;
     const put = (k: string, x: number, y: number, a = 0) => { let q = this.tr.get(k); if (!q) this.tr.set(k, q = new Track()); const l = q.a[q.a.length - 1]; if (l && d.t - l[0] > 0.35) q.push(d.t - 0.1, l[1], l[2], l[3]); q.push(d.t, x, y, a); };   // it stood still until now
     for (const r of d.E || []) { const e = w.ents.find(q => q.id === r[0]) as any; if (e && (this.mineEnts.has(e) || e.holdT > this.at)) continue; if (!e) { if (r.length > 1 && this.at - this.asked > 1) { this.asked = this.at; this.s.toHost({ k: 'who?' }); } continue; } if (r.length === 1) { e.hidden = true; this.tr.delete(e.id); continue; }
       e.hidden = false; put(e.id, r[1], r[2]); e.dir = DIRS[r[3]]; if (r[4]) { e.faceA = r[4]; e.faceDir = e.dir; } else e.faceA = undefined; const x = r[6] || {}; e.z = e.zFrom = x.z || 0; e.act = x.a; e.sitK = x.s ? x.s[0] : 0; e.sitPose = x.s ? x.s[1] : 0; e.sitUp = x.s ? !!x.s[2] : false; e.emote = x.e ? { id: x.e[0], t: x.e[1], dur: x.e[2] } : null; e.hurtT = x.h || 0; e.downT = x.d || 0; e.chatting = !!x.c; if (x.m) e.smokeT = x.m; if (x.b) { e.bubble = x.b[0]; e.bubbleT = x.b[1]; } e.yoga = x.y; }
@@ -405,6 +405,7 @@ export class Coop {
 
   // ---------------------------------------------------------------- punches and the police
   /** I hit a passer-by: the host says what he does about it */
+  carHit(id: number) { this.s.toHost({ k: 'carhit', id }); } bowl(id: string, a: number) { this.s.toHost({ k: 'bowl', id, a: r2(a) }); }
   hit(id: string, a: number, c: number) { this.s.toHost({ k: 'hit', id, a: r2(a), c }); }
   /** the game as seen by a friend: his body, his car, his level, his pockets. The street and the police only need to know who they deal with */
   private views = new Map<string, Game>();
@@ -422,8 +423,11 @@ export class Coop {
   }
   private remote(id: string, w: string, d: any) { if (w === 'fight') { const l = this.holds.get(id) || []; l.push(...d.ids); this.holds.set(id, l); } this.s.send(id, { k: 'do', w, ...(d || {}) }); }
   /** whom the police are after: the nearest one, and they don't change their minds all the time */
+  /** whoever did it: they go after him first (after a few seconds, after whoever is closest) */
+  hunt(id: string) { if (this.host) { this.preyId = id; this.preyT = this.at + 12; } }
   prey(frozen: boolean): Game | null {
     const g = this.g, C: { id: string; x: number; y: number }[] = []; const p = g.bodies[g.me]; if (!frozen && g.scene === 'world') C.push({ id: this.s.me, x: p.px, y: p.py }); for (const o of this.others.values()) if (o.here && !['talk', 'menu', 'fight', 'ride'].includes(o.busy)) C.push({ id: o.id, x: o.b.px, y: o.b.py });
+    if (g.wanted >= 1 && [...[...this.others.values()].filter(o => o.here && (o.busy === 'talk' || o.busy === 'fight')).map(o => o.b as any), ...(frozen || g.scene === 'brawl' ? [g.bodies[g.me]] : [])].some(b => b && g.world.ents.some(e => e.id.startsWith('cop') && Math.hypot(e.px - b.px, e.py - b.py) < 48))) return null;   // a cop has one of us by the collar: the others don't get their stars wiped meanwhile
     if (!C.length) return g.wanted >= 1 && !g.world.def.indoor ? null : g; if (this.at - this.preyT > 0.6 || !C.some(c => c.id === this.preyId)) { this.preyT = this.at; const E = [...g.world.ents.filter(e => e.id.startsWith('cop')).map(e => [e.px, e.py]), ...(g.world.vehicles as any[]).filter(v => v.pursuit).map(v => [v.x, v.y])], far = (c: any) => (E.length ? Math.min(...E.map(e => Math.hypot(e[0] - c.x, e[1] - c.y))) : 0) * (c.id === this.preyId ? 0.7 : 1); const q = C.map(c => [far(c), c.id] as [number, string]).sort((a, b) => a[0] - b[0]); this.preyId = E.length || !C.some(c => c.id === this.preyId) ? q[0][1] : this.preyId; }
     return this.preyId === this.s.me ? g : this.view(this.preyId);
   }
@@ -461,8 +465,8 @@ export class Coop {
     if (!d || typeof d !== 'object') return; const g = this.g, h = from === this.s.hostId; if (typeof d.k === 'string' && d.k[0] === 'f' && d.k.length === 2 && this.fights.hear(from, d)) return;
     switch (d.k) {
       case 'p': { const o = this.others.get(from); if (!o) return; o.last = this.at; if (h && this.alone && typeof d.T === 'number' && Math.abs(d.T - g.save.time) > 2 && !g.cine && this.at > this.tHold) { if (d.T - g.save.time > 8) this.clockToast(d.T); g.save.time = this.tSeen = d.T; } if (d.m && d.m !== o.map) { glog(`online: ${o.name} is in ${d.m}`); if (g.riding === from && d.m !== this.mapId() && !this.go && !g.cine && g.maps[d.m]) this.go = { map: d.m, x: Math.round(d.x / T), y: Math.round(d.y / T), dir: DIRS[d.d] || 'down', who: from }; }   // a passenger goes where the car goes
-        o.map = d.m; o.busy = d.b || ''; o.job = !!d.w; if (o.job && this.host && this.off.has(from)) { this.off.delete(from); this.s.send(from, { k: 'nojob' }); } o.clock.see(d.t); o.tr.push(d.t, d.x, d.y); const b = o.b; b.dir = DIRS[d.d] || 'down'; b.z = b.zFrom = d.z || 0; if (d.a !== undefined) { b.faceA = d.a; b.faceDir = b.dir; } else b.faceA = undefined; b.gait = d.v === 2 ? 'run' : ''; b.steps = d.v || 0; if (d.j) { b.jumpT = d.j[0]; b.jumpDur = d.j[1]; b.jumpH = d.j[2]; } if (d.r) { b.rollT = d.r[0]; b.rollDur = d.r[1]; } if (d.u) { b.punchT = d.u[0]; b.punchD = d.u[1]; b.punchC = d.u[2]; }
-        b.emote = d.e ? (b.emote?.id === d.e[0] ? b.emote : { id: d.e[0], t: d.e[1], dur: d.e[2] }) : null; b.sitK = d.s ? d.s[0] : 0; b.sitPose = d.s ? d.s[1] : 0; b.sitUp = d.s ? !!d.s[2] : false; b.climbing = !!d.c; b.crumple = d.o || 0; o.hid = !!d.h; if (b.lk !== d.l) { b.lk = d.l; const q = String(d.l).split('|'); b.look = g.dress({ outfit: q[1], acc: q[2], shoes: q[3], eyes: q[5] || '', face: q[6] || '' }, +q[0] || 0, q[4]); } return; }
+        o.map = d.m; o.busy = d.b || ''; o.job = !!d.w; if (o.job && this.host && this.off.has(from)) { this.off.delete(from); this.s.send(from, { k: 'nojob' }); } o.clock.see(d.t); o.tr.push(d.t, d.x, d.y); const b = o.b; b.dir = DIRS[d.d] || 'down'; b.z = b.zFrom = d.z || 0; if (d.a !== undefined) { b.faceA = d.a; b.faceDir = b.dir; } else b.faceA = undefined; b.gait = d.v === 2 ? 'run' : ''; b.steps = d.v || 0; if (d.j) { b.jumpT = d.j[0]; b.jumpDur = d.j[1]; b.jumpH = d.j[2]; } if (d.r) { b.rollT = d.r[0]; b.rollDur = d.r[1]; } b.downT = d.dn || 0; if (d.u) { b.punchT = d.u[0]; b.punchD = d.u[1]; b.punchC = d.u[2]; }
+        b.emote = d.e ? (b.emote?.id === d.e[0] ? b.emote : { id: d.e[0], t: d.e[1], dur: d.e[2] }) : null; b.sitK = d.s ? d.s[0] : 0; b.sitPose = d.s ? d.s[1] : 0; b.sitUp = d.s ? !!d.s[2] : false; b.climbing = !!d.c; b.crumple = d.o || 0; o.hid = !!d.h; if (b.lk !== d.l) { b.lk = d.l; const q = String(d.l).split('|'); b.look = g.dress({ outfit: q[1], acc: q[2], shoes: q[3], eyes: q[5] || '', face: q[6] || '', skin: q[7] || '' }, +q[0] || 0, q[4]); } return; }
       case 'w': if (h && this.pics && this.entered && !g.cine) this.see(d); return;
       case 'who': if (h && this.pics && d.m === this.mapId()) for (const [id, lk, name, ped, bad, tr] of d.l) { const w = g.world; let e = w.ents.find(q => q.id === id) as any; const look = typeof lk === 'string' ? LOOKS[lk] : lk; if (!look) continue; const def = this.defs.get(id) || whoIs(g, id) || { id, x: 0, y: 0, dir: 'down', look: typeof lk === 'string' ? lk : 'guy', name, ped, roam: ped !== undefined && ped !== null, ...(ped !== undefined && ped !== null ? { script: 'walker', wander: 0 } : {}), ...(tr ? { trainer: tr } : {}) }; if (ped === null) def.ped = undefined; if (!e) { e = makeEnt(id, 0, 0, 'down', look, def); e.pic = true; e.hidden = true; w.ents.push(e); } else e.look = look; e.foe = !!bad; } return;
       case 'who?': if (this.host) { this.told.clear(); this.fullT = 0; } return;
@@ -483,7 +487,7 @@ export class Coop {
       case 'persist': if (this.host) { this.lock?.undo.clear(); this.keep(); } return;
       case 'refresh': if (this.host) g.refreshNpcs(); return;
       case 'rebuild': if (this.host) this.s.toAll({ k: 'rebuild', m: d.m, but: from }); if (d.m === this.mapId() && d.but !== this.s.me && !g.cine) { const f = () => { if (d.m !== this.mapId()) return; const o = g.world; delete g.worlds[d.m]; this.swap(d.m, o); }; if (g.busy || g.scene !== 'world') this.late = f; else f(); } return;
-      case 'wanted': if (this.host && Math.abs(+d.n) < 9) { const c = this.s.camp.shared; c.wanted = Math.max(0, Math.min(5, (c.wanted || 0) + d.n)); if (d.n > 0) { if (this.others.get(from)?.here) this.preyId = from; g.law.alarm(this.view(from)); } } return;
+      case 'wanted': if (this.host && Math.abs(+d.n) < 9) { const c = this.s.camp.shared; c.wanted = Math.max(0, Math.min(5, (c.wanted || 0) + d.n)); if (d.n > 0) { if (this.others.get(from)?.here) this.hunt(from); g.law.alarm(this.view(from)); } } return;
       case 'time': if (this.host && d.add > 0 && d.add < 3000) { this.clockToast(g.save.time + d.add); g.save.time += d.add; for (const w of Object.values(g.worlds)) (w as any).resetTraffic?.(); g.world.traffic.catchUp(6, g.player); } return;
       case 'n': if (this.host) for (const r of d.l || []) { const e = g.world.ents.find(q => q.id === r[0]) as any; if (!e) continue; const l = this.holds.get(from); if (!l) continue; if (!l.includes(e.id)) l.push(e.id); e.busy = true; if (Math.hypot(r[1] - e.px, r[2] - e.py) > 0.6) { e.px = r[1]; e.py = r[2]; e.x = e.fx = Math.round(r[1] / T); e.y = e.fy = Math.round(r[2] / T); e.moving = false; } if (!e.seat) e.dir = DIRS[r[3]] || e.dir; e.hidden = !!r[4]; if (r[6]) { e.bubble = r[6][0]; e.bubbleT = r[6][1]; } } return;
       case 'gift': if (this.host) this.absent(d.d); this.got(d.d); return;
@@ -495,7 +499,9 @@ export class Coop {
       case 'nojob': if (h) this.quitJob(); return;
       case 'nov': if (h) { const v = this.vids.get(d.id); if (v) { this.vids.delete(d.id); this.known.delete(v); } } return;   // he doesn't know my car: tell him about it from the start
       case 'vdel': if (this.host) g.world.vehicles = g.world.vehicles.filter(v => v.id !== d.id || v === g.drive); return;
-      case 'jack': if (this.host) { const W = g.world, i = W.cars.findIndex(c => c.id === d.id); if (i >= 0) W.cars.splice(i, 1); } return;
+      case 'jack': if (this.host) { const W = g.world, i = W.cars.findIndex(c => c.id === d.id); if (i >= 0) { const c = W.cars[i] as any; W.cars.splice(i, 1); if (!g.cine && this.others.has(from)) dragged(this.view(from), { x: c.x, y: c.y, w: c.w, h: c.h, ang: c.ang, dir: c.dir }, !!c.police); } } return;
+      case 'carhit': if (this.host && !g.cine && this.others.has(from)) { const c = g.world.cars.find(c => c.id === d.id); if (c) hitCar(this.view(from), c); } return;
+      case 'bowl': if (this.host && !g.cine) { const e = g.world.ents.find(e => e.id === d.id) as any; if (e && !e.hidden && e.def?.ped !== undefined) runOver(this.view(from), e, +d.a || 0); } return;
       case 'honk': if (this.host) { const c = g.world.cars.find(q => q.id === d.id) as any; if (c) { c.stopT = Math.max(c.stopT || 0, 1.5); c.honkT = 1.6; } } return;
       case 'vanish': if (this.host) { const W = g.world, i = W.ents.findIndex(e => e.id === d.id && ((e.def as any)?.ped !== undefined || e.id.startsWith('cop'))); if (i >= 0) W.ents.splice(i, 1); } return;
       case 'drop': if (this.host && valid(d.d)) { const L = dropsOf(g); if (!L.some(q => q.id === d.d.id) && L.length < 150) { L.push({ id: d.d.id, m: d.d.m, x: +d.d.x, y: +d.d.y, k: d.d.k, key: d.d.key }); this.keep(); } } return;
@@ -523,8 +529,9 @@ export class Coop {
     if (d.w === 'busted') { if (g.drive) void g.runScript(() => busted(g), 'must'); return; }
     if (d.w === 'lid') { const c = g.world.ents.find(e => e.id === d.id); if (g.hiding && c && !g.busy) { g.unhide(true); void g.runScript(async () => { await g.say('(The lid lifts. A flashlight. A mustache.)'); await g.say('Well, well. Taking out the trash?', 'Police'); await g.trainerEncounter(c); }, 'must', c); } return; }
     if (d.w !== 'fight') return; const ents = (d.ids as string[]).map(id => g.world.ents.find(e => e.id === id)).filter(Boolean) as Ent[], done = (r: string) => { const q = { k: 'fought', ids: d.ids, r, at: ents.map(e => [e.id, r1(e.px + 8), r1(e.py + 8)]) }; if (this.host) this.fought(this.s.me, q); else this.s.toHost(q); for (const e of ents) { this.mineEnts.delete(e); (e as any).holdT = this.at + 0.4; } };
-    if (g.busy || g.scene !== 'world' || !ents.length) { done('run'); return; } for (const e of ents) this.drive(e);
-    void g.runScript(async () => { let r = 'run'; try { await g.wait(0.3); r = await g.startBattle((d.team as [string, number][]).slice(0, ents.length), undefined, 0, ents, { street: true }); } finally { done(r); } });
+    if (ents.length < d.ids.length && (d.n || 0) < 12) { (g as any).jackFight = true; void g.wait(0.1).then(() => this.obey({ ...d, n: (d.n || 0) + 1 })); return; }   // somebody who only just turned up: his picture is still on its way
+    if (g.scene !== 'world' || !ents.length) { done('run'); return; } (g as any).jackFight = true; for (const e of ents) this.drive(e);
+    whenFree(g, () => void g.runScript(async () => { let r = 'run'; try { await g.wait(0.3); r = await g.startBattle((d.team as [string, number][]).slice(0, ents.length), undefined, 0, ents, { street: true }); } finally { done(r); } }), () => done('run'));
   }
   /** what I only half did never happened: the save goes back to before my scene (the others' own things stay) */
   private rollback() { const b = this.base, c = this.s.camp; if (!b || !this.host || !this.talking) return; c.players[this.s.me] = b.players[this.s.me]; c.shared.flags = b.shared.flags; this.base = null; }

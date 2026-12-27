@@ -6,7 +6,7 @@ import type { Game } from './game';
 import type { Ent } from './world';
 import type { MapDef } from './maps';
 import { SCRIPTS, HOOKS } from './story';
-import { LOOKS, GEAR } from './data';
+import { LOOKS, GEAR, xpNeed } from './data';
 import { Vehicle, newVehicle, label, tc } from './vehicles';
 import { T } from './core';
 
@@ -466,7 +466,12 @@ async function startRace(g: Game) {
 // Fight night — Kostas
 SCRIPTS.kostas = async (g) => {
   if (!f(g, 'ch3Start')) { await g.say('Titan Boxing. Members only. You\'re not a member. You\'re barely a person.', 'Karl'); return; }
-  if (jobState(g, 'fight') === 'done') { await g.say('The champion of the parking lot! Want a protein shake? It\'s mostly bourbon.', 'Karl'); return; }
+  { const L = g.save.party[0].level, fee = 20 + L * 6, done = jobState(g, 'fight') === 'done', free = f(g, 'trainDay') !== g.day, k = await g.ask(done ? 'The champion of the parking lot! Here to sweat, or here to talk?' : 'You want to fight, or you want to learn how?', [free ? `TRAIN ($${fee})` : 'TRAIN (TOMORROW)', ...(done ? [] : ['FIGHT NIGHT']), 'LEAVE'], 'Karl', done ? 1 : 2);
+    if (k === 0) {
+      if (!free) { await g.say('Again? You can\'t feel your arms. I can see that you can\'t feel your arms. Tomorrow.', 'Karl'); return; }
+      if (g.save.money < fee) { await g.say(`$${fee}. The bag doesn't hold itself.`, 'Karl'); return; }
+      g.addMoney(-fee); g.set('trainDay', g.day); await g.fadeTo(1); sfx.play('hit'); await g.wait(0.35); sfx.play('hit'); await g.wait(0.25); sfx.play('hit'); await g.wait(0.6); g.save.time += 60; await g.fadeTo(0); g.gainXp(Math.round(xpNeed(L) * 0.3)); await g.say('Better. You only closed your eyes twice.', 'Karl'); return; }
+    if (done || k !== 1) return; }
   const i = await g.ask('Fight night. Three rounds, here in the lot. Entry $30. Win all three: $250 and the belt. Lose: you bleed for free.', ['I\'M IN ($30)', 'NOT TONIGHT'], 'Karl', 1);
   if (i) return;
   if (g.save.money < 30) { await g.say('No thirty dollars, no fight. This is a business, not a charity. The charity is next door. It\'s also a business.', 'Karl'); return; }

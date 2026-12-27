@@ -8,6 +8,7 @@ import { PEDS, streetCrime } from './law';
 import { facing, turn } from './walk';
 import { bodyDims } from './vehicles';
 import { lose } from './respect';
+import { hitCar } from './law';
 import { HOOKS, SCRIPTS } from './story';
 import { tipNear } from './loose';
 
@@ -48,16 +49,20 @@ function land(g: Game) {
   // chairs, cars, bins, cafe tables (down on the street)
   if ((p.z || 0) > 2.5) return;
   const hx = cx + c * 9, hy = cy + s * 9; if (tipNear(w, hx, hy, p.heldChair ? 11 : 6, cx, cy)) { sfx.play('bump'); g.shakeT = 0.06; return; } for (const v of w.vehicles) { const { l, w: wd } = bodyDims(v), C = Math.cos(v.ang), S = Math.sin(v.ang), dx = hx - v.x, dy = hy - v.y; if (Math.abs(dx * C + dy * S) < l + 2 && Math.abs(-dx * S + dy * C) < wd + 2) { (v as any).shakeT = 0.35; sfx.play('hit'); (v as any).dents = ((v as any).dents || 0) + 1; if ((v as any).dents === 4) { g.ui.toast('CAR ALARM'); (v as any).shakeT = 1; streetCrime(g, 0.3); } return; } }
+  for (const c of w.activeCars() as any[]) if (hx > c.x - 2 && hx < c.x + c.w + 2 && hy > c.y - 2 && hy < c.y + c.h + 2) { c.shakeT = 0.35; sfx.play('hit'); if (g.coop?.pics) g.coop.carHit(c.id); else hitCar(g, c); return; }   // somebody's sitting in that one
   const tx = Math.floor(hx / T), ty = Math.floor(hy / T), k = ty * w.w + tx;
   if (tx >= 0 && ty >= 0 && tx < w.w && ty < w.h && w.soft[k] && !w.knocked.has(k) && w.hitShapes(hx, hy, 2)) { for (const q of w.shapeAt[k]) if (q.soft) for (const kk of q.tiles) { w.knocked.set(kk, a); w.solid[kk] = 0; w.low[kk] = 0; w.perch[kk] = 0; } w.knocked.set(k, a); w.solid[k] = 0; w.low[k] = 0; w.perch[k] = 0; sfx.play('bump'); g.shakeT = 0.08; tipNear(w, tx * T + 8, ty * T + 8, 13, cx, cy); }
 }
+/** as soon as you're done with what you're doing (a moment at most, or it's off) */
+export function whenFree(g: Game, go: () => void, off: () => void, n = 0) { if (!g.busy && g.scene === 'world') go(); else if (n > 20) off(); else void g.wait(0.1).then(() => whenFree(g, go, off, n + 1)); }
 /** this one's had enough of you: the fight starts right here, and people like him may join in */
 export function streetFight(g: Game, e: E) {
   const w = g.world, d = e.def as any, t = PEDS[d.ped], name = d?.name || 'Passer-by', L = g.save.party[0].level;
   e.panic = 0; const pals = (w.ents as E[]).filter(q => q !== e && !q.hidden && !q.busy && !q.seat && (q.def as any)?.ped !== undefined && !kid(q) && !(q.panic! > 0 && PEDS[(q.def as any).ped].rob !== 'fight') && Math.hypot(q.px - e.px, q.py - e.py) < 110 && (PEDS[(q.def as any).ped].rob === 'fight' ? Math.random() < 0.7 : (q.def as any).ped === d.ped ? Math.random() < 0.5 : Math.random() < 0.08)).slice(0, 2);
   g.ui.bark(name, t.fight); if (pals.length) g.ui.toast(pals.length > 1 ? 'HIS FRIENDS ARE COMING' : 'SOMEBODY\'S JOINING IN');
   { const R = (g as any).remote; if (R) { R('fight', { ids: [e, ...pals].map(q => q.id), team: [[t.arch, L], ...pals.map(q => [PEDS[(q.def as any).ped].arch, Math.max(3, L - 1)])] }); for (const q of [e, ...pals]) { q.panic = 0; q.hits = 0; q.busy = true; } return; } }   // a friend started it: the fight runs at his PC
-  g.runScript(async () => { await g.wait(0.3); const team = [[t.arch, L], ...pals.map(q => [PEDS[(q.def as any).ped].arch, Math.max(3, L - 1)])] as [string, number][]; for (const q of [e, ...pals]) { q.panic = 0; q.hits = 0; } const r = await g.startBattle(team, undefined, 0, [e, ...pals], { street: true }); after([e, ...pals], r); });
+  (g as any).jackFight = true; for (const q of [e, ...pals]) q.busy = true;   // (you were about to drive off in his car: not anymore)
+  whenFree(g, () => void g.runScript(async () => { await g.wait(0.3); const team = [[t.arch, L], ...pals.map(q => [PEDS[(q.def as any).ped].arch, Math.max(3, L - 1)])] as [string, number][]; for (const q of [e, ...pals]) { q.panic = 0; q.hits = 0; } const r = await g.startBattle(team, undefined, 0, [e, ...pals], { street: true }); after([e, ...pals], r); }), () => after([e, ...pals], 'run'));
 }
 /** how the people of a street fight end up */
 export function after(l: Ent[], r: string) { for (const q of l as E[]) { q.mood = undefined; if (r === 'win') { q.downT = 5; q.busy = true; } else if (r === 'run') { q.busy = false; q.wanderT = 2; } else q.busy = false; } }

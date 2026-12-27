@@ -18,6 +18,17 @@ import { animate, newAnim } from './anim';
 import { YOGA_E, finger } from './emo';
 import { buildWorld3D, W3 } from './world3d';
 import { SHARED } from './shared';
+/** what you can buy and swing: parts as [geometry, x, y, z, turn, color, roughness, metalness], pointing away from the hand (-z) */
+const cyl_ = (a: number, b: number, h: number) => new THREE.CylinderGeometry(a, b, h, 10), H_ = Math.PI / 2;
+const WEAPON_PARTS: Record<string, () => [any, number, number, number, number, string, number, number][]> = {
+  bat: () => [[cyl_(0.026, 0.055, 0.86), 0, 0, -0.38, H_, '#c89a5a', 0.45, 0], [cyl_(0.029, 0.029, 0.22), 0, 0, -0.02, H_, '#1e1e24', 0.9, 0], [cyl_(0.04, 0.04, 0.02), 0, 0, 0.09, H_, '#c89a5a', 0.5, 0]],
+  pan: () => [[cyl_(0.022, 0.026, 0.34), 0, 0, -0.14, H_, '#2a2a2e', 0.6, 0.3], [cyl_(0.17, 0.14, 0.05), 0, 0, -0.47, 0, '#26262a', 0.55, 0.7], [cyl_(0.145, 0.145, 0.012), 0, 0.024, -0.47, 0, '#3c3c42', 0.35, 0.8]],
+  golf: () => [[cyl_(0.012, 0.014, 1.02), 0, 0, -0.45, H_, '#cfd4dc', 0.25, 1], [cyl_(0.022, 0.018, 0.24), 0, 0, 0, H_, '#1a1a1e', 0.9, 0], [new THREE.BoxGeometry(0.03, 0.13, 0.06), 0, -0.05, -0.96, 0.3, '#aab0ba', 0.2, 1]],
+  hammer: () => [[cyl_(0.026, 0.03, 0.86), 0, 0, -0.36, H_, '#a8743a', 0.7, 0], [new THREE.BoxGeometry(0.14, 0.36, 0.15), 0, 0, -0.8, 0, '#4a4e56', 0.4, 0.8], [new THREE.BoxGeometry(0.15, 0.05, 0.16), 0, 0.17, -0.8, 0, '#8a9098', 0.3, 0.9]],
+  machete: () => [[new THREE.BoxGeometry(0.014, 0.085, 0.5), 0, 0.01, -0.36, 0, '#d4dae2', 0.22, 1], [new THREE.BoxGeometry(0.03, 0.05, 0.17), 0, 0, -0.03, 0, '#3a2418', 0.8, 0]],
+  nunchaku: () => [[cyl_(0.024, 0.024, 0.32), 0, 0, -0.1, H_, '#8a1a1a', 0.4, 0], [cyl_(0.006, 0.006, 0.14), 0, 0, -0.32, H_, '#c8ccd4', 0.3, 1], [cyl_(0.024, 0.024, 0.32), 0, -0.05, -0.53, H_ - 0.3, '#8a1a1a', 0.4, 0]],
+  taser: () => [[new THREE.BoxGeometry(0.12, 0.09, 0.12), 0, 0, -0.03, 0, '#1a1c22', 0.7, 0.1], [cyl_(0.008, 0.008, 0.07), 0.03, 0, -0.11, H_, '#7ad8ff', 0.2, 0.6], [cyl_(0.008, 0.008, 0.07), -0.03, 0, -0.11, H_, '#7ad8ff', 0.2, 0.6]],
+};
 const TEX_KEYS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap', 'displacementMap'];
 /** everything a map built goes back: buffers, textures, shader programs */
 export function freeGroup(g: any) {
@@ -397,12 +408,12 @@ export class R3D {
       const A = it.A; if (A.mode !== mode) { A.mode = mode; A.t = 0; }
       A.t = t; A.dur = dur; A.combo = b.combo || 1;
       const pos = { x: b.x + ((b as any).ox || 0), y: b.y - 4 + ((b as any).oy || 0) };
-      const fa = (b as any).ang, lay = (b as any).lay, yaw = b.state === 'down' && lay !== undefined ? Math.atan2(-Math.cos(lay), -Math.sin(lay)) : fa !== undefined && b.ctl !== 'ai' && b.state === 'walk' ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : DIRYAW[b.dir]; if (b.state === 'walk' && ((b as any).fast || (b as any).chase)) mode = 'run';
+      const fa = (b as any).ang, lay = (b as any).lay, yaw = b.state === 'down' && lay !== undefined ? Math.atan2(-Math.cos(lay), -Math.sin(lay)) : fa !== undefined && Math.cos(fa) * ({ left: -1, right: 1 }[b.dir] || 0) + Math.sin(fa) * ({ up: -1, down: 1 }[b.dir] || 0) > 0.45 ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : DIRYAW[b.dir]; if (b.state === 'walk' && (b as any).fast) mode = 'run';
       this.drive(it, pos.x, pos.y, yaw, dt, mode, b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, b.state === 'thrown' ? 0.8 : 1.1, b.state === 'held' ? 0.22 : 0);
       it.A.t = t; it.A.dur = dur;
       this.setFlash(it, b.flash > 0 ? 0.9 : 0);
       this.setFade(it, b.state === 'down' && b.side === 'foe' ? Math.max(0, 1 - Math.max(0, b.t - 0.6) / 0.5) : 1);
-      this.weapon(it, wk);
+      this.weapon(it, b.weapon?.mesh || wk);
     }
     drawLoose(this, game, dt); drawDrops(this, game, dt);
     // --- vehicles ---
@@ -621,6 +632,7 @@ export class R3D {
     const m = (c: string, o: any = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.5, metalness: o.m ?? 0 });
     let g: THREE.Object3D | null = null;
     if (kind === 'club') { g = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.8, 8), m('#8a5a32', { r: 0.7 })); g.position.set(0, -0.08, -0.38); g.rotation.x = Math.PI / 2; }
+    else if (WEAPON_PARTS[kind]) { g = new THREE.Group(); for (const [geo, x, y, z, rx, c, r, mt] of WEAPON_PARTS[kind]()) { const q = new THREE.Mesh(geo, m(c, { r, m: mt })); q.position.set(x, y, z); q.rotation.x = rx; g.add(q); } g.position.set(0, -0.08, 0); }
     else if (kind === 'chain') { g = new THREE.Mesh(new THREE.TorusKnotGeometry(0.08, 0.015, 40, 6, 2, 9), m('#9aa0a8', { m: 1, r: 0.3 })); g.position.set(0, -0.15, -0.1); g.scale.set(1, 3, 1); }
     else if (kind === 'knife') { g = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.25), m('#dfe6ee', { m: 1, r: 0.2 })); g.position.set(0, -0.07, -0.16); }
     else if (kind === 'bottle') { g = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.3, 10), new THREE.MeshPhysicalMaterial({ color: '#3a8a4a', roughness: 0.1, transmission: 0.5 })); g.position.set(0, -0.12, -0.12); g.rotation.x = Math.PI / 2; }

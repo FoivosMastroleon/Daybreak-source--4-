@@ -4,6 +4,8 @@
  * under it, money, time and respect top right, the minimap bottom left. The objective comes and goes (ui.ts).
  */
 import { dropsOf } from './drops';
+import { sheet, filler, exitsOf, EXIT_C } from './worldmap';
+import { pretty } from './streets';
 import { LW, LH, T } from './core';
 import type { Game } from './game';
 import { Hi, UI_C, cutRect } from './ui';
@@ -100,9 +102,16 @@ function minimapBase(g: Game) {
   const G = mmMargin(g), cv = document.createElement('canvas'); cv.width = (w.w + 2 * G) * MM_PX; cv.height = (w.h + 2 * G) * MM_PX;
   const c = cv.getContext('2d')!;
   c.fillStyle = '#101216'; c.fillRect(0, 0, cv.width, cv.height);
-  // outside the map the streets carry on (the edge stretched out, a little darker), as they do in 3D
-  if (G) { for (let y = -G; y < w.h + G; y++) for (let x = -G; x < w.w + G; x++) { if (x >= 0 && y >= 0 && x < w.w && y < w.h) continue; const ch = def.ground[Math.max(0, Math.min(w.h - 1, y))][Math.max(0, Math.min(w.w - 1, x))]; c.fillStyle = GROUND_C[ch] || '#80808a'; c.fillRect((x + G) * MM_PX, (y + G) * MM_PX, MM_PX, MM_PX); }
-    c.fillStyle = 'rgba(10,12,16,0.32)'; c.fillRect(0, 0, cv.width, G * MM_PX); c.fillRect(0, (w.h + G) * MM_PX, cv.width, G * MM_PX); c.fillRect(0, G * MM_PX, G * MM_PX, w.h * MM_PX); c.fillRect((w.w + G) * MM_PX, G * MM_PX, G * MM_PX, w.h * MM_PX); }
+  // around the area: the areas next door where they really lie, and blocks of houses in between. All of it dimmed, so it's clear where you can walk
+  if (G) {
+    const L = sheet(g.maps), me = L.find(p => p.id === g.save.map), ox = me ? me.x : 0, oy = me ? me.y : 0, near = L.filter(p => p.id !== g.save.map);
+    for (let y = -G; y < w.h + G; y++) for (let x = -G; x < w.w + G; x++) {
+      if (x >= 0 && y >= 0 && x < w.w && y < w.h) continue; const X = x + ox, Y = y + oy, p = me && near.find(q => X >= q.x && Y >= q.y && X < q.x + q.w && Y < q.y + q.h); let col: string;
+      if (p) { const m = g.maps[p.id], u = X - p.x, v = Y - p.y; col = m.blds.some(b => u >= b.x && v >= b.y && u < b.x + b.w && v < b.y + b.h) ? '#4e5262' : GROUND_C[m.ground[v][u]] || '#80808a'; }
+      else { const f = filler(X, Y); col = f.t === 'r' ? '#3a3d46' : f.t === 's' ? '#77746c' : f.t === 'g' ? '#4e7a40' : ['#575b6b', '#4e5262', '#5c5660', '#525868'][Math.floor(f.n * 4)]; }
+      c.fillStyle = col; c.fillRect((x + G) * MM_PX, (y + G) * MM_PX, MM_PX, MM_PX);
+    }
+    c.fillStyle = 'rgba(10,12,16,0.45)'; c.fillRect(0, 0, cv.width, G * MM_PX); c.fillRect(0, (w.h + G) * MM_PX, cv.width, G * MM_PX); c.fillRect(0, G * MM_PX, G * MM_PX, w.h * MM_PX); c.fillRect((w.w + G) * MM_PX, G * MM_PX, G * MM_PX, w.h * MM_PX); }
   c.translate(G * MM_PX, G * MM_PX);
   for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
     const ch = def.ground[y][x]; c.fillStyle = GROUND_C[ch] || '#80808a'; c.fillRect(x * MM_PX, y * MM_PX, MM_PX, MM_PX);
@@ -126,9 +135,10 @@ function minimapBase(g: Game) {
     if (GREEN.has(t)) { c.fillStyle = t === 'hedge' ? '#2e6a2a' : '#2a5e24'; c.beginPath(); c.arc((o.x + 0.5) * MM_PX, (o.y + 0.5) * MM_PX, MM_PX * (t === 'bush' || t === 'hedge' ? 0.45 : 0.62), 0, Math.PI * 2); c.fill(); c.fillStyle = 'rgba(255,255,255,0.12)'; c.beginPath(); c.arc((o.x + 0.38) * MM_PX, (o.y + 0.38) * MM_PX, MM_PX * 0.2, 0, Math.PI * 2); c.fill(); }
     else if (t === 'fountain' || t === 'pool') { c.fillStyle = '#4aa0d8'; c.beginPath(); c.arc((o.x + 1) * MM_PX, (o.y + 1) * MM_PX, MM_PX * 0.9, 0, Math.PI * 2); c.fill(); }
   }
-  // exits: little yellow marks on the doors and road ends
-  c.fillStyle = 'rgba(255,122,31,0.9)';
-  for (const q of def.warps) c.fillRect(q.x * MM_PX + 2, q.y * MM_PX + 2, MM_PX - 4, MM_PX - 4);
+  // doors you can go through: small orange marks (the ways to other areas are drawn on top, see minimap)
+  c.fillStyle = 'rgba(255,122,31,0.9)'; const ex = exitsOf(def);
+  for (const q of def.warps) if (!ex.some(e => q.x >= e.x0 && q.x <= e.x1 && q.y >= e.y0 && q.y <= e.y1 && e.to === q.to)) c.fillRect(q.x * MM_PX + 2, q.y * MM_PX + 2, MM_PX - 4, MM_PX - 4);
+  if (G) { c.strokeStyle = 'rgba(243,238,226,0.35)'; c.lineWidth = 1.5; c.strokeRect(0, 0, w.w * MM_PX, w.h * MM_PX); }
   mmCache = { key, cv };
   return cv;
 }
@@ -154,8 +164,17 @@ function minimap(g: Game, hi: Hi, x0: number, y0: number, MW: number, MH: number
     for (const v of w.vehicles) { const x = cx + (v.x / T - px) * SC, y = cy + (v.y / T - py) * SC; if (!inside(x, y)) continue; c.fillStyle = v.police ? '#4a7aff' : v.kind === 'car' ? v.color : '#c8c8d0'; c.globalAlpha = 0.85; c.fillRect(x - 0.9, y - 0.9, 1.8, 1.8); c.globalAlpha = 1; }
     // things on the ground
     for (const d of dropsOf(g)) { if (d.m !== g.save.map) continue; const x = cx + (d.x / T - px) * SC, y = cy + (d.y / T - py) * SC; if (!inside(x, y)) continue; c.fillStyle = UI_C.accent; c.fillRect(x - 0.7, y - 0.7, 1.4, 1.4); }
+    // the police: where they're searching, and every one of them
+    if (g.wanted >= 1 && !(w.def as any).indoor) { const l = g.law.last; if (l && l.map === g.save.map) { const x = cx + (l.x + 0.5 - px) * SC, y = cy + (l.y + 0.5 - py) * SC, r = g.law.radius(g) * SC, col = g.law.evading ? '255,150,40' : '255,50,50'; c.fillStyle = `rgba(${col},${0.13 + 0.05 * Math.sin(g.clock * 5)})`; c.strokeStyle = `rgba(${col},0.85)`; c.lineWidth = 0.7; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.stroke(); }
+      for (const e of w.ents) if (!e.hidden && e.id.startsWith('cop')) { const x = cx + (e.px / T + 0.5 - px) * SC, y = cy + (e.py / T + 0.5 - py) * SC, X = Math.max(x0 + 2, Math.min(x0 + MW - 2, x)), Y = Math.max(y0 + 2, Math.min(y0 + MH - 2, y)); c.fillStyle = Math.floor(g.clock * 5) % 2 ? '#ff3a3a' : '#3a7aff'; c.beginPath(); c.arc(X, Y, 1.5, 0, Math.PI * 2); c.fill(); } }
     // people with something to say: small dots
     for (const e of w.ents) { if (e.hidden || !(e.def as any)?.name) continue; const x = cx + (e.px / T + 0.5 - px) * SC, y = cy + (e.py / T + 0.5 - py) * SC; if (!inside(x, y)) continue; c.fillStyle = (e.def as any)?.trainer ? UI_C.red : UI_C.text; c.beginPath(); c.arc(x, y, 0.7, 0, Math.PI * 2); c.fill(); }
+    // the ways to other areas: a green gate across the street and an arrow pointing out
+    for (const e of exitsOf(w.def)) {
+      const v = e.side === 'L' || e.side === 'R', gx = cx + ((e.side === 'L' ? 0 : e.side === 'R' ? w.w : e.x0) - px) * SC, gy = cy + ((e.side === 'T' ? 0 : e.side === 'B' ? w.h : e.y0) - py) * SC, n = ((v ? e.y1 - e.y0 : e.x1 - e.x0) + 1) * SC, mx = v ? gx : gx + n / 2, my = v ? gy + n / 2 : gy;
+      if (!inside(mx, my, -4)) continue; c.fillStyle = EXIT_C; if (v) c.fillRect(gx - 0.8, gy, 1.6, n); else c.fillRect(gx, gy - 0.8, n, 1.6);
+      const o = 3 + 0.5 * Math.sin(g.clock * 4), [dx, dy] = ({ L: [-1, 0], R: [1, 0], T: [0, -1], B: [0, 1] } as Record<string, number[]>)[e.side]; arrow(c, mx + dx * o, my + dy * o, Math.atan2(dy, dx) + Math.PI / 2, 2.1, EXIT_C);
+    }
     // the friends you play with
     if (g.coop) for (const e of g.coop.bodies()) { const x = cx + (e.px / T + 0.5 - px) * SC, y = cy + (e.py / T + 0.5 - py) * SC, X = Math.max(x0 + 2.4, Math.min(x0 + MW - 2.4, x)), Y = Math.max(y0 + 2.4, Math.min(y0 + MH - 2.4, y)); c.fillStyle = UI_C.accent; c.strokeStyle = '#ffffff'; c.lineWidth = 0.6; c.beginPath(); c.arc(X, Y, 1.7, 0, Math.PI * 2); c.fill(); c.stroke(); }
     // the mission / tracked target: a diamond inside, an arrow on the edge when it's further away
@@ -168,6 +187,9 @@ function minimap(g: Game, hi: Hi, x0: number, y0: number, MW: number, MH: number
     const ang = p.faceA !== undefined && p.faceDir === p.dir ? p.faceA + Math.PI / 2 : ({ up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 } as any)[p.dir] || 0;
     arrow(c, cx, cy, ang, 2.6, '#ffffff'); c.restore();
   });
+  // the nearest way out, by name
+  { let best: any = null, bd = 11; for (const e of exitsOf(w.def)) { const d = Math.hypot(Math.max(e.x0 - px + 0.5, 0, px - 0.5 - e.x1), Math.max(e.y0 - py + 0.5, 0, py - 0.5 - e.y1)); if (d < bd) { bd = d; best = e; } }
+    if (best) { const t = ({ L: '\u2190 ', R: '\u2192 ', T: '\u2191 ', B: '\u2193 ' } as any)[best.side] + pretty(best.name); hi.vec(c => { c.fillStyle = 'rgba(15,61,32,0.92)'; c.fillRect(x0, y0 + MH - 7, Math.min(MW - 6, Hi.width(t, 'xs', 800) + 5), 6.2); }); hi.text(x0 + 2.4, y0 + MH - 6.2, t, '#ffffff', 'xs', 'left', undefined, MW - 10, 800); } }
   hi.text(x0 + 2.4, y0 + 1.4, 'N', UI_C.text, 'xs', 'left', 'rgba(0,0,0,0.8)', undefined, 800);
 }
 

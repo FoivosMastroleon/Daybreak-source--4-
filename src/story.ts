@@ -321,7 +321,7 @@ export const SCRIPTS: Record<string, Script> = {
 
   async seller(g) {
     const i = await g.ask('Psst. Iron fists, blades, clubs, threads. No receipts, no questions.', ['BROWSE', 'NO THANKS'], 'Seller', 1);
-    if (i === 0) await g.shopGear(['knuckles', 'knife', 'club', 'sneakers', 'tracksuit', 'leather', 'bandana', 'backpack', 'rave'], 'Seller');
+    if (i === 0) await g.shopGear((await g.ui.choose(['WEAPONS', 'CLOTHES'], { cancel: 1, title: 'WHAT DO YOU NEED?' })) === 0 ? ['knuckles', 'pan', 'club', 'knife', 'chain', 'bat', 'nunchaku', 'golf', 'machete', 'taser', 'hammer'] : ['sneakers', 'tracksuit', 'leather', 'bandana', 'backpack', 'rave', 'kevlar', 'nightvis', 'signet'], 'Seller');
     else await g.say('Your loss. The square isn\'t getting any safer.', 'Seller');
   },
 

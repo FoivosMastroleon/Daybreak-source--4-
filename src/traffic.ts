@@ -44,6 +44,8 @@ export class Traffic {
     q = { lo: best[0] * T, hi: (best[1] + 1) * T, openLo: best[0] === 0, openHi: best[1] === L - 1 }; this.spans.set(k, q); return q;
   }
   /** does the street go on to the edge of the map on the far side of this crossing? */
+  /** he puts his foot down and gets away from you */
+  flee(c: TCar) { (c as any).calm = (c as any).calm || c.speed; c.speed = Math.max(c.speed, 150); c.stun = 0; c.v = Math.max(c.v || 0, 45); (c as any).fleeT = 5; }
   through(c: TCar, j: Junction) { const w = this.w, h = this.axis(c) === 'h'; let x = Math.floor((h ? (c.dir === 'right' ? j.rect.x + j.rect.w : j.rect.x - 1) : c.lane! + 8) / T), y = Math.floor((h ? c.lane! + 8 : (c.dir === 'down' ? j.rect.y + j.rect.h : j.rect.y - 1)) / T); while (x >= 0 && y >= 0 && x < w.w && y < w.h) { if (w.tile(x, y) !== 'r') return false; x += DX[c.dir]; y += DY[c.dir]; } return true; }
   constructor(public w: World) {}
   axis(c: Car): 'h' | 'v' { return c.dir === 'left' || c.dir === 'right' ? 'h' : 'v'; }
@@ -64,6 +66,9 @@ export class Traffic {
     this.junctions = rs.map((rect, i) => ({ rect, axis: null, in: new Set<Car>(), wait: { h: 0, v: 0 }, lit: four(rect), off: (rect.x / T * 0.23 + rect.y / T * 0.17) % (HALF * 2) + i * 0 }));
     this.zebras = ((this.w.def as any).crossings || []).map((z: any) => { const r = roads.find((q: any) => z.x < q.x + q.w && z.x + z.w > q.x && z.y < q.y + q.h && z.y + z.h > q.y && (q.dir === 'h' ? z.h >= q.h : z.w >= q.w)); return { r: { x: z.x * T, y: z.y * T, w: z.w * T, h: z.h * T }, ax: r ? r.dir : z.h > z.w ? 'h' : 'v' }; });
     this.lanes = []; for (const c of cs) { const lane = c.hlane ?? (this.axis(c) === 'h' ? c.y : c.x), dir = c.hdir || c.dir; if (!this.lanes.some(l => l.dir === dir && l.lane === lane)) this.lanes.push({ dir, lane }); }
+    // fewer cars, but each of them somebody: the lanes stay, and about three in five of the drivers
+    { const k = cs.filter(c => !c.police), want = Math.max(2, Math.round(k.length * 0.6)), seen = new Set<string>(), keep = new Set<TCar>(); for (const c of k) { const q = c.dir; if (!seen.has(q) && keep.size < want) { seen.add(q); keep.add(c); } } for (const c of k) if (keep.size < want) keep.add(c); for (let i = cs.length - 1; i >= 0; i--) if (!cs[i].police && !keep.has(cs[i])) cs.splice(i, 1); }
+    this.base = cs.filter(c => !c.police).map(c => ({ ...c }));
     // starting places: nobody on top of anybody, nobody parked across a junction
     const placed: TCar[] = [];
     for (const c of cs) { c.v = 0; c.a = 0; c.turn = c.plan = null; c.stun = 0; c.ang = HEAD[c.dir]; c.hdir = c.hdir || c.dir; c.off = 0; c.want = 0; c.lane = this.axis(c) === 'h' ? c.y : c.x; c.hlane = c.hlane ?? c.lane; c.ready = !c.police; c.rev = 0; c.back = c.backing = c.round = false; c.tries = 0; if (c.police) continue;
@@ -88,6 +93,8 @@ export class Traffic {
 
   /** cars start all over their streets, not lined up at the same spots every time */
   scramble = true;
+  /** who drives here. Take a car and, after a while, another one comes round the corner */
+  base: TCar[] = []; private newT = 25;
   /** you were away, or asleep: let the street live on for a moment before you see it, so it is moving when you arrive */
   catchUp(sec: number, player: Ent) { if (!(this.w.cars.length)) return; if (!this.started) this.build(); this.muted = true; try { for (let t = 0; t < sec; t += 0.1) this.step(0.1, player, null, true); } finally { this.muted = false; } for (const c of this.w.cars as TCar[]) { c.honkT = 0; c.shakeT = 0; } }
   /** which way will this driver go at the next crossing? */
@@ -162,6 +169,10 @@ export class Traffic {
       if (c.gone && !this.zone) c.gone = !this.settle(c, this.cars());
     }
     this.clock += dt;
+    if (!people && !this.zone && this.base.length && w.cars.filter(c => !c.police).length < this.base.length && (this.newT -= dt) <= 0) {
+      this.newT = 25; const q = this.base[Math.floor(Math.random() * this.base.length)], c = { ...q, id: Math.max(90, ...w.cars.map(c => c.id), ...this.base.map(c => c.id)) + 1 + Math.floor(Math.random() * 50), color: this.base[Math.floor(Math.random() * this.base.length)].color, v: 0, a: 0, turn: null, plan: null, stun: 0, stopT: 0, honkT: 0, off: 0, want: 0, ready: true, rev: 0, tries: 0 } as TCar;
+      c.dir = q.hdir || q.dir; c.lane = c.hlane = q.hlane ?? (this.axis(c) === 'h' ? q.y : q.x); c.hdir = c.dir; c.ang = HEAD[c.dir]; if (this.settle(c, this.cars(), { x: player.px, y: player.py }, 13 * T)) (w.cars as TCar[]).push(c);
+    }
     const cars = this.cars(), W = w.w * T, H = w.h * T, P: { x: number; y: number; me: boolean }[] = [];
     if (people) for (const q of people) P.push({ ...q, me: false });
     else for (const e of [player, ...w.mates, ...w.ents]) { if (e.hidden || (e as any).flying || (e.z || 0) > 2) continue; P.push({ x: e.px + 8, y: e.py + 8.5, me: e === player || w.mates.includes(e) }); if (e.moving) P.push({ x: e.x * T + 8, y: e.y * T + 8.5, me: e === player || w.mates.includes(e) }); }
@@ -169,6 +180,7 @@ export class Traffic {
     for (const j of this.junctions) { for (const c of j.in) if (!cars.includes(c)) j.in.delete(c); if (!j.in.size) j.axis = null; j.wait.h = Math.max(0, j.wait.h - dt * 0.2); j.wait.v = Math.max(0, j.wait.v - dt * 0.2); }
     if (people) soft = true;
     for (const c of cars) {
+      if ((c as any).fleeT > 0 && ((c as any).fleeT -= dt) <= 0) c.speed = (c as any).calm || 80;
       if ((c.shakeT || 0) > 0) c.shakeT = Math.max(0, c.shakeT! - dt);
       const was = { x: c.x, y: c.y }, me = P.find(q => q.me);
       // somebody is standing on the roof of the car: nobody drives anywhere like that
@@ -285,6 +297,8 @@ export class Traffic {
   }
   /** did it run into you? */
   bump(c: TCar, me: P2 | undefined, soft: boolean, was: P2) {
+    // a friend's body (he counts the hit on his own screen): the car stops for him all the same
+    if (!soft) for (const m of this.w.mates) if (!m.hidden && !((m.z || 0) > 0.6) && !((m as any).jumpT > 0) && circleRect(m.px + 8, m.py + 8.5, 4.4, c.x, c.y + 1, c.x + c.w, c.y + c.h - 1)) { if ((c.v || 0) >= 14) { c.stun = 1.3; c.shakeT = 1; } c.v = 0; c.a = 0; if (!c.turn && !c.off) { c.x = was.x; c.y = was.y; } }
     if (!me || soft || !circleRect(me.x, me.y, 4.4, c.x, c.y + 1, c.x + c.w, c.y + c.h - 1)) return;
     if (this.seen) { if (!c.turn && !c.off) { c.x = was.x; c.y = was.y; } c.v = 0; return; }
     if ((c.v || 0) >= 14 && !((c.stun || 0) > 0)) { const v = c.v!, a = c.ang ?? HEAD[c.dir]; c.v = 0; c.a = 0; c.stun = 1.3; c.shakeT = 1; Traffic.onHit?.(c, v, Math.cos(a), Math.sin(a)); }

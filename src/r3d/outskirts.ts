@@ -46,6 +46,10 @@ export function outskirts(def, Wm: number, Hm: number, winMats: any[]) {
   kinds.forEach(([w, d, h], k) => { if (!put[k].length) return; const st = stock(w, d, h), a = new THREE.InstancedMesh(st.walls, mw, put[k].length), b = new THREE.InstancedMesh(st.tops, mt, put[k].length);
     put[k].forEach(([x, z, q], i) => { M.makeTranslation(x, 0, z); a.setMatrixAt(i, M); b.setMatrixAt(i, M); a.setColorAt(i, c.set(wall[Math.floor(rnd(q * 5) * wall.length)])); b.setColorAt(i, c.set(roof[Math.floor(rnd(q * 9) * roof.length)])); });
     a.castShadow = b.castShadow = true; a.receiveShadow = b.receiveShadow = true; G.add(a, b); });
+  // a street that runs along the edge of the map gets a pavement on its far side (not an endless field of asphalt)
+  const rim = (n: number, at: (i: number) => string, put: (a: number, b: number) => void) => { let s = -1; for (let i = 0; i <= n; i++) { const r = i < n && at(i) === 'r'; if (r && s < 0) s = i; if (!r && s >= 0) { if (i - s >= n * 0.6) put(s * S_T - 3, i * S_T + 3); s = -1; } } }, R = 60;
+  rim(W, i => def.ground[0][i], (a, b) => pads.push([(a + b) / 2, -R / 2 - 0.05, b - a + 120, R])); rim(W, i => def.ground[H - 1][i], (a, b) => pads.push([(a + b) / 2, Hm + R / 2 + 0.05, b - a + 120, R]));
+  rim(H, i => def.ground[i][0], (a, b) => pads.push([-R / 2 - 0.05, (a + b) / 2, R, b - a + 120])); rim(H, i => def.ground[i][W - 1], (a, b) => pads.push([Wm + R / 2 + 0.05, (a + b) / 2, R, b - a + 120]));
   if (pads.length) { const p = new THREE.InstancedMesh(box(1, 0.12, 1, 0, 0, 0), pm, pads.length); pads.forEach(([x, z, w, d], i) => { M.makeScale(w, 1, d); M.setPosition(x, 0, z); p.setMatrixAt(i, M); }); p.receiveShadow = true; G.add(p); }
   G.traverse(o => { if (o.isInstancedMesh) { o.computeBoundingSphere(); o.userData.keep = true; } });
   return G;
