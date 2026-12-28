@@ -3,6 +3,7 @@ import { disk, desk } from './disk';
 import { sfx } from './sfx';
 import { walk, jump, roll, trail, unstick, facing, turn, plan, inside, glide } from './walk';
 import { circleRect } from './shapes';
+import { noises } from './noises';
 import { punch, streetTick, scatter } from './punch';
 import { looseOf, resetLoose, nearChair, putDown, looseTick, CHAIR, CHAIR_HITS, tipNear, Loose } from './loose';
 import { WorldMap, PLACES, Pin } from './worldmap';
@@ -1176,7 +1177,7 @@ export class Game {
     const fo = this.follower;
     if (fo && fo.jumpT && fo.jumpT > 0) fo.jumpT = Math.max(0, fo.jumpT - dt);
     if (fo && fo.moving && !this.fclimb) { fo.t = fo.t + dt * fo.speed; if (fo.t >= 1) { (fo as any).carry = Math.min(0.05, (fo.t - 1) / fo.speed); fo.t = 1; fo.moving = false; } fo.px = (fo.fx + (fo.x - fo.fx) * fo.t) * T; fo.py = (fo.fy + (fo.y - fo.fy) * fo.t) * T; }
-    trail(this, dt); streetTick(this, dt);
+    trail(this, dt); streetTick(this, dt); noises(this, dt);
     if (!pics && !(frozen && !this.coop) && this.fade === 0 && !(this.world.def as any).dream) { const q = this.coop && !guest ? this.coop.prey(frozen) : this; if (q) this.law.tick(q, dt); }
     if (this.chase && !frozen && this.fade === 0) this.updateChase(dt);
     if (!frozen && this.fade === 0) for (const v of this.world.vehicles) if (v.ai && (pics ? (v as any).mine : !(v as any).by)) {
@@ -1337,14 +1338,14 @@ export class Game {
     await this.say('(Prefer the other style? Open the menu, then Settings, then Steering. Tip: walk up to a car in traffic and press Y to take it, GTA style.)');
   }
   enterVehicle(v: Vehicle) {
-    if (this.coop) this.coop.took(v);
+    if (this.coop) this.coop.took(v); sfx.play('door');
     v.stolen = true; v.rider = v.kind === 'car' ? null : LOOKS.player; v.speed = 0;
     this.drive = v; this.player.hidden = true; this.player.moving = false; this.player.z = 0; this.player.zFrom = 0;
   }
   exitVehicle() {
     const v = this.drive!; const p = this.player;
     const cx = Math.floor(v.x / T), cy = Math.floor(v.y / T);
-    v.speed = 0; v.rider = null; this.drive = null; // stop counting as "driven" before testing tiles
+    sfx.play('door', 0.8); v.speed = 0; v.rider = null; this.drive = null; // stop counting as "driven" before testing tiles
     let best: { x: number; y: number } | null = null, bd = 1e9;
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const x = cx + dx, y = cy + dy;
@@ -2067,7 +2068,7 @@ export class Game {
     hi.vec(c => { const y = 79.4, gr = c.createLinearGradient(14, 0, 14 + 150, 0); gr.addColorStop(0, '#ffb347'); gr.addColorStop(0.5, UI_C.accent); gr.addColorStop(1, 'rgba(232,70,40,0)'); c.fillStyle = gr; c.fillRect(0, y, 164 * e, 1.6); });
     hi.text(14, 42, 'Daybreak', UI_C.text, 'h', 'left', 'rgba(0,0,0,0.45)', undefined, 900);
     hi.text(15, 91, 'Port Mercy, USA', UI_C.accent, 'n', 'left', undefined, undefined, 800);
-    hi.text(15, 99.5, 'A dark satire of a small American square', UI_C.dim, 's', 'left', undefined, undefined, 500);
+    hi.text(15, 99.5, 'From the hood, to the hood', UI_C.dim, 's', 'left', undefined, undefined, 500);
     hi.text(14, LH - 12, `${pads.used ? 'A: choose' : 'Z or Space: choose'}${music.loaded ? '' : '    \u266B Add your own soundtrack: ' + (desk || isFull() ? 'press M' : 'the Music button below, or M')}`, UI_C.dim, 'xs', 'left', undefined, LW - 28, 600);
   }
 }

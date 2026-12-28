@@ -519,7 +519,7 @@ export function questTarget(g: Game): Target | null {
   if (!f('rentAssigned')) return gioni;
   if (!f('rentKiosk')) return T('xaravgi', 15, 17);
   if (!f('rentSouvlaki')) return T('gyros', 4, 2);
-  if (!f('rentCafe')) return T('cafe', 8, 1);
+  if (!f('rentCafe')) return T('cafe', 8, 2);
   if (!f('rentDone')) return gioni;
   if (!f('gunDone')) return T('clubhouse', 10, 2);
   if (f('raidPending')) return T('kormazSt', 17, 10);

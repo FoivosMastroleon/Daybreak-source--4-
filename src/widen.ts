@@ -158,3 +158,4 @@ export function tidyStreets(maps: Record<string, MapDef>, sizeOf: (o: any) => { 
   }
 }
 const SOLIDISH = new Set(['tree', 'orange', 'pine', 'pool', 'cypress', 'bush', 'hedge', 'bench', 'lamp', 'bin', 'dumpster', 'kiosk', 'vending', 'slide', 'swings', 'seesaw', 'rider', 'fence', 'table', 'cafetable', 'terrace', 'counter', 'shelf', 'pc', 'bed', 'tv', 'sofa', 'plant', 'fridge', 'drinks', 'stove', 'spit', 'backdoor', 'scooter', 'busstop', 'bike', 'laptop', 'car', 'pump', 'statue', 'amphora', 'barrier']);
+(window as any).__RM = RM;

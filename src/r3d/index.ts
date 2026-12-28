@@ -17,6 +17,9 @@ import { makeChar, lookToCast, setLookRefs, CAST3D } from './chars';
 import { animate, newAnim } from './anim';
 import { YOGA_E, finger } from './emo';
 import { buildWorld3D, W3 } from './world3d';
+import { Fx } from './fx';
+import { FilmSky } from './filmsky';
+import { voice } from '../voice';
 import { SHARED } from './shared';
 /** what you can buy and swing: parts as [geometry, x, y, z, turn, color, roughness, metalness], pointing away from the hand (-z) */
 const cyl_ = (a: number, b: number, h: number) => new THREE.CylinderGeometry(a, b, h, 10), H_ = Math.PI / 2;
@@ -285,6 +288,10 @@ export class R3D {
   }
 
   ring: THREE.Mesh | null = null;
+  fx!: Fx; sky: FilmSky | null = null;
+  /** the colour of what he kicks up: dust, wet asphalt, grass */
+  private kick(world: any, x: number, y: number) { const t = world.def.indoor ? '' : world.tile(Math.floor(x / 16), Math.floor(y / 16)); return t === 'r' ? 0xb4b6be : t === '.' || t === '"' ? 0x8f9a62 : t === 'd' ? 0xa88a62 : 0x9c907e; }
+  private seen(it: any, dt: number) { const vx = it.x - (it.ox ?? it.x), vz = it.z - (it.oz ?? it.z), l = Math.hypot(vx, vz); it.ox = it.x; it.oz = it.z; it.sp = (it.sp || 0) + ((l / Math.max(dt, 0.004)) - (it.sp || 0)) * Math.min(1, dt * 14); return { vx: l ? vx / l : 0, vz: l ? vz / l : 0, speed: Math.min(12, it.sp) }; }
   morph: any = new Morph(); morphK = 0;
   trip!: ShaderPass; tripT = 0;
   // ---------------- changing shape, digging, stomping, carrying fire ----------------
@@ -360,7 +367,9 @@ export class R3D {
       const it = this.charFor(e, e.look, e.id), ln2 = { x: 0, y: 0 };
       const j = e.jumpT > 0 ? 1 - e.jumpT / e.jumpDur : -1;
       const busyTalk = false; void busyTalk;
-      it.A.talk = !!(shot && shot.kind === 'face' && shot.ent === e && shot.talk) || (!!e.chatting && !e.moving);
+      if (shot && shot.kind === 'cam' && !String(e.id).startsWith('cine') && !(shot.pts || []).some((q: number[]) => Math.hypot(q[0] - e.px / 16 - 0.5, q[1] - e.py / 16 - 0.55) < 0.7) && Math.hypot(e.px * S_P - this.cam.position.x, e.py * S_P - this.cam.position.z) < 5.6) it.k.root.visible = false;   // nobody walks through the picture right in front of the lens
+      const says = voice.talking && (voice.is(e.def?.name) || (e === game.player && (voice.is('MARS') || voice.is(game.coop?.myName))) || voice.is(e.voiceName));
+      it.A.talk = !!(shot && shot.kind === 'face' && shot.ent === e && shot.talk) || says || (!!e.chatting && !e.moving); it.A.say = says || (shot && shot.ent === e && shot.talk) ? voice.open() : undefined;
       const zb = e.z || e.zFrom ? (e.moving ? (e.zFrom || 0) + ((e.z || 0) - (e.zFrom || 0)) * (e.fall ? Math.min(1, e.t) ** 2 : Math.min(1, e.t)) : (e.z || 0)) : 0;
       it.A.carry = e.heldChair ? 1 + (e.punchT > 0 ? Math.sin(Math.min(1, 1 - e.punchT / (e.punchD || 0.4)) * Math.PI) : 0) : 0;
       it.A.climb = !!e.climbing; it.A.sitK = e.sitK || 0; it.A.sitPose = e.sitPose || 0; it.A.sitUp = !!e.sitUp; it.A.fall = !!e.fall; it.A.crumple = e.crumple || 0;
@@ -391,6 +400,7 @@ export class R3D {
       if (!r) { r = this.ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 40), new THREE.MeshBasicMaterial({ color: 0x5aff8a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.renderOrder = 4; r.position.y = -50; this.scene.add(r); }
       const m = r.material as THREE.MeshBasicMaterial; m.opacity += ((L ? 0.85 : 0) - m.opacity) * Math.min(1, dt * 12); r.visible = m.opacity > 0.03;
       if (L) { m.color.set(L.hurt ? 0xff5a4a : 0x5aff8a); const y = L.z > 0 ? L.z + 0.06 : w3.el(L.x * S_P, L.y * S_P) + 0.05, k = Math.min(1, dt * 18), far = Math.abs(r.position.y - y) > 1; r.position.x += (L.x * S_P - r.position.x) * (far ? 1 : k); r.position.z += (L.y * S_P - r.position.z) * (far ? 1 : k); r.position.y = y; r.scale.setScalar(1 + 0.08 * Math.sin(now / 160)); } }
+    { if (!this.fx) this.fx = new Fx(this.scene); if (this.frameNo > 5 && !game.pause && dt > 0) for (const e of people) { const it: any = this.insts.get(e); if (!it || it.k.kind === 'dog' || e.climbing || e.sitK > 0 || e.flying) continue; const me = e === game.player, v = this.seen(it, dt), z0 = e.z || 0; this.fx.person(e, { x: it.x, y: (it.el || 0) + z0, z: it.z, jump: e.jumpT > 0 && e.jumpH > 0 ? 1 - e.jumpT / e.jumpDur : -1, h: e.jumpH || 0, phase: it.A.phase, color: this.kick(world, e.px + 8, e.py + 9), indoor: !!w3.indoor, me: me && !game.cine, from: me ? null : { x: (game.player.px + 8) * S_P, z: (game.player.py + 9) * S_P }, ...v }); } }
     // --- brawl fighters ---
     if (game.brawl) for (const b of game.brawl.bodies) {
       if (b.gone) continue;
@@ -411,9 +421,10 @@ export class R3D {
       const fa = (b as any).ang, lay = (b as any).lay, yaw = b.state === 'down' && lay !== undefined ? Math.atan2(-Math.cos(lay), -Math.sin(lay)) : fa !== undefined && Math.cos(fa) * ({ left: -1, right: 1 }[b.dir] || 0) + Math.sin(fa) * ({ up: -1, down: 1 }[b.dir] || 0) > 0.45 ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : DIRYAW[b.dir]; if (b.state === 'walk' && (b as any).fast) mode = 'run';
       this.drive(it, pos.x, pos.y, yaw, dt, mode, b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, b.state === 'thrown' ? 0.8 : 1.1, b.state === 'held' ? 0.22 : 0);
       it.A.t = t; it.A.dur = dur;
-      this.setFlash(it, b.flash > 0 ? 0.9 : 0);
+      this.setFlash(it, b.flash > 0.05 ? 0.42 : 0);
       this.setFade(it, b.state === 'down' && b.side === 'foe' ? Math.max(0, 1 - Math.max(0, b.t - 0.6) / 0.5) : 1);
       this.weapon(it, b.weapon?.mesh || wk);
+      if (!game.pause) { const q: any = it; this.fx.body(b, { x: it.x, y: q.el || 0, z: it.z, jump: b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, mode, color: this.kick(world, b.x, b.y), me: b.ctl === 'p1', phase: it.A.phase, ...this.seen(it, dt) }); }
     }
     drawLoose(this, game, dt); drawDrops(this, game, dt);
     // --- vehicles ---
@@ -462,7 +473,7 @@ export class R3D {
     for (const l of w3.loot) { const now = game.lootNow ? game.lootNow(l.def) : null; l.setItem(now ? now.item : null); }
     // --- animated props (lava lamp, haze) and smoke ---
     { const tt = now / 1000; focus.x = this.target.x; focus.z = this.target.z; (focus as any).px = game.player.px * S_P; (focus as any).pz = game.player.py * S_P; for (const f of w3.anims) f(tt); this.morphK = this.morph.update(this.scene, world, w3, (window as any).__morph, dt, tt); }
-    this.smokeFx(game, dt); this.stepPuffs(dt);
+    this.smokeFx(game, dt); this.stepPuffs(dt); this.fx?.step(game.pause ? 0 : dt);
     // --- wind in the trees ---
     // --- under a tree: its crown turns glassy so you can see where you're going ---
     if (game.scene !== 'title' && !game.cine) { const b = game.brawl && game.brawl.bodies.find((q: any) => q.ctl === 'p1'), hx = (b ? b.x : game.player.px + 8) * S_P, hz = (b ? b.y - 4 : game.player.py + 9) * S_P, low = !(game.flyH > 3) && !((game.player.z || 0) > 2.5);
@@ -473,13 +484,14 @@ export class R3D {
     this.lights(game, w3);
     this.camera(game, cx, cy, dt);
     const face = shot && shot.kind === 'face' ? this.insts.get(shot.ent) : null;
-    if (face) this.faceCam(face, shot, game.cine); else { this.cineKey.intensity = 0; if (this.cam.near !== 0.5) { this.cam.near = 0.5; this.cam.fov = 26; this.cam.updateProjectionMatrix(); } }
+    if (face) this.faceCam(face, shot, game.cine); else if (shot && shot.kind === 'cam') this.filmCam(shot, game.cine, now / 1000, dt); else { this.cineKey.intensity = 0; if (this.cam.near !== 0.5) { this.cam.near = 0.5; this.cam.fov = 26; this.cam.updateProjectionMatrix(); } }
+    { const film = !!shot && !w3.indoor; if (film && !this.sky) this.sky = new FilmSky(this.scene); this.sky?.show(film, this.cam.position, Math.min(1, this.night * 1.25)); if (film) { const f = this.scene.fog as THREE.Fog; f.near = 16; f.far = 92; } }
     this.fades(dt);
     // --- shop shutter / sign ---
     if (w3.shop) { const sh = game.shopC(), key = (sh.open ? 'o' : 'c') + sh.name; if (key !== w3.shop.key) { w3.shop.key = key; w3.shop.draw(sh.open, sh.name); } }
     this.rp.camera = this.cam;
     this.rp.scene = this.scene;
-    this.tx.enabled = this.ty.enabled = this.tiltOn && !face;
+    this.tx.enabled = this.ty.enabled = this.tiltOn && !shot;
     { const T0 = game.tripAmts ? game.tripAmts() : { zo: 0, ls: 0, pe: 0, co: 0 }, u = this.trip.uniforms, k = Math.min(1, dt * 3); let any = 0;
       for (const key of ['zo', 'ls', 'pe', 'co', 'bt']) { if (T0[key] === undefined) T0[key] = 0; const v = u[key].value + (T0[key] - u[key].value) * k; u[key].value = v < 0.005 && T0[key] === 0 ? 0 : v; any += u[key].value; }
       this.trip.enabled = any > 0.002 && !face; u.time.value = now / 1000;
@@ -488,15 +500,23 @@ export class R3D {
   }
 
   // ---------------- cutscene close-ups ----------------
+  /** a camera on rails: from one place to another, looking from one point to another, with a hand's worth of sway. It never quite stops */
+  filmCam(shot: any, c: any, t: number, dt: number) {
+    const u = c.t / Math.max(0.1, c.dur), s = clamp(u, 0, 1), e = 0.45 * u + 0.55 * s * s * (3 - 2 * s), a = shot.a, b = shot.b || a, un = shot.follow ? 1 : S_P * 16, L = (i: number) => (a[i] + (b[i] - a[i]) * e) * (i === 0 || i === 2 || i === 3 || i === 5 ? un : 1); let ox = 0, oz = 0;
+    if (shot.follow) { const it = this.insts.get(shot.follow), q = shot.follow; ox = it ? it.x : (q.px + 8) * S_P; oz = it ? it.z : (q.py + 9) * S_P; if (!shot.o || Math.hypot(shot.o.x - ox, shot.o.z - oz) > 4) shot.o = { x: ox, z: oz }; const k = Math.min(1, dt * 5); shot.o.x += (ox - shot.o.x) * k; shot.o.z += (oz - shot.o.z) * k; ox = shot.o.x; oz = shot.o.z; }
+    const h = shot.hand ?? 0.5, n = (k: number) => (Math.sin(t * 0.83 + k) + 0.5 * Math.sin(t * 1.9 + k * 2.3)) * 0.011 * h, el = this.w3!.indoor ? 0 : this.w3!.el(L(3) + ox, L(5) + oz);
+    this.cam.near = 0.1; this.cam.fov = L(6); this.cam.position.set(L(0) + ox + n(1), L(1) + el + n(2), L(2) + oz + n(3)); this.cam.lookAt(L(3) + ox + n(4) * 1.6, L(4) + el + n(5) * 1.6, L(5) + oz); this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+    if (!this.cineKey.parent) this.scene.add(this.cineKey); this.cineKey.intensity = shot.key ?? 0; if (shot.key) this.cineKey.position.set(L(3) + ox + 1.3, L(4) + el + 1.0, L(5) + oz + 1.6);
+  }
   cineKey = new THREE.PointLight(0xfff0e0, 0, 6, 1.4);
   faceCam(it: Inst, shot: any, c: any) {
     if (!this.cineKey.parent) this.scene.add(this.cineKey);
     const head = new THREE.Vector3(); it.k.head.getWorldPosition(head);
     const fwd = new THREE.Vector3(-Math.sin(it.yaw), 0, -Math.cos(it.yaw)), side = new THREE.Vector3(fwd.z, 0, -fwd.x);
     const u = Math.min(1, c.t / Math.max(0.1, c.dur)), e = u * u * (3 - 2 * u);
-    const d = 1.75 - 0.45 * e, sd = shot.side ?? 0.35;
+    const d = 2.0 - 0.4 * (0.4 * c.t / Math.max(0.1, c.dur) + 0.6 * e), sd = (shot.side ?? 0.35) * (1 - 0.25 * e), sw = performance.now() / 1000, hx = 0.008 * Math.sin(sw * 0.9), hy = 0.006 * Math.sin(sw * 1.3 + 1);
     this.cam.near = 0.1; this.cam.fov = 30;
-    this.cam.position.copy(head).addScaledVector(fwd, d).addScaledVector(side, sd * d).add(new THREE.Vector3(0, 0.06, 0));
+    this.cam.position.copy(head).addScaledVector(fwd, d).addScaledVector(side, sd * d).add(new THREE.Vector3(hx, 0.02 + hy, 0));
     this.cam.lookAt(head.x + side.x * 0.08, head.y - 0.04, head.z + side.z * 0.08);
     this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
     this.cineKey.position.copy(head).addScaledVector(fwd, 1.2).addScaledVector(side, 0.8).add(new THREE.Vector3(0, 0.6, 0)); this.cineKey.intensity = 3.2;
@@ -736,13 +756,18 @@ export class R3D {
         for (const b of w3.blocks) if (y < b.h && x > b.rect.x0 && x < b.rect.x1 && z > b.rect.z0 && z < b.rect.z1) b.want = 0.22;
       }
     }
+    if ((this as any).filmTr?.length && !(g0?.cine?.shot3d)) { for (const q of (this as any).filmTr) q.visible = true; (this as any).filmTr = []; }
     // films: whatever stands between the camera and what it's filming is taken out for the whole shot (no fading in and out)
-    const cn = g0 && g0.cine && !g0.cine.shot3d ? g0.cine : null;
+    if ((this as any).filmOff?.length && !g0?.cine?.shot3d) { for (const b of (this as any).filmOff) b.g.visible = true; (this as any).filmOff = []; }
+    const s3 = g0?.cine?.shot3d, cn = g0 && g0.cine && (!s3 || s3.kind === 'cam') ? g0.cine : null;
     if (cn && !w3.indoor) {
-      const F = this as any; if (F.filmT === undefined || cn.t < F.filmT || F.filmW !== w3) F.filmHid = new Set(); F.filmT = cn.t; F.filmW = w3;
-      const cast = g0.world.ents.filter((e: any) => e.id.startsWith('cine')).map((e: any) => [(e.px + 8) * S_P, (e.py + 9) * S_P]), pts = cast.length ? cast : [[t.x, t.z]];
+      const F = this as any; if (F.filmT === undefined || cn.t < F.filmT || F.filmW !== w3) { F.filmHid = new Set(); for (const q of F.filmTr || []) q.visible = true; F.filmTr = []; for (const b of F.filmOff || []) b.g.visible = true; F.filmOff = []; } F.filmT = cn.t; F.filmW = w3;
+      const cast = g0.world.ents.filter((e: any) => e.id.startsWith('cine')).map((e: any) => [(e.px + 8) * S_P, (e.py + 9) * S_P]), pts = s3?.pts ? s3.pts.map((q: number[]) => [q[0] * S_P * 16, q[1] * S_P * 16]) : cast.length && !s3?.open ? cast : [[t.x, t.z]];
       for (const [qx, qz] of pts) { const dx = c.x - qx, dy = c.y - 0.6, dz = c.z - qz, n = Math.hypot(dx, dy, dz) || 1;
         for (const side of [-0.7, 0, 0.7]) for (let q = 0.4; q < n - 0.5; q += 0.5) { const x = qx + dx / n * q + side, y = 0.6 + dy / n * q, z = qz + dz / n * q; if (y > 14) break; for (const b of w3.blocks) if (y < b.h && x > b.rect.x0 && x < b.rect.x1 && z > b.rect.z0 && z < b.rect.z1 && qz > b.rect.z0 - 40 && !(qx > b.rect.x0 && qx < b.rect.x1 && qz > b.rect.z0 && qz < b.rect.z1 + 0.6)) F.filmHid.add(b); } }
+      if (s3) for (const b of w3.blocks) if (c.y < b.h + 0.3 && c.x > b.rect.x0 - 0.4 && c.x < b.rect.x1 + 0.4 && c.z > b.rect.z0 - 0.4 && c.z < b.rect.z1 + 0.4) F.filmHid.add(b);
+      if (s3) for (const q of w3.trees) { const v = q.userData.fw ??= q.getWorldPosition(new THREE.Vector3()); let near = Math.hypot(v.x - c.x, v.z - c.z) < 1.9; for (const [qx, qz] of pts) { const dx = qx - c.x, dz = qz - c.z, l2 = dx * dx + dz * dz || 1, k = clamp(((v.x - c.x) * dx + (v.z - c.z) * dz) / l2, 0, 0.92); if (Math.hypot(c.x + dx * k - v.x, c.z + dz * k - v.z) < 1.5) near = true; } if (near && q.visible) { q.visible = false; (F.filmTr = F.filmTr || []).push(q); } }
+      if (s3) for (const b of F.filmHid) if (b.g.visible) { b.g.visible = false; (F.filmOff = F.filmOff || []).push(b); }   // gone altogether: a camera inside a glass house sees a haze
       for (const b of w3.blocks) { b.want = F.filmHid.has(b) ? 0.03 : 1; if (b.want < 1 && b.fade > 0.1) b.fade = 0.1; }
     }
     for (const b of w3.blocks) {

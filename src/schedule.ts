@@ -139,7 +139,7 @@ export function placeAll(g: Game) {
     if (!s || s.m !== m) { if (e) { e.away = true; e.hidden = true; e.key = keyOf(s); } continue; }
     if (!e) { e = makeEnt(p.id, s.x, s.y, s.d || 'down', typeof p.def.look === 'string' ? LOOKS[p.def.look] : p.def.look, p.def) as X; e.clone = true; w.ents.push(e); }
     e.pace = p.speed || 2.1; e.key = keyOf(s); e.hidden = !shown(g, p.def); if (e.hidden) { set(e, s.x, s.y); continue; }
-    e.hidden = true; const q = free(w, s.x, s.y, e, !!p.fixed && s === p.base); e.hidden = false; set(e, q.x, q.y); settle(w, e, s);
+    e.hidden = true; const q = free(w, s.x, s.y, e, (!!p.fixed && s === p.base) || !!p.cover); e.hidden = false; set(e, q.x, q.y); settle(w, e, s);
   }
 }
 
@@ -161,10 +161,10 @@ function tick(g: Game, dt: number) {
         if (!inX) {   // comes in through a door or from the end of the street
           e.walk = null; e.seat = null; e.sitK = 0; const door = exitOf(w, { x: s!.x, y: s!.y } as Ent, from && from !== 'home' ? from.replace(/[\d,]+$/, '') : undefined);
           const at = door && [[0, 1], [0, -1], [1, 0], [-1, 0]].map(([i, j]) => ({ x: door.x + i, y: door.y + j })).filter(z => !w.blocked(z.x, z.y, e) && !w.warpTiles.has(z.x + ',' + z.y)).map(z => ({ ...z, n: pathTo(w, z.x, z.y, s!.x, s!.y, e!)?.length ?? 999 })).sort((a, b) => a.n - b.n)[0];   // the side of the door he needs
-          if (!at || (Math.abs(at.x - p.x) + Math.abs(at.y - p.y) < 2)) { if (at) { e.key = from; continue; } const z = free(w, s!.x, s!.y, e, !!q.fixed && s === q.base); set(e, z.x, z.y); e.away = false; e.hidden = false; settle(w, e, s!); continue; }
+          if (!at || (Math.abs(at.x - p.x) + Math.abs(at.y - p.y) < 2)) { if (at) { e.key = from; continue; } const z = free(w, s!.x, s!.y, e, (!!q.fixed && s === q.base) || !!q.cover); set(e, z.x, z.y); e.away = false; e.hidden = false; settle(w, e, s!); continue; }
           set(e, at.x, at.y); e.away = false; e.hidden = false;
         }
-        const z = free(w, s!.x, s!.y, e, !!q.fixed && s === q.base), sp = s!; go(w, e, z.x, z.y, () => arrive(w, e!, sp));
+        const z = free(w, s!.x, s!.y, e, (!!q.fixed && s === q.base) || !!q.cover), sp = s!; go(w, e, z.x, z.y, () => arrive(w, e!, sp));
       } else if (!e.away) { const door = exitOf(w, e, s ? s.m : undefined), me = e; if (door) go(w, e, door.x, door.y, () => { me.hidden = true; me.away = true; }, true); else { e.hidden = true; e.away = true; } }
     }
   }

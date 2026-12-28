@@ -14,6 +14,7 @@ import { ARCH, GEAR, WEAPONS, Fighter, gearStats, statOf, skillPoints, xpFor, xp
 import { HOOKS } from './story';
 import { music } from './audio';
 import { sfx } from './sfx';
+import { voice } from './voice';
 
 export type Tab = 'game' | 'map' | 'items' | 'crew' | 'jobs' | 'people' | 'respect' | 'settings' | 'controls';
 export const TABS: Tab[] = ['game', 'map', 'items', 'crew', 'jobs', 'people', 'respect', 'settings', 'controls'];
@@ -100,10 +101,12 @@ export class PauseView {
         { head: 'Sound', label: 'Music', value: () => (music.enabled ? 'On' : 'Off'), adj: () => void music.toggle() }, { label: 'Music volume', pct: () => music.master, adj: d => vol(music, 'master', d) },
         { label: 'Your songs', value: () => (music.tracks.length ? `${music.tracks.length} song${music.tracks.length > 1 ? 's' : ''}` : 'Add songs'), act: () => g.playlistMenu() },
         { label: 'Sound effects', value: () => (sfx.enabled ? 'On' : 'Off'), adj: () => void sfx.toggle() }, { label: 'Effects volume', pct: () => sfx.vol, adj: d => vol(sfx, 'vol', d) },
+        { label: 'Voices', value: () => (voice.on ? 'Mumbling' : 'Off'), adj: () => void voice.toggle() },
         { head: 'Play', label: 'Steering', value: () => (g.driveMode === 'easy' ? 'Point to go' : 'Classic'), adj: () => { g.driveMode = g.driveMode === 'easy' ? 'classic' : 'easy'; store('xaravgi-drive', g.driveMode); } },
         { label: 'Objective box', value: () => (g.ui.objPin ? 'Always on' : 'Hides after 10 s'), adj: () => { g.ui.objPin = !g.ui.objPin; store('xaravgi-obj', g.ui.objPin ? 'on' : 'auto'); } },
         { label: 'Name tags', value: () => (g.showNames ? 'On' : 'Off'), adj: () => { g.showNames = !g.showNames; store('xaravgi-names', g.showNames ? '1' : '0'); } },
         { head: 'Picture', label: 'Depth blur', value: () => (r3?.tiltOn ? 'On' : 'Off'), adj: () => { if (r3) r3.tiltOn = !r3.tiltOn; } },
+        { label: 'Dev commands', value: () => (pads.used ? 'Open' : 'Press / on the street'), act: () => HOOKS.devMenu(g) },
         ...(canFull() ? [{ label: 'Full screen', value: () => (fullOn() ? 'On' : 'Off'), adj: () => setFull(!fullOn()), act: async () => { setFull(!fullOn()); } }] : []),
         { label: 'Graphics', value: () => GN[this.gfx] + (this.gfx !== GFX ? ' *' : ''), adj: d => { this.gfx = G[(G.indexOf(this.gfx) + d + 3) % 3]; }, act: async () => { if (this.gfx === GFX) { this.gfx = G[(G.indexOf(GFX) + 1) % 3]; return; } const k = await g.ui.choose([`SWITCH TO ${GN[this.gfx].toUpperCase()} AND RESTART`, 'CANCEL'], { cancel: 1, title: 'Needs a quick restart. Your game is saved first.', center: true, y: 70 }); if (k === 0) { store('xaravgi-gfx', this.gfx); g.persist(); location.reload(); } else this.gfx = GFX; } },
       ];

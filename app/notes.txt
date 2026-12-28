@@ -1,6 +1,7 @@
-Levels go up to 100, skill points every 5 levels, and rivals and your crew stay close to your level
-Money matters: 7 new weapons, better gear, 11 skins, boxing lessons, and you can pay the police
-Smoother fights: you move, run and bump into things exactly like on the street
-Fewer cars, but drivers run, call the police or fight you, and a car that hits you knocks you down
-New police: a search circle on the map, fines, patrol cars from three stars
-Wider streets, clear green gates where you change area, no more standing on water
+New opening film, shot from down on the street, and it never gets stuck any more
+All the films between chapters and before missions have real camera work and calmer mouths
+Everybody mumbles when they talk, each in his own voice (Settings: Voices)
+Sparks where a punch lands, dust when you jump, land, roll and run
+New sounds: steps, swings, heavy hits, car doors, horns, sirens
+Dev commands: press / and type fly, moon, level 40, go harbor, help
+The barista is back behind the counter

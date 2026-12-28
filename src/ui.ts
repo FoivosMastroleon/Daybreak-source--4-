@@ -2,6 +2,7 @@
 // highlight, almost no frames. Dialogue, choice menus, toasts, objective, location.
 // Everything here is recorded as commands and drawn afterwards at full screen resolution,
 // so corners, bars and text stay sharp at any scale.
+import { voice } from './voice';
 import { sfx } from './sfx';
 import { LW, LH, NARROW, setWide, input } from './core';
 
@@ -152,7 +153,8 @@ export class UI {
     return p;
   }
   showText(text: string, who?: string, auto?: number): Promise<void> {
-    if (auto === undefined && !this.say) sfx.play(who && /big gus/i.test(who) ? 'growl' : 'talk');
+    if (auto === undefined && !this.say) { if (who && /big gus/i.test(who)) sfx.play('growl'); else if (!who) sfx.play('talk', 0.6); }
+    voice.speak(who, this.pages(text, !!(who && this.face(who)))[0].join(' '));
     if (who) { this.lastWho = who; this.lastWhoT = 30; }
     return new Promise(res => { this.say = { text, who, page: 0, chars: 0, resolve: res, auto }; });
   }
@@ -160,13 +162,13 @@ export class UI {
     return new Promise(res => { this.choice = { opts, idx: 0, resolve: res, cancel: o.cancel ?? -1, x: o.x, y: o.y, title: o.title, center: o.center }; });
   }
   async ask(text: string, opts: string[], who?: string, cancel = -1): Promise<number> {
-    this.say = { text, who, page: 0, chars: 9999, resolve: () => {}, auto: -1 };
-    const i = await this.choose(opts, { cancel });
+    this.say = { text, who, page: 0, chars: 9999, resolve: () => {}, auto: -1 }; voice.speak(who, text, { max: 2.4 });
+    const i = await this.choose(opts, { cancel }); voice.hush();
     this.say = null;
     return i;
   }
   toast(text: string) { this.toasts.push({ text, t: 2.6 }); }
-  bark(who: string, text: string) { this.barkMsg = { who, text, t: 4 }; }
+  bark(who: string, text: string) { if (!this.say) voice.speak(who, text, { vol: 0.65, max: 1.7 }); this.barkMsg = { who, text, t: 4 }; }
   barkMsg: { who: string; text: string; t: number } | null = null;
   location(text: string) { this.loc = { text, t: 2.8 }; }
   chapter(title: string, sub: string) { this.banner = { title, sub, t: 4 }; sfx.play('success'); }
@@ -225,8 +227,8 @@ export class UI {
   }
   private nextPage(n: number) {
     const s = this.say!;
-    if (s.page + 1 < n) { s.page++; s.chars = 0; }
-    else { this.say = null; s.resolve(); }
+    if (s.page + 1 < n) { s.page++; s.chars = 0; voice.speak(s.who, this.pages(s.text, !!(s.who && this.face(s.who)))[s.page].join(' ')); }
+    else { voice.hush(); this.say = null; s.resolve(); }
   }
 
   render(_g: G, hi: Hi) {

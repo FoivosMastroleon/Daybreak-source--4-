@@ -2,6 +2,15 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v7.6: real films, voices, effects, dev commands
+
+- **Films** (`src/intro.ts`, `filmCam` in `src/r3d/index.ts`, `src/r3d/filmsky.ts`): shots have a camera on rails (`cam: { a, b }`: x, height, y, then the point it looks at, then the angle), a sky and a skyline. Shots without a `cam` find their own place (`findCam`). `cut: true` = straight cut to the same people. Pressing Z in the flashback used to wait forever for the cell door.
+- **Voices** (`src/voice.ts`): every name has its own mumble, one syllable per group of vowels. Thoughts in brackets and text messages are silent. The mouths (`lips` in `src/r3d/anim.ts`) follow the same syllables.
+- **Effects** (`src/r3d/fx.ts`): the renderer watches the bodies, so friends online get the same sparks and dust without any extra messages.
+- **Sounds** (`src/sfx.ts`, `src/noises.ts`): step, grass, swing, heavy, thud, horn, door, siren.
+- **Dev commands** (`src/dev.ts`): `/` opens the line. fly, moon, money, heal, dream, float, night, zoap, lsd and peyote also work typed straight in the street. Controller: Menu > Settings > Dev commands.
+- Tests: `test/online/co24.py` (effects, voices, commands for host and friend), `filmz.py` (the film with keys pressed at every moment).
+
 ## v7.5: levels to 100, money, smoother fights, drivers, the police, wider streets
 
 - **Levels** (`src/levels.ts`, `src/data.ts`): up to 100. Rivals are picked around the player's level (`foeLevel`), groups are weaker one by one (`gangK`), the crew is never more than two levels behind. A skill point every 5 levels (Menu > Crew > Skills).

@@ -14,6 +14,7 @@ export interface AnimState {
   combo: number;     // 1..3 for punches
   jump: number;      // -1 = grounded, else 0..1 progress
   talk?: boolean;    // mouth + gestures in close-ups
+  say?: number;      // 0..1: how far open the mouth is right now (follows the voice); left out = quiet small talk
   smoke?: number;    // 0..1: hand to mouth (or leaning over the bong)
   smokeBong?: boolean;
   climb?: boolean;    // on a ladder: hands and feet alternate
@@ -30,6 +31,8 @@ const cur = new WeakMap<any, Record<string, number>>();
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ease = (u: number) => u * u * (3 - 2 * u);
 
+/** the mouth eases towards what he's saying. Small talk in the street: a few soft syllables, then a pause */
+function lips(k: any, A: AnimState, dt: number) { const t = A.time, idle = Math.sin(t * 0.8 + A.seed) > -0.2 ? 0.5 * Math.max(0, Math.sin(t * 9 + 1.7 * Math.sin(t * 2.3))) : 0, want = A.talk ? A.say ?? idle : 0; return (k.mo || 0) + (want - (k.mo || 0)) * Math.min(1, dt * 15); }
 export function animate(k: any, A: AnimState, dt: number) {
   A.time += dt;
   if (k.beast) return animateBeast(k, A, dt);
@@ -126,8 +129,8 @@ export function animate(k: any, A: AnimState, dt: number) {
   // ---- talking (cutscene close-ups): nods, a hand that gestures, a moving mouth ----
   if (A.talk && (m === 'idle' || m === 'guard')) {
     const w = Math.sin(tm * 2.3 + A.seed), q = Math.sin(tm * 3.7);
-    T.neckX += 0.07 * Math.sin(tm * 4.1) + 0.04; T.neckY += 0.12 * w; T.spineY += 0.06 * w;
-    T.shX1 = 0.5 + 0.35 * Math.max(0, q); T.el1 = 1.3 + 0.3 * Math.sin(tm * 5); T.shZ1 = 0.25;
+    T.neckX += 0.035 * Math.sin(tm * 2.6) + 0.03; T.neckY += 0.08 * w; T.spineY += 0.04 * w;   // calm: a nod now and then, a hand that comes up with the important words
+    const g = ease(clamp01(0.5 + 1.1 * Math.sin(tm * 0.9 + A.seed))); T.shX1 += (0.55 + 0.12 * q - T.shX1) * g; T.el1 += (1.35 + 0.12 * Math.sin(tm * 2.9) - T.el1) * g; T.shZ1 += (0.22 - T.shZ1) * g;
   }
   // ---- climbing a ladder ----
   if (A.climb) {
@@ -207,7 +210,7 @@ export function animate(k: any, A: AnimState, dt: number) {
   // blink
   const bl = ((tm + A.seed * 7) % 4.2) < 0.13 ? 1 : 0;
   for (const l of k.lids) l.rotation.x = -bl * (k.blinkA || 1);
-if (k.talk) { const o = A.talk ? Math.abs(Math.sin(tm * 13)) * (0.5 + 0.5 * Math.abs(Math.sin(tm * 3.1))) : 0, up = o > 0.12; k.talk.open.visible = up; k.talk.line.visible = !up; if (up) k.talk.open.scale.set(1.05 - 0.2 * o, 0.3 + 0.95 * o, 1); }
+if (k.talk) { const o = k.mo = lips(k, A, dt), up = k.mup = o > (k.mup ? 0.1 : 0.17); k.talk.open.visible = up; k.talk.line.visible = !up; if (up) k.talk.open.scale.set(0.86 - 0.1 * o, 0.2 + 0.52 * o, 0.9); }
 }
 
 function animateDog(k: any, A: AnimState, dt: number) {

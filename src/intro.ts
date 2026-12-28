@@ -1,5 +1,5 @@
-// The opening film for a new game: five letterboxed shots filmed on the real maps at night,
-// with rain, a sepia flashback, prison bars, and the narration as subtitles. Z = next shot, ENTER = skip.
+// The opening film for a new game and the short films between chapters: letterboxed shots on the real maps, filmed with a
+// camera down on the street (r3d filmCam), rain, a sepia flashback, prison bars, the narration as subtitles. Z = next shot, ENTER = skip.
 import { HOOKS } from './story';
 import { RM } from './widen';
 import { T, LW, LH, Dir, hash } from './core';
@@ -8,69 +8,105 @@ import { makeEnt, Ent } from './world';
 import { LOOKS } from './data';
 import { Hi } from './ui';
 import { sfx } from './sfx';
+import { voice } from './voice';
 
 export interface Cine {
   t: number; dur: number; from: { x: number; y: number }; to: { x: number; y: number };
   caps: { text: string; at: number }[]; title?: string; sub?: string; titleAt?: number; label?: string;
   sepia: number; jail: number; letter: number; rain: boolean; next: boolean; skip: boolean; follow?: Ent | null;
   /** 2.5D close-ups: a face in the world, or a character portrait on a backdrop */
-  shot3d?: { kind: 'face'; ent: Ent; side?: number; talk?: boolean } | { kind: 'portrait'; look: any; id: string; tint?: string } | null;
+  shot3d?: { kind: 'face'; ent: Ent; side?: number; talk?: boolean } | { kind: 'cam'; a: Rail; b?: Rail; follow?: Ent; hand?: number; key?: number; pts?: [number, number][]; open?: boolean } | { kind: 'portrait'; look: any; id: string; tint?: string } | null;
   titleY?: number;
 }
+/** where the film camera is and what it looks at, in tiles: x, height, y, then the same for the point it looks at, then how wide (degrees) */
+export type Rail = [number, number, number, number, number, number, number];
 const ease = (k: number) => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 const tile = (m: string, x: number, y: number) => ({ x: RM.x(m, x) * T + 8 - LW / 2, y: RM.y(m, y) * T + 8 - LH / 2 });
 
-interface Shot { map: string; from: [number, number]; to: [number, number]; dur: number; caps: [string, number][]; title?: string; sub?: string; titleAt?: number; label?: string; sepia?: boolean; jailEnd?: boolean;
-  cast?: { look: string; x: number; y: number; dir: Dir; walk?: [Dir, number, number] }[]; follow?: number }
+interface Shot { map: string; from: [number, number]; to: [number, number]; dur: number; caps: [string, number][]; title?: string; sub?: string; titleAt?: number; titleY?: number; label?: string; sepia?: boolean; jailEnd?: boolean;
+  cast?: { look: string; x: number; y: number; dir: Dir; walk?: [Dir, number, number]; bench?: boolean; talk?: boolean }[]; follow?: number;
+  /** the film camera (numbers in tiles of the map as it is now, or around the one it follows). Left out: it finds a good place by itself */
+  cam?: { a: Rail; b: Rail; follow?: boolean; hand?: number; key?: number; open?: boolean }; clear?: boolean; /** the camera comes from the other side */ flip?: boolean; /** not much room in front of him: closer, with a wider lens */ close?: boolean; /** same place and people as the shot before: a straight cut */ cut?: boolean }
+const NAMES: Record<string, string> = { gioni: 'JOHNNY' };
 const SHOTS: Shot[] = [
-  { map: 'xaravgi', from: [17, 40], to: [17, 20], dur: 8, title: 'DAYBREAK', sub: 'PORT MERCY  ·  DECEMBER', titleAt: 1.2,
+  // over the roofs and down into the square
+  { map: 'xaravgi', from: [17, 40], to: [17, 20], dur: 9, title: 'DAYBREAK', sub: 'FROM THE HOOD, TO THE HOOD', titleAt: 1.4, titleY: 58,
+    cam: { a: [19, 13, 46, 21, 3, 24, 40], b: [20.4, 3.4, 31, 25, 2.6, 13, 40], open: true, hand: 0.7 },
     caps: [['Daybreak Square, Port Mercy. December.', 0.6]] },
-  { map: 'xaravgi', from: [26, 14], to: [30, 14], dur: 9.5, sepia: true, label: 'YEARS AGO', jailEnd: true,
-    cast: [{ look: 'gioni', x: 28, y: 15, dir: 'down' }, { look: 'goon', x: 26, y: 16, dir: 'right' }, { look: 'goon', x: 30, y: 16, dir: 'left' }, { look: 'chelo', x: 27, y: 17, dir: 'up' }],
-    caps: [['For years, Johnny Brisket ran this square from the back room of his barbecue place.', 0.4], ['Drugs. Guns. Stolen cars. The occasional body in a dumpster. Great sauce.', 4.6]] },
-  { map: 'kormazSt', from: [6, 8], to: [16, 7], dur: 9.5,
-    caps: [['Then Johnny went to prison, and the Rust Saints moved in.', 0.4], ['Quietly. Politely. You keep your mouth shut, the Saints keep you safe.', 4.8]] },
-  { map: 'panorama', from: [18, 21], to: [26, 20], dur: 9.5,
-    cast: [{ look: 'ray', x: 23, y: 20, dir: 'down' }, { look: 'mrswilson', x: 26, y: 21, dir: 'down' }],
-    caps: [['This winter, people started waking up empty.', 0.4], ['No dreams. No plans. They sit down somewhere, and they stay there.', 4.4]] },
-  { map: 'xaravgi', from: [33, 31], to: [33, 20], dur: 8.5, follow: 0, title: 'JOHNNY IS OUT', titleAt: 5.6,
-    cast: [{ look: 'gioni', x: 33, y: 32, dir: 'up', walk: ['up', 11, 0.6] }],
-    caps: [['And yesterday, Johnny got out.', 1.2]] },
+  // years ago: Johnny and his people outside the Smokehouse, then his face
+  { map: 'xaravgi', from: [26, 14], to: [30, 14], dur: 5.4, sepia: true, label: 'YEARS AGO',
+    cast: [{ look: 'gioni', x: 28, y: 16, dir: 'down' }, { look: 'goon', x: 26, y: 15, dir: 'down' }, { look: 'goon', x: 30, y: 15, dir: 'down' }, { look: 'chelo', x: 27, y: 15, dir: 'right', talk: true }],
+    cam: { a: [27.0, 0.5, 20.1, 29.3, 2.0, 15.6, 46], b: [28.8, 0.95, 19.6, 29.5, 1.6, 16.6, 42], hand: 0.8, key: 4 },
+    caps: [['For years, Johnny Brisket ran this square from the back room of his barbecue place.', 0.3]] },
+  { map: 'xaravgi', from: [28, 14], to: [28, 14], dur: 5.6, sepia: true, label: 'YEARS AGO', jailEnd: true, cut: true,
+    cam: { a: [30.7, 1.3, 20.4, 29.5, 1.34, 17.5, 25], b: [30.0, 1.34, 19.7, 29.5, 1.38, 17.5, 22], key: 7 },
+    caps: [['Drugs. Guns. Stolen cars. The occasional body in a dumpster. Great sauce.', 0.3]] },
+  // the Rust Saints: along the bikes
+  { map: 'kormazSt', from: [6, 8], to: [16, 7], dur: 9, cast: [{ look: 'biker', x: 17, y: 9, dir: 'down' }, { look: 'biker2', x: 18, y: 9, dir: 'left', talk: true }],
+    cam: { a: [11.6, 0.6, 12.4, 15.2, 0.8, 9.4, 36], b: [16.8, 0.95, 12.9, 18.3, 1.3, 9.4, 32], hand: 0.8, key: 3.5 },
+    caps: [['Then Johnny went to prison, and the Rust Saints moved in.', 0.4], ['Quietly. Politely. You keep your mouth shut, the Saints keep you safe.', 4.6]] },
+  // people on benches who don't get up any more
+  { map: 'panorama', from: [18, 21], to: [26, 20], dur: 9, cast: [{ look: 'ray', x: 24, y: 19, dir: 'down', bench: true }],
+    cam: { a: [28.6, 1.7, 24.4, 24.9, 0.8, 19.4, 32], b: [25.9, 1.05, 22.0, 24.9, 0.86, 19.4, 27], key: 1.8 },
+    caps: [['This winter, people started waking up empty.', 0.4], ['No dreams. No plans. They sit down somewhere, and they stay there.', 4.2]] },
+  // and then he comes walking up the street
+  { map: 'xaravgi', from: [33, 26], to: [33, 26], dur: 8.8, clear: true, title: 'JOHNNY IS OUT', titleAt: 5.4, titleY: 106,
+    cast: [{ look: 'gioni', x: 33, y: 18, dir: 'down', walk: ['down', 13, 0] }],
+    cam: { a: [0.9, 0.45, 7.2, 0, 1.0, 0, 30], b: [0.35, 1.12, 2.5, 0, 1.22, 0, 27], follow: true, hand: 1.2, key: 1.5 },
+    caps: [['And yesterday, Johnny got out.', 1.0]] },
+  // you
+  { map: 'home', from: [4, 4], to: [4, 4], dur: 6, cast: [{ look: 'player', x: 3, y: 4, dir: 'up' }],
+    cam: { a: [6.6, 2.6, 7.0, 4.2, 0.9, 3.4, 36], b: [5.6, 2.1, 6.1, 4.3, 1.0, 3.2, 33], key: 3 },
+    caps: [['You slept through all of it.', 0.7]] },
 ];
+/** a shot without a camera of its own: low and close to the people in it, or, with nobody there, a crane coming down over the street */
+function findCam(map: string, s: Shot, cast: Ent[], n: number): NonNullable<Cine['shot3d']> {
+  if (cast.length) { const x = cast.reduce((a, e) => a + e.px / T + 0.5, 0) / cast.length, z = cast.reduce((a, e) => a + e.py / T + 0.55, 0) / cast.length, w = Math.max(...cast.map(e => Math.abs(e.px / T + 0.5 - x))), d = 3.1 + w * 1.5 - (s.close ? 1.7 : 0), wide = s.close ? 9 : 0, k = n % 2 ? -1 : 1, q = s.flip ? -k : k;
+    return { kind: 'cam', a: [x - 2.1 * q, 0.8, z + d + 1.5, x, 1.05, z, 33 + wide], b: [x + 0.7 * q, 1.2, z + d - 0.2, x, 1.12, z, 30 + wide], hand: 0.8, key: 1.3 }; }
+  const x0 = RM.x(map, s.from[0]), z0 = RM.y(map, s.from[1]), x1 = RM.x(map, s.to[0]), z1 = RM.y(map, s.to[1]);
+  return { kind: 'cam', a: [x0, 6.5, z0 + 11, x0 + 1.5, 1.5, z0 - 1, 38], b: [x1 - 1, 2.6, z1 + 8, x1 + 1.5, 1.5, z1 - 2, 36], hand: 0.6, open: true };
+}
+/** film one shot. Returns the people in it, so that the next one can cut to them */
+async function film(g: Game, c: Cine, s: Shot, n: number, old: Ent[]): Promise<Ent[]> {
+  let cast = old;
+  if (!s.cut) {
+    g.loadMap(s.map, RM.x(s.map, s.from[0]), RM.y(s.map, s.from[1]), 'down'); (g.ui as any).loc = null; g.player.hidden = true; g.follower = null;
+    for (const e of g.world.ents) if (e.id.startsWith('ped')) e.hidden = true;   // no extras in the close-ups
+    const spots = (s.cast || []).map(m => [RM.x(s.map, m.x), RM.y(s.map, m.y)]); for (const e of g.world.ents) if (spots.some(([x, y]) => Math.hypot(e.x - x, e.y - y) < 2.5)) e.hidden = true;
+    if (s.clear) { const T0 = g.world.traffic; T0.clearFor({ x: (spots[0][0] - 3) * T, y: (spots[0][1] - 8) * T, w: 7 * T, h: 34 * T }); }
+    cast = (s.cast || []).map((m, i) => {
+      const e = makeEnt('cine' + i, RM.x(s.map, m.x), RM.y(s.map, m.y), m.dir, m.look === 'player' ? g.playerLook() : LOOKS[m.look]) as any; e.voiceName = NAMES[m.look]; e.chatting = !!m.talk;
+      if (m.bench) { const b = g.world.def.objs.filter(o => o.t === 'bench').sort((p, q) => Math.hypot(p.x - e.x, p.y - e.y) - Math.hypot(q.x - e.x, q.y - e.y))[0]; if (b) { e.px = b.x * T + 15; e.py = b.y * T - 1.5; e.sitK = 1; e.sitPose = 2; e.busy = true; } }
+      if (m.look === 'player') { const b = g.world.def.objs.find(o => o.t === 'sofa'); if (b) { e.px = b.x * T + 14; e.py = b.y * T + 1; e.sitK = 1; e.sitPose = 0; e.busy = true; } }
+      g.world.ents.push(e); return e; });
+  }
+  const k = s.cam, mid = cast.map(e => [e.px / T + 0.5, e.py / T + 0.55] as [number, number]);
+  const shot: Cine['shot3d'] = !g.r3d ? null : k ? { kind: 'cam', a: k.a, b: k.b, follow: k.follow ? cast[0] : undefined, hand: k.hand, key: k.key, open: k.open, pts: k.open ? undefined : mid } : { ...findCam(s.map, s, cast, n), pts: cast.length ? mid : undefined } as any;
+  Object.assign(c, { t: 0, dur: s.dur, from: tile(s.map, ...s.from), to: tile(s.map, ...s.to), caps: s.caps.map(([text, at]) => ({ text, at })), title: s.title, sub: s.sub, titleAt: s.titleAt ?? 0, titleY: s.titleY ?? (cast.length ? LH - 54 : undefined),
+    label: s.label, sepia: s.sepia ? 1 : 0, jail: 0, next: false, follow: s.follow !== undefined ? cast[s.follow] : null, shot3d: shot });
+  (s.cast || []).forEach((m, i) => { if (m.walk && !s.cut) { const [d, steps, delay] = m.walk; void g.wait(delay).then(() => g.walk(cast[i], d, steps, 1.7)); } });
+  if (!s.cut) { await g.wait(0.12); c.t = 0; await g.fadeTo(0); }   // (the street is built while the picture is still black)
+  if (s.title) sfx.play('map');
+  while (c.t < s.dur && !c.next && !c.skip) { await g.wait(0.02); if (s.jailEnd && c.t > s.dur - 1.3 && c.jail === 0) c.jail = 0.001; }
+  if (s.jailEnd && !c.skip) {   // the cell door slams shut on the flashback, also when you ask for the next shot
+    if (c.jail === 0) c.jail = 0.001; for (let i = 0; i < 150 && c.jail < 1 && !c.skip; i++) await g.wait(0.02);
+    sfx.play('hit'); sfx.play('door'); g.shakeT = 0.25; await g.wait(0.7);
+  }
+  return cast;
+}
+async function roll(g: Game, c: Cine, shots: Shot[]) {
+  let cast: Ent[] = []; const off = () => { for (const e of cast) { const i = g.world.ents.indexOf(e); if (i >= 0) g.world.ents.splice(i, 1); } for (const e of g.world.ents) if (e.id.startsWith('ped')) e.hidden = false; if (g.world.traffic.zone) g.world.traffic.reopen(); cast = []; };
+  try { for (let i = 0; i < shots.length && !c.skip; i++) { cast = await film(g, c, shots[i], i, cast); if (!shots[i + 1]?.cut || c.skip) { await g.fadeTo(1); off(); } } }
+  finally { off(); c.shot3d = null; }
+}
 
 export async function playIntro(g: Game) {
   const time0 = g.save.time;
   g.save.time = 22.5 * 60;                       // the film is shot at night
   const c: Cine = { t: 0, dur: 1, from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, caps: [], sepia: 0, jail: 0, letter: 0, rain: true, next: false, skip: false };
-  g.fade = 1; g.fadeTarget = 1;
-  g.cine = c;
-  for (const s of SHOTS) {
-    if (c.skip) break;
-    g.loadMap(s.map, RM.x(s.map, s.from[0]), RM.y(s.map, s.from[1]), 'down');
-    (g.ui as any).loc = null;
-    g.player.hidden = true; g.follower = null;
-    if (s.cast) for (const e of g.world.ents) if (e.id.startsWith('ped')) e.hidden = true;   // no extras in the close-ups
-    const cast = (s.cast || []).map((m, i) => { const e = makeEnt('cine' + i, RM.x(s.map, m.x), RM.y(s.map, m.y), m.dir, LOOKS[m.look]); g.world.ents.push(e); return e; });
-    Object.assign(c, { t: 0, dur: s.dur, from: tile(s.map, ...s.from), to: tile(s.map, ...s.to), caps: s.caps.map(([text, at]) => ({ text, at })), title: s.title, sub: s.sub, titleAt: s.titleAt ?? 0,
-      label: s.label, sepia: s.sepia ? 1 : 0, jail: 0, next: false, follow: s.follow !== undefined ? cast[s.follow] : null });
-    (s.cast || []).forEach((m, i) => { if (m.walk) { const [d, n, delay] = m.walk; g.wait(delay).then(() => g.walk(cast[i], d, n, 1.6)).then(() => { cast[i].dir = 'down'; }); } });
-    await g.fadeTo(0);
-    if (s.title) sfx.play('map');
-    while (c.t < s.dur && !c.next && !c.skip) {
-      await g.wait(0.02);
-      if (s.jailEnd && c.t > s.dur - 1.3 && c.jail === 0) { c.jail = 0.001; }
-    }
-    if (s.jailEnd && !c.skip) {
-      // the cell door slams shut on the flashback
-      while (c.jail < 1 && !c.skip) { await g.wait(0.02); }
-      sfx.play('hit'); g.shakeT = 0.25; await g.wait(0.7);
-    }
-    await g.fadeTo(1);
-    for (const e of cast) { const i = g.world.ents.indexOf(e); if (i >= 0) g.world.ents.splice(i, 1); }
-  }
-  g.cine = null;
-  g.save.time = time0;
-  g.fade = 1; g.fadeTarget = 1;
+  g.fade = 1; g.fadeTarget = 1; g.cine = c;
+  try { await roll(g, c, SHOTS); } catch (e) { console.error(e); }   // whatever goes wrong in the film: the game still starts
+  g.cine = null; g.player.hidden = false; g.save.time = time0; g.fade = 1; g.fadeTarget = 1;
 }
 
 /** per-frame state: time, input (Z = next shot, ENTER = skip), the bars sliding down */
@@ -99,7 +135,7 @@ export function cineWorldFx(g: CanvasRenderingContext2D, c: Cine, clock: number,
     for (let i = 0; i < 140; i++) { g.fillStyle = hash(i, Math.floor(clock * 14)) > 0.5 ? '#000' : '#fff'; g.fillRect(hash(i, 3 + Math.floor(clock * 14)) * LW, hash(i, 7 + Math.floor(clock * 14)) * LH, 0.7, 0.7); }
     g.restore();
   }
-  if (c.rain) {
+  if (c.rain && !((window as any).game?.world?.def?.indoor)) {
     g.save(); g.strokeStyle = 'rgba(190,205,255,0.28)'; g.lineWidth = 0.5; g.beginPath();
     for (let i = 0; i < 90; i++) {
       const x = (hash(i, 1) * (LW + 40) + clock * 45) % (LW + 40) - 20, y = (hash(i, 2) * (LH + 20) + clock * (220 + hash(i, 5) * 80)) % (LH + 20) - 10;
@@ -158,14 +194,14 @@ const RECAP: Record<number, Shot[]> = {
     { map: 'panorama', from: [10, 20], to: [24, 18], dur: 6.5, label: 'NEXT', title: 'CHAPTER 3', sub: 'SKYLINE', titleAt: 2.4, caps: [['Nash\'s park. Nash\'s product. Nash\'s runner, skimming.', 0.3]] },
   ],
   3: [
-    { map: 'petarSt', from: [4, 8], to: [14, 8], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'petar', x: 11, y: 7, dir: 'down' }], caps: [['A whole bag of Glass in the face. He stood up. Nobody stands up.', 0.4]] },
-    { map: 'panorama', from: [30, 22], to: [40, 22], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'hatman', x: 35, y: 22, dir: 'down' }], caps: [['Every dream leaves something behind. Somebody is digging it up.', 0.4]] },
+    { map: 'petarSt', from: [4, 8], to: [14, 8], dur: 6, label: 'PREVIOUSLY', sepia: true, close: true, cast: [{ look: 'petar', x: 11, y: 7, dir: 'down' }], caps: [['A whole bag of Glass in the face. He stood up. Nobody stands up.', 0.4]] },
+    { map: 'panorama', from: [30, 22], to: [40, 22], dur: 6, label: 'PREVIOUSLY', sepia: true, flip: true, cast: [{ look: 'hatman', x: 35, y: 22, dir: 'down' }], caps: [['Every dream leaves something behind. Somebody is digging it up.', 0.4]] },
     { map: 'xaravgi', from: [14, 34], to: [22, 33], dur: 6.5, label: 'NEXT', title: 'CHAPTER 4', sub: 'THE OTHER SIDE', titleAt: 2.4, cast: [{ look: 'bino', x: 18, y: 33, dir: 'down' }], caps: [['Beans needs a favor. Beans always needs a favor.', 0.3]] },
   ],
   4: [
     { map: 'panorama', from: [26, 22], to: [36, 22], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'nek', x: 31, y: 22, dir: 'down' }], caps: [['A crate that hums. A brother who runs. A crystal that snores.', 0.4]] },
     { map: 'forest', from: [17, 9], to: [25, 8], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [], caps: [['An old man, a pigeon, and a queen who wants her door back.', 0.4]] },
-    { map: 'xaravgi', from: [12, 22], to: [22, 22], dur: 6.5, label: 'NEXT', title: 'CHAPTER 5', sub: 'REDLINE', titleAt: 2.4, cast: [{ look: 'panaz', x: 16, y: 22, dir: 'down' }, { look: 'panaz', x: 18, y: 23, dir: 'down' }], caps: [['Red hoods on three corners of the square.', 0.3]] },
+    { map: 'xaravgi', from: [12, 22], to: [22, 22], dur: 6.5, label: 'NEXT', title: 'CHAPTER 5', sub: 'REDLINE', titleAt: 2.4, cast: [{ look: 'panaz', x: 16, y: 22, dir: 'down' }, { look: 'panaz', x: 18, y: 22, dir: 'down' }], caps: [['Red hoods on three corners of the square.', 0.3]] },
   ],
   5: [
     { map: 'xaravgi', from: [12, 24], to: [22, 24], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'karaflodemon', x: 17, y: 24, dir: 'down' }], caps: [['Inkwell came to burn the square down for his sister. "Find who digs it."', 0.4]] },
@@ -193,21 +229,7 @@ export async function playChapterFilm(g: Game, n: number) {
   await g.fadeTo(1);
   g.save.time = Math.floor(g.save.time / 1440) * 1440 + (n === 60 ? 23.5 : 19.5) * 60;          // filmed at dusk
   g.cine = c;
-  for (const s of shots) {
-    if (c.skip) break;
-    g.loadMap(s.map, RM.x(s.map, s.from[0]), RM.y(s.map, s.from[1]), 'down');
-    g.player.hidden = true; g.follower = null;
-    for (const e of g.world.ents) if (e.id.startsWith('ped')) e.hidden = true;
-    const cast = (s.cast || []).map((m, i) => { const e = makeEnt('cine' + i, RM.x(s.map, m.x), RM.y(s.map, m.y), m.dir, LOOKS[m.look]); g.world.ents.push(e); return e; });
-    Object.assign(c, { t: 0, dur: s.dur, from: tile(s.map, ...s.from), to: tile(s.map, ...s.to), caps: s.caps.map(([text, at]) => ({ text, at })), title: s.title, sub: s.sub, titleAt: s.titleAt ?? 0,
-      label: s.label, sepia: s.sepia ? 1 : 0, jail: 0, next: false, follow: null });
-    (s.cast || []).forEach((m, i) => { if (m.walk) { const [d, k, delay] = m.walk; g.wait(delay).then(() => g.walk(cast[i], d, k, 1.6)); } });
-    await g.fadeTo(0);
-    if (s.title) sfx.play('map');
-    while (c.t < s.dur && !c.next && !c.skip) await g.wait(0.02);
-    await g.fadeTo(1);
-    for (const e of cast) { const i = g.world.ents.indexOf(e); if (i >= 0) g.world.ents.splice(i, 1); }
-  }
+  try { await roll(g, c, shots); } catch (e) { console.error(e); }
   g.cine = null;
   g.save.time = keep.time;
   g.player.hidden = false; g.follower = keep.fol;
@@ -218,3 +240,4 @@ export async function playChapterFilm(g: Game, n: number) {
 (window as any).__film = playChapterFilm;
 
 HOOKS.film = playChapterFilm;
+(window as any).__intro = playIntro;

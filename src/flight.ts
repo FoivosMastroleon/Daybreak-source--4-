@@ -63,7 +63,7 @@ function touchDown(g: Game) {
 }
 
 function flight(g: Game, dt: number): boolean {
-  const p = g.player as any, w = g.world, a = g as any, hawk = a.form?.id === 'hawk', n = hawk ? (a.hawkTired ? 0 : 3) : highCount(g);
+  const p = g.player as any, w = g.world, a = g as any, hawk = a.form?.id === 'hawk', n = hawk ? (a.hawkTired ? 0 : 3) : a.devFly ? 3 : highCount(g);
   const mapId = (w.def as any).id || w.def.name;
   if (F.st !== 'off' && F.map !== mapId) { F.st = 'off'; F.h = 0; a.flyH = 0; a.flyK = 0; a.flyPose = 0; p.flying = false; }   // a script moved us somewhere else: we're simply on the ground there
   if (F.st === 'off') {
@@ -75,7 +75,7 @@ function flight(g: Game, dt: number): boolean {
     let top = 0; for (let i = 0; i < w.perch.length; i++) top = Math.max(top, w.perch[i]);
     F.st = 'up'; F.t = 0; F.base = p.z || 0; F.h = F.base; F.top = Math.max(10, top + 4); F.map = mapId; F.hint = 0;
     p.flying = true; p.jumpT = 0;
-    if (!hawk) { g.ui.toast('THREE AT ONCE. YOUR FEET LEAVE THE GROUND'); sfx.play('start'); } else { F.hint = 1; sfx.play('jump'); }
+    if (!hawk) { g.ui.toast(a.devFly ? 'UP YOU GO. TYPE fly AGAIN TO LAND' : 'THREE AT ONCE. YOUR FEET LEAVE THE GROUND'); sfx.play('start'); } else { F.hint = 1; sfx.play('jump'); }
   }
   F.t += dt;
   // height: up to above the rooftops, a slow bob up there, down onto the landing spot
@@ -83,7 +83,7 @@ function flight(g: Game, dt: number): boolean {
   if (F.st === 'fly') F.h = F.top + Math.sin(F.t * 1.6) * 0.35;
   if ((F.st === 'up' || F.st === 'fly') && n < 3) {
     F.st = 'down'; F.t = 0; F.vx = F.vy = 0; a.flyMove = false; F.target = landingSpot(g, p.x, p.y); F.land = F.target.z;
-    g.ui.toast(hawk ? 'YOUR WINGS ARE TIRED' : 'ONE OF THEM WORE OFF. GRAVITY REMEMBERS YOU');
+    g.ui.toast(hawk ? 'YOUR WINGS ARE TIRED' : !a.devFly && highCount(g) === 0 ? 'DOWN YOU GO' : 'ONE OF THEM WORE OFF. GRAVITY REMEMBERS YOU');
   }
   if (F.st === 'down') {
     const tg = F.target!; if (!p.moving) { const gx = tg.x * T - p.px, gy = tg.y * T - p.py, gd = Math.hypot(gx, gy), st = (hawk ? 9 : 6) * T * dt; if (gd <= st) { p.px = tg.x * T; p.py = tg.y * T; } else { p.px += gx / gd * st; p.py += gy / gd * st; turn(p, Math.atan2(gy, gx)); } p.x = p.fx = Math.round(p.px / T); p.y = p.fy = Math.round(p.py / T); }
@@ -117,7 +117,7 @@ function flight(g: Game, dt: number): boolean {
   return true;
 }
 
-HOOKS.flight = flight;
+HOOKS.flight = flight; HOOKS.flyNow = () => { F.hold = false; };
 /** a fight or a script needs him on the ground, now */
 (HOOKS as any).flightOff = (g: Game) => { if (F.st === 'off') return; const a = g as any, p = g.player as any; F.st = 'off'; F.h = 0; a.flyH = a.flyK = a.flyPose = 0; p.flying = false; p.z = p.zFrom = 0; const q = landingSpot(g, p.x, p.y); p.x = q.x; p.y = q.y; p.px = q.x * T; p.py = q.y * T; p.moving = false; if (q.z > 2.5) p.z = p.zFrom = q.z; };
 (window as any).__flight = F;

@@ -26,6 +26,7 @@ import './mountain';
 import './city';
 import './sewers';
 import './wear';
+import './dev';
 
 bindKeyboard();
 const cv = document.getElementById('screen') as HTMLCanvasElement;
@@ -51,7 +52,7 @@ const added = (n: number) => say(n ? `ADDED ${n} SONG${n > 1 ? 'S' : ''}  ·  ${
 for (const inp of [pick, folder]) inp?.addEventListener('change', () => { const fs = Array.from(inp.files || []); if (fs.length) added(music.addFiles(fs)); inp.value = ''; });
 (window as any).pickMusic = (dir = false) => { music.unlock(); (dir ? folder : pick)?.click(); };
 for (const id of ['musicBtn', 'musicBtn2']) document.getElementById(id)?.addEventListener('click', e => { e.preventDefault(); music.unlock(); pick?.click(); });
-addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) { if (!music.loaded) pick?.click(); else say(music.toggle() ? 'MUSIC ON' : 'MUSIC OFF'); } });
+addEventListener('keydown', e => { if (e.code !== 'KeyM' || e.repeat) return; const t = performance.now(); let other = false; const see = (q: KeyboardEvent) => { if (q.code !== 'KeyM') other = true; }; addEventListener('keydown', see, true); setTimeout(() => { removeEventListener('keydown', see, true); if (other && performance.now() - t < 900) return; if (!music.loaded) pick?.click(); else say(music.toggle() ? 'MUSIC ON' : 'MUSIC OFF'); }, 330); });
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); const fs = Array.from(e.dataTransfer?.files || []); if (fs.length) added(music.addFiles(fs)); });
 

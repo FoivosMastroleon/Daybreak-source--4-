@@ -6,6 +6,7 @@ import type { Ent } from './world';
 import type { Cine } from './intro';
 import { LOOKS } from './data';
 import { sfx } from './sfx';
+import { voice } from './voice';
 
 interface Mission { key: string; match: string; title: string; cast: [string, string, string, string?][]; giver?: string[] }
 const RED = '#c8343a', ORANGE = '#e0782a', PURPLE = '#8a3ad0', TEAL = '#1f9aa8', GREEN = '#3a9a4a', BLUE = '#2a5ad8', LILAC = '#8a7ac8', GOLD = '#c8a030';
@@ -61,7 +62,10 @@ export async function missionIntro(g: Game, m: Mission, objective: string) {
     if (giver) {
       const dx = p.x - giver.x, dy = p.y - giver.y;
       if (!giver.moving) giver.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-      await shot(3.4, { kind: 'face', ent: giver, talk: true, side: 0.38 }, [[objective, 0.35]]);
+      const ax = giver.px / 16 + 0.5, az = giver.py / 16 + 0.55, bx = p.px / 16 + 0.5, bz = p.py / 16 + 0.55, mx = (ax + bx) / 2, mz = (az + bz) / 2, l = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / l, uz = (bz - az) / l, sg = Math.abs(ux) < 0.3 ? 1 : Math.sign(ux), nx = -uz * sg, nz = ux * sg;   // from the side, so you see both faces
+      const at = (d: number, s: number, h: number): any => [mx + nx * d + ux * s, h, mz + nz * d + uz * s, mx, 1.05, mz, 31];
+      if (!p.hidden && !g.drive) await shot(1.7, { kind: 'cam', a: at(3.3, 0.9, 1.15), b: at(2.8, 0.35, 1.25), hand: 0.8, key: g.world.def.indoor ? 0.8 : 1.3, pts: [[ax, az], [bx, bz]] }, []);
+      if (!c.skip) { voice.speak((giver.def as any)?.name, objective, { max: 3 }); await shot(3.4, { kind: 'face', ent: giver, talk: true, side: 0.38 }, [[objective, 0.1]]); voice.hush(); }
     }
     for (const [look, name, tint, blurb] of m.cast) {
       if (c.skip || !LOOKS[look]) continue;
@@ -74,3 +78,4 @@ export async function missionIntro(g: Game, m: Mission, objective: string) {
     }
   } finally { c.shot3d = null; g.cine = null; }
 }
+(window as any).__mi = missionIntro;

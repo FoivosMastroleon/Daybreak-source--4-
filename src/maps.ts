@@ -274,9 +274,9 @@ export function buildInteriors(xa: MapDef): Record<string, MapDef> {
 
   // The coffeeshop (was Cafe Avgi)
   const cf = add(room('cafe', 'COFFEESHOP', 11, 8, 'w', '#e8d8b8', 5, out('cafe')));
-  cf.objs.push({ t: 'counter', x: 6, y: 2, w: 4, c: 'register' }, { t: 'cafetable', x: 1, y: 3 }, { t: 'cafetable', x: 3, y: 3 }, { t: 'cafetable', x: 1, y: 5 }, { t: 'cafetable', x: 8, y: 5 }, { t: 'plant', x: 10, y: 2 }, { t: 'frame', x: 2, y: 0 });
-  cf.npcs.push({ id: 'barista', x: 8, y: 1, dir: 'down', look: 'barista', script: 'barista', name: 'Barista' }, { id: 'regular', x: 2, y: 4, dir: 'up', look: 'oldman', script: 'regular', name: 'Regular' },
-    { id: 'gamblerT', x: 9, y: 4, dir: 'down', look: 'gambler', name: 'Gambler',
+  cf.objs.push({ t: 'counter', x: 6, y: 3, w: 4, c: 'register' }, { t: 'cafetable', x: 1, y: 3 }, { t: 'cafetable', x: 3, y: 3 }, { t: 'cafetable', x: 1, y: 5 }, { t: 'cafetable', x: 8, y: 5 }, { t: 'plant', x: 10, y: 2 }, { t: 'frame', x: 2, y: 0 });
+  cf.npcs.push({ id: 'barista', x: 8, y: 2, dir: 'down', look: 'barista', script: 'barista', name: 'Barista' }, { id: 'regular', x: 2, y: 4, dir: 'up', look: 'oldman', script: 'regular', name: 'Regular' },
+    { id: 'gamblerT', x: 6, y: 5, dir: 'down', look: 'gambler', name: 'Gambler',
       trainer: { name: 'GAMBLER', range: 0, team: [['gambler', 5], ['gambler', 6]], flag: 'beatGambler', money: 90,
         intro: 'Backgammon? Cards? A fight? I bet on everything, kid. Let\'s go.', lose: 'Double or nothing next week. I always come back.', after: 'Beans owes me 400 dollars. Beans owes EVERYBODY 400 dollars.' } });
 
