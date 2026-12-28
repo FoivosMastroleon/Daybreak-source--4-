@@ -17,7 +17,8 @@ import { makeChar, lookToCast, setLookRefs, CAST3D } from './chars';
 import { animate, newAnim } from './anim';
 import { YOGA_E, finger } from './emo';
 import { buildWorld3D, W3 } from './world3d';
-import { Fx } from './fx';
+import { Fx, GLOW, haloTex } from './fx';
+import { powerOf } from '../enchant';
 import { FilmSky } from './filmsky';
 import { voice } from '../voice';
 import { SHARED } from './shared';
@@ -40,7 +41,7 @@ export function freeGroup(g: any) {
   const own = (x: any) => !SHARED.has(x); for (const x of geos) if (own(x)) x.dispose(); for (const x of texs) if (own(x)) x.dispose(); for (const x of mats) if (own(x)) x.dispose();
 }
 import { makeCar3D, makeBike3D } from './vehicles3d';
-import { S_P, S_T, softTex } from './props';
+import { S_P, S_T, softTex, SWINGS } from './props';
 import { drawLoose, chairMesh } from './loose3d';
 import { drawDrops } from './drops3d';
 
@@ -262,7 +263,7 @@ export class R3D {
     it.seen = this.frameNo; it.k.root.visible = true;
     return it;
   }
-  release(owner: any, it: Inst) { it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); const l = this.pool.get(it.key) || []; if (l.length < 4) l.push(it); else freeGroup(it.k.root); this.pool.set(it.key, l); this.setFade(it, 1); this.setFlash(it, 0); }
+  release(owner: any, it: Inst) { { const q = it as any; if (q.halo) { this.scene.remove(q.halo); q.halo.material.dispose(); q.halo = undefined; } if (it.weapon && it.weapon !== 'fist0') this.weapon(it, 'fist'); } it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); const l = this.pool.get(it.key) || []; if (l.length < 4) l.push(it); else freeGroup(it.k.root); this.pool.set(it.key, l); this.setFade(it, 1); this.setFlash(it, 0); }
   setFlash(it: Inst, f: number) { for (const m of it.k.mats) if (m.emissive) { m.emissive.setRGB(f, f, f); m.emissiveIntensity = 1; } }
   setFade(it: Inst, a: number) { const tr = a < 0.99; if (!tr && !it.fadeMats) return; for (const m of it.k.mats) { if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } m.opacity = a; } it.fadeMats = tr; }
   /** place + animate one person. pos in game pixels (feet), yaw target, mode */
@@ -400,7 +401,13 @@ export class R3D {
       if (!r) { r = this.ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 40), new THREE.MeshBasicMaterial({ color: 0x5aff8a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.renderOrder = 4; r.position.y = -50; this.scene.add(r); }
       const m = r.material as THREE.MeshBasicMaterial; m.opacity += ((L ? 0.85 : 0) - m.opacity) * Math.min(1, dt * 12); r.visible = m.opacity > 0.03;
       if (L) { m.color.set(L.hurt ? 0xff5a4a : 0x5aff8a); const y = L.z > 0 ? L.z + 0.06 : w3.el(L.x * S_P, L.y * S_P) + 0.05, k = Math.min(1, dt * 18), far = Math.abs(r.position.y - y) > 1; r.position.x += (L.x * S_P - r.position.x) * (far ? 1 : k); r.position.z += (L.y * S_P - r.position.z) * (far ? 1 : k); r.position.y = y; r.scale.setScalar(1 + 0.08 * Math.sin(now / 160)); } }
+    if (!this.fx) this.fx = new Fx(this.scene);
+    for (const e of people) { const it = this.insts.get(e); if (!it) continue; const G = e === game.player && !game.form && !game.cine ? this.glowOf(game.save.party[0]) : e === game.follower ? this.glowOf(game.save.party[1]) : (e as any).glow || null; if (G || (it as any).halo) { this.shine(it, G, dt); this.weapon(it, 'fist', G?.w && !e.heldChair ? G.w : null, G?.wn || 0); } }
+    for (const e of world.ents as any[]) if (e.litT > 0 && !e.hidden) { const it = this.insts.get(e); if (it) this.fx.aura(it.x, (it.el || 0), it.z, e.lit, 26, dt); }
+    this.rift(game.rift, w3, dt);
+    if (game.brawl) this.fx.rings(game.brawl.floaters, (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }));
     { if (!this.fx) this.fx = new Fx(this.scene); if (this.frameNo > 5 && !game.pause && dt > 0) for (const e of people) { const it: any = this.insts.get(e); if (!it || it.k.kind === 'dog' || e.climbing || e.sitK > 0 || e.flying) continue; const me = e === game.player, v = this.seen(it, dt), z0 = e.z || 0; this.fx.person(e, { x: it.x, y: (it.el || 0) + z0, z: it.z, jump: e.jumpT > 0 && e.jumpH > 0 ? 1 - e.jumpT / e.jumpDur : -1, h: e.jumpH || 0, phase: it.A.phase, color: this.kick(world, e.px + 8, e.py + 9), indoor: !!w3.indoor, me: me && !game.cine, from: me ? null : { x: (game.player.px + 8) * S_P, z: (game.player.py + 9) * S_P }, ...v }); } }
+    { const q = (window as any).__seat, w = (window as any).__swing; for (const s of SWINGS) { const on = q?.st === 'sit' && q.bench?.t === 'swings' && w && w.x === s.x && w.y === s.y && w.side === s.side; if (!on && Math.abs(s.pv.rotation.x) < 0.004) continue; s.pv.rotation.x += ((on ? -w.a : 0) - s.pv.rotation.x) * Math.min(1, dt * (on ? 25 : 2)); s.pv.updateMatrix(); s.pv.updateMatrixWorld(true); } }
     // --- brawl fighters ---
     if (game.brawl) for (const b of game.brawl.bodies) {
       if (b.gone) continue;
@@ -423,7 +430,7 @@ export class R3D {
       it.A.t = t; it.A.dur = dur;
       this.setFlash(it, b.flash > 0.05 ? 0.42 : 0);
       this.setFade(it, b.state === 'down' && b.side === 'foe' ? Math.max(0, 1 - Math.max(0, b.t - 0.6) / 0.5) : 1);
-      this.weapon(it, b.weapon?.mesh || wk);
+      { const pg = (b as any).pw?.glow; this.weapon(it, b.weapon?.mesh || wk, wk === 'chair' ? null : pg?.w, pg?.wn || 0); if (!b.gone && pg) this.shine(it, b.state === 'down' && b.side === 'foe' ? null : pg, dt); if ((b as any).litT > 0) this.fx.aura(it.x, (it as any).el || 0, it.z, (b as any).lit, 26, dt); if ((b as any).stopT > 0 && (b as any).stopK === 'moon') this.setFlash(it, 0.5); }
       if (!game.pause) { const q: any = it; this.fx.body(b, { x: it.x, y: q.el || 0, z: it.z, jump: b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, mode, color: this.kick(world, b.x, b.y), me: b.ctl === 'p1', phase: it.A.phase, ...this.seen(it, dt) }); }
     }
     drawLoose(this, game, dt); drawDrops(this, game, dt);
@@ -646,9 +653,25 @@ export class R3D {
     this.rp.scene = this.scene; this.rp.camera = this.cam;
   }
 
-  weapon(it: Inst, kind: string) {
-    if (it.weapon === kind) return;
-    if (it.wmesh) it.wmesh.parent?.remove(it.wmesh); it.wmesh = undefined; it.weapon = kind;
+  /** what somebody's enchanted things look like: a glowing weapon or fist, and light round the body */
+  shine(it: Inst, G: { w: string | null; wn: number; b: string | null; bn: number } | null, dt: number, busy = false) {
+    const q = it as any, on = !!G && (!!G.b || !!G.w); if (!on && !q.halo) return; const k = G?.b || G?.w || 'star';
+    if (!q.halo) { const m = new THREE.SpriteMaterial({ map: haloTex(), transparent: true, depthWrite: false, opacity: 0 }); q.halo = new THREE.Sprite(m); q.halo.renderOrder = 3; this.scene.add(q.halo); }
+    const m = q.halo.material as THREE.SpriteMaterial, n = G ? (G.b ? G.bn : G.wn * 0.4) : 0, vis = on && it.k.root.visible; m.color.setHex(GLOW[k]); m.opacity += ((vis ? 0.1 + 0.022 * n + 0.03 * Math.sin(performance.now() / 420) : 0) - m.opacity) * Math.min(1, dt * 6); q.halo.visible = m.opacity > 0.01; const s = 2.1 + 0.09 * n; q.halo.scale.set(s, s * 1.25, 1); q.halo.position.set(it.x, (it.el || 0) + it.k.root.position.y - (it.el || 0) + 1.1, it.z - 0.6);
+    if (vis && G!.b && !busy) this.fx.aura(it.x, it.k.root.position.y, it.z, G!.b, 1.5 + G!.bn * 1.3, dt); if (vis && G!.w && it.k.hand) { it.k.hand.getWorldPosition(this.tmpV); this.fx.aura(this.tmpV.x, this.tmpV.y, this.tmpV.z, G!.w, 3 + G!.wn * 1.6, dt, -0.12, 0.12, 0.1); }
+  }
+  /** the tear in the street: a slit of light with rings turning round it */
+  private tear: THREE.Group | null = null;
+  rift(r: any, w3: W3, dt: number) {
+    if (!r) { if (this.tear) this.tear.visible = false; return; } const now = performance.now() / 1000;
+    if (!this.tear) { const G = this.tear = new THREE.Group(); [['#ff5ad6', 1.02], ['#ffffff', 0.62], ['#1a0826', 0.4]].forEach(([c, k], i) => { const q = new THREE.Shape(), K = k as number; q.moveTo(0, 1.5); q.quadraticCurveTo(0.42 * K, 0.3, 0.1 * K, 0); q.quadraticCurveTo(0.34 * K, -0.5, 0, -1.4); q.quadraticCurveTo(-0.4 * K, -0.3, -0.08 * K, 0.1); q.quadraticCurveTo(-0.36 * K, 0.6, 0, 1.5); const m = new THREE.Mesh(new THREE.ShapeGeometry(q, 14), new THREE.MeshBasicMaterial({ color: c as string, side: THREE.DoubleSide, transparent: true, opacity: i ? 1 : 0.75 })); m.position.z = i * 0.02; m.scale.y = 0.86 + 0.14 * K; G.add(m); }); for (const [i, c] of [0xff7a1a, 0x5abcff, 0xff5ad6].entries()) { const m = new THREE.Mesh(new THREE.TorusGeometry(1.05 + i * 0.2, 0.025, 8, 60), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85 })); G.add(m); } const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: 0xff8ae8, transparent: true, opacity: 0.24, depthWrite: false })); h.scale.set(3.6, 4.4, 1); h.position.z = -0.2; G.add(h); this.scene.add(G); }
+    const G = this.tear; G.visible = true; const x = (r.x * 16 + 8) * S_P, z = (r.y * 16 + 8) * S_P, y = w3.el(x, z); G.position.set(x, y + 1.75 + 0.08 * Math.sin(now * 1.6), z); G.children.forEach((m, i) => { if (i < 3) m.scale.x = 1 + 0.18 * Math.sin(now * 5 + i); else if (i < 6) m.rotation.set(1.1 + 0.4 * Math.sin(now * 0.7 + i), now * (0.9 + i * 0.3), i); }); for (const k of ['star', 'moon', 'dream']) this.fx.aura(x, y, z, k, 9, dt, 0.2, 3, 1);
+  }
+  private tmpV = new THREE.Vector3(); private gc = new WeakMap<object, { s: string; g: any }>();
+  private glowOf(f: any) { if (!f?.ench) return null; const s = JSON.stringify([f.gear, f.ench]), c = this.gc.get(f); if (c && c.s === s) return c.g; const p = powerOf(f).glow, g = p.w || p.b ? p : null; this.gc.set(f, { s, g }); return g; }
+  weapon(it: Inst, kind0: string, el: string | null = null, n = 0) {
+    const kind = kind0, key = kind0 + (el || '') + n; if (it.weapon === key) return;
+    if (it.wmesh) it.wmesh.parent?.remove(it.wmesh); it.wmesh = undefined; it.weapon = key;
     const m = (c: string, o: any = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.5, metalness: o.m ?? 0 });
     let g: THREE.Object3D | null = null;
     if (kind === 'club') { g = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.8, 8), m('#8a5a32', { r: 0.7 })); g.position.set(0, -0.08, -0.38); g.rotation.x = Math.PI / 2; }
@@ -659,6 +682,10 @@ export class R3D {
     else if (kind === 'gun') { g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.22), m('#1a1a1a', { m: 0.6 })); b.position.z = -0.12; const h = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.05), m('#1a1a1a')); h.position.set(0, -0.05, -0.02); g.add(b, h); g.position.set(0, -0.07, 0); }
     else if (kind === 'chair') { g = chairMesh('#8a5a32', false, 0.75); g.position.set(0, -0.12, -0.12); g.rotation.set(-Math.PI / 2, 0, Math.PI); }
     else if (kind === 'knuckles') { g = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 6, 12), m('#f2c94c', { m: 1, r: 0.3 })); g.position.set(0, -0.07, -0.03); }
+    if (el) {   // enchanted: the metal itself glows, and there's light round it
+      const c = GLOW[el], G0 = new THREE.Group(); if (g) { g.traverse((q: any) => { if (q.isMesh) { q.material = q.material.clone(); if (q.material.emissive) { q.material.emissive.setHex(c); q.material.emissiveIntensity = 0.35 + 0.13 * n; } } }); G0.add(g); }
+      const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: c, transparent: true, depthWrite: false, opacity: 0.34 + 0.045 * Math.min(8, n) })), long = ['club', 'chain', 'bat', 'golf', 'hammer', 'machete', 'nunchaku', 'knife', 'pan'].includes(kind); h.position.set(0, -0.08, long ? -0.34 : -0.02); h.scale.setScalar((long ? 0.95 : 0.5) + 0.035 * n); h.renderOrder = 5; G0.add(h); g = G0;
+    }
     if (g && it.k.hand) { it.k.hand.add(g); it.wmesh = g; }
   }
 

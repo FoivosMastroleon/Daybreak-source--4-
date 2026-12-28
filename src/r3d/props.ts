@@ -12,6 +12,8 @@ import { wildProp } from './wild';
 import { canopy, pineTiers, cypressShape, bushShape, hedgeCards, foliageCore, foliageCards } from './flora';
 
 export const S_T = 1.5;          // units per tile
+/** the seats of the swings in the streets drawn so far */
+export const SWINGS: { pv: THREE.Group; x: number; y: number; side: number }[] = [];
 export const S_P = S_T / T;      // units per pixel
 const _m = new Map();
 const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
@@ -229,13 +231,18 @@ export function makeProp(o, ctx): PropOut | null {
       const red = std('#d84a3a', { r: 0.5 }), yel = std('#f2c230', { r: 0.5 });
       for (const s of [-1, 1]) cyl(0.05, 0.05, 1.8, metal, s * 0.35, 0, -D / 2 + 0.5, g, 8);
       box(0.8, 0.08, 0.8, yel, 0, 1.6, -D / 2 + 0.5, g);
-      box(0.6, 0.06, D - 0.9, red, 0, 0.8, 0.35, g, { r: [-0.55, 0, 0] });
+      const z0 = -D / 2 + 0.85, z1 = D / 2 - 0.35, y0 = 1.63, y1 = 0.16, L = Math.hypot(z1 - z0, y0 - y1), a = Math.atan2(y0 - y1, z1 - z0);   // the chute runs from the platform down to the ground
+      box(0.6, 0.06, L, red, 0, (y0 + y1) / 2 - 0.03, (z0 + z1) / 2, g, { r: [a, 0, 0] }); for (const s of [-1, 1]) { box(0.05, 0.2, L, red, s * 0.32, (y0 + y1) / 2 - 0.03, (z0 + z1) / 2, g, { r: [a, 0, 0] }); cyl(0.03, 0.03, 0.7, metal, s * 0.35, 1.65, -D / 2 + 0.2, g, 6); cyl(0.03, 0.03, 0.75, metal, s * 0.3, 0, 0.2, g, 6); }
+      for (let i = 0; i < 5; i++) box(0.66, 0.05, 0.07, metal, 0, 0.25 + i * 0.3, -D / 2 + 0.06, g);
       break;
     }
     case 'swings': {
       for (const s of [-1, 1]) { cyl(0.05, 0.05, 2.4, metal, s * (W / 2 - 0.2), 0, -0.4, g, 8, { r: [0.2, 0, 0] }); cyl(0.05, 0.05, 2.4, metal, s * (W / 2 - 0.2), 0, 0.4, g, 8, { r: [-0.2, 0, 0] }); }
       box(W - 0.3, 0.08, 0.08, metal, 0, 2.3, 0, g);
-      for (const s of [-1, 1]) { box(0.02, 1.6, 0.02, dark, s * 0.9 - 0.2, 0.7, 0, g); box(0.02, 1.6, 0.02, dark, s * 0.9 + 0.2, 0.7, 0, g); box(0.5, 0.05, 0.22, std('#d84a3a'), s * 0.9, 0.65, 0, g); }
+      for (const s of [-1, 1]) {   // each seat hangs from the bar and swings when somebody's on it
+        const pv = new THREE.Group(); pv.position.set(s * 0.9, 2.3, 0); g.add(pv); box(0.02, 1.6, 0.02, dark, -0.2, -1.6, 0, pv); box(0.02, 1.6, 0.02, dark, 0.2, -1.6, 0, pv); box(0.5, 0.05, 0.22, std('#d84a3a'), 0, -1.65, 0, pv); pv.traverse((m: any) => { m.userData.moves = true; });
+        SWINGS.push({ pv, x: o.x, y: o.y, side: s < 0 ? 0 : 1 }); if (SWINGS.length > 24) SWINGS.shift();
+      }
       break;
     }
     case 'seesaw': box(W - 0.2, 0.08, 0.25, std('#3a7ad8'), 0, 0.5, 0, g, { r: [0, 0, 0.15] }); cyl(0.12, 0.2, 0.5, std('#f2c230'), 0, 0, 0, g); break;

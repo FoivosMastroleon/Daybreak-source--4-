@@ -26,6 +26,8 @@ import './mountain';
 import './city';
 import './sewers';
 import './wear';
+import './arcane';
+import './uses';
 import './dev';
 
 bindKeyboard();

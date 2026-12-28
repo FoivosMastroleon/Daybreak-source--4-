@@ -2,6 +2,7 @@
 // roll or a run. The renderer watches the bodies themselves, so a friend's jumps and punches online get them too.
 import * as THREE from 'three';
 import { sfx } from '../sfx';
+import { S_P } from './props';
 
 const tex = (n: number, f: (g: CanvasRenderingContext2D, n: number) => void) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d')!, n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 let starT: THREE.Texture | null = null, dotT: THREE.Texture | null = null, dustT: THREE.Texture | null = null, ringG: THREE.BufferGeometry | null = null;
@@ -10,6 +11,8 @@ const dot = () => dotT ??= tex(32, (g, n) => { const r = g.createRadialGradient(
 const dust = () => dustT ??= tex(96, (g, n) => { for (let i = 0; i < 9; i++) { const a = i * 2.4, d = n * 0.16 * Math.sqrt(i / 3), x = n / 2 + Math.cos(a) * d, y = n / 2 + Math.sin(a) * d, r = n * (0.2 + 0.05 * (i % 3)), q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,.4)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, n, n); } });
 const ring = () => ringG ??= (() => { const q = new THREE.RingGeometry(0.78, 1, 44); q.rotateX(-Math.PI / 2); return q; })();
 
+export const GLOW: Record<string, number> = { star: 0xff7a1a, moon: 0x5abcff, dream: 0xff5ad6, dawn: 0xffc81a };
+export const haloTex = () => dot();
 interface P { o: THREE.Object3D; m: any; t: number; life: number; v: THREE.Vector3; g: number; s0: number; s1: number; op: number; floor: number; drag: number }
 export class Fx {
   private l: P[] = [];
@@ -33,6 +36,12 @@ export class Fx {
   dust(x: number, y: number, z: number, n: number, p: number, color: number, dir?: { x: number; z: number }) {
     const R = Math.random; for (let i = 0; i < n; i++) { const a = dir ? Math.atan2(-dir.z, -dir.x) + (R() - 0.5) * 1.3 : i / n * 6.283 + R() * 0.5, s = (0.7 + R() * 0.8) * p, q = this.sprite(dust(), color, false); q.m.rotation = R() * 6.28; this.push(q.o, q.m, x + Math.cos(a) * 0.14, y + 0.09, z + Math.sin(a) * 0.14, { life: 0.34 + R() * 0.24 * p, v: new THREE.Vector3(Math.cos(a) * s, 0.25 + R() * 0.35, Math.sin(a) * s * 0.8), s0: 0.16 + 0.1 * p, s1: 0.5 + 0.45 * p, op: 0.78, drag: 4 }); }
   }
+  // ------------------------------------------------------------- enchanted things
+  private seenR = new WeakSet<object>();
+  /** rings sent by the fight (brawl.ring) */
+  rings(l: any[], at: (x: number, y: number) => { x: number; y: number; z: number }) { for (const f of l) { if (f.text[0] !== '\u200b' || this.seenR.has(f)) continue; this.seenR.add(f); const m = /^\u200b([a-z]+)(\d+)$/.exec(f.text); if (!m) continue; const p = at(f.x, f.y), c = GLOW[m[1]] ?? 0xffffff, r = +m[2] * S_P * 1.05; this.wave(p.x, p.y + 0.05, p.z, r, 0.5, c, 0.9); this.wave(p.x, p.y + 0.3, p.z, r * 0.8, 0.4, 0xffffff, 0.5); for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, q = this.sprite(dot(), i % 3 ? c : 0xffffff, false), s = r * 2.6; this.push(q.o, q.m, p.x, p.y + 0.4, p.z, { life: 0.5, v: new THREE.Vector3(Math.cos(a) * s, 1.4 + Math.random(), Math.sin(a) * s), g: -4, s0: 0.24, s1: 0.05, drag: 3 }); } } }
+  /** sparks drifting off somebody's enchanted clothes, hand, or off whoever is burning, frozen or dizzy */
+  aura(x: number, y: number, z: number, k: string, rate: number, dt: number, h0 = 0.2, h1 = 1.9, wide = 0.42) { if (Math.random() > rate * dt) return; const a = Math.random() * 6.283, q = this.sprite(dot(), Math.random() < 0.25 ? 0xffffff : GLOW[k] ?? 0xffffff, false), up = k === 'moon' ? -0.35 : 0.75; this.push(q.o, q.m, x + Math.cos(a) * wide, y + h0 + Math.random() * (h1 - h0), z + Math.sin(a) * wide + 0.12, { life: 0.7 + Math.random() * 0.6, v: new THREE.Vector3((Math.random() - 0.5) * 0.3, up, (Math.random() - 0.5) * 0.3), s0: 0.13, s1: 0.02, op: 0.95, drag: 0.4 }); }
   step(dt: number) {
     for (let i = this.l.length - 1; i >= 0; i--) { const p = this.l[i]; p.t += dt; const u = p.t / p.life; if (u >= 1) { this.kill(i); continue; } p.v.y += p.g * dt; p.v.multiplyScalar(Math.max(0, 1 - p.drag * dt)); p.o.position.addScaledVector(p.v, dt); if (p.o.position.y < p.floor) { p.o.position.y = p.floor; p.v.y *= -0.4; } const e = 1 - (1 - u) * (1 - u); p.o.scale.setScalar(p.s0 + (p.s1 - p.s0) * e); p.m.opacity = p.op * (1 - u * u); }
   }

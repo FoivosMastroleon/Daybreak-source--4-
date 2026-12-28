@@ -54,7 +54,7 @@ export function inside(g: Game, fx: number, fy: number, r = BODY_R, over = 0): n
   for (const v of w.vehicles) if (v !== (w as any).ignoreVeh && touchesBody(v, fx, fy, r)) { b |= DYN; break; }
   if (!(b & DYN)) for (const c of w.activeCars()) if (circleRect(fx, fy, r, c.x, c.y, c.x + c.w, c.y + c.h)) { b |= DYN; break; }
   if (!(b & DYN)) for (const d of w.decor) if ((d.x - fx) ** 2 + (d.y - fy) ** 2 < (d.r + 1.6) ** 2) { b |= DYN; break; }
-  if (ghost <= 0) for (const e of w.ents) if (!e.hidden && !(e as any).seat && Math.abs(e.px + 8 - fx) < 7 && (e.px + 8 - fx) ** 2 + (e.py + 8.5 - fy) ** 2 < 39) { b |= PEOPLE; break; }
+  if (ghost <= 0) for (const e of w.ents) if (!e.hidden && !(e as any).seat && !((e as any).downT > 0) && Math.abs(e.px + 8 - fx) < 7 && (e.px + 8 - fx) ** 2 + (e.py + 8.5 - fy) ** 2 < 39) { b |= PEOPLE; break; }
   return b;
 }
 export const roofFits = (w: World, fx: number, fy: number, z: number, m = 3) => [[-m, 0], [m, 0], [0, m], [0, -m], [-m * 0.7, -m * 0.7], [m * 0.7, -m * 0.7], [-m * 0.7, m * 0.7], [m * 0.7, m * 0.7]].every(([a, b]) => Math.abs(roofAt(w, fx + a, fy + b) - z) < 0.6) && !w.ents.some(e => !e.hidden && (e.z || 0) > 2.5 && (e.px + 8 - fx) ** 2 + (e.py + 8.5 - fy) ** 2 < 36);
@@ -127,9 +127,9 @@ export function walk(g: Game, dt: number): void {
   if (z > 0 && !roof) p.z = p.zFrom = topAt(w, p.px + 8, p.py + 8.5);   // walked off something low: back on the ground
   else if (roof) p.z = p.zFrom = roofAt(w, p.px + 8, p.py + 8.5) || z;   // from one roof to the next, a step up or down
   if (!stuck || !held) { push = 0; return; }
-  vx *= 0.2; vy *= 0.2; push += dt;
-  // off the edge of a bench or a car: step down
-  if (z > 0 && !roof) { const c = Math.cos(ang), s = Math.sin(ang); for (let d = 3; d <= 20; d++) { const x = p.px + c * d, y = p.py + s * d; if (!inside(g, x + 8, y + 8.5)) { sfx.play('jump'); glide(g, x, y, 0, 0.28, 0.25, () => { sfx.play('land'); g.onStep(); }); return; } } return; }
+  const kx = vx, ky = vy; vx *= 0.2; vy *= 0.2; push += dt;
+  // off the edge of a bench, a bush or a car: down to the ground, or over to whatever stands next to it. He keeps his speed
+  if (z > 0 && !roof) { const c = Math.cos(ang), s = Math.sin(ang); const q = off(g, ang, 3, 22, run ? 7 : 2); if (q) { vx = kx; vy = ky; glide(g, p.px + c * q.d, p.py + s * q.d, q.z, Math.max(0.16, Math.min(0.3, q.d / Math.max(40, sp))), 0.16 + 0.1 * Math.abs(q.z - z), () => { sfx.play('land', 0.6); g.onStep(); }); } return; }
   if (roof) { if (push > 0.25 && !g.flag('roofEdgeHint')) { g.set('roofEdgeHint'); g.ui.toast('THE EDGE: JUMP (F). THE RING SHOWS WHERE YOU\'LL LAND'); } return; }
   // somebody in the way: they step aside; if they can't, you squeeze past each other
   if (push > 0.1 && inside(g, p.px + 8 + Math.cos(ang) * 3, p.py + 8.5 + Math.sin(ang) * 3) & PEOPLE) {
@@ -137,6 +137,17 @@ export function walk(g: Game, dt: number): void {
     if (e && ((e.def as any)?.roam || e.walk) && !e.busy && !e.moving && !e.seat) { const sd: Dir[] = p.dir === 'up' || p.dir === 'down' ? ['left', 'right'] : ['up', 'down']; if (Math.random() < 0.5) sd.reverse(); if (![...sd, p.dir].some(d => w.roamOk(e.x + DX[d as Dir], e.y + DY[d as Dir]) && w.step(e, d as Dir, 4)) && push > 0.3) ghost = 0.7; else { e.roam = undefined; e.wanderT = 1.5; } }
     else if (e && e.moving && push > 0.25) ghost = 0.6;
   }
+}
+/** from up here, this way: the first place to stand past the edge, and up to `more` px further if there's room */
+function off(g: Game, a: number, from: number, to: number, more: number): { d: number; z: number } | null {
+  const p = g.player as any, w = g.world, z = p.z || 0, c = Math.cos(a), s = Math.sin(a); let r: { d: number; z: number } | null = null;
+  for (let d = from; d <= to + (r ? more : 0); d++) {
+    const x = p.px + 8 + c * d, y = p.py + 8.5 + s * d; if (r && d > r.d + 1) break; if (inside(g, x, y, BODY_R, z + 0.6) & FULL) break;
+    if (w.warpTiles.has(Math.floor(x / T) + ',' + Math.floor(y / T))) continue;
+    const t = topAt(w, x, y); if (t > 0) { if (!r && Math.abs(t - z) >= 0.45 && t - z < 0.6 && t < 2.5 && topAt(w, x + c * 3, y + s * 3) === t) return { d: d + 2, z: t }; continue; }
+    if (!inside(g, x, y)) { const first: number = r ? (r as any).f : d; if (d - first <= more) r = { d, z: 0, f: first } as any; else break; }
+  }
+  return r;
 }
 /** he's inside something he shouldn't be in (a car parked on him, a script put him there): the nearest free spot */
 export function unstick(g: Game) {
@@ -198,6 +209,7 @@ export function jump(g: Game) {
 export function roll(g: Game) {
   const p = g.player as any; if (p.moving) return; const v = input.vec(), a = v.x || v.y ? Math.atan2(v.y, v.x) : facing(p); turn(p, a); p.gait = ''; let d = 0; const cur = (p.z || 0) > 0 ? 0 : inside(g, p.px + 8, p.py + 8.5);
   for (let k = 2; k <= 34; k += 2) { if (!fits(g, p.px + Math.cos(a) * k, p.py + Math.sin(a) * k, cur)) break; d = k; }
+  const z0 = p.z || 0; if (z0 > 0 && z0 <= 2.5 && d < 28) { const q = off(g, a, Math.max(3, d), 34, Math.max(4, 30 - d)); if (q) { sfx.play('jump'); p.rollT = p.rollDur = 0.46; glide(g, p.px + Math.cos(a) * q.d, p.py + Math.sin(a) * q.d, q.z, 0.46, 0.22, () => { sfx.play('land', 0.6); g.onStep(); }); return; } }   // off the bush and on along the ground
   sfx.play('jump'); p.rollT = p.rollDur = 0.46; if (d < 3) return; glide(g, p.px + Math.cos(a) * d, p.py + Math.sin(a) * d, p.z || 0, 0.46, 0, () => g.onStep());
 }
 
@@ -215,3 +227,4 @@ export function trail(g: Game, dt: number) {
   if (step > 0.15 && Math.hypot(x - f.px, y - f.py) > 0.05) turn(f, Math.atan2(y - f.py, x - f.px)); f.px = tr.x = x; f.py = tr.y = y; f.z = f.zFrom = A.z + (B.z - A.z) * u; f.x = f.fx = Math.round(x / T); f.y = f.fy = Math.round(y / T); f.gait = step > 0.1 ? p.gait || 'walk' : '';
 }
 (window as any).__walk = { inside, plan, topAt, fits, unstick }; void DIRS;
+(window as any).__roll = roll;

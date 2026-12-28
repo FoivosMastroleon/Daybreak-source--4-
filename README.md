@@ -2,6 +2,19 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v7.7: enchanted gear, the rift, people who react, things that work
+
+- **Enchanting** (`src/enchant.ts` = the rules, `src/arcane.ts` = the menu): star iron = EMBER (burns / less damage), moonglass = FROST (slows, freezes / faster), dreamglass = VERTIGO (dizzy, HP back / heals), all three = DAYBREAK (after the story). Levels I to V, X after the story; III and V add something. It belongs to the piece (`fighter.ench[id]`), so it travels with the fighter online. Done at Gladys Scrap, the forge, Old Hank, and wherever gear is upgraded. The glow: `shine`, `weapon` and `rift` in `src/r3d/index.ts`, sparks and rings in `src/r3d/fx.ts` (a ring travels as a floater that starts with a zero-width space, so friends see it).
+- **The rift** (`src/arcane.ts`): after `gameDone`, one a day, the same place for everybody (`riftOf`, worked out from the day). Three waves, then deeper if you like.
+- **People and drivers** (`src/react.ts`): `force`/`tough` = how hard and how much, `goDown`/`kill`, `witness`/`phone`/`called` (the police go where it happened; `law.hold` keeps the stars for a while), `angry` (he comes for you), `crash` (you drove into somebody), `owner` (a parked car that's somebody's), `backIn` (the driver goes on). Kids, dogs and people of the story are left out of it. Online the host runs it (`crash`, `bowl`, `hit` messages).
+- **Small games** (`game.play(step)`): fishing, batting and balance run inside the frame. Reading `input.hit` after `await g.wait()` never works: by then the presses are gone.
+- **Things with a Y** (`src/uses.ts`, `src/seat.ts`): seats of any kind, the swings move, the slide slides. `test/online/yaudit.py` presses Y on everything on every map.
+- **Skyline Drive** (`src/park.ts`): a street along the park's east side. **Traffic** (`world.resetTraffic`): all the drivers are back each time you come into a street (before, two in five disappeared for good at every nap).
+- **Sounds** (`src/motor.ts`): engines with gears, tyres, wind, the three nearest cars. `src/voice.ts`: a softer throat, three resonances, a bit of breath.
+- **Surfaces** (`src/walk.ts` `off`): running, rolling and hitting on top of benches, bushes and cars.
+- Dev commands: `crystals`, `enchant`, `rift`.
+- Tests: `react.py`, `uses.py`, `fishing.py`, `ench.py`, `yaudit.py`, `co25.py` (all of it for host and friend).
+
 ## v7.6: real films, voices, effects, dev commands
 
 - **Films** (`src/intro.ts`, `filmCam` in `src/r3d/index.ts`, `src/r3d/filmsky.ts`): shots have a camera on rails (`cam: { a, b }`: x, height, y, then the point it looks at, then the angle), a sky and a skyline. Shots without a `cam` find their own place (`findCam`). `cut: true` = straight cut to the same people. Pressing Z in the flashback used to wait forever for the cell door.

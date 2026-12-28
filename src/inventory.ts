@@ -1,5 +1,7 @@
 // Items (the ITEMS section of the menu, or I): three tabs of cards with drawn icons.
 // ITEMS = food, drinks and tools you can use · GEAR = what you own and who wears it · KEY ITEMS = story things you carry.
+import { enchOf, enchName, EL, lines, ROMAN } from './enchant';
+import { GEAR as GEAR_ } from './data';
 import { whyNot, dropOne } from './drops';
 import { LW, LH, input, pads } from './core';
 import { Hi, UI_C, panel, pill, cutRect } from './ui';
@@ -35,7 +37,7 @@ const TABS = ['ITEMS', 'GEAR', 'KEY ITEMS'];
 export function entries(g: Game, tab: number): Entry[] {
   if (tab === 0) return Object.keys(g.save.bag).filter(k => g.save.bag[k] > 0 && ITEMS[k]).map(k => {
     const it = ITEMS[k];
-    const stat = it.drug === 'coke' ? 'SPEED · 45s' : it.drug === 'lsd' ? 'NO PAIN · 75s' : it.drug === 'pey' ? 'SPIRIT SIGHT · 90s' : it.zoap ? 'SUPERPOWERS · 90s' : it.party ? 'FULL HEAL · CREW' : it.stars ? '-1 STAR' : it.recruit ? 'RECRUIT' : `+${healOf(k, statOf(g.save.party[0], 'hp'))} HP${it.speed ? ' · FAST' : ''}`;
+    const stat = ['stariron', 'moonglass', 'dreamglass'].includes(k) ? 'ENCHANTS GEAR: GLADYS, THE FORGE' : it.drug === 'coke' ? 'SPEED · 45s' : it.drug === 'lsd' ? 'NO PAIN · 75s' : it.drug === 'pey' ? 'SPIRIT SIGHT · 90s' : it.zoap ? 'SUPERPOWERS · 90s' : it.party ? 'FULL HEAL · CREW' : it.stars ? '-1 STAR' : it.recruit ? 'RECRUIT' : `+${healOf(k, statOf(g.save.party[0], 'hp'))} HP${it.speed ? ' · FAST' : ''}`;
     return { tab, id: k, name: it.name, count: g.save.bag[k], icon: it.icon, color: it.color, desc: it.desc, stat, use: it.recruit ? undefined : 'USE' };
   });
   if (tab === 1) {
@@ -150,6 +152,7 @@ export class InvView {
         drawIcon(c, e.icon, x + cw / 2, y + 12, 6.2, e.color);
       });
       hi.text(x + cw / 2, y + ch - 8.5, e.name, on ? UI_C.text : 'rgba(236,238,248,0.8)', 'xs', 'center', undefined, cw - 4, 700);
+      const en = this.tab === 1 ? enchOf(g.save.party[0], e.id) : null; if (en) { hi.vec(c => { c.strokeStyle = EL[en.k].color; c.globalAlpha = 0.65 + 0.35 * pulse; c.lineWidth = 0.9; cutRect(c, x + 0.4, y + 0.4, cw - 0.8, ch - 0.8, 4); c.stroke(); c.globalAlpha = 1; }); hi.text(x + cw - 4, y + 3.4, ROMAN[en.n], EL[en.k].color, 'xs', 'right', undefined, undefined, 900); }
       if (e.count && e.count > 1) { pill(hi, x + cw - 13, y + 2.5, 11, 7, 'rgba(0,0,0,0.55)'); hi.text(x + cw - 7.5, y + 3.6, `x${e.count}`, UI_C.text, 'xs', 'center', undefined, undefined, 800); }
       if (e.note) { pill(hi, x + 2.5, y + 2.5, 18, 7, UI_C.accent); hi.text(x + 11.5, y + 3.6, 'ON', '#180a02', 'xs', 'center', undefined, undefined, 800); }
     }
@@ -163,8 +166,9 @@ export class InvView {
       panel(hi, 6, py, LW - 12, 30, { r: 7 });
       hi.text(12, py + 3.5, e.name, UI_C.text, 'n', 'left', undefined, 120, 800);
       if (e.stat) hi.text(LW - 12, py + 4.2, e.stat, UI_C.green, 'xs', 'right', undefined, 100, 800);
+      const en = this.tab === 1 ? enchOf(g.save.party[0], e.id) : null; if (en) hi.text(12 + Math.min(120, Hi.width(e.name, 'n', 800)) + 5, py + 4.6, enchName(en), EL[en.k].color, 'xs', 'left', undefined, undefined, 800);
       const fx = this.tab === 1 && GEAR[e.id]?.effect ? EFFECTS[GEAR[e.id].effect!] : null;
-      hi.text(12, py + (fx ? 11 : 12.5), e.desc, UI_C.dim, fx ? 'xs' : 's', 'left', undefined, LW - 24, 500);
+      hi.text(12, py + (fx ? 11 : 12.5), en ? lines(GEAR_[e.id]?.slot || 'acc', en.k, en.n).join('  ·  ') : e.desc, en ? EL[en.k].color : UI_C.dim, fx ? 'xs' : 's', 'left', undefined, LW - 24, 500);
       if (fx) hi.text(12, py + 17.6, `${fx[0]}: ${fx[1]}`, UI_C.accent, 'xs', 'left', undefined, LW - 24, 700);
       hi.text(LW - 12, py + 22.5, `${e.use ? `${pads.used ? 'A' : 'Z'}: ${e.use.toLowerCase()}  ·  ` : ''}${e.tab !== 2 && !e.note ? `${pads.used ? 'Y' : 'V'}: drop one  ·  ` : ''}${pads.used ? 'B' : 'X'}: close`, 'rgba(255,255,255,0.4)', 'xs', 'right', undefined, undefined, 600);
       const sl = this.tab === 1 ? setLine(g, e.id) : ''; if (e.note || sl) hi.text(12, py + 23.5, [e.note, sl].filter(Boolean).join('  ·  '), e.note ? UI_C.green : UI_C.dim, 'xs', 'left', undefined, LW - 80, 800);

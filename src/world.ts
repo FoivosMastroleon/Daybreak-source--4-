@@ -57,16 +57,18 @@ export class World {
   full!: Uint8Array; shapes: Shape[] = []; shapeAt: Shape[][] = []; diag = new Set<string>();
   /** things along the walls that only the 3D view knows about (bins, bags, flower pots): small round obstacles */
   decor: { x: number; y: number; r: number }[] = [];
-  /** put the streets back: traffic to its starting points, and any car shoved or abandoned on the road back to its parking spot.
-   *  Cars parked on the pavement and mission cars stay where they are. */
-  /** `fresh` = a new start (you slept, or haven't been here for a while): the cars are spread over their streets again */
+  /** put the streets back. You came from somewhere else, or slept: all the drivers of this street are back, spread along it and moving.
+   *  Cars shoved about or left standing on the road are gone (parked ones: back in their spot). What you parked on the pavement,
+   *  mission cars and anything somebody's sitting in stay. `fresh` = away for a while or slept; after a quick visit next door
+   *  the car you left outside is still where you left it */
   resetTraffic(keep?: Vehicle | null, fresh = true) {
-    if (fresh || !this.traffic.started) this.traffic.reset();
-    for (const v of this.vehicles) {
-      if (v === keep || v.ai || !v.home || (v.tag && v.tag !== 'lefteris')) continue;
+    if (this.traffic.scramble || !this.traffic.started) { if (this.traffic.scramble) this.makeCars(); this.traffic.reset(); }
+    for (const v of [...this.vehicles] as any[]) {
+      if (v === keep || v.ai || v.rider || v.by || v.mine || (v.tag && v.tag !== 'lefteris')) continue; if (v.stolen && !fresh) continue;
+      const onRoad = this.tile(Math.floor(v.x / T), Math.floor(v.y / T)) === 'r';
+      if (!v.home) { if (onRoad || v.pursuit) this.vehicles.splice(this.vehicles.indexOf(v), 1); continue; }
       const moved = Math.hypot(v.x - v.home.x, v.y - v.home.y) > 4 || Math.abs(v.ang - v.home.ang) > 0.1;
-      const tx = Math.floor(v.x / T), ty = Math.floor(v.y / T), onRoad = this.tile(tx, ty) === 'r';
-      if (moved && onRoad) { v.x = v.home.x; v.y = v.home.y; v.ang = v.home.ang; v.speed = 0; (v as any).impact = 0; }
+      if (moved && (onRoad || !v.stolen)) { v.x = v.home.x; v.y = v.home.y; v.ang = v.home.ang; v.speed = 0; v.impact = 0; v.dents = 0; v.told = false; }
     }
   }
   activeCars(): Car[] { return this.traffic.cars(); }
@@ -345,7 +347,7 @@ export class World {
     if (t === 'X') return true;
     if (npcRules && (t === 'r' || t === '"')) return true;
     for (const e of this.ents) {
-      if (e === self || e.hidden) continue;
+      if (e === self || e.hidden || (e as any).downT > 0) continue;   // you can step over somebody lying there
       if ((e.x === x && e.y === y) || (e.moving && e.fx === x && e.fy === y)) return true;
     }
     if (self && self.def) for (const e of this.mates) if (!e.hidden && e.x === x && e.y === y) return true;

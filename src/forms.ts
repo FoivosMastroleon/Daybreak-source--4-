@@ -69,7 +69,7 @@ export const canPick = (g: Game) => known(g).length > 0;
 const pt = (g: Game) => { const p = g.player as any, a = facing(p); return { p, a, c: Math.cos(a), s: Math.sin(a), cx: p.px + 8, cy: p.py + 8.5 }; };
 const isPed = (e: any) => e.def?.ped !== undefined;
 /** a blow no passer-by gets up from straight away */
-function heavy(g: Game, e: any, a: number) { if (isPed(e) && !((e.downT || 0) > 0)) { (g.player as any).punchC = 3; e.hits = Math.max(2, e.hits || 0); if (e.busy && !(e.panic > 0)) e.busy = false; } hitPerson(g, e, a); }
+function heavy(g: Game, e: any, a: number) { if (isPed(e) && !((e.downT || 0) > 0)) { (g.player as any).punchC = 3; e.hits = Math.max(2, e.hits || 0); e.dmg = Math.max(2.5, e.dmg || 0); if (e.busy && !(e.panic > 0)) e.busy = false; } hitPerson(g, e, a); }
 function nearest(g: Game, range: number, arc: number, want = (_e: any) => true) { const { cx, cy, c, s } = pt(g); let b: any = null, bd = 1e9; for (const e of g.world.ents as any[]) { if (e.hidden || (e.z || 0) > 2.5 || e.downT > 0 || !want(e)) continue; const dx = e.px + 8 - cx, dy = e.py + 8.5 - cy, d = Math.hypot(dx, dy); if (d > range || (d > 9 && (dx * c + dy * s) / d < arc)) continue; if (d < bd) { bd = d; b = e; } } return b; }
 const nodesNear = (g: Game, r: number, arc = -2) => { const { cx, cy, c, s } = pt(g); return (g.world.def.objs as any[]).filter(o => { if (o.t !== 'glassnode' || o.gone) return false; const dx = o.x * T + 8 - cx, dy = o.y * T + 8 - cy, d = Math.hypot(dx, dy); return d < r && (d < 9 || (dx * c + dy * s) / d >= arc); }); };
 const shatter = (g: Game, o: any) => { if (HOOKS.breakNode) HOOKS.breakNode(g, o); };

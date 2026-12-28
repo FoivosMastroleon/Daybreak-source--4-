@@ -6,6 +6,7 @@ import { sfx } from './sfx';
 import { T, LW, LH, Dir, DX, DY, Input, input, input2, clamp, pads } from './core';
 import { R, P, mkCanvas, oval, blit, ell } from './gfx';
 import { charSprite, Look } from './sprites';
+import { powerOf, EL, El, Power } from './enchant';
 import { ARCH, LOOKS, ITEMS, WEAPONS, WeaponDef, Fighter, statOf, gearStats, effectiveness, makeFighter, healOf, hitK, skill } from './data';
 import type { World, Ent } from './world';
 import { nearChair, putDown, tipNear, shove, CHAIR, CHAIR_HITS, Loose } from './loose';
@@ -69,7 +70,7 @@ export class Brawl {
       state: 'idle', t: 0, dur: 0, combo: 0, comboT: 0, hit: new Set(), inv: 0, flash: 0, meter: 0, cd: 0.6 + Math.random() * 0.6, ctl, anim: 0,
       reviveT: 0, gone: false, aimX: 0, aimY: 0, tx: x, ty: y, think: 0,
     };
-    { const q = b as any; q.spdK = Math.max(1, b.spd); q.pace0 = 1 + (a.base.spd - 55) / 260 + g.raw * 0.01 + 0.03 * skill(f, 'feet'); }
+    { const q = b as any; q.pw = powerOf(f); q.spdK = Math.max(1, b.spd); q.pace0 = 1 + (a.base.spd - 55) / 260 + g.raw * 0.01 + 0.03 * skill(f, 'feet'); q.pace0 *= q.pw.pace; }
     if (f.hp <= 0) f.hp = 1;
     if (side === 'foe') f.hp = b.max;
     this.bodies.push(b);
@@ -278,7 +279,7 @@ export class Brawl {
     if (!held && Math.hypot(q.mx, q.my) < 5) { q.mx = q.my = 0; return; } this.move(b, q.mx * dt, q.my * dt, held);
   }
   /** quick or slow on his feet: who he is, what he's wearing, his skills. Never his level: at level 100 you still run like a person */
-  pace(b: Body) { const q = b as any; return Math.max(0.8, Math.min(1.45, q.pace0 * (b.spd / Math.max(1, q.spdK)))); }
+  pace(b: Body) { const q = b as any; return Math.max(0.8, Math.min(1.45, q.pace0 * (b.spd / Math.max(1, q.spdK)))) * (q.slowT > 0 ? 0.55 : 1); }
   /** which way he looks, as a vector */
   look(b: Body): [number, number] { const a = (b as any).ang; if (a !== undefined) { const c = Math.cos(a), s = Math.sin(a); if (c * DX[b.dir] + s * DY[b.dir] > 0.5) return [c, s]; } return [DX[b.dir], DY[b.dir]]; }
 
@@ -310,20 +311,21 @@ export class Brawl {
     { const m = this.mods(); if (att.side === 'ally') base *= m.crew || 1; if (att.ctl !== 'ai' && att.side === 'ally') { base *= this.on(att).dmg; kb *= this.on(att).kb; } else if (def.ctl !== 'ai' && def.side === 'ally') base *= this.on(def).taken; }
     const eff = effectiveness(ARCH[att.arch].type, ARCH[def.arch].type);
     const mult = eff > 1 ? 1.25 : eff < 1 ? 0.8 : 1;
-    const crit = Math.random() < (att.effects.has('crit') ? 0.18 : 0.06); if (def.effects.has('tough')) base *= 0.85;
+    const crit = Math.random() < (att.effects.has('crit') ? 0.18 : 0.06); if (def.effects.has('tough')) base *= 0.85; const PA = (att as any).pw as Power, PD = (def as any).pw as Power; base *= PA.dmg * PD.taken;
     // online: a friend many levels above or below fights as if he were close to the level of this fight, so it is fair for everybody
     const near = (l: number, o: number) => Math.max(o - 2, Math.min(o + 2, l)), aL = att.net ? near(att.f.level, def.f.level) : att.f.level, dL = def.net ? near(def.f.level, att.f.level) : def.f.level;
     const lv = hitK(aL) * (2.1 * def.f.level + 10) / (2.1 * dL + 10) * (att.side === 'ally' ? 1 + 0.04 * skill(att.f, 'power') : 1), atkS = att.atk * (1.1 * aL + 5) / (1.1 * att.f.level + 5), defS = def.def * (1.1 * dL + 5) / (1.1 * def.f.level + 5);
     let dmg = Math.max(1, Math.round(base * lv * (atkS / (atkS + defS)) * 2 * mult * (crit ? 1.5 : 1) * (0.85 + Math.random() * 0.3)));
     if ((def as any).open > 0) dmg = Math.round(dmg * 1.9);
     if (this.heavy(att)) dmg = Math.max(1, Math.round(dmg * 0.72));   // a boss has the health of three: he doesn't need the fists of three
-    def.f.hp = Math.max(0, def.f.hp - dmg);
+    def.f.hp = Math.max(0, def.f.hp - dmg); if (PA.weapon) this.touched(att, def, dmg);
+    if (def.f.hp <= 0 && def.side === 'ally' && PD.again && !(def as any).rose) { (def as any).rose = true; def.f.hp = Math.max(1, Math.round(def.max * 0.35)); def.inv = 1.2; this.ring(def.x, def.y, 'dream', 34); this.floaters.push({ x: def.x, y: def.y - 32, text: 'NOT TODAY', color: EL.dream.color, t: 1.2 }); }
     if (def.effects.has('thorns') && att.f.hp > 1) { const back = Math.min(att.f.hp - 1, Math.max(1, Math.round(dmg * 0.2))); att.f.hp -= back; this.floaters.push({ x: att.x, y: att.y - 26, text: String(back), color: '#c8d0dc', t: 0.6 }); }
     if (att.effects.has('vamp') && att.f.hp < att.max) att.f.hp = Math.min(att.max, att.f.hp + Math.max(1, Math.round(dmg * 0.12)));
     def.flash = 0.15; def.inv = 0.14; sfx.play('hit');
     const ang = Math.atan2(def.y - fromY, def.x - fromX);
     def.vx = Math.cos(ang) * 55 * kb; def.vy = Math.sin(ang) * 55 * kb;
-    att.meter = Math.min(100, att.meter + (att.effects.has('meter') ? 16 : 8) * (1 + 0.15 * skill(att.f, 'show'))); def.meter = Math.min(100, def.meter + 5);
+    att.meter = Math.min(100, att.meter + (att.effects.has('meter') ? 16 : 8) * PA.meter * (1 + 0.15 * skill(att.f, 'show'))); def.meter = Math.min(100, def.meter + 5);
     this.floaters.push({ x: def.x, y: def.y - 22, text: String(dmg) + (crit ? '!' : ''), color: def.side === 'foe' ? (crit ? '#ffd23a' : '#ffffff') : '#ff7a6a', t: 0.7 });
     this.shake = Math.max(this.shake, crit || kb > 1.5 ? 0.18 : 0.08);
     if (def.f.hp <= 0) { this.letGo(def); def.state = 'down'; def.t = 0; def.vx *= 1.6; def.vy *= 1.6; (def as any).lay = this.world.layAngle(def.x, def.y - 4.5, ang + Math.PI); }
@@ -334,6 +336,31 @@ export class Brawl {
     if ((def as any).chair && ['hurt', 'floor', 'down'].includes(def.state)) this.dropChair(def, true);
     if (knock || kb > 1.5 || def.state === 'down') tipNear(this.world, def.x, def.y - 4.5, 9, fromX, fromY - 4.5);
     if (def.ctl === 'net') this.onNet?.(def, def.state === 'hurt' || def.state === 'floor' ? def.state : 'hit');
+  }
+  // ---------- enchanted things (enchant.ts) ----------
+  /** a ring for the 3D view to draw: where, which colour, how wide. It travels as a floater nobody reads, so friends online see it too */
+  ring(x: number, y: number, k: El, r: number) { this.floaters.push({ x, y, text: `\u200b${k}${Math.round(r)}`, color: EL[k].color, t: 0.45 }); }
+  /** an enchanted weapon landed */
+  private touched(att: Body, def: Body, dmg: number) {
+    const P = (att as any).pw as Power, q = def as any, k = P.weapon!.k, big = this.heavy(def), say = (t: string, c: string) => this.floaters.push({ x: def.x, y: def.y - 32, text: t, color: c, t: 0.8 }); q.lit = k; q.litT = 1.2;
+    if (P.burn && def.f.hp > 0) { q.burnD = Math.max(q.burnD || 0, dmg * P.burn / 3); q.burnT = 2.6; q.burnBy = att; }
+    if (P.frost) q.slowT = Math.max(q.slowT || 0, big ? 0.6 : 1.6);
+    if (P.drink && att.f.hp > 0) att.f.hp = Math.min(att.max, att.f.hp + Math.max(1, Math.round(dmg * P.drink)));
+    if (def.f.hp > 0 && !big) { if (P.freeze && Math.random() < P.freeze) { q.stopT = 1.1; q.stopK = 'moon'; say('FROZEN', EL.moon.color); } else if (P.dizzy && Math.random() < P.dizzy) { q.stopT = 1.3; q.stopK = 'dream'; say('DIZZY', EL.dream.color); } }
+    // the finisher: the third blow of a combination (or a special) does something to everybody round him
+    if (P.wave && !(att as any).waving && (att.combo === 3 || att.state === 'special') && !((att as any).waveT > 0)) {
+      (att as any).waving = true; (att as any).waveT = 0.5; const R = (k === 'dawn' ? 46 : 32) * (P.wave > 1.4 ? 1.2 : 1); this.ring(def.x, def.y, k, R);
+      for (const o of this.bodies) { if (o.side === att.side || o.gone || o.state === 'down' || Math.hypot(o.x - def.x, o.y - def.y) > R) continue; const z = o as any; if (o !== def && k !== 'dream') { o.inv = 0; this.damage(att, o, att.weapon.dmg * (k === 'dawn' ? 0.9 : k === 'star' ? 0.75 : 0.4) * P.wave * 0.8, 1.2, def.x, def.y); } if (this.heavy(o) || o.f.hp <= 0) continue; if (k === 'moon') { z.stopT = Math.max(z.stopT || 0, 0.9); z.stopK = 'moon'; z.slowT = 2; } if (k === 'dream') { z.stopT = Math.max(z.stopT || 0, 1.5); z.stopK = 'dream'; } }
+      sfx.play('heavy', 0.7); this.shake = Math.max(this.shake, 0.2); (att as any).waving = false;
+    }
+  }
+  /** burning, slow, frozen, dizzy: once a frame for everybody. true = he can't do anything right now */
+  private status(b: Body, dt: number): boolean {
+    const q = b as any; if (q.waveT > 0) q.waveT -= dt; if (q.litT > 0) q.litT -= dt; if (q.slowT > 0) q.slowT -= dt;
+    if (q.pw.regen && b.f.hp > 0 && b.state !== 'down' && b.f.hp < b.max) { q.reg = (q.reg || 0) + b.max * q.pw.regen * dt; if (q.reg >= 1) { const n = Math.floor(q.reg); q.reg -= n; b.f.hp = Math.min(b.max, b.f.hp + n); } }
+    if (q.burnT > 0 && b.f.hp > 0 && b.state !== 'down') { q.burnT -= dt; q.burnA = (q.burnA || 0) + dt; if (q.burnA > 0.85) { q.burnA = 0; const d = Math.max(1, Math.round(q.burnD)); b.f.hp = Math.max(1, b.f.hp - d); q.lit = 'star'; q.litT = 0.5; this.floaters.push({ x: b.x + 4, y: b.y - 20, text: String(d), color: EL.star.color, t: 0.6 }); if (b.f.hp <= 1 && b.side === 'foe') { b.inv = 0; this.damage(q.burnBy || b, b, 4, 0.3, b.x, b.y + 4); } } }
+    if (q.stopT > 0 && b.state !== 'down') { q.stopT -= dt; if (['held', 'thrown', 'floor', 'hurt'].includes(b.state) || b.ctl !== 'ai') return false; b.state = 'hurt'; b.t = 0.05; b.dur = 0.3; b.vx *= 0.8; b.vy *= 0.8; q.lit = q.stopK; q.litT = 0.2; if (q.stopT <= 0) { b.state = 'idle'; b.cd = 0.5; } return true; }
+    return false;
   }
   throwProj(b: Body, tx: number, ty: number) {
     const kind = b.weapon.proj || 'card';
@@ -363,7 +390,7 @@ export class Brawl {
       if (b.jumpT && b.jumpT > 0) b.jumpT = Math.max(0, b.jumpT - dt);
       if ((b as any).open > 0) (b as any).open -= dt;
       b.anim += dt; b.inv = Math.max(0, b.inv - dt); b.flash = Math.max(0, b.flash - dt); b.cd -= b.side === 'foe' ? dt * Brawl.pace[this.players] : dt; b.comboT = Math.max(0, b.comboT - dt);
-      b.t += dt;
+      b.t += dt; if (this.status(b, dt)) { this.physics(b, dt); continue; }
       if ((b.ctl === 'p1' || b.ctl === 'p2') && b.state !== 'down') this.locking(b, b.ctl === 'p1' ? input : input2);   // in any state: a click mid-punch counts
       if (b.state === 'down') {
         if (b.side === 'foe' && b.t > 1.1) b.gone = true;
@@ -480,7 +507,7 @@ export class Brawl {
     if (inp.hit('jump') && !(b.jumpT && b.jumpT > 0)) { b.jumpT = 0.5; b.inv = Math.max(b.inv, 0.42); sfx.play('jump'); }
     if ((inp.hit('b') || earlyB) && b.cd <= 0) {
       const d = (v.x || v.y) ? v : { x: DX[b.dir], y: DY[b.dir] }; const n = Math.hypot(d.x, d.y) || 1;
-      b.state = 'dodge'; b.t = 0; b.dur = 0.42; b.vx = d.x / n * 140; b.vy = d.y / n * 140; b.inv = (b.effects.has('dodge') ? 0.45 : 0.32) + 0.02 * skill(b.f, 'feet'); b.cd = 0.55; if (v.x || v.y) this.faceVec(b, v); sfx.play('jump'); return;
+      b.state = 'dodge'; b.t = 0; b.dur = 0.42; b.vx = d.x / n * 140; b.vy = d.y / n * 140; b.inv = (b.effects.has('dodge') ? 0.45 : 0.32) + (b as any).pw.inv + 0.02 * skill(b.f, 'feet'); b.cd = 0.55; if (v.x || v.y) this.faceVec(b, v); sfx.play('jump'); return;
     }
     if (b.ctl === 'p1' && (inp.hit('inv') || inp.hit('map'))) this.glass(b);
     if (inp.hit('x') && b.meter < 100) { this.aimAt(b, v); this.startAttack(b); return; }   // C hits, like in the street, until the special is ready
@@ -816,7 +843,7 @@ export class Brawl {
     }
   }
   hud(g: CanvasRenderingContext2D, hi: Hi, cx: number, cy: number) {
-    for (const f of this.floaters) { const q = this.pj ? this.pj(f.x, f.y + 18, 24) : { x: f.x - cx, y: f.y - cy }; hi.text(q.x, q.y, f.text, f.color, 's', 'center', 'rgba(0,0,0,0.7)', undefined, 800); }
+    for (const f of this.floaters) { if (f.text[0] === '\u200b') continue; const q = this.pj ? this.pj(f.x, f.y + 18, 24) : { x: f.x - cx, y: f.y - cy }; hi.text(q.x, q.y, f.text, f.color, 's', 'center', 'rgba(0,0,0,0.7)', undefined, 800); }
     if (this.pj) for (const b of this.bodies) if (b.ctl === 'net' && !b.gone) { const q = this.pj(b.x, b.y - 4, 26), w = Hi.width(b.name, 's', 800) + 7; pill(hi, q.x - w / 2, q.y - 12, w, 7.6, UI_C.accent); hi.text(q.x, q.y - 10.8, b.name, UI_C.accentDk, 's', 'center', undefined, undefined, 800); }   // friends have a name
     const allies = this.bodies.filter(b => b.side === 'ally' && !b.gone);
     if (this.free_) { const me = allies.find(b => b.ctl === 'p1'); if (me && me.meter > 2) { const full = me.meter >= 100; bar(hi, 47, 34.2, 40, 2.2, me.meter / 100, full && Math.floor(this.t * 6) % 2 ? '#ffffff' : UI_C.accent); if (full) hi.label(89, 33.4, 'C!', UI_C.accent); } }   // the walking HUD stays; just the special underneath

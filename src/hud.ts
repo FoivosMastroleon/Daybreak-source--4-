@@ -3,6 +3,7 @@
  * wearing, his health next to him as a burning blunt (the more he's hurt, the further it has burned down), his weapon
  * under it, money, time and respect top right, the minimap bottom left. The objective comes and goes (ui.ts).
  */
+import { enchOf, itemOf, EL, ROMAN } from './enchant';
 import { dropsOf } from './drops';
 import { sheet, filler, exitsOf, EXIT_C } from './worldmap';
 import { pretty } from './streets';
@@ -272,8 +273,8 @@ function portrait(g: Game, hi: Hi, x: number, y: number, w: number, h: number) {
 function weaponLine(g: Game, hi: Hi, x: number, y: number) {
   const f = g.save.party[0]; if (!f) return;
   const key = gearStats(f).weapon, name = WEAPONS[key]?.name || 'Fists', sh = 'rgba(0,0,0,0.8)';
-  hi.vec(c => { c.save(); c.shadowColor = 'rgba(0,0,0,0.7)'; c.shadowBlur = 1.8 * S(c); drawWeapon(c, key, x + 3.6, y + 2.8, 3.1); c.restore(); });
-  hi.text(x + 9.4, y, name, UI_C.text, 'xs', 'left', sh, undefined, 700); hi.text(x + 9.4 + Hi.width(name, 'xs', 700) + 5, y, `Lv ${f.level}`, 'rgba(243,238,226,0.7)', 'xs', 'left', sh, undefined, 700);
+  hi.vec(c => { c.save(); const e0 = enchOf(f, itemOf(f, 'weapon')); if (e0) { c.fillStyle = EL[e0.k].color; c.globalAlpha = 0.3; c.beginPath(); c.arc(x + 3.6, y + 2.8, 4.6, 0, 7); c.fill(); c.globalAlpha = 1; } c.shadowColor = e0 ? EL[e0.k].color : 'rgba(0,0,0,0.7)'; c.shadowBlur = (e0 ? 3.2 : 1.8) * S(c); drawWeapon(c, key, x + 3.6, y + 2.8, 3.1); c.restore(); });
+  const en = enchOf(f, itemOf(f, 'weapon')), nm = name + (en ? ` ${ROMAN[en.n]}` : ''); hi.text(x + 9.4, y, nm, en ? EL[en.k].color : UI_C.text, 'xs', 'left', sh, undefined, 700); hi.text(x + 9.4 + Hi.width(nm, 'xs', 700) + 5, y, `Lv ${f.level}`, 'rgba(243,238,226,0.7)', 'xs', 'left', sh, undefined, 700);
 }
 
 /** money big, then the time and your respect, straight on the picture */

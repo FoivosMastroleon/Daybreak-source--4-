@@ -1,7 +1,7 @@
 // Game controller: scenes, player control, script API, day/night, saving.
 import { disk, desk } from './disk';
 import { sfx } from './sfx';
-import { walk, jump, roll, trail, unstick, facing, turn, plan, inside, glide } from './walk';
+import { walk, jump, roll, trail, unstick, facing, turn, plan, inside, glide, topAt } from './walk';
 import { circleRect } from './shapes';
 import { noises } from './noises';
 import { punch, streetTick, scatter } from './punch';
@@ -27,6 +27,7 @@ import { SCRIPTS, HOOKS } from './story';
 import { Vehicle, box, overlap, maxSpeed, label, angleWrap, dir4, stepAI, tc, outline, insideVeh, dims, touchesBody } from './vehicles';
 import { questTarget, objectiveNow, Target } from './story2';
 import { Law, tryCarjack, carInReach, spawnPeds, runOver, payFine, fightHeat } from './law';
+import { crash } from './react';
 import { InvView, Entry } from './inventory';
 import { crewLevel, fixXp, foeLevel, gangK, levelUp, syncCrew } from './levels';
 import { nearDrop, takeDrop, nameOf as dropName } from './drops';
@@ -58,9 +59,9 @@ const BAD_NAMES = ['It Wears A Face', 'The Thing Under Grand Avenue', 'Not Your 
 const LSD_NAMES = ['Lizard King', 'The Melting Man', 'Captain Bourbon', 'Mr. Pigeon', 'Your Third Uncle', 'Sentient Brisket', 'Ancient Spirit', 'Cyber Grandma', 'Bob From Before', 'The Moon\'s Cousin', 'Santa (Off Duty)', 'Tax Inspector', 'A Very Tall Cat', 'Lincoln Jr.'];
 
 interface Act { x: number; y: number; h: number; verb: string; run: () => void }
-const VERB: Record<string, string> = { bench: 'Sit', sofa: 'Sit', beanbag: 'Sit', throne: 'Sit', manhole: 'Climb', treehouse: 'Climb', container: 'Open', dumpster: 'Search', scrap: 'Search', beehive: 'Listen', wildhive: 'Take', amanita: 'Pick', kingcap: 'Pick', glassnode: 'Take', fishspot: 'Fish', vending: 'Buy', kiosk: 'Buy', busstop: 'Ride', telescope: 'Look', shelter: 'Look', mascot: 'Look', lighthouse: 'Look', lander: 'Look', moonqueen: 'Talk', pigeonking: 'Talk', forge: 'Forge', valve: 'Turn', cage: 'Play', dwarfhut: 'Knock', yogamat: 'Yoga', campfire: 'Warm up', prayerflags: 'Look' };
+const VERB: Record<string, string> = { bench: 'Sit', sofa: 'Sit', beanbag: 'Sit', throne: 'Sit', manhole: 'Climb', treehouse: 'Climb', container: 'Open', dumpster: 'Search', scrap: 'Search', beehive: 'Listen', wildhive: 'Take', amanita: 'Pick', kingcap: 'Pick', glassnode: 'Take', fishspot: 'Fish', vending: 'Buy', kiosk: 'Buy', busstop: 'Ride', telescope: 'Look', shelter: 'Look', mascot: 'Look', lighthouse: 'Look', lander: 'Look', moonqueen: 'Talk', pigeonking: 'Talk', forge: 'Forge', valve: 'Turn', cage: 'Play', dwarfhut: 'Knock', yogamat: 'Yoga', campfire: 'Warm up', prayerflags: 'Look', swings: 'Swing', slide: 'Slide', pizza: 'Eat', tv: 'Watch', pc: 'Look', laptop: 'Look', minecart: 'Look', traincar: 'Look', outflow: 'Look', sewergate: 'Look', bong: 'Smoke', bed: 'Sleep', stash: 'Look', weed: 'Look', lavalamp: 'Look', alebarrel: 'Drink', ctable: 'Look', fortunebox: 'Play', ballot: 'Vote', brazier: 'Look', sunstone: 'Pose', decks: 'Play', backdoor: 'Open' };
 /** people and things that only do business with one person: online, others can be in a scene meanwhile */
-const FREE = new Set(['kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander']);
+const FREE = new Set(['kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander', 'sofa', 'beanbag', 'throne', 'pizza', 'yogamat', 'decks', 'kiosk', 'pc']);
 export class Game {
   cv: HTMLCanvasElement; dg: CanvasRenderingContext2D;
   low = mkCanvas(LW, LH); ovl = mkCanvas(LW, LH); s = 3;
@@ -396,7 +397,7 @@ export class Game {
     // NPCs back to their spots, hide those whose condition fails
     this.world.ents = this.world.ents.filter(e => !!e.def && !!e.home);
     const away = this.clock - ((this.world as any).leftAt ?? -1e9), fresh = away > 90;
-    this.world.resetTraffic(this.drive, fresh);   // back within a minute and a half: the same cars, a little further on
+    this.world.resetTraffic(this.drive, fresh);   // new traffic every time you come into a street
     if (fresh || !(this.world as any).loose) resetLoose(this.world); else for (const c of looseOf(this.world)) if (c.held) { c.held = null; [c.x, c.y, c.ang] = c.home; c.tip = 0; }   // the chairs: back at their tables after a while
     for (const e of this.world.ents) { e.x = e.home.x; e.y = e.home.y; e.px = e.x * T; e.py = e.y * T; e.moving = false; e.dir = e.def!.dir; e.busy = false; }
     spawnPeds(this);
@@ -404,7 +405,7 @@ export class Game {
     HOOKS.placeAll?.(this);   // everyone where they should be at this hour (schedule.ts)
     this.placeFollower();
     if (this.drive) this.player.hidden = true;
-    this.world.traffic.catchUp(fresh ? 4 : Math.min(12, away), this.player);
+    this.world.traffic.catchUp(5, this.player);
     this.coop?.moved(id, x, y, dir);
   }
   anyFlag(expr?: string) { return !!expr && expr.split('|').some(f => this.flag(f)); }
@@ -424,6 +425,7 @@ export class Game {
     f.level = Math.max(1, Math.min(f.level, crewLevel(p))); f.xp = xpFor(f.level); f.xv = 2; p.push(f); syncCrew(p); this.placeFollower();
   }
   async upgradeMenu(who: string, priceMul = 1) {
+    { const i = await this.ui.choose(['MAKE IT STRONGER ($)', 'ENCHANT IT (CRYSTALS)', 'BACK'], { cancel: 2, title: 'WHAT WILL IT BE?' }); if (i === 1) return (HOOKS as any).enchant(this, who); if (i !== 0) return; }
     const slots = SLOTS.filter(q => q[0] !== 'skin'), price = (lv: number) => Math.round((UPGRADES[lv] || 0) * priceMul), top = UPGRADES.length;
     for (;;) {
       const p = this.save.party;
@@ -441,15 +443,7 @@ export class Game {
     }
   }
   /** gear made better with crystals from the other side: further than any shop can take it */
-  async glassUpgrade(who: string) {
-    const slots = SLOTS.filter(q => q[0] !== 'skin'), have = () => (this.save.bag.moonglass || 0) + (this.save.bag.dreamglass || 0);
-    for (;;) {
-      const f = this.save.party[0]; f.gearLv = f.gearLv || {}; const price = (k: Slot) => 3 + (f.gearLv![k] || 0) * 2;
-      const i = await this.ui.choose([...slots.map(([k, n]) => (f.gearLv![k] || 0) >= 8 ? `${n} MAX` : `${n} +${f.gearLv![k] || 0}   ${price(k)} CRYSTALS`), 'DONE'], { cancel: slots.length, title: `YOU HAVE ${have()} CRYSTALS` }); if (i === slots.length || i < 0) return;
-      const k = slots[i][0], c = price(k); if ((f.gearLv[k] || 0) >= 6) continue; if (have() < c) { await this.say(`That takes ${c}. Bring more.`, who); continue; }
-      let left = c; for (const id of ['dreamglass', 'moonglass']) { const n = Math.min(left, this.save.bag[id] || 0); this.save.bag[id] = (this.save.bag[id] || 0) - n; left -= n; } f.gearLv[k] = (f.gearLv[k] || 0) + 1; sfx.play('success'); this.ui.toast(`${slots[i][1]} +${f.gearLv[k]}`);
-    }
-  }
+  async glassUpgrade(who: string) { return (HOOKS as any).enchant(this, who); }
   /** GTA-style chase: catch the runner before the timer runs out */
   startChase(ent: Ent, secs: number, onCatch: () => Promise<void>, onFail: () => Promise<void>) {
     this.chase = { ent, t: secs, max: secs, step: 0, onCatch, onFail };
@@ -539,6 +533,10 @@ export class Game {
 
   // ---------------- script API ----------------
   wait(s: number) { return new Promise<void>(res => this.waiters.push({ t: s, res })); }
+  /** a small game inside a scene (fishing, batting, balance): `step` runs inside every frame, while the buttons pressed in it still count, until it returns something.
+   *  (Never read input.hit after `await g.wait(...)`: by then the frame is over and its presses are gone) */
+  private minis: ((dt: number) => boolean)[] = [];
+  play<X>(step: (dt: number) => X | undefined) { return new Promise<X>(res => this.minis.push(dt => { const r = step(dt); if (r === undefined) return false; res(r); return true; })); }
   say(text: string, who?: string) { if (who) meet(this, who); if (who && /^big gus$/i.test(who)) this.shakeT = Math.max(this.shakeT, 0.3); let q = agapoulize(text, who); if (this.coop) { q = this.coop.names(q); who = who && this.coop.names(who); this.coop.said(q, who); } return this.ui.showText(q, who); }
   ask(text: string, opts: string[], who?: string, cancel = -1) { if (who) meet(this, who); let q = agapoulize(text, who); if (this.coop) { q = this.coop.names(q); opts = opts.map(o => this.coop!.names(o)); who = who && this.coop.names(who); this.coop.said(q, who); } return this.ui.ask(q, opts, who, cancel); }
   /** fade the screen; if another fade was still running, its waiter finishes too (so no script can hang on a lost fade) */
@@ -617,7 +615,7 @@ export class Game {
   /** what I'm on, for a fight */
   fightMods() { const z = this.zoapT > 0, c = this.drugT.coke > 0, l = this.drugT.lsd > 0; const F = HOOKS.formMods?.() || { dmg: 1, kb: 1, taken: 1, haste: 1 }, al = (this as any).aleT > 0 ? 1.35 : 1; return { dmg: (z ? 1.8 : 1) * (c ? 1.25 : 1) * F.dmg * al, kb: (z ? 1.9 : 1) * F.kb, taken: (z ? 0.55 : 1) * (l ? 0.5 : 1) * (c ? 1.15 : 1) * F.taken, haste: (c ? 0.6 : 1) * F.haste, crew: rank(this) >= 4 ? 1.15 : 1 }; }
   beforeFight() { HOOKS.seatOff?.(this); HOOKS.flightOff?.(this); (this.player as any).emote = null; }
-  async startBattle(team: [string, number][], trainer?: string, money = 0, ents: Ent[] = [], opts: { allies?: [string, number][]; street?: boolean } = {}): Promise<BattleResult> {
+  async startBattle(team: [string, number][], trainer?: string, money = 0, ents: Ent[] = [], opts: { allies?: [string, number][]; street?: boolean; foe?: (f: Fighter, i: number) => void } = {}): Promise<BattleResult> {
     HOOKS.seatOff?.(this); HOOKS.flightOff?.(this);
     const open = !!this.r3d && !team.some(([a]) => (ARCH[a].boss || 0) > 0);   // only bosses lock the area
     if (!open) { this.flash = 1; await this.wait(0.1); this.flash = 0; }
@@ -639,7 +637,7 @@ export class Game {
     const L0 = crewLevel(this.save.party); br.gang = gangK(team.length);
     for (const [a, l] of opts.allies || []) { const f = makeFighter(a, Math.min(L0 + 1, Math.max(L0 - 2, l))); br.addAlly(f, p.x * T + 8 + (Math.random() - 0.5) * 30, p.y * T + 13 + (Math.random() - 0.5) * 20, 'ai', p.dir); }
     if (rank(this) >= 5 && trainer !== 'POLICE' && !(opts.allies || []).length) { const f = makeFighter(['hooligan', 'graffiti', 'pickpocket', 'thug'][nf % 4], Math.max(3, this.save.party[0].level - 1), 'A LOCAL'); br.addAlly(f, p.x * T + 8 + 18, p.y * T + 13 + 8, 'ai', p.dir); this.ui.toast('A LOCAL JUMPS IN TO HELP'); }
-    const foes = team.map(([a, l]) => makeFighter(a, foeLevel(a, l, L0)));
+    const foes = team.map(([a, l]) => makeFighter(a, foeLevel(a, l, L0))); if (opts.foe) foes.forEach(opts.foe);
     const guest = !!this.coop?.pics; if (guest) for (const e of ents) this.coop!.drive(e);
     foes.forEach((f, i) => { if (ents[i]) { const e = ents[i]; br.addFoe(f, { x: e.px + 8, y: e.py + 13, ent: e }); e.hidden = true; } });
     br.queueFoes(foes.slice(ents.length), Math.max(0, 3 - ents.length));
@@ -1143,6 +1141,7 @@ export class Game {
     if (this.speedT > 0) this.speedT = Math.max(0, this.speedT - dt);
     for (const w of this.waiters) w.t -= dt;
     const done = this.waiters.filter(w => w.t <= 0); this.waiters = this.waiters.filter(w => w.t > 0); done.forEach(w => w.res());
+    if (this.minis.length) { if (this.scene === 'title') this.minis = []; else if (!this.pause && !this.ui.active && !this.cine) this.minis = this.minis.filter(m => !m(Math.min(dt, 0.05))); }
     if (this.fade !== this.fadeTarget) {
       this.fade = this.fadeTarget > this.fade ? Math.min(this.fadeTarget, this.fade + dt * 4) : Math.max(this.fadeTarget, this.fade - dt * 4);
       if (this.fade === this.fadeTarget && this.fadeRes) { const r = this.fadeRes; this.fadeRes = null; r(); }
@@ -1201,6 +1200,7 @@ export class Game {
       if (input.hit('map')) { this.runScript(() => this.openMap()); return; }
       if (input.hit('inv')) { this.runScript(() => this.openInventory()); return; }
       if (input.hit('a') && Math.abs(this.drive.speed) < 35) { this.exitVehicle(); return; }
+      if (input.hit('x')) { const d = this.drive; sfx.play('beep', d.kind === 'car' ? 1 : 0.7); scatter(this, d.x + Math.cos(d.ang) * 40, d.y + Math.sin(d.ang) * 40, 62); if (!this.flag('hornTip')) this.set('hornTip'); }
       this.updateDrive(dt); return;
     }
     const p = this.player;
@@ -1216,7 +1216,7 @@ export class Game {
     if (input.hit('jump')) { if (!p.moving && !(p.jumpT && p.jumpT > 0)) { this.jump(); return; } if (!(p.jumpT && p.jumpT > 0.2)) this.jumpQueued = true; }   // pressed a touch early: it counts when you land
     // tap the run button = dodge roll; hold it = run
     if (input.hit('b') || input.hit('run')) this.bTap = this.clock;
-    if (this.bTap >= 0 && !input.isHeld('b') && !input.isHeld('run')) { if (this.clock - this.bTap < 0.22 && (!(p.z || 0) || (p.z || 0) > 2.5) && !((p as any).rollT > 0)) this.rollQueued = true; this.bTap = -1; }
+    if (this.bTap >= 0 && !input.isHeld('b') && !input.isHeld('run')) { if (this.clock - this.bTap < 0.22 && !((p as any).rollT > 0)) this.rollQueued = true; this.bTap = -1; }
     if (this.rollQueued) { this.rollQueued = false; this.roll(); return; }
     if (this.jumpQueued && !p.moving && !(p.jumpT && p.jumpT > 0)) { this.jumpQueued = false; this.jump(); return; }
     if (p.moving) return;
@@ -1269,7 +1269,7 @@ export class Game {
   /** off the perch if what you stand on is gone (car driven away, bin knocked over) */
   checkPerch() {
     const p = this.player, w = this.world;
-    if (!p.z || p.moving || w.perchAt(p.x, p.y) > 0) return;
+    if (!p.z || p.moving || w.perchAt(p.x, p.y) > 0 || topAt(w, p.px + 8, p.py + 8.5) > 0) return;   // (what counts is what's under his feet, not the tile he's nearest to: on the rim of a bush he used to fall into it)
     p.z = 0; p.zFrom = 0;
     if (w.solid[p.y * w.w + p.x] || w.blocked(p.x, p.y, p)) for (const d of ['down', 'left', 'right', 'up'] as Dir[]) { const nx = p.x + DX[d], ny = p.y + DY[d]; if (!w.blocked(nx, ny, p)) { p.x = nx; p.y = ny; p.px = nx * T; p.py = ny * T; break; } }
   }
@@ -1413,7 +1413,7 @@ export class Game {
     const pts = outline(v, x, y, ang, 0.5), inR = (q: { x: number; y: number }, r: { x: number; y: number; w: number; h: number }) => q.x >= r.x && q.x < r.x + r.w && q.y >= r.y && q.y < r.y + r.h;
     const startPts = outline(v, v.x, v.y, v.ang, 0.5);
     for (const e of W.ents) {
-      if (e.hidden) continue;
+      if (e.hidden || (e as any).downT > 0) continue;
       const r = { x: e.px + 3, y: e.py + 3, w: 10, h: 10 };
       const hitNow = startPts.some(q => inR(q, r)) || insideVeh(v, e.px + 8, e.py + 8);
       if (!hitNow && (pts.some(q => inR(q, r)) || insideVeh({ ...v, x, y, ang } as Vehicle, e.px + 8, e.py + 8))) return { kind: 'ent', ent: e };
@@ -1536,11 +1536,11 @@ export class Game {
       if (into > 0.8 && impact > 70) v.speed = -Math.sign(v.speed) * Math.min(14, impact * 0.12);
       else v.speed *= 1 - Math.min(0.9, into * 0.85 + dt * 2);
       (v as any).impact = impact; (v as any).impactT = 0.4;
-      if (impact > 60) this.shakeT = 0.18;
+      if (impact > 60) { this.shakeT = 0.18; if (hit.kind !== 'car') sfx.play(impact > 95 ? 'crash' : 'dent', Math.min(1, impact / 120)); }
       if (impact > 60 && this.hitCool <= 0) {
         this.hitCool = 1.2;
-        if (hit.ent) { hit.ent.bubble = '!'; hit.ent.bubbleT = 1.4; if ((hit.ent.def as any)?.ped !== undefined) { if (this.coop?.pics) this.coop.bowl(hit.ent.id, v.ang); else runOver(this, hit.ent, v.ang); } this.addWanted(hit.ent.id.startsWith('cop') || hit.ent.def?.look === 'cop' ? 1 : 0.3); }
-        else if (hit.kind === 'car') this.addWanted(0.25);
+        if (hit.ent) { hit.ent.bubble = '!'; hit.ent.bubbleT = 1.4; if ((hit.ent.def as any)?.ped !== undefined) { if (this.coop?.pics) this.coop.bowl(hit.ent.id, v.ang, impact); else runOver(this, hit.ent, v.ang, impact); } this.addWanted(hit.ent.id.startsWith('cop') || hit.ent.def?.look === 'cop' ? 1 : 0.3); }
+        else if (hit.kind === 'car' && hit.car) { sfx.play(impact > 85 ? 'crash' : 'dent', Math.min(1, impact / 120)); if (this.coop?.pics) this.coop.crash(hit.car.id, impact); else crash(this, hit.car, impact); }
       }
     }
     // bins, plants, café tables and fences get knocked flying instead of stopping the car
@@ -1815,6 +1815,7 @@ export class Game {
     }
     // something somebody put down
     if (!up && !this.drive) { const d = nearDrop(this, cx + c * 6, cy + s * 6, 11); if (d) return { x: d.x, y: d.y, h: 10, verb: 'Pick up ' + dropName(d), run: () => takeDrop(this, d) }; }
+    if (!up && !this.drive) { const r = (HOOKS as any).riftAct?.(this, cx + c * 8, cy + s * 8); if (r) return r; }
     // a chair: pick it up, or put down the one you carry
     if (!up && !this.drive) {
       const cr = (p as any).heldChair as Loose | undefined; if (cr) return { x: cx + c * 10, y: cy + s * 10, h: 20, verb: 'Put down', run: () => { putDown(this.world, cr, cx + c * 9, cy + s * 9, Math.atan2(-c, -s) + Math.PI, false); (p as any).heldChair = null; sfx.play('bump'); } };

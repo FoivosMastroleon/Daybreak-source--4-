@@ -6,6 +6,7 @@ import { sfx } from './sfx';
 import { SCRIPTS, HOOKS } from './story';
 import { GEAR, EFFECTS, SETS, setCount, gearStats, statOf, Fighter } from './data';
 import { PLACES } from './worldmap';
+import { powerOf } from './enchant';
 import type { Game } from './game';
 
 const pick = <A,>(l: A[]) => l[Math.floor(Math.random() * l.length)];
@@ -22,15 +23,15 @@ HOOKS.overlay = (g: Game, hi: Hi) => {
 };
 
 // ------------------------------------------------------------------ what it does
-const tick = HOOKS.tick; let healT = 0, sig = '', sets = new Set<string>(), who: any = null;
+const tick = HOOKS.tick; let healF = 0, healT = 0, sig = '', sets = new Set<string>(), who: any = null;
 function refresh(g: Game) {
-  const f = g.save.party[0], a = g as any; if (!f) return; const k = JSON.stringify(f.gear || {}); if (g.world) g.world.traffic.seen = !!a.fxSeen; if (k === sig && who === g.save) return;
-  const first = who !== g.save, e = gearStats(f).effects; sig = k; who = g.save; a.fxRun = e.has('runner') ? 1.14 : 1; a.fxJump = e.has('jump'); a.fxSeen = e.has('seen'); a.fxRegen = e.has('regen'); if (g.world) g.world.traffic.seen = a.fxSeen;
+  const f = g.save.party[0], a = g as any; if (!f) return; const k = JSON.stringify([f.gear || {}, (f as any).ench || 0]); if (g.world) g.world.traffic.seen = !!a.fxSeen; if (k === sig && who === g.save) return;
+  const first = who !== g.save, e = gearStats(f).effects; sig = k; who = g.save; const pw = powerOf(f); a.fxRun = (e.has('runner') ? 1.14 : 1) * pw.pace; a.fxJump = e.has('jump') || pw.jump; a.fxHeal = pw.regen; a.fxSeen = e.has('seen'); a.fxRegen = e.has('regen'); if (g.world) g.world.traffic.seen = a.fxSeen;
   const on = new Set(SETS.filter(s => setCount(f, s) >= s.need).map(s => s.id));
   if (!first) for (const s of SETS) if (on.has(s.id) && !sets.has(s.id)) { g.ui.toast(`SET COMPLETE: ${s.name}`); g.ui.toast([s.atk && `ATK +${s.atk}`, s.def && `DEF +${s.def}`, s.spd && `SPD +${s.spd}`, s.effect && EFFECTS[s.effect][0]].filter(Boolean).join(' · ')); sfx.play('success'); }
   sets = on;
 }
-const wearTick = (g: Game, dt: number) => { refresh(g); if ((g as any).fxRegen) { healT += dt; const f = g.save.party[0], m = statOf(f, 'hp'); if (healT > 3) { healT = 0; if (f.hp < m) f.hp = Math.min(m, f.hp + Math.max(1, Math.round(m * 0.01))); } } };
+const wearTick = (g: Game, dt: number) => { refresh(g); if ((g as any).fxHeal > 0) { const f = g.save.party[0], m = statOf(f, 'hp'); healF += m * (g as any).fxHeal * 0.5 * dt; if (healF >= 1) { const n = Math.floor(healF); healF -= n; if (f.hp > 0 && f.hp < m) f.hp = Math.min(m, f.hp + n); } } if ((g as any).fxRegen) { healT += dt; const f = g.save.party[0], m = statOf(f, 'hp'); if (healT > 3) { healT = 0; if (f.hp < m) f.hp = Math.min(m, f.hp + Math.max(1, Math.round(m * 0.01))); } } };
 HOOKS.tick = (g: Game, dt = 1 / 60) => { wearTick(g, dt); return tick?.(g, dt); };
 (HOOKS.own = HOOKS.own || []).push(wearTick);   // things that only concern the player at this PC: they run for co-op guests too
 const bt = HOOKS.brawlTick; let bT = 0;

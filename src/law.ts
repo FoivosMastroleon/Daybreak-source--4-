@@ -12,6 +12,7 @@ import { sfx } from './sfx';
 import { rank, lose, cost } from './respect';
 import { turn, inside } from './walk';
 import { streetFight, scatter } from './punch';
+import { bowled, caught, copWatching } from './react';
 
 const ME = 'MARS';
 const rnd = <X>(a: X[]) => a[Math.floor(Math.random() * a.length)];
@@ -103,7 +104,7 @@ export function spawnPeds(g: Game) {
 /** How hot a street crime gets: a cop who saw it, witnesses, or nobody */
 function crime(g: Game, base: number) {
   const p = g.player, W = g.world;
-  const cop = W.ents.some(e => !e.hidden && (e.id.startsWith('cop') || e.def?.look === 'cop') && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) <= 9);
+  const cop = copWatching(g, p.x, p.y);
   const eyes = W.ents.filter(e => !e.hidden && !e.id.startsWith('cop') && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) <= 7).length;
   if (!cop && rank(g) >= 3) base *= 0.5;   // nobody saw anything
   if (base > 0) g.addWanted(cop ? base + 0.7 : eyes > 1 ? base : eyes ? base * 0.6 : base * 0.25);   // no witnesses, hardly a crime
@@ -154,12 +155,14 @@ export function tryCarjack(g: Game): boolean { const c = carInReach(g); if (!c) 
 const ANG: Record<Dir, number> = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 // what people do when it happens to them. All of it runs where the street runs (alone: here; online: at the host's, for whichever friend did it)
 /** a driver on his feet next to his car */
-function driverOut(g: Game, c: { x: number; y: number; w: number; h: number; ang?: number; dir?: Dir }, look?: number): (Ent & any) | null {
+export function driverOut(g: Game, c: { x: number; y: number; w: number; h: number; ang?: number; dir?: Dir }, look?: number): (Ent & any) | null {
   const W = g.world, p = g.player as any, a = c.ang ?? ANG[c.dir || 'right'], cx = c.x + c.w / 2, cy = c.y + c.h / 2, k = look ?? rnd(PEDS.map((_, i) => i).filter(i => !['oldman', 'grandma', 'teen', 'gymgirl'].includes(PEDS[i].look)));
   let best: any = null, bd = 1e9; for (const s of [1, -1]) for (const r of [15, 20, 26]) for (const o of [0, -10, 10, 20, -20]) { const x = cx - Math.sin(a) * r * s + Math.cos(a) * o, y = cy + Math.cos(a) * r * s + Math.sin(a) * o, tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx < 0 || ty < 0 || tx >= W.w || ty >= W.h || W.blocked(tx, ty) || W.tile(tx, ty) === 'X') continue; const d = Math.hypot(tx * T + 8 - p.px - 8, ty * T + 8 - p.py - 8), q = Math.abs(d - 20) + r; if (q < bd) { bd = q; best = { x: tx, y: ty }; } }
   if (!best) return null; const t = PEDS[k], id = 'drv' + Math.floor(Math.random() * 1e6), e = makeEnt(id, best.x, best.y, 'down', LOOKS[t.look], { id, x: best.x, y: best.y, dir: 'down', look: t.look, script: 'walker', name: 'Driver', wander: 0, roam: true, ped: k } as any) as any;
   W.ents.push(e); turn(e, Math.atan2(p.py - e.py, p.px - e.px)); return e;
 }
+/** he gets out and leaves it right there, keys in it */
+export function asParked(g: Game, c: any) { const W = g.world, i = W.cars.indexOf(c); if (i >= 0) W.cars.splice(i, 1); const v = newVehicle({ kind: 'car', x: c.x + c.w / 2, y: c.y + c.h / 2, ang: c.ang ?? ANG[c.dir as Dir], color: c.color, seed: c.id }); W.vehicles.push(v); return { v, c }; }
 const MAD = ['Out of MY car? You picked the wrong car, pal.', 'I just washed this car. You touched the door. Now we fight.', 'Eleven payments left. ELEVEN. Come here.'];
 const SCARED = ['My car! MY CAR! I just finished paying for it!', 'You can\'t do this! I have a dentist appointment!', 'Take it! Take it! The brakes are bad anyway!', 'POLICE! HE\'S GOT MY CAR! AND MY SANDWICH!'];
 /** pulled out of his car: he goes for you, or he runs and calls the police */
@@ -172,13 +175,12 @@ export function dragged(g: Game, c: any, police: boolean) {
 /** you hit a car with somebody in it: once is a honk, twice and he gets out, or he's had enough of this town */
 export function hitCar(g: Game, c: any) {
   c.shakeT = 0.4; c.dents = (c.dents || 0) + 1; const W = g.world; if (c.police) { g.addWanted(1); g.ui.bark('Police', 'Sir. SIR. That is a POLICE car.'); return; }
-  if (c.dents === 1) { sfx.play('bump'); c.honkT = 1; g.ui.bark('Driver', rnd(['HEY! Hands off the paint!', 'Do that again. DO that again.', 'Are you out of your MIND?'])); return; }
+  if (c.dents === 1 && !caught(g, Math.floor((c.x + c.w / 2) / T), Math.floor((c.y + c.h / 2) / T), 1)) { sfx.play('bump'); c.honkT = 1; g.ui.bark('Driver', rnd(['HEY! Hands off the paint!', 'Do that again. DO that again.', 'Are you out of your MIND?'])); return; }
   streetCrime(g, 0.4); if (c.turn || Math.random() < 0.45) { W.traffic.flee(c); g.ui.bark('Driver', 'NOPE. Nope nope nope.'); return; }
-  const e = driverOut(g, c); if (!e) return; const i = W.cars.indexOf(c); if (i >= 0) W.cars.splice(i, 1);   // he leaves it right there, keys in it
-  W.vehicles.push(newVehicle({ kind: 'car', x: c.x + c.w / 2, y: c.y + c.h / 2, ang: c.ang ?? ANG[c.dir as Dir], color: c.color, seed: c.id })); e.hits = 1; streetFight(g, e); g.ui.bark('Driver', rnd(MAD));
+  const e = driverOut(g, c); if (!e) return; (e as any).car = asParked(g, c); (e as any).home0 = [e.x, e.y]; e.hits = 1; streetFight(g, e); g.ui.bark('Driver', rnd(MAD));
 }
 /** somebody didn't get out of the way of your car in time */
-export function runOver(g: Game, e: any, a: number) { if (e.downT > 0) return; const W = g.world; HOOKS_up(g, e); e.panic = 0; e.callT = 0; e.walk = null; e.moving = false; e.px = e.x * T; e.py = e.y * T; e.busy = true; e.downT = 3.5; turn(e, W.layAngle(e.px + 8, e.py + 8.5, a + Math.PI)); sfx.play('hit'); scatter(g, e.px + 8, e.py + 8, 80); g.ui.bark(e.def?.name || 'Passer-by', rnd(['...I\'m fine. I\'m FINE. I\'m suing.', 'Did anybody get the plate?', 'My hip! My OTHER hip!'])); }
+export function runOver(g: Game, e: any, a: number, impact = 80) { if (e.downT > 0) return; HOOKS_up(g, e); sfx.play('hit'); scatter(g, e.px + 8, e.py + 8, 80); bowled(g, e, a, impact); }
 const HOOKS_up = (g: Game, e: any) => (HK as any).standUp?.(g, e);
 /** a fight in the street: people looking for one are nobody's business, unless a cop is standing there */
 export function fightHeat(g: Game, story: boolean) { crime(g, story ? 0.12 : 0.3); }
@@ -231,6 +233,8 @@ type Cop = Ent & { search?: { x: number; y: number }; lostT?: number };
 /** nobody arrests a cat, and nobody sees a mole */
 const unseen = (g: Game) => (g as any).form?.id === 'cat' || !!(g as any).digging;
 export class Law {
+  /** somebody has just reported it: for a while they look for you with everything they have, and no star goes out */
+  hold = 0;
   evading = false; seenT = 0; spawnT = 2; carT = 4; bustT = 0; moveT = 0;
   /** where the police last saw you: they head there and search around it */
   last: { x: number; y: number; map: string } | null = null;
@@ -283,7 +287,8 @@ export class Law {
     }
     this.evading = this.seenT <= 0;
     // nobody sees you: a star goes out every ten seconds, faster outside the circle they're searching and faster in a dumpster
-    if (this.evading) { g.save.wanted = Math.max(0, g.wanted - dt / (g.hiding ? 4 : this.outside(g) ? 5 : 10) * (rank(g) >= 3 ? 1.5 : 1)); if (g.wanted < 1) { g.save.wanted = Math.min(g.wanted, 0.4); g.ui.toast('YOU LOST THEM'); sfx.play('success'); } }
+    this.hold = Math.max(0, this.hold - dt);
+    if (this.evading && this.hold <= 0) { g.save.wanted = Math.max(0, g.wanted - dt / (g.hiding ? 4 : this.outside(g) ? 5 : 10) * (rank(g) >= 3 ? 1.5 : 1)); if (g.wanted < 1) { g.save.wanted = Math.min(g.wanted, 0.4); g.ui.toast('YOU LOST THEM'); sfx.play('success'); } }
     // --- reinforcements: one cop per star (max 3), out of your sight, near where you were last seen.
     //     Near the Patision police station they come straight out of the door.
     const st = STATIONS[g.save.map], nearSt = !!st && Math.abs(st.x - me.x) + Math.abs(st.y - me.y) < 18;

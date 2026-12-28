@@ -28,6 +28,8 @@ import { newVehicle, idsAbove, nextId } from '../vehicles';
 import { whoIs } from '../schedule';
 import { hitPerson, after, whenFree } from '../punch';
 import { busted, dragged, hitCar, runOver } from '../law';
+import { crash } from '../react';
+import { glowCode, readGlow } from '../enchant';
 import { apply, copy, Op, Campaign, saveView } from './campaign';
 import { glog } from '../log';
 import { dropsOf, giveDrop, valid, Drop } from '../drops';
@@ -331,7 +333,7 @@ export class Coop {
     if (b) d.b = 'fight'; else if (g.drive) d.b = 'drive'; else if (g.riding) d.b = 'ride'; else if (g.pause) d.b = 'menu'; else if (g.ui.say || g.ui.choice) d.b = 'talk'; if (g.watch || g.chase) d.w = 1; this.s.toAll(d, false);
   }
   /** what I have on, as text */
-  private dress() { const g = this.g, q = this.s.camp.players[g.me], w = q.party[0].gear || {}, F = (g as any).form; return [q.face || 0, w.outfit || '', w.acc || '', w.shoes || '', F ? F.id : '', w.eyes || '', w.face || '', w.skin || ''].join('|'); }
+  private dress() { const g = this.g, q = this.s.camp.players[g.me], w = q.party[0].gear || {}, F = (g as any).form; return [q.face || 0, w.outfit || '', w.acc || '', w.shoes || '', F ? F.id : '', w.eyes || '', w.face || '', w.skin || '', glowCode(q.party[0])].join('|'); }
   private move(o: Other, dt: number) {
     const b = o.b, live = this.at - o.last < 3 && o.map === this.mapId() && !this.g.cine; o.here = live; if (!live) { b.hidden = true; return; } const q = o.tr.at(o.clock.then); if (!q) { o.here = false; return; }
     b.px = q[1]; b.py = q[2]; b.x = b.fx = Math.round(q[1] / T); b.y = b.fy = Math.round(q[2] / T); for (const k of ['jumpT', 'rollT', 'punchT', 'crumple', 'downT']) if (b[k] > 0) b[k] = Math.max(0, b[k] - dt); if (b.emote) b.emote.t += dt; b.hidden = !!o.hid || this.fights.inside(o.id);
@@ -405,7 +407,8 @@ export class Coop {
 
   // ---------------------------------------------------------------- punches and the police
   /** I hit a passer-by: the host says what he does about it */
-  carHit(id: number) { this.s.toHost({ k: 'carhit', id }); } bowl(id: string, a: number) { this.s.toHost({ k: 'bowl', id, a: r2(a) }); }
+  carHit(id: number) { this.s.toHost({ k: 'carhit', id }); } bowl(id: string, a: number, i = 80) { this.s.toHost({ k: 'bowl', id, a: r2(a), i: Math.round(i) }); }
+  crash(id: number, i: number) { this.s.toHost({ k: 'crash', id, i: Math.round(i) }); }
   hit(id: string, a: number, c: number) { this.s.toHost({ k: 'hit', id, a: r2(a), c }); }
   /** the game as seen by a friend: his body, his car, his level, his pockets. The street and the police only need to know who they deal with */
   private views = new Map<string, Game>();
@@ -466,7 +469,7 @@ export class Coop {
     switch (d.k) {
       case 'p': { const o = this.others.get(from); if (!o) return; o.last = this.at; if (h && this.alone && typeof d.T === 'number' && Math.abs(d.T - g.save.time) > 2 && !g.cine && this.at > this.tHold) { if (d.T - g.save.time > 8) this.clockToast(d.T); g.save.time = this.tSeen = d.T; } if (d.m && d.m !== o.map) { glog(`online: ${o.name} is in ${d.m}`); if (g.riding === from && d.m !== this.mapId() && !this.go && !g.cine && g.maps[d.m]) this.go = { map: d.m, x: Math.round(d.x / T), y: Math.round(d.y / T), dir: DIRS[d.d] || 'down', who: from }; }   // a passenger goes where the car goes
         o.map = d.m; o.busy = d.b || ''; o.job = !!d.w; if (o.job && this.host && this.off.has(from)) { this.off.delete(from); this.s.send(from, { k: 'nojob' }); } o.clock.see(d.t); o.tr.push(d.t, d.x, d.y); const b = o.b; b.dir = DIRS[d.d] || 'down'; b.z = b.zFrom = d.z || 0; if (d.a !== undefined) { b.faceA = d.a; b.faceDir = b.dir; } else b.faceA = undefined; b.gait = d.v === 2 ? 'run' : ''; b.steps = d.v || 0; if (d.j) { b.jumpT = d.j[0]; b.jumpDur = d.j[1]; b.jumpH = d.j[2]; } if (d.r) { b.rollT = d.r[0]; b.rollDur = d.r[1]; } b.downT = d.dn || 0; if (d.u) { b.punchT = d.u[0]; b.punchD = d.u[1]; b.punchC = d.u[2]; }
-        b.emote = d.e ? (b.emote?.id === d.e[0] ? b.emote : { id: d.e[0], t: d.e[1], dur: d.e[2] }) : null; b.sitK = d.s ? d.s[0] : 0; b.sitPose = d.s ? d.s[1] : 0; b.sitUp = d.s ? !!d.s[2] : false; b.climbing = !!d.c; b.crumple = d.o || 0; o.hid = !!d.h; if (b.lk !== d.l) { b.lk = d.l; const q = String(d.l).split('|'); b.look = g.dress({ outfit: q[1], acc: q[2], shoes: q[3], eyes: q[5] || '', face: q[6] || '', skin: q[7] || '' }, +q[0] || 0, q[4]); } return; }
+        b.emote = d.e ? (b.emote?.id === d.e[0] ? b.emote : { id: d.e[0], t: d.e[1], dur: d.e[2] }) : null; b.sitK = d.s ? d.s[0] : 0; b.sitPose = d.s ? d.s[1] : 0; b.sitUp = d.s ? !!d.s[2] : false; b.climbing = !!d.c; b.crumple = d.o || 0; o.hid = !!d.h; if (b.lk !== d.l) { b.lk = d.l; const q = String(d.l).split('|'); b.glow = readGlow(q[8]); b.look = g.dress({ outfit: q[1], acc: q[2], shoes: q[3], eyes: q[5] || '', face: q[6] || '', skin: q[7] || '' }, +q[0] || 0, q[4]); } return; }
       case 'w': if (h && this.pics && this.entered && !g.cine) this.see(d); return;
       case 'who': if (h && this.pics && d.m === this.mapId()) for (const [id, lk, name, ped, bad, tr] of d.l) { const w = g.world; let e = w.ents.find(q => q.id === id) as any; const look = typeof lk === 'string' ? LOOKS[lk] : lk; if (!look) continue; const def = this.defs.get(id) || whoIs(g, id) || { id, x: 0, y: 0, dir: 'down', look: typeof lk === 'string' ? lk : 'guy', name, ped, roam: ped !== undefined && ped !== null, ...(ped !== undefined && ped !== null ? { script: 'walker', wander: 0 } : {}), ...(tr ? { trainer: tr } : {}) }; if (ped === null) def.ped = undefined; if (!e) { e = makeEnt(id, 0, 0, 'down', look, def); e.pic = true; e.hidden = true; w.ents.push(e); } else e.look = look; e.foe = !!bad; } return;
       case 'who?': if (this.host) { this.told.clear(); this.fullT = 0; } return;
@@ -501,7 +504,8 @@ export class Coop {
       case 'vdel': if (this.host) g.world.vehicles = g.world.vehicles.filter(v => v.id !== d.id || v === g.drive); return;
       case 'jack': if (this.host) { const W = g.world, i = W.cars.findIndex(c => c.id === d.id); if (i >= 0) { const c = W.cars[i] as any; W.cars.splice(i, 1); if (!g.cine && this.others.has(from)) dragged(this.view(from), { x: c.x, y: c.y, w: c.w, h: c.h, ang: c.ang, dir: c.dir }, !!c.police); } } return;
       case 'carhit': if (this.host && !g.cine && this.others.has(from)) { const c = g.world.cars.find(c => c.id === d.id); if (c) hitCar(this.view(from), c); } return;
-      case 'bowl': if (this.host && !g.cine) { const e = g.world.ents.find(e => e.id === d.id) as any; if (e && !e.hidden && e.def?.ped !== undefined) runOver(this.view(from), e, +d.a || 0); } return;
+      case 'bowl': if (this.host && !g.cine) { const e = g.world.ents.find(e => e.id === d.id) as any; if (e && !e.hidden && e.def?.ped !== undefined) runOver(this.view(from), e, +d.a || 0, Math.min(200, +d.i || 80)); } return;
+      case 'crash': if (this.host && !g.cine && this.others.has(from)) { const c = g.world.cars.find(c => c.id === d.id); if (c) crash(this.view(from), c, Math.min(200, +d.i || 80)); } return;
       case 'honk': if (this.host) { const c = g.world.cars.find(q => q.id === d.id) as any; if (c) { c.stopT = Math.max(c.stopT || 0, 1.5); c.honkT = 1.6; } } return;
       case 'vanish': if (this.host) { const W = g.world, i = W.ents.findIndex(e => e.id === d.id && ((e.def as any)?.ped !== undefined || e.id.startsWith('cop'))); if (i >= 0) W.ents.splice(i, 1); } return;
       case 'drop': if (this.host && valid(d.d)) { const L = dropsOf(g); if (!L.some(q => q.id === d.d.id) && L.length < 150) { L.push({ id: d.d.id, m: d.d.m, x: +d.d.x, y: +d.d.y, k: d.d.k, key: d.d.key }); this.keep(); } } return;
@@ -522,7 +526,7 @@ export class Coop {
     }
   }
   /** a fight with people from the street is over: they're back, and they remember */
-  private fought(from: string, d: any) { const g = this.g; const l = this.holds.get(from) || []; this.holds.set(from, l.filter(id => !d.ids.includes(id))); const E: Ent[] = []; for (const [id, x, y] of d.at) { const e = g.world.ents.find(q => q.id === id) as any; if (!e) continue; e.hidden = false; e.moving = false; const tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx >= 0 && ty >= 0 && tx < g.world.w && ty < g.world.h && !g.world.solid[ty * g.world.w + tx]) { e.x = e.fx = tx; e.y = e.fy = ty; e.px = tx * T; e.py = ty * T; } E.push(e); } after(E, d.r); }
+  private fought(from: string, d: any) { const g = this.g; const l = this.holds.get(from) || []; this.holds.set(from, l.filter(id => !d.ids.includes(id))); const E: Ent[] = []; for (const [id, x, y] of d.at) { const e = g.world.ents.find(q => q.id === id) as any; if (!e) continue; e.hidden = false; e.moving = false; const tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx >= 0 && ty >= 0 && tx < g.world.w && ty < g.world.h && !g.world.solid[ty * g.world.w + tx]) { e.x = e.fx = tx; e.y = e.fy = ty; e.px = tx * T; e.py = ty * T; } E.push(e); } after(E, d.r, from === this.s.me ? g : this.others.has(from) ? this.view(from) : undefined); }
   /** the host tells me what the street does to me */
   private obey(d: any) {
     const g = this.g; if (d.w === 'ram') { if (g.drive) g.drive.speed *= 0.55; g.shakeT = 0.2; sfx.play('hit'); return; }
@@ -531,7 +535,7 @@ export class Coop {
     if (d.w !== 'fight') return; const ents = (d.ids as string[]).map(id => g.world.ents.find(e => e.id === id)).filter(Boolean) as Ent[], done = (r: string) => { const q = { k: 'fought', ids: d.ids, r, at: ents.map(e => [e.id, r1(e.px + 8), r1(e.py + 8)]) }; if (this.host) this.fought(this.s.me, q); else this.s.toHost(q); for (const e of ents) { this.mineEnts.delete(e); (e as any).holdT = this.at + 0.4; } };
     if (ents.length < d.ids.length && (d.n || 0) < 12) { (g as any).jackFight = true; void g.wait(0.1).then(() => this.obey({ ...d, n: (d.n || 0) + 1 })); return; }   // somebody who only just turned up: his picture is still on its way
     if (g.scene !== 'world' || !ents.length) { done('run'); return; } (g as any).jackFight = true; for (const e of ents) this.drive(e);
-    whenFree(g, () => void g.runScript(async () => { let r = 'run'; try { await g.wait(0.3); r = await g.startBattle((d.team as [string, number][]).slice(0, ents.length), undefined, 0, ents, { street: true }); } finally { done(r); } }), () => done('run'));
+    whenFree(g, () => void g.runScript(async () => { let r = 'run'; try { await g.wait(0.3); if (g.drive) g.exitVehicle(); r = await g.startBattle((d.team as [string, number][]).slice(0, ents.length), undefined, 0, ents, { street: true }); } finally { done(r); } }), () => done('run'));
   }
   /** what I only half did never happened: the save goes back to before my scene (the others' own things stay) */
   private rollback() { const b = this.base, c = this.s.camp; if (!b || !this.host || !this.talking) return; c.players[this.s.me] = b.players[this.s.me]; c.shared.flags = b.shared.flags; this.base = null; }

@@ -2,7 +2,7 @@
 // opening the menu, dialogue, money, job complete, punches. Shares the music's AudioContext.
 import { music } from './audio';
 
-export type Sfx = 'jump' | 'land' | 'move' | 'select' | 'back' | 'open' | 'close' | 'talk' | 'tick' | 'coin' | 'pay' | 'success' | 'start' | 'bump' | 'hit' | 'map' | 'growl' | 'heart' | 'whisper' | 'shriek' | 'drone' | 'step' | 'grass' | 'swing' | 'heavy' | 'thud' | 'horn' | 'door' | 'siren';
+export type Sfx = 'jump' | 'land' | 'move' | 'select' | 'back' | 'open' | 'close' | 'talk' | 'tick' | 'coin' | 'pay' | 'success' | 'start' | 'bump' | 'hit' | 'map' | 'growl' | 'heart' | 'whisper' | 'shriek' | 'drone' | 'step' | 'grass' | 'swing' | 'heavy' | 'thud' | 'horn' | 'door' | 'siren' | 'crash' | 'dent' | 'beep';
 const PREF = 'xaravgi-sfx';
 
 class Sounds {
@@ -14,6 +14,8 @@ class Sounds {
   setVol(v: number) { this.vol = v; this.save(); }
   cycleVolume() { const v = [0.8, 0.5, 0.25, 1], i = v.indexOf(this.vol); this.vol = v[(i + 1) % v.length]; this.save(); this.play('select'); return this.vol; }
 
+  /** for sounds that go on (engines): the context and where to plug in, or null when there's no sound */
+  bus() { const c = this.enabled ? this.ctx() : null; return c && c.state === 'running' ? { c, out: this.out! } : null; }
   private ctx() {
     const c = music.ctx; if (!c || c.state === 'closed') return null;
     if (!this.out) { this.out = c.createGain(); this.out.connect(c.destination); }
@@ -66,8 +68,11 @@ class Sounds {
       case 'swing': { const r = 0.85 + Math.random() * 0.3; this.burst(c, t, 0.11, 0.12, 1100 * r, 1.1, 'bandpass'); this.burst(c, t + 0.03, 0.08, 0.05, 1900 * r, 1.4, 'bandpass'); break; }
       case 'step': { const r = 0.85 + Math.random() * 0.3; this.burst(c, t, 0.035, 0.1, 900 * r, 0.8); T(120 * r, 80, 0.03, 0.03, 0, 'sine'); break; }
       case 'grass': this.burst(c, t, 0.06, 0.06, 2600 + Math.random() * 900, 0.7, 'bandpass'); break;
+      case 'beep': T(415, 415, 0.32, 0.055, 0, 'square'); T(523, 523, 0.32, 0.045, 0, 'square'); break;
       case 'horn': { const r = 0.9 + Math.random() * 0.25; T(392 * r, 392 * r, 0.24, 0.05, 0, 'square'); T(494 * r, 494 * r, 0.24, 0.04, 0, 'square'); break; }
       case 'door': this.burst(c, t, 0.05, 0.2, 700); this.burst(c, t + 0.07, 0.09, 0.22, 240); T(95, 60, 0.1, 0.12, 0.07, 'sine'); break;
+      case 'crash': this.burst(c, t, 0.05, 0.4, 2600, 0.7); this.burst(c, t + 0.015, 0.24, 0.34, 480); T(150, 44, 0.22, 0.26, 0, 'sine'); for (let i = 0; i < 6; i++) this.burst(c, t + 0.07 + Math.random() * 0.3, 0.05, 0.05 + Math.random() * 0.05, 4200 + Math.random() * 2600, 6, 'bandpass'); break;
+      case 'dent': this.burst(c, t, 0.06, 0.22, 900); T(230, 150, 0.11, 0.1, 0, 'triangle'); T(96, 60, 0.12, 0.14, 0, 'sine'); break;
       case 'siren': T(620, 930, 0.34, 0.03, 0, 'triangle'); T(930, 620, 0.34, 0.03, 0.34, 'triangle'); break;
       case 'heart': T(62, 40, 0.16, 0.32, 0, 'sine'); T(58, 38, 0.2, 0.26, 0.2, 'sine'); break;
       case 'whisper': for (let i = 0; i < 7; i++) this.burst(c, t + i * 0.09 + Math.random() * 0.05, 0.12 + Math.random() * 0.1, 0.05 + Math.random() * 0.04, 2600 + Math.random() * 2600, 3.5, 'bandpass'); break;

@@ -12,7 +12,7 @@ function bake(list, inv) {
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); if (U) g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); if (C) g.setAttribute('color', new THREE.BufferAttribute(C, 3)); return g;
 }
-const plain = m => m.isMesh && !m.isInstancedMesh && !Array.isArray(m.material) && m.visible;
+const plain = m => m.isMesh && !m.userData.moves && !m.isInstancedMesh && !Array.isArray(m.material) && m.visible;
 /** merge the still parts of one model (a car body, say); `keep` = subtrees that move on their own */
 export function mergeModel(root, keep = []) {
   root.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), by = new Map(), kept = new Set(keep);
