@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { shared } from './shared';
+import { shared, aged } from './shared';
 // 3D models for every map object type. World units: 1 tile = S_T units, objects placed at their tile footprint.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -9,7 +9,7 @@ const mergeGeos = (parts) => { const g = mergeGeometries(parts.map(p => p.index 
 import { T, GFX } from '../core';
 import { streetProp } from './street';
 import { wildProp } from './wild';
-import { canopy, pineTiers, cypressShape, bushShape, hedgeCards, foliageCore, foliageCards } from './flora';
+import { treeOf, fir, firTrunk, cypress, bush, hedge, foliage, needles, bark } from './flora';
 
 export const S_T = 1.5;          // units per tile
 /** the seats of the swings in the streets drawn so far */
@@ -23,14 +23,14 @@ export const swingOf = (e: any): number | undefined => { const o = swinger(e); r
 export const swingAt = (x: number, y: number, side: number): number | null => { const g = (window as any).game; if (!g?.player) return null; for (const e of [g.player, g.follower, ...(g.coop?.bodies() || [])]) if (e && e.sitK > 0.3 && !e.hidden && Math.abs(e.py - y * T) < 34 && Math.abs(e.px - x * T) < 60) { const o = swinger(e); if (o && o.x === x && o.y === y && (e.px + 8 < (o.x + objSize(o).w / 2) * T ? 0 : 1) === side) return swingOf(e)!; } return null; };
 const _m = new Map();
 const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
-export const std = (c, o = {}) => memo('std' + c + JSON.stringify(o), () => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.75, metalness: o.m ?? 0, emissive: o.e ?? 0x000000, emissiveIntensity: o.ei ?? 1, transparent: !!o.op, opacity: o.op ?? 1 }));
+export const std = (c, o = {}) => memo('std' + c + JSON.stringify(o), () => aged(new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.75, metalness: o.m ?? 0, emissive: o.e ?? 0x000000, emissiveIntensity: o.ei ?? 1, transparent: !!o.op, opacity: o.op ?? 1 })));
 export function canvasTex(w, h, draw, repeat?) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } return t; }
 const leafTex = memo('leafTex', () => canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.25})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 0, 7); g.fill(); } }, [2, 2]));
 const leaf = c => memo('leaf' + c, () => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, map: leafTex }));
 
 function mesh(geo, mat, x, y, z, p, o = {}) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (o.r) m.rotation.set(...o.r); if (o.s) m.scale.set(...o.s); m.castShadow = o.cast !== false; m.receiveShadow = true; p.add(m); return m; }
 const box = (w, h, d, mat, x, y, z, p, o = {}) => mesh(memo(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), mat, x, y + h / 2, z, p, o);
-const rbox = (w, h, d, r, mat, x, y, z, p, o = {}) => mesh(memo(`rb${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r)), mat, x, y + h / 2, z, p, o);
+const rbox = (w, h, d, r, mat, x, y, z, p, o = {}) => mesh(memo(`rb${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, r < 0.03 ? 1 : 2, r)), mat, x, y + h / 2, z, p, o);
 const cyl = (r0, r1, h, mat, x, y, z, p, seg = 12, o = {}) => mesh(memo(`c${r0},${r1},${h},${seg}`, () => new THREE.CylinderGeometry(r0, r1, h, seg)), mat, x, y + h / 2, z, p, o);
 const ball = (r, mat, x, y, z, p, o = {}) => mesh(memo(`s${r}`, () => new THREE.IcosahedronGeometry(r, 2)), mat, x, y, z, p, o);
 
@@ -166,29 +166,19 @@ export function makeProp(o, ctx): PropOut | null {
   if (wildProp(o, g, out)) return out;
   switch (o.t) {
     case 'tree': case 'orange': case 'pine': {
-      const bark = std('#5a3e2a', { r: 0.9 });
-      cyl(0.15, 0.24, 2.4, bark, 0, 0, 0, g, 12);
-      cyl(0.26, 0.3, 0.18, bark, 0, 0, 0, g, 12);                                         // root flare
-      // canopy in its own group so it can sway in the wind (pivot at the top of the trunk)
-      const cg = new THREE.Group(); cg.position.y = 2.2; g.add(cg); out.sway = cg;
-      const vr = Math.abs(o.x * 7 + o.y * 13) % 4;
+      const r = (k) => ((Math.sin(o.x * 12.9898 + o.y * 78.233 + k * 37.7) * 43758.5453) % 1 + 1) % 1, cg = new THREE.Group(); g.add(cg); out.sway = cg;   // the crown turns in the wind, its foot is at the top of the trunk
       if (o.t === 'pine') {
-        const sh = pineTiers(vr % 3); cg.position.y = 1.3;
-        mesh(sh.core, foliageCore('#2f5a40'), 0, 0, 0, cg); mesh(sh.cards, foliageCards('#4a7a52', 'needle'), 0, 0, 0, cg, { cast: false });
-        break;
+        const v = Math.floor(r(1) * 3), k = 0.9 + r(2) * 0.24, tr = new THREE.Group(); tr.scale.set(k, k * (0.95 + r(3) * 0.18), k); tr.rotation.y = r(4) * 6.283; g.add(tr); mesh(firTrunk(v), bark(), 0, 0, 0, tr);
+        cg.position.y = 0.55; const q = new THREE.Group(); q.scale.copy(tr.scale); q.rotation.y = tr.rotation.y; cg.add(q); mesh(fir(v, ['#93ac66', '#7f9f66', '#a0b468'][Math.floor(r(5) * 3)]), needles(), 0, 0, 0, q); break;
       }
-      const col = o.t === 'orange' ? '#3a6a36' : ['#3f6d38', '#4a7a3a', '#5e9147'][(o.x + o.y) % 3];
-      const r = (k) => ((Math.sin(o.x * 12.9898 + o.y * 78.233 + k * 37.7) * 43758.5453) % 1 + 1) % 1;
-      const sh = canopy(vr), lite = '#' + new THREE.Color(col).multiplyScalar(1.25).getHexString();
-      mesh(sh.core, foliageCore(col), 0, 0, 0, cg); mesh(sh.cards, foliageCards(lite), 0, 0, 0, cg, { cast: false });
-      // branches reaching into the crown
-      for (let i = 0; i < 4; i++) { const a = i * 1.6 + r(i + 40); mesh(memo('branch2', () => new THREE.CylinderGeometry(0.035, 0.08, 1.3, 6)), bark, Math.cos(a) * 0.32, 0.35, Math.sin(a) * 0.32, cg, { r: [Math.sin(a) * 0.75, 0, -Math.cos(a) * 0.75] }); }
-      if (o.t === 'orange') for (let i = 0; i < 14; i++) { const a = r(i + 20) * 6.28, h = 0.6 + r(i + 30) * 1.4; ball(0.11, std('#f08a20', { r: 0.5 }), Math.cos(a) * 1.3, h, Math.sin(a) * 1.3, cg); }
+      const T = treeOf(o), tr = new THREE.Group(); tr.scale.set(T.s, T.s * T.sy, T.s); tr.rotation.y = T.turn; g.add(tr); mesh(T.trunk, bark(), 0, 0, 0, tr);
+      cg.position.y = T.h * T.s * T.sy; const q = new THREE.Group(); q.scale.copy(tr.scale); q.rotation.y = T.turn; cg.add(q); mesh(T.crown, foliage(), 0, 0, 0, q);
+      if (o.t === 'orange') for (let i = 0; i < 16; i++) { const a = r(i + 20) * 6.28, h = 0.5 + r(i + 30) * 1.7; ball(0.1, std('#f08a20', { r: 0.45 }), Math.cos(a) * 1.5 * (1 - Math.abs(h - 1.2) * 0.22), h, Math.sin(a) * 1.5 * (1 - Math.abs(h - 1.2) * 0.22), cg); }
       break;
     }
-    case 'cypress': { const sh = cypressShape(Math.abs(o.x + o.y * 3) % 3); mesh(sh.core, foliageCore('#24452a'), 0, 2.45, 0, g); if (sh.cards) mesh(sh.cards, foliageCards('#36603a', 'needle'), 0, 2.45, 0, g, { cast: false }); cyl(0.1, 0.13, 0.6, std('#4a3424'), 0, 0, 0, g); break; }
-    case 'bush': { const sh = bushShape(Math.abs(o.x * 3 + o.y) % 3); mesh(sh.core, foliageCore('#3f6d38'), 0, 0, 0, g); mesh(sh.cards, foliageCards('#58904a'), 0, 0, 0, g, { cast: false }); break; }
-    case 'hedge': rbox(W - 0.1, 1.0, D - 0.1, 0.25, leaf('#3a6a34'), 0, 0, 0, g); mesh(hedgeCards(W - 0.1, D - 0.1), foliageCards('#4f8a44'), 0, 0, 0, g, { cast: false }); break;
+    case 'cypress': { const v = Math.abs(o.x + o.y * 3) % 3; mesh(cypress(v), needles(), 0, 0, 0, g).rotation.y = o.x * 1.7 + o.y; mesh(firTrunk(v), bark(), 0, 0, 0, g).scale.set(0.8, 0.5, 0.8); break; }
+    case 'bush': { const m = mesh(bush(o), foliage(), 0, 0, 0, g); m.rotation.y = o.x * 2.3 + o.y * 1.1; break; }
+    case 'hedge': mesh(hedge(ctx.hedges?.(o) || 0, Math.abs(o.x * 3 + o.y * 5) % 4, W, D), foliage(), 0, 0, 0, g); break;
     case 'bench': {
       const seat = std('#9a6a3a', { r: 0.7 });
       for (let i = 0; i < 3; i++) box(W - 0.4, 0.06, 0.12, seat, 0, 0.48, -0.1 + i * 0.15, g);

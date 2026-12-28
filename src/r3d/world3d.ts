@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Turns a World (tile map) into a 3D scene: painted ground, buildings that reuse the game's own facade and roof art,
 // interior walls with a cut-away front, props, lamps and lit windows.
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as THREE from 'three';
 import { T, D as DETAIL, GFX } from '../core';
 import { buildGrass } from './flora';
@@ -80,6 +81,16 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
     out.gm = gm; const tm = new THREE.Mesh(def.dream ? islandTop(raised, Wt, Ht) : top, gm || new THREE.MeshStandardMaterial({ map: gt, roughness: 0.9 })); tm.receiveShadow = true; group.add(tm);
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(spos, 3)); sg.setIndex(sidx); sg.computeVertexNormals();
     const kerbM = new THREE.MeshStandardMaterial({ color: '#c9c4ba', roughness: 0.75, side: THREE.DoubleSide }); const km = new THREE.Mesh(sg, kerbM); km.receiveShadow = true; if (!def.dream) group.add(km);
+    // ---- kerb stones: one by one, bevelled, no two the same grey. Lower where people cross
+    if (splat && !def.dream) {
+      const zeb = new Set(); for (const c of def.crossings || []) for (let j = -1; j <= c.h; j++) for (let i = -1; i <= c.w; i++) zeb.add((c.x + i) + ',' + (c.y + j));
+      const K = new Map(), hk = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); }, put = (x, z, ry, low, sx = 1) => { const key = Math.floor(x / 18) + ',' + Math.floor(z / 18); (K.get(key) || K.set(key, []).get(key)).push([x, z, ry, low, sx]); };
+      for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) { if (!raised(x, y) || (def.wild && !'spu'.includes(def.ground[y][x]))) continue; const X = (x + 0.5) * S_T, Z = (y + 0.5) * S_T, low = zeb.has(x + ',' + y) && 'sp'.includes(def.ground[y][x]), R = (i, j) => x + i >= 0 && y + j >= 0 && x + i < Wt && y + j < Ht && !raised(x + i, y + j);
+        for (const [i, j] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) if (R(i, j)) for (const s of [-1, 1]) put(X + i * (S_T / 2 - 0.075) + (j ? s * S_T / 4 : 0), Z + j * (S_T / 2 - 0.075) + (i ? s * S_T / 4 : 0), i ? Math.PI / 2 : 0, low);
+        for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (!R(i, 0) && !R(0, j) && R(i, j)) put(X + i * (S_T / 2 - 0.075), Z + j * (S_T / 2 - 0.075), 0, low, 0.27); }
+      const kg = new RoundedBoxGeometry(0.735, 0.2, 0.2, 2, 0.028), kt = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#d8d3c8'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1500; i++) { const v = Math.random(); g.fillStyle = v < 0.5 ? `rgba(70,62,50,${0.05 + v * 0.3})` : `rgba(255,252,240,${v * 0.25})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 1.5); } }), mat = new THREE.MeshStandardMaterial({ map: kt, roughness: 0.82 }), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+      for (const l of K.values()) { const im = new THREE.InstancedMesh(kg, mat, l.length); l.forEach(([x, z, ry, low, sx], i) => { const a = hk(x, z, 1), b = hk(x, z, 2); q.setFromEuler(e.set((a - 0.5) * 0.03, ry + (b - 0.5) * 0.02, (b - 0.5) * 0.025)); M.compose(new THREE.Vector3(x, KERB - 0.082 + (a - 0.5) * 0.012 - (low ? 0.045 : 0), z), q, new THREE.Vector3(sx, 1, 1)); im.setMatrixAt(i, M); im.setColorAt(i, c.setRGB(0.78 + a * 0.2, 0.77 + a * 0.19 + b * 0.01, 0.74 + a * 0.18 + b * 0.03)); }); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.matrixAutoUpdate = false; group.add(im); }
+    }
     // ---- hills: a finely tessellated patch of the painted ground, pushed up ----
     for (const h of hills) {
       const step = h.r > 15 ? 0.42 : 0.22, n = Math.ceil(h.r * 2 / step) + 1, x0 = h.x - h.r, z0 = h.z - h.r, P = [], UVs = [], I = [];
@@ -222,11 +233,13 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
     void count;
   }
   // ---- props ----
+  const hedgeAt = new Set(def.objs.filter(o => o.t === 'hedge').map(o => o.x + ',' + o.y));
   const fences = new Set(def.objs.filter(o => o.t === 'fence' && !o.e).map(o => o.x + ',' + o.y));
   const ctx = {
     wallNorth: (x, y) => isWall(x, y - 1) || isWall(x, y),
     fenceDir: o => { const h = fences.has((o.x - 1) + ',' + o.y) || fences.has((o.x + 1) + ',' + o.y), v = fences.has(o.x + ',' + (o.y - 1)) || fences.has(o.x + ',' + (o.y + 1)); return { h: h || !v, v, l: fences.has((o.x - 1) + ',' + o.y), r: fences.has((o.x + 1) + ',' + o.y), u: fences.has(o.x + ',' + (o.y - 1)), d: fences.has(o.x + ',' + (o.y + 1)) }; },
     statue: extra.statue,
+    hedges: o => { const h = (x, y) => hedgeAt.has(x + ',' + y); return (h(o.x, o.y - 1) ? 1 : 0) | (h(o.x + 1, o.y) ? 2 : 0) | (h(o.x, o.y + 1) ? 4 : 0) | (h(o.x - 1, o.y) ? 8 : 0); },
     underAwning: o => def.blds.some(b => b.kind === 'shop' && o.y === b.y + b.h && o.x >= b.x && o.x < b.x + b.w),
   };
   const stills = [];
@@ -254,7 +267,8 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
   // real grass on the lawns and weedy patches (cinematic and sharp graphics)
   if (GFX !== 'cur' && !def.indoor) try {
     const taken = new Set<string>();
-    for (const o of def.objs) { const z = objSize(o); for (let j = 0; j < z.h; j++) for (let i = 0; i < z.w; i++) taken.add((o.x + i) + ',' + (o.y + j)); }
+    const over = new Set(['tree', 'orange', 'pine', 'cypress', 'lamp', 'bin', 'streetsign', 'fern', 'toadstool', 'bench']);   // grass grows under these
+    for (const o of def.objs) if (!over.has(o.t)) { const z = objSize(o); for (let j = 0; j < z.h; j++) for (let i = 0; i < z.w; i++) taken.add((o.x + i) + ',' + (o.y + j)); }
     const gr = buildGrass(def, Wt, Ht, S_T, out.el, (x, y) => taken.has(x + ',' + y));
     if (gr) { group.add(gr.mesh); out.anims.push((t) => gr.update(t)); }
   } catch (e) { console.warn('grass', e); }

@@ -2,6 +2,18 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.0: the environment, second generation
+
+Layout, coordinates and everything you can bump into are the same as in 7.9 (`test/online/same80.py` prints a fingerprint of every map's collisions; the two versions match). Only `src/r3d` changed.
+
+- **Ground** (`src/r3d/surfaces.ts`): `MAKE` paints the tiling surfaces, `groundInfo(def)` works out what happened to this map's ground at 6 dots per tile (dry patches, turf on soil, moss, wear, grime, litter under trees), and the shader (`HEAD`) puts them together: each paving stone gets its own face, tone and tilt, asphalt gets tracks, repairs, oil and cracks, fine grain is added close up. `gNoise` is a sheet of random dots: one look-up per soft noise.
+- **Kerbs** (`src/r3d/world3d.ts`): instanced stones along every raised edge, lower at crossings.
+- **Plants** (`src/r3d/flora.ts`): `crown`, `trunk`, `treeOf` (which tree stands where), `fir`, `palm`, `cypress`, `bush`, `hedge(mask)`. Colours are baked into the points, so all broad leaves share one material (`foliage()`), all needles another. `buildGrass` instances turf, tall tufts, clover and flowers in blocks; `windTick` feeds the wind and the player's position.
+- **Small things** (`src/r3d/decor.ts`): stones, twigs, cones, leaves, drains, covers. `Batch` splits into blocks, so what's off screen is skipped.
+- **Materials** (`aged` in `src/r3d/shared.ts`): every `std()` paint fades and collects dust. `woodM` has grain and relief; `rough`, `mossyM` in `src/r3d/wild.ts` are bark, moss and stone.
+- **Furniture** (`src/r3d/street.ts`): bench, bin, fence, railing, gate, shelter, lamp.
+- Tests: `gfx80.py <tag>` (pictures of every area), `perf80.py` (time and triangles), `leak80.py` (memory over many area changes), `look80.py` (night, under a tree, indoors), `same80.py`.
+
 ## v7.9: scenes acted out, ladders, seats, menus with pictures
 
 - **Scenes** (`src/stage.ts`, `src/r3d/stage3d.ts`): every line of talk goes through `HOOKS.line`. `CUES` are the moments staged by hand (a blanket, a towel, ten crystals on a cloth), the rest follows from the words (`THINGS`, `direction`, `speech`). `act(g, e, gesture, seconds, prop)`, `give(g, from, to, prop)`. New props go in `MAKE`, new gestures in `src/r3d/emo.ts`. Online everybody moves his own people and the pose travels with him. The talk camera is at the end of `camera()` in `src/r3d/index.ts`.

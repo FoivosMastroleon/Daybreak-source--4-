@@ -3,8 +3,8 @@
 // forge, braziers, star iron and runestones).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { add, sph, cyl, std, memo, glowSprite, shroom, rockGeo, live, hash, S_T } from './wild';
-import { canopy, foliageCore, foliageCards } from './flora';
+import { add, sph, cyl, std, memo, glowSprite, shroom, rockGeo, mossyM, live, hash, S_T } from './wild';
+import { crown, foliage } from './flora';
 
 const V2 = (x, y) => new THREE.Vector2(x, y), WOOD = () => std('#8a5a34', { r: 0.8 }), DARKW = () => std('#5a3a22', { r: 0.9 }), LIGHTW = () => std('#b98a54', { r: 0.75 }), STONE = () => std('#8d8b84', { r: 0.92 }), DSTONE = () => std('#6a6a70', { r: 0.95 }), IRON = () => std('#3c3e46', { r: 0.45, m: 0.7 });
 const box = (w, h, d, r = 0.03) => memo(`rb${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
@@ -37,7 +37,7 @@ export function mountProp(o, g, out) {
       const bulbs = []; for (const [bx, bz] of [[-4.3, 3.2], [4.3, 3.4]]) { add(g, cyl(0.06, 0.08, 2.7, 8), dw, bx, 1.35, bz); const c = rope(g, [Math.sign(bx) * 2.5, H + 0.8, 1.95], [bx, 2.65, bz], 0.45, 0.012, std('#2a2420')); for (let i = 1; i < 8; i++) { const p = c.getPointAt(i / 8), m = std('#fff4d0', { e: LAMPS[i % 5], ei: 1.9 }); add(g, sph(0.065, 10, 8), m, p.x, p.y - 0.07, p.z, { cast: false }); } } { const c = rope(g, [-2.6, H + 0.8, 1.98], [2.6, H + 0.8, 1.98], 0.28, 0.012, std('#2a2420')); for (let i = 1; i < 10; i++) { const p = c.getPointAt(i / 10); add(g, sph(0.065, 10, 8), std('#fff4d0', { e: LAMPS[(i + 2) % 5], ei: 1.9 }), p.x, p.y - 0.07, p.z, { cast: false }); } } void bulbs;
       const gl = glowSprite(0xffc070, 7, 0.2); gl.position.set(0.6, H + 1, 1.4); g.add(gl); out.lamp = new THREE.Vector3(g.position.x + 0.4, 2.6, g.position.z + 3.2);
       // the crown: mostly behind and beside the cabin, so you can still see the house
-      const cr = new THREE.Group(); cr.position.set(0, 5.2, -1.6); g.add(cr); cr.userData.fade = [4.6, -9.5, 1.4]; for (const [x, y, z, s, k] of [[0, 1.2, -0.8, 1.9, 0], [-2.7, 0.2, -0.7, 1.55, 1], [2.8, 0.3, -0.9, 1.6, 2], [-1.6, 1.7, -2.0, 1.5, 3], [1.7, 1.8, -2.1, 1.5, 0], [0, 2.4, -1.4, 1.4, 2]]) { const q = new THREE.Group(); q.position.set(x, y, z); q.scale.setScalar(s); q.rotation.y = k * 1.3; cr.add(q); const sh = canopy(k); add(q, sh.core, foliageCore('#3f6d38')); add(q, sh.cards, foliageCards('#5f9a48'), 0, 0, 0, { cast: false }); } for (const [x, z, r] of [[-1.4, -0.4, 0.7], [1.5, -0.5, -0.7]]) add(g, cyl(0.2, 0.36, 2.6, 12), bark, x, 4.9, z - 0.6, { r: [-0.25, 0, r] });
+      const cr = new THREE.Group(); cr.position.set(0, 5.2, -1.6); g.add(cr); cr.userData.fade = [4.6, -9.5, 1.4]; for (const [x, y, z, s, k] of [[0, 1.2, -0.8, 1.9, 0], [-2.7, 0.2, -0.7, 1.55, 1], [2.8, 0.3, -0.9, 1.6, 2], [-1.6, 1.7, -2.0, 1.5, 3], [1.7, 1.8, -2.1, 1.5, 0], [0, 2.4, -1.4, 1.4, 2]]) { const q = new THREE.Group(); q.position.set(x, y, z); q.scale.setScalar(s); q.rotation.y = k * 1.3; cr.add(q); add(q, crown(k, ['#7fae4e', '#6d9c48', '#86a352', '#74a24a'][k], k % 2), foliage()); } for (const [x, z, r] of [[-1.4, -0.4, 0.7], [1.5, -0.5, -0.7]]) add(g, cyl(0.2, 0.36, 2.6, 12), bark, x, 4.9, z - 0.6, { r: [-0.25, 0, r] });
       out.sway = cr; out.anim = live(g, t => { sw.rotation.x = Math.sin(t * 1.1) * 0.12; gl.material.opacity = 0.17 + 0.04 * Math.sin(t * 1.7); }); return true;
     }
     case 'kingcap': {
@@ -53,7 +53,7 @@ export function mountProp(o, g, out) {
     case 'prayerflags': {
       const n = 3; for (const s of [-1, 1]) add(g, cyl(0.045, 0.06, 2.5, 8), DARKW(), s * n * 0.72, 1.25, 0); const c = rope(g, [-n * 0.72, 2.45, 0], [n * 0.72, 2.45, 0], 0.5, 0.012, std('#e8e0d0')), cs = ['#3a7ad8', '#f4f4f0', '#d8483a', '#40a060', '#f2c230'], fl = []; for (let i = 0; i < 11; i++) { const p = c.getPointAt((i + 0.7) / 11.4), f = add(g, memo('pfl', () => new THREE.PlaneGeometry(0.3, 0.38).translate(0, -0.19, 0)), std(cs[(i + v) % 5], { r: 0.9, dbl: 1 }), p.x, p.y, p.z, { cast: false }); fl.push(f); } out.anim = live(g, t => fl.forEach((f, i) => { f.rotation.x = 0.2 + 0.35 * Math.sin(t * 2.4 + i * 0.7 + o.x); })); return true;
     }
-    case 'boulder': { const s = 1.15 + 0.3 * R(1), dk = o.d; add(g, rockGeo(v % 4), dk ? DSTONE() : STONE(), 0, 0.3, 0, { s: [s * 1.12, s * (0.85 + 0.4 * R(2)), s], r: [0, R(3) * 6, 0] }); add(g, rockGeo((v + 1) % 4), dk ? std('#54607a', { r: 1 }) : std('#55752f', { r: 1 }), 0.05, 0.55, -0.1, { s: [s * 0.8, s * 0.68, s * 0.72], r: [0, R(3) * 6, 0] }); add(g, rockGeo(v % 3), dk ? DSTONE() : STONE(), 0.95, 0.1, 0.6, { s: [0.34, 0.3, 0.32] }); return true; }
+    case 'boulder': { const s = 1.15 + 0.3 * R(1), dk = o.d; add(g, rockGeo(v % 4), dk ? DSTONE() : mossyM(), 0, 0.3, 0, { s: [s * 1.12, s * (0.85 + 0.4 * R(2)), s], r: [0, R(3) * 6, 0] }); if (dk) add(g, rockGeo((v + 1) % 4), std('#54607a', { r: 1 }), 0.05, 0.55, -0.1, { s: [s * 0.8, s * 0.68, s * 0.72], r: [0, R(3) * 6, 0] }); add(g, rockGeo(v % 3), dk ? DSTONE() : mossyM(), 0.95, 0.1, 0.6, { s: [0.34, 0.3, 0.32] }); return true; }
     case 'yogamat': { add(g, box(0.72, 0.03, 1.5, 0.01), std(['#8a4ac8', '#2aa8b0', '#e070a0'][v % 3], { r: 0.95 }), 0, 0.02, 0, { cast: false }); return true; }
     // ------------------------------------------------ the Dwarf Island
     case 'dwarfhut': {

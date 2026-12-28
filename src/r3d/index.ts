@@ -13,6 +13,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { LW, LH, T, GFX } from '../core';
 import { LOOKS } from '../data';
 import { Morph, focus } from './wild';
+import { windTick } from './flora';
 import { makeChar, lookToCast, setLookRefs, CAST3D } from './chars';
 import { animate, newAnim } from './anim';
 import { YOGA_E, finger } from './emo';
@@ -109,7 +110,7 @@ export class R3D {
       const ao = new GTAOPass(s, this.cam, LW * 3, LH * 3); ao.output = GTAOPass.OUTPUT.Default; (ao as any).blendIntensity = 0.85;
       ao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
       // the occlusion pass must only see solid geometry: smoke puffs, sprites, glass and water would cast dark halos (black smoke)
-      ao.overrideVisibility = function () { const cache = this._visibilityCache; this.scene.traverse((o: any) => { cache.set(o, o.visible); const m = o.material; if (o.isPoints || o.isLine || o.isSprite || (m && (Array.isArray(m) ? m.some((q: any) => q.transparent) : m.transparent))) o.visible = false; }); };
+      ao.overrideVisibility = function () { const cache = this._visibilityCache; this.scene.traverse((o: any) => { cache.set(o, o.visible); const m = o.material; if (o.isPoints || o.isLine || o.isSprite || (m && (Array.isArray(m) ? m.some((q: any) => q.transparent) : m.transparent || m.userData.noAO))) o.visible = false; }); };
       this.comp.addPass(ao); this.ao = ao;
       this.comp.addPass(this.grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, lift: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
         fragmentShader: `uniform sampler2D tDiffuse; uniform float lift; varying vec2 vUv; void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -484,6 +485,7 @@ export class R3D {
     for (const l of w3.loot) { const now = game.lootNow ? game.lootNow(l.def) : null; l.setItem(now ? now.item : null); }
     // --- animated props (lava lamp, haze) and smoke ---
     { const tt = now / 1000; focus.x = this.target.x; focus.z = this.target.z; (focus as any).px = game.player.px * S_P; (focus as any).pz = game.player.py * S_P; for (const f of w3.anims) f(tt); this.morphK = this.morph.update(this.scene, world, w3, (window as any).__morph, dt, tt); }
+    windTick(now / 1000, (focus as any).px + 8 * S_P, (focus as any).pz + 9 * S_P);
     this.smokeFx(game, dt); this.stepPuffs(dt); this.fx?.step(game.pause ? 0 : dt);
     // --- wind in the trees ---
     // --- under a tree: its crown turns glassy so you can see where you're going ---
