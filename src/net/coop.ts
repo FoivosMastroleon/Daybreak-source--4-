@@ -27,7 +27,7 @@ import { Fights } from './fight';
 import { newVehicle, idsAbove, nextId } from '../vehicles';
 import { whoIs } from '../schedule';
 import { hitPerson, after, whenFree } from '../punch';
-import { busted, dragged, hitCar, runOver } from '../law';
+import { busted, dragged, hitCar, runOver, PEDS } from '../law';
 import { crash } from '../react';
 import { glowCode, readGlow } from '../enchant';
 import { apply, copy, Op, Campaign, saveView } from './campaign';
@@ -471,7 +471,8 @@ export class Coop {
         o.map = d.m; o.busy = d.b || ''; o.job = !!d.w; if (o.job && this.host && this.off.has(from)) { this.off.delete(from); this.s.send(from, { k: 'nojob' }); } o.clock.see(d.t); o.tr.push(d.t, d.x, d.y); const b = o.b; b.dir = DIRS[d.d] || 'down'; b.z = b.zFrom = d.z || 0; if (d.a !== undefined) { b.faceA = d.a; b.faceDir = b.dir; } else b.faceA = undefined; b.gait = d.v === 2 ? 'run' : ''; b.steps = d.v || 0; if (d.j) { b.jumpT = d.j[0]; b.jumpDur = d.j[1]; b.jumpH = d.j[2]; } if (d.r) { b.rollT = d.r[0]; b.rollDur = d.r[1]; } b.downT = d.dn || 0; if (d.u) { b.punchT = d.u[0]; b.punchD = d.u[1]; b.punchC = d.u[2]; }
         b.emote = d.e ? (b.emote?.id === d.e[0] ? b.emote : { id: d.e[0], t: d.e[1], dur: d.e[2] }) : null; b.sitK = d.s ? d.s[0] : 0; b.sitPose = d.s ? d.s[1] : 0; b.sitUp = d.s ? !!d.s[2] : false; b.climbing = !!d.c; b.crumple = d.o || 0; o.hid = !!d.h; if (b.lk !== d.l) { b.lk = d.l; const q = String(d.l).split('|'); b.glow = readGlow(q[8]); b.look = g.dress({ outfit: q[1], acc: q[2], shoes: q[3], eyes: q[5] || '', face: q[6] || '', skin: q[7] || '' }, +q[0] || 0, q[4]); } return; }
       case 'w': if (h && this.pics && this.entered && !g.cine) this.see(d); return;
-      case 'who': if (h && this.pics && d.m === this.mapId()) for (const [id, lk, name, ped, bad, tr] of d.l) { const w = g.world; let e = w.ents.find(q => q.id === id) as any; const look = typeof lk === 'string' ? LOOKS[lk] : lk; if (!look) continue; const def = this.defs.get(id) || whoIs(g, id) || { id, x: 0, y: 0, dir: 'down', look: typeof lk === 'string' ? lk : 'guy', name, ped, roam: ped !== undefined && ped !== null, ...(ped !== undefined && ped !== null ? { script: 'walker', wander: 0 } : {}), ...(tr ? { trainer: tr } : {}) }; if (ped === null) def.ped = undefined; if (!e) { e = makeEnt(id, 0, 0, 'down', look, def); e.pic = true; e.hidden = true; w.ents.push(e); } else e.look = look; e.foe = !!bad; } return;
+      case 'who': if (h && this.pics && d.m === this.mapId()) for (const [id, lk, name, ped, bad, tr] of d.l) { const w = g.world; let e = w.ents.find(q => q.id === id) as any; const look = typeof lk === 'string' ? LOOKS[lk] : lk; if (!look) continue; const pd = ped !== undefined && ped !== null;   // a passer-by is whoever the host says he is: my own game has other people under the same names
+        const def = (pd ? undefined : this.defs.get(id) || whoIs(g, id)) || { id, x: 0, y: 0, dir: 'down', look: typeof lk === 'string' ? lk : (pd && PEDS[ped]?.look) || 'guy', name, ped, roam: pd, ...(pd ? { script: 'walker', wander: 0 } : {}), ...(tr ? { trainer: tr } : {}) }; if (ped === null) def.ped = undefined; if (!e) { e = makeEnt(id, 0, 0, 'down', look, def); e.pic = true; e.hidden = true; w.ents.push(e); } else { e.look = look; if (pd && e.def?.ped !== ped) e.def = def; } e.foe = !!bad; } return;
       case 'who?': if (this.host) { this.told.clear(); this.fullT = 0; } return;
       case 'mine': { if (!this.host || !Array.isArray(d.ops) || this.undone.has(from)) return;   // (his scene was called off: he starts again from the save)
  const ops = (d.ops as Op[]).filter(o => Array.isArray(o?.[0]) && ((o[0][0] === 'players' && o[0][1] === from) || (o[0][0] === 'shared' && o[0][1] === 'flags' && o[0].length === 3)));
@@ -554,7 +555,7 @@ export class Coop {
     hi.vec(c => { c.fillStyle = 'rgba(8,10,12,0.82)'; c.fillRect(0, 0, W, H); }); const miss = this.s.missing().map(f => f.name), one = this.s.online().length < 2, t = one ? `Waiting for ${miss.length > 1 ? miss.slice(0, -1).join(', ') + ' or ' + miss[miss.length - 1] : miss[0]}` : 'Choosing a host';
     hi.text(W / 2, H / 2 - 22, t, UI_C.text, 'b', 'center', undefined, W - 20, 900); const p = one ? 'The world stands still until two of you are here. Everything is saved.' : 'One moment.'; wrapW(p, 150, 'd', 500).forEach((q, i) => hi.text(W / 2, H / 2 - 4 + i * 7.4, q, UI_C.dim, 'd', 'center', undefined, undefined, 500));
     const bad = [...this.s.refused].filter(([id]) => this.s.camp.founders.some(f => f.id === id)).map(([id, why]) => why === 'other-version' ? `${this.nameOf(id)} has a different version of the game. You both need the newest one.` : why === 'other-campaign' ? `${this.nameOf(id)} opened a different campaign.` : ''); bad.filter(Boolean).forEach((q, i) => hi.text(W / 2, H / 2 + 14 + i * 7, q, UI_C.red, 's', 'center', undefined, W - 20, 600));
-    if (one) hi.text(W / 2, H / 2 + 30, 'Looking for them. Press Enter or Start for other ways to connect', UI_C.accent, 's', 'center', undefined, undefined, 800);
+    if (one) hi.text(W / 2, H / 2 + 30, 'Looking for them. Press {menu} for other ways to connect', UI_C.accent, 's', 'center', undefined, undefined, 800);
   }
   /** Enter or Start on the waiting screen */
   wantsInvite() { return this.entered && this.stopped && this.s.online().length < 2 && (input.hit('start') || input.hit('a')); }

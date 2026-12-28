@@ -130,7 +130,7 @@ export function walk(g: Game, dt: number): void {
   const kx = vx, ky = vy; vx *= 0.2; vy *= 0.2; push += dt;
   // off the edge of a bench, a bush or a car: down to the ground, or over to whatever stands next to it. He keeps his speed
   if (z > 0 && !roof) { const c = Math.cos(ang), s = Math.sin(ang); const q = off(g, ang, 3, 22, run ? 7 : 2); if (q) { vx = kx; vy = ky; glide(g, p.px + c * q.d, p.py + s * q.d, q.z, Math.max(0.16, Math.min(0.3, q.d / Math.max(40, sp))), 0.16 + 0.1 * Math.abs(q.z - z), () => { sfx.play('land', 0.6); g.onStep(); }); } return; }
-  if (roof) { if (push > 0.25 && !g.flag('roofEdgeHint')) { g.set('roofEdgeHint'); g.ui.toast('THE EDGE: JUMP (F). THE RING SHOWS WHERE YOU\'LL LAND'); } return; }
+  if (roof) { if (push > 0.25 && !g.flag('roofEdgeHint')) { g.set('roofEdgeHint'); g.ui.toast('THE EDGE: JUMP ({jump}). THE RING SHOWS WHERE YOU\'LL LAND'); } return; }
   // somebody in the way: they step aside; if they can't, you squeeze past each other
   if (push > 0.1 && inside(g, p.px + 8 + Math.cos(ang) * 3, p.py + 8.5 + Math.sin(ang) * 3) & PEOPLE) {
     const e = w.ents.find(e => !e.hidden && (e.px - p.px - Math.cos(ang) * 6) ** 2 + (e.py - p.py - Math.sin(ang) * 6) ** 2 < 90) as any;

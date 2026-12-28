@@ -134,7 +134,7 @@ Object.assign(SCRIPTS, {
     await g.say(pick([
       'STEEEEEEEL! ...Sorry. It just comes out. Like love.',
       'I freestyled to a vending machine this morning. It gave me two colas. RESPECT.',
-      'Syrup said he\'s coming in seven minutes. That was Tuesday.',
+      'Syrup said he\'s coming in seven minutes. That was last week.',
       'The Pharaoh is upstairs making beats. Don\'t knock. Never knock. Just feel.',
       'Big House forty-three. Forty-two was taken. Forty-four was too much.',
     ]), DRLOVE);

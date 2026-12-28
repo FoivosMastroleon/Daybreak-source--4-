@@ -78,9 +78,9 @@ export const input2 = new Input();  // player 2: the controller that pressed SEL
 export function bindKeyboard() {
   window.addEventListener('keydown', e => {
     if (pads.setup) { e.preventDefault(); if (e.repeat) return; if (pads.setup.over) pads.setup = null; else if (e.code === 'Escape') pads.setup.stop(); else if (e.code === 'Space') pads.setup.skip(); return; } pads.kbAt = performance.now() / 1000;
-    if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) padButton('SELECT', true, 'kb'); return; }   // tap: map, hold: emotes, the same as SELECT on a controller
+    if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { padButton('SELECT', true, 'kb'); pads.last = false; } return; }   // tap: map, hold: emotes, the same as SELECT on a controller
     const k = e.code === 'Escape' && ['foot', 'drive'].includes(pads.ctx()) ? 'start' : KEYMAP[e.code];   // Esc: the menu on the street, back everywhere else
-    if (k) { e.preventDefault(); if (!e.repeat) input.down(k); }
+    if (k) { e.preventDefault(); if (!e.repeat) { input.down(k); pads.last = false; } }
   });
   window.addEventListener('keyup', e => {
     if (e.code === 'Tab') { e.preventDefault(); padButton('SELECT', false, 'kb'); return; }
@@ -106,9 +106,10 @@ const PAD: Record<PadCtx, Record<string, string>> = {
   ui: { A: 'a', B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'left', RB: 'right' },
 };
 const held = new Map<string, Map<string, string>>();   // what each button meant when it went down, so letting go always releases the same thing
-export const pads = { p2: null as number | null, p1: null as number | null, tabs: false, wheel: () => false, events: [] as string[], ctx: (() => 'ui') as () => PadCtx, used: false, setup: null as PadSetup | null, kbAt: -999, blocked: false };
+export const pads = { p2: null as number | null, p1: null as number | null, tabs: false, wheel: () => false, events: [] as string[], ctx: (() => 'ui') as () => PadCtx, last: true, names: 'auto' as 'auto' | 'xbox' | 'keyboard', get used() { return this.names === 'auto' ? this.last : this.names === 'xbox'; }, setup: null as PadSetup | null, kbAt: -999, blocked: false };
 /** a button of the Xbox layout goes down or up (controllers and the buttons on a phone's screen) */
 export function padButton(k: string, on: boolean, src: string, target: Input = input) {
+  if (on && src === 'touch') pads.last = true;
   if (k === 'SELECT' && !on && sel.has(src)) { const q = sel.get(src)!; sel.delete(src); if (q.fired) q.target.up('emote', src); else { q.target.down('map', src); q.target.up('map', src); } return; }
   if (k === 'SELECT' && on) { const c = pads.ctx(); if (c === 'foot' || c === 'drive') { if (!sel.has(src)) sel.set(src, { t: 0, fired: false, target }); return; } }
   let m = held.get(src); if (!m) held.set(src, m = new Map());
@@ -139,7 +140,7 @@ export function pollPads(dt = 1 / 60) {
   for (const pad of list) {
     const now = readPad(pad); let ax = pad.axes[0] || 0, ay = pad.axes[1] || 0; const mag = Math.hypot(ax, ay), on = mag > 0.35;
     if (on) { if (Math.abs(ax) < Math.abs(ay) * 0.3) ax = 0; if (Math.abs(ay) < Math.abs(ax) * 0.3) ay = 0; if (Math.abs(ax) > mag * 0.38) now.add(ax < 0 ? 'left' : 'right'); if (Math.abs(ay) > mag * 0.38) now.add(ay < 0 ? 'up' : 'down'); }
-    let prev = padPrev.get(pad.index) || new Set<string>(); const src = 'pad' + pad.index, fresh = [...now].some(k => !prev.has(k)); if (fresh) { pads.used = true; if (!twin.has(pad.index)) twins(list, pad.index, time); }
+    let prev = padPrev.get(pad.index) || new Set<string>(); const src = 'pad' + pad.index, fresh = [...now].some(k => !prev.has(k)); if (fresh) { pads.last = true; if (!twin.has(pad.index)) twins(list, pad.index, time); }
     if (twin.has(pad.index)) { padPrev.set(pad.index, now); continue; }
     if (fresh && pads.p1 === null && pads.p2 !== pad.index) pads.p1 = pad.index;
     // a second player: both sticks held in for a moment, or START on a second controller
@@ -163,3 +164,4 @@ export function pollPads(dt = 1 / 60) {
     padPrev.set(pad.index, now);
   }
 }
+try { const n = localStorage.getItem('daybreak-names'); if (n === 'xbox' || n === 'keyboard') pads.names = n; } catch { /* private window */ }

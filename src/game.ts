@@ -1093,7 +1093,7 @@ export class Game {
   frame(now: number) {
     const dt = Math.min(0.05, (now - (this.lastTime || now)) / 1000);
     this.lastTime = now;
-    pollPads(dt); if (pads.used && !this.padSeen) { this.padSeen = true; document.body.classList.add('pad'); }
+    pollPads(dt);
     while (pads.events.length) {
       const ev = pads.events.shift();
       if (this.scene === 'title') continue;
@@ -1114,7 +1114,7 @@ export class Game {
     if (this.scene === 'brawl') return 'fight';
     return 'game';
   }
-  update(dt: number) { this.asMe(() => { const c = this.coop; if (c && !c.frame(dt)) { this.clock += dt; this.ui.t += dt; music.update(dt, 'menu'); if (c.wantsInvite()) this.openLobby('invite'); return; } if (c) this.world.mates = c.host ? c.bodies() : []; this.updateMe(dt); }); }
+  update(dt: number) { this.asMe(() => { const c = this.coop; if (c && !c.frame(dt)) { this.clock += dt; this.ui.t += dt; music.update(dt, 'menu'); if (c.wantsInvite()) this.openLobby('invite'); return; } if (c) this.world.mates = c.host ? c.bodies() : []; this.updateMe(dt); HOOKS.tips?.(this, dt); }); }
   /** opens the co-op window (net/lobby.ts sets this) */
   openLobby: (page: string) => void = () => {};
   async filmFor(n: number) { if (n >= 0) return HOOKS.film(this, n); await playIntro(this); if (this.coop) await this.coop.home(); }
@@ -1330,12 +1330,12 @@ export class Game {
     if (!this.flag('driveTut') || !this.flag('driveTut2')) await this.driveTutorial();
   }
   async driveTutorial() {
-    if (this.flag('driveTut') && !this.flag('driveTut2')) { this.set('driveTut2'); await this.say('(NEW: driving got smoother, and you can now point where you want to go: the car steers there. Hold B to brake or, pointing behind you, reverse. Classic steering is in the menu, under Settings. And walk up to a car in traffic and press Y to take it.)'); return; }
+    if (this.flag('driveTut') && !this.flag('driveTut2')) { this.set('driveTut2'); await this.say('(Driving is new: point where you want to go and the car steers there. Hold {brake} to brake, and point behind you while braking to reverse. The old steering is in the menu, under Settings.)'); return; }
     this.set('driveTut'); this.set('driveTut2');
     await this.say(this.driveMode === 'easy'
-      ? '(DRIVING: point the arrows or stick where you want to go and the car steers there. Hold B to brake, and keep holding it while pointing behind you to reverse. Y gets out when you\'re slow. Street exits work on wheels, doors don\'t.)'
-      : '(DRIVING, CLASSIC: UP = gas, DOWN = brake and reverse, LEFT/RIGHT = steer, hold B = handbrake, Y = get out when slow. Street exits work on wheels, doors don\'t.)');
-    await this.say('(Prefer the other style? Open the menu, then Settings, then Steering. Tip: walk up to a car in traffic and press Y to take it, GTA style.)');
+      ? '(DRIVING: point {move} where you want to go and the car steers there. Hold {brake} to brake, and point behind you while braking to reverse. {use} gets you out when you\'re slow. {horn} is the horn.)'
+      : '(DRIVING, CLASSIC: up is gas, down is brake and reverse, left and right steer. Hold {brake} for the handbrake. {use} gets you out when you\'re slow. {horn} is the horn.)');
+    await this.say('(You can drive from one area to the next, the same roads you walk. There\'s another way to steer in the menu, under Settings.)');
   }
   enterVehicle(v: Vehicle) {
     if (this.coop) this.coop.took(v); sfx.play('door');
@@ -1590,7 +1590,7 @@ export class Game {
     if (!this.world.vehicles.includes(v)) this.world.vehicles.push(v); this.drive = v; const p = this.player; p.hidden = true; p.px = v.x - 8; p.py = v.y - 8; p.x = Math.floor(v.x / T); p.y = Math.floor(v.y / T); this.coop?.took(v);
   }
   /** next to a friend in his car */
-  ride(id: string) { this.riding = id; this.rideT = 0; this.player.hidden = true; this.player.moving = false; sfx.play('open'); this.ui.toast('Y: GET OUT WHEN HE STOPS'); }
+  ride(id: string) { this.riding = id; this.rideT = 0; this.player.hidden = true; this.player.moving = false; sfx.play('open'); this.ui.toast('{use}: GET OUT WHEN HE STOPS'); }
   private updateRide(dt: number) {
     const v = this.coop?.carOf(this.riding!), p = this.player; p.hidden = true; if (v) { this.rideT = 0; p.px = v.x - 8; p.py = v.y - 8; p.x = Math.max(0, Math.min(this.world.w - 1, Math.floor(v.x / T))); p.y = Math.max(0, Math.min(this.world.h - 1, Math.floor(v.y / T))); p.dir = dir4(v.ang); p.moving = false; } else if (!this.coop || this.coop.gone(this.riding!) || (this.rideT += dt) > (this.coop.others.get(this.riding!)?.here && this.coop.others.get(this.riding!)!.busy !== 'drive' ? 2.5 : 15)) {   // (his PC may still be loading the street)
       this.getOut(null); return; }
@@ -1819,7 +1819,7 @@ export class Game {
     // a chair: pick it up, or put down the one you carry
     if (!up && !this.drive) {
       const cr = (p as any).heldChair as Loose | undefined; if (cr) return { x: cx + c * 10, y: cy + s * 10, h: 20, verb: 'Put down', run: () => { putDown(this.world, cr, cx + c * 9, cy + s * 9, Math.atan2(-c, -s) + Math.PI, false); (p as any).heldChair = null; sfx.play('bump'); } };
-      const ch = nearChair(this.world, cx + c * 7, cy + s * 7, 12); if (ch) return { x: ch.x, y: ch.y, h: 14, verb: 'Pick up', run: () => { ch.held = p; ch.tip = 0; (p as any).heldChair = ch; sfx.play('select'); if (!this.flag('chairTip')) { this.set('chairTip'); this.ui.toast(pads.used ? 'X: SWING IT  ·  Y: PUT IT DOWN' : 'C: SWING IT  ·  Y: PUT IT DOWN'); } } };
+      const ch = nearChair(this.world, cx + c * 7, cy + s * 7, 12); if (ch) return { x: ch.x, y: ch.y, h: 14, verb: 'Pick up', run: () => { ch.held = p; ch.tip = 0; (p as any).heldChair = ch; sfx.play('select'); if (!this.flag('chairTip')) { this.set('chairTip'); this.ui.toast('{hit}: SWING IT  ·  {use}: PUT IT DOWN'); } } };
     }
     const seen = new Set<string>(), tiles: [number, number][] = [[p.x + DX[p.dir], p.y + DY[p.dir]]]; for (const [d, q] of [[11, 0], [17, 0], [12, 6], [12, -6]]) tiles.push([Math.floor((cx + c * d - s * q) / T), Math.floor((cy + s * d + c * q) / T)]);
     if ((this.world.def as any).dream || (this.world.def as any).wild) tiles.push([p.x, p.y]);   // crystals: standing right on one counts
@@ -1871,10 +1871,7 @@ export class Game {
   // ---------------- rendering ----------------
   resize() {
     const dpr = window.devicePixelRatio || 1;
-    const touch = document.getElementById('touch'), help = document.getElementById('help');
-    const below = touch && touch.offsetHeight ? touch.offsetHeight : (help ? help.offsetHeight + 10 : 28);
-    const full = isFull(); if (document.body.classList.contains('full') !== full) document.body.classList.toggle('full', full);
-    const availW = window.innerWidth - (full ? 0 : 8), availH = window.innerHeight - (full ? (touch?.offsetHeight || 0) : below + 12);
+    const touch = document.getElementById('touch'), availW = window.innerWidth, availH = window.innerHeight - (touch?.offsetHeight || 0);   // the whole page is the game, only a phone has its buttons underneath
     { const w = Math.round(Math.max(NARROW, Math.min(420, LH * availW / Math.max(1, availH))) / 2) * 2; if (w !== LW) { setWide(w); for (const k of [this.low, this.ovl]) { k.c.width = w * D; k.g.setTransform(D, 0, 0, D, 0, 0); k.g.imageSmoothingEnabled = true; } } }   // the picture is as wide as the screen
     const css = Math.max(1, Math.min(availW / LW, availH / LH));
     const s = Math.max(2, Math.round(css * dpr));
@@ -1987,7 +1984,7 @@ export class Game {
     if (this.hiding && !this.busy) {
       const hy = LH - 26; panel(this.hiUI, LW / 2 - 70, hy, 140, 18, { r: 9 });
       this.hiUI.text(LW / 2, hy + 3.2, 'HIDING IN THE DUMPSTER', UI_C.text, 's', 'center', undefined, undefined, 800);
-      this.hiUI.text(LW / 2, hy + 10.5, 'Stars fade faster in here.  Z: climb out', UI_C.dim, 'xs', 'center', undefined, undefined, 600);
+      this.hiUI.text(LW / 2, hy + 10.5, 'Stars fade faster in here.  {use}: climb out', UI_C.dim, 'xs', 'center', undefined, undefined, 600);
     }
     // upscale + crisp text passes
     const d = this.dg; d.imageSmoothingEnabled = this.s % D !== 0; (d as any).imageSmoothingQuality = 'high';
@@ -2070,7 +2067,7 @@ export class Game {
     hi.text(14, 42, 'Daybreak', UI_C.text, 'h', 'left', 'rgba(0,0,0,0.45)', undefined, 900);
     hi.text(15, 91, 'Port Mercy, USA', UI_C.accent, 'n', 'left', undefined, undefined, 800);
     hi.text(15, 99.5, 'From the hood, to the hood', UI_C.dim, 's', 'left', undefined, undefined, 500);
-    hi.text(14, LH - 12, `${pads.used ? 'A: choose' : 'Z or Space: choose'}${music.loaded ? '' : '    \u266B Add your own soundtrack: ' + (desk || isFull() ? 'press M' : 'the Music button below, or M')}`, UI_C.dim, 'xs', 'left', undefined, LW - 28, 600);
+    hi.text(14, LH - 12, `{ok}: choose${music.loaded ? '' : '    \u266B Your own soundtrack: Menu > Settings > Your songs'}`, UI_C.dim, 'xs', 'left', undefined, LW - 28, 600);
   }
 }
 

@@ -76,4 +76,4 @@ def go(f):
             try: await f(b)
             finally: await b.close()
     asyncio.run(m()); print('FAILED: '+'; '.join(bad) if bad else 'ALL OK')
-SKIP="(async()=>{for(let i=0;i<400;i++){if(!game.busy&&!game.cine&&!game.ui.active&&game.fade===0)return i;if(game.cine)game.cine.skip=true;else if(game.ui.choice||game.ui.say){__input.down('a');await new Promise(r=>setTimeout(r,60));__input.up('a')}await new Promise(r=>setTimeout(r,60))}return -1})()"
+SKIP="(async()=>{if(!window.KEEP)game.set('tip_card');for(let i=0;i<400;i++){if(!game.busy&&!game.cine&&!game.ui.active&&game.fade===0)return i;if(game.cine)game.cine.skip=true;else if(game.card||game.ui.choice||game.ui.say){__input.down('a');await new Promise(r=>setTimeout(r,60));__input.up('a')}await new Promise(r=>setTimeout(r,60))}return -1})()"

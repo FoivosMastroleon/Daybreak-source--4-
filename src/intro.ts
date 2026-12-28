@@ -177,39 +177,39 @@ export function cineUI(hi: Hi, c: Cine) {
     hi.text(LW / 2, ty, c.title, `rgba(255,255,255,${a})`, 'b', 'center', 'rgba(0,0,0,0.85)', LW - 20, 900);
     if (c.sub) hi.text(LW / 2, ty + 14, c.sub, `rgba(255,122,31,${a})`, 'xs', 'center', 'rgba(0,0,0,0.85)', LW - 20, 800);
   }
-  hi.text(LW - 8, 6.5, 'Z  next  ·  ENTER  skip', 'rgba(255,255,255,0.35)', 'xs', 'right', undefined, undefined, 600);
+  hi.text(LW - 8, 6.5, '{ok}  next  ·  {menu}  skip', 'rgba(255,255,255,0.35)', 'xs', 'right', undefined, undefined, 600);
 }
 
 // ---------------- chapter films: "previously..." and "next..." between chapters ----------------
 const RECAP: Record<number, Shot[]> = {
   1: [
     { map: 'xaravgi', from: [26, 14], to: [30, 14], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'gioni', x: 28, y: 15, dir: 'down' }, { look: 'chelo', x: 27, y: 16, dir: 'down' }],
-      caps: [['A laptop with a map of nowhere. A bag for Johnny, and a jar that glitters.', 0.4]] },
-    { map: 'panorama', from: [18, 21], to: [26, 20], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'ray', x: 23, y: 20, dir: 'down' }], caps: [['Ray used to want a boat.', 0.4]] },
+      caps: [['A stolen laptop with a map of nowhere. A bag for Johnny, with a jar of Glass in it.', 0.4]] },
+    { map: 'panorama', from: [18, 21], to: [26, 20], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'ray', x: 23, y: 20, dir: 'down' }], caps: [['Tank\'s cousin Ray used to want a boat. Now he doesn\'t want anything.', 0.4]] },
     { map: 'kormazSt', from: [5, 8], to: [15, 7], dur: 6.5, label: 'NEXT', title: 'CHAPTER 2', sub: 'THE KING IS BACK', titleAt: 2.4, caps: [['The king wants his square back. The Saints don\'t like sharing.', 0.3]] },
   ],
   2: [
-    { map: 'xaravgi', from: [12, 18], to: [20, 18], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'kiosk', x: 15, y: 17, dir: 'down' }], caps: [['Rent, a gun in a towel, and a secret ingredient. The inspector asked. Now he doesn\'t.', 0.4]] },
-    { map: 'xaravgi', from: [2, 29], to: [10, 29], dur: 6, label: 'PREVIOUSLY', sepia: true, caps: [['A shop with a forest in the closet. A jar on a roof that says NOT FOOD.', 0.4]] },
-    { map: 'panorama', from: [10, 20], to: [24, 18], dur: 6.5, label: 'NEXT', title: 'CHAPTER 3', sub: 'SKYLINE', titleAt: 2.4, caps: [['Nash\'s park. Nash\'s product. Nash\'s runner, skimming.', 0.3]] },
+    { map: 'xaravgi', from: [12, 18], to: [20, 18], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'kiosk', x: 15, y: 17, dir: 'down' }], caps: [['Johnny puts Glass in the sauce. The health inspector asked about it. Now he asks nothing.', 0.4]] },
+    { map: 'xaravgi', from: [2, 29], to: [10, 29], dur: 6, label: 'PREVIOUSLY', sepia: true, caps: [['It comes at night, out of the shop by the market. The one with a forest in the closet.', 0.4]] },
+    { map: 'panorama', from: [10, 20], to: [24, 18], dur: 6.5, label: 'NEXT', title: 'CHAPTER 3', sub: 'SKYLINE', titleAt: 2.4, caps: [['Nash sells it in Skyline Park. His runner steals from him, and knows too much.', 0.3]] },
   ],
   3: [
-    { map: 'petarSt', from: [4, 8], to: [14, 8], dur: 6, label: 'PREVIOUSLY', sepia: true, close: true, cast: [{ look: 'petar', x: 11, y: 7, dir: 'down' }], caps: [['A whole bag of Glass in the face. He stood up. Nobody stands up.', 0.4]] },
-    { map: 'panorama', from: [30, 22], to: [40, 22], dur: 6, label: 'PREVIOUSLY', sepia: true, flip: true, cast: [{ look: 'hatman', x: 35, y: 22, dir: 'down' }], caps: [['Every dream leaves something behind. Somebody is digging it up.', 0.4]] },
-    { map: 'xaravgi', from: [14, 34], to: [22, 33], dur: 6.5, label: 'NEXT', title: 'CHAPTER 4', sub: 'THE OTHER SIDE', titleAt: 2.4, cast: [{ look: 'bino', x: 18, y: 33, dir: 'down' }], caps: [['Beans needs a favor. Beans always needs a favor.', 0.3]] },
+    { map: 'petarSt', from: [4, 8], to: [14, 8], dur: 6, label: 'PREVIOUSLY', sepia: true, close: true, cast: [{ look: 'petar', x: 11, y: 7, dir: 'down' }], caps: [['A whole bag of Glass in the face, and Mars stood up. Nobody ever stands up.', 0.4]] },
+    { map: 'panorama', from: [30, 22], to: [40, 22], dur: 6, label: 'PREVIOUSLY', sepia: true, flip: true, cast: [{ look: 'hatman', x: 35, y: 22, dir: 'down' }], caps: [['Every dream leaves a crystal behind. Somebody digs them up and grinds them down.', 0.4]] },
+    { map: 'xaravgi', from: [14, 34], to: [22, 33], dur: 6.5, label: 'NEXT', title: 'CHAPTER 4', sub: 'THE OTHER SIDE', titleAt: 2.4, cast: [{ look: 'bino', x: 18, y: 33, dir: 'down' }], caps: [['Beans wants to rob Johnny. Beans has a plan. That\'s the bad news.', 0.3]] },
   ],
   4: [
-    { map: 'panorama', from: [26, 22], to: [36, 22], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'nek', x: 31, y: 22, dir: 'down' }], caps: [['A crate that hums. A brother who runs. A crystal that snores.', 0.4]] },
-    { map: 'forest', from: [17, 9], to: [25, 8], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [], caps: [['An old man, a pigeon, and a queen who wants her door back.', 0.4]] },
-    { map: 'xaravgi', from: [12, 22], to: [22, 22], dur: 6.5, label: 'NEXT', title: 'CHAPTER 5', sub: 'REDLINE', titleAt: 2.4, cast: [{ look: 'panaz', x: 16, y: 22, dir: 'down' }, { look: 'panaz', x: 18, y: 22, dir: 'down' }], caps: [['Red hoods on three corners of the square.', 0.3]] },
+    { map: 'panorama', from: [26, 22], to: [36, 22], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'nek', x: 31, y: 22, dir: 'down' }], caps: [['Beans ran off with the crate and left Zeke behind. One crystal fell out. It snores.', 0.4]] },
+    { map: 'forest', from: [17, 9], to: [25, 8], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [], caps: [['The Pigeon King saw Pinky digging. The queen on the Moon wants her door back.', 0.4]] },
+    { map: 'xaravgi', from: [12, 22], to: [22, 22], dur: 6.5, label: 'NEXT', title: 'CHAPTER 5', sub: 'REDLINE', titleAt: 2.4, cast: [{ look: 'panaz', x: 16, y: 22, dir: 'down' }, { look: 'panaz', x: 18, y: 22, dir: 'down' }], caps: [['Redline\'s people are waking up empty too. They blame the square.', 0.3]] },
   ],
   5: [
-    { map: 'xaravgi', from: [12, 24], to: [22, 24], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'karaflodemon', x: 17, y: 24, dir: 'down' }], caps: [['Inkwell came to burn the square down for his sister. "Find who digs it."', 0.4]] },
-    { map: 'xaravgi', from: [2, 29], to: [10, 29], dur: 6.5, label: 'NEXT', title: 'CHAPTER 6', sub: 'FOR RENT', titleAt: 2.4, caps: [['The shop that keeps closing has a landlord. Everybody has a landlord.', 0.3]] },
+    { map: 'xaravgi', from: [12, 24], to: [22, 24], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'karaflodemon', x: 17, y: 24, dir: 'down' }], caps: [['Inkwell came to burn the square down for his sister. Now he wants the man who digs.', 0.4]] },
+    { map: 'xaravgi', from: [2, 29], to: [10, 29], dur: 6.5, label: 'NEXT', title: 'CHAPTER 6', sub: 'FOR RENT', titleAt: 2.4, caps: [['The shop with the forest in it pays rent to somebody. Everybody has a landlord.', 0.3]] },
   ],
   6: [
-    { map: 'xaravgi', from: [2, 15], to: [10, 15], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'giorgio', x: 6, y: 15, dir: 'down' }], caps: [['Vincent Vale: internet cafe, eleven shops, and one door that isn\'t his.', 0.4]] },
-    { map: 'xaravgi', from: [26, 14], to: [30, 14], dur: 6.5, label: 'NEXT', title: 'CHAPTER 7', sub: 'LAST ORDER', titleAt: 2.4, cast: [{ look: 'gioni', x: 28, y: 15, dir: 'down' }], caps: [['Johnny is waiting. Tonight it ends.', 0.3]] },
+    { map: 'xaravgi', from: [2, 15], to: [10, 15], dur: 6, label: 'PREVIOUSLY', sepia: true, cast: [{ look: 'giorgio', x: 6, y: 15, dir: 'down' }], caps: [['The Landlord is Vincent. The shops only exist to hide a door that isn\'t his.', 0.4]] },
+    { map: 'xaravgi', from: [26, 14], to: [30, 14], dur: 6.5, label: 'NEXT', title: 'CHAPTER 7', sub: 'LAST ORDER', titleAt: 2.4, cast: [{ look: 'gioni', x: 28, y: 15, dir: 'down' }], caps: [['Johnny knows you took the drive. He\'s waiting at the Smokehouse.', 0.3]] },
   ],
   // one night on a roof, watching the Smokehouse
   60: [

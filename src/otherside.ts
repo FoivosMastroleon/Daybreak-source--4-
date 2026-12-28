@@ -30,8 +30,8 @@ ITEMS.madhoney = { name: 'Mad honey', price: 35, heal: undefined as any, trip: '
 ITEMS.rawcap = { name: 'Fresh red cap', price: 0, desc: 'Picked in the forest. Not ready: the beekeeper has to prepare it. He is very clear about this.', icon: 'shroom', color: '#d8261e', brawl: false } as any;
 ITEMS.rawcomb = { name: 'Dark honeycomb', price: 0, desc: 'Dripping and almost black. The beekeeper knows how much is too much.', icon: 'honey', color: '#8a4a08', brawl: false } as any;
 // only grows on the other side
-ITEMS.moonglass = { name: 'Moonglass', price: 14, desc: 'A crystal from the Moon. Dealers pay well, gear gets better with it, and smashed on the ground (I, in a fight) it breaks anybody\'s guard. Even a boss\'s.', icon: 'crystal', color: '#a8d8ff', brawl: false } as any;
-ITEMS.dreamglass = { name: 'Dreamglass', price: 12, desc: 'A crystal from the Dreamwood. It hums when you\'re tired. Sell it, build it into your gear, or smash it in a fight (I) to break everybody\'s guard.', icon: 'crystal', color: '#ff9ae8', brawl: false } as any;
+ITEMS.moonglass = { name: 'Moonglass', price: 14, desc: 'A crystal from the Moon. Dealers pay well, gear gets better with it, and smashed on the ground ({items}, in a fight) it breaks anybody\'s guard. Even a boss\'s.', icon: 'crystal', color: '#a8d8ff', brawl: false } as any;
+ITEMS.dreamglass = { name: 'Dreamglass', price: 12, desc: 'A crystal from the Dreamwood. It hums when you\'re tired. Sell it, build it into your gear, or smash it in a fight ({items}) to break everybody\'s guard.', icon: 'crystal', color: '#ff9ae8', brawl: false } as any;
 PEOPLE.push({ key: 'thymios', name: 'OLD HANK', look: 'thymios', role: 'Beekeeper of Pinewood Ridge. Ninety-one. Maybe.', color: '#c8902a', names: ['OLD HANK'], traits: [
   'Lives in the forest with forty hives and no telephone. The bees tell him who\'s coming.',
   'Has picked mushrooms for sixty years. Has one good eye and says the two facts are connected.',
@@ -144,8 +144,8 @@ export async function enter(g: Game, kind: Kind, mission = false) {
   g.loadMap(kind, START[kind].x, START[kind].y, 'up'); scatterWisps(g, need, mission && !dw ? 0 : 16); note(g); (g as any).warpK = 0; sfx.play('success');
   if (mission && !dw) g.objective(kind === 'dream' ? 'The Dreamwood: pick up your 3 lost thoughts (they glow).' : 'The Moon: catch 3 honey drops. Hold a direction and press jump: gravity is off duty.');
   await g.wait(0.4); await g.fadeTo(0); g.ui.location(g.world.def.name);
-  if (dw) { g.ui.toast(mission ? 'SOMEBODY IS SHOUTING ABOUT RENT' : '120 SECONDS. BREAK THE ORE (Z)'); return; }
-  g.ui.toast(mission ? (kind === 'dream' ? 'FIND YOUR 3 LOST THOUGHTS' : 'LOW GRAVITY: HOLD A DIRECTION AND JUMP (F)') : `90 SECONDS. BREAK THE CRYSTALS (Z)`);
+  if (dw) { g.ui.toast(mission ? 'SOMEBODY IS SHOUTING ABOUT RENT' : '120 SECONDS. BREAK THE ORE ({use})'); return; }
+  g.ui.toast(mission ? (kind === 'dream' ? 'FIND YOUR 3 LOST THOUGHTS' : 'LOW GRAVITY: HOLD A DIRECTION AND JUMP ({jump})') : `90 SECONDS. BREAK THE CRYSTALS ({use})`);
 }
 export async function leave(g: Game) {
   const t = tripOf(g); if (!t) return; (g as any).warpK = 1; sfx.play('whisper'); await g.wait(0.7); await g.fadeTo(1);
@@ -212,7 +212,7 @@ SCRIPTS.thymios = async g => {
   if (await g.ask('(A spoon. The honey is almost black. It moves very slightly on its own.)', ['EAT IT', 'GIVE ME A MINUTE'], THY, 1) !== 0) return;
   g.runLater(() => enter(g, 'moon', true));
 };
-SCRIPTS.hiker = async g => { await g.say(pick(['Hello! Is this Yosemite?', 'I followed the app. The app followed a raccoon. Now it is me, the app and the raccoon.', 'I have been here since Tuesday. The bees are very nice hosts.']), 'Lost hiker'); };
+SCRIPTS.hiker = async g => { await g.say(pick(['Hello! Is this Yosemite?', 'I followed the app. The app followed a raccoon. Now it is me, the app and the raccoon.', 'I have been here since Sunday. The bees are very nice hosts.']), 'Lost hiker'); };
 SCRIPTS.obj_amanita = async g => {
   const o = g.lastObj; if (o.gone) return;
   if (f(g, 'forestDone')) { g.set('pick_' + o.id, g.day); o.gone = true; const n = 1 + (Math.random() < 0.35 ? 1 : 0); g.save.bag.rawcap = (g.save.bag.rawcap || 0) + n; sfx.play('coin'); g.ui.toast(`+${n} FRESH RED CAP`); if (!f(g, 'gatherHint')) { g.set('gatherHint'); await g.say('(You wrap them in your sleeve. Raw, they\'re no use to anybody. The old man prepares them. They grow back overnight.)'); } return; }
@@ -248,7 +248,7 @@ SCRIPTS.obj_pigeonking = async g => {
   await g.say('Somebody\'s digging over here. Who?', ME);
   if (f(g, 'ch5Start')) { await g.say('It came already. You were there. RED HOODS, three flocks. You think it\'s over because you slept.', K); await g.say('It\'s not over?', ME); await g.say('It\'s a city. It\'s never over. It only changes jackets.', K); }
   else {
-  await g.say('LOOK. (Between the trees, something flashes. Pink. White hair, rave glasses, a pickaxe. Behind him eleven men with sacks. He hits a crystal as tall as a child, and somewhere very far away, somebody stops snoring.)', K);
+  await g.say('LOOK. (Between the trees, something flashes. Pink. White hair, rave glasses, a pickaxe. Behind him, ten men with sacks. He hits a crystal as tall as a child, and somewhere very far away, somebody stops snoring.)', K);
   { const w = g.world, p = g.player; for (const [dx, dy] of [[4, 0], [-4, 0], [4, 1], [-4, 1], [3, 2], [-3, 2], [5, 0], [-5, 0]]) if (!w.blocked(p.x + dx, p.y + dy, p)) { const e = makeEnt('digger', p.x + dx, p.y + dy, dx > 0 ? 'left' : 'right', LOOKS.morello); e.bubble = '!'; e.bubbleT = 1.4; w.ents.push(e); sfx.play('hit'); await g.wait(1.5); w.ents.splice(w.ents.indexOf(e), 1); sfx.play('whisper'); break; } }
   await g.say('PINKY?! From the internet cafe?', ME); await g.say('He comes when it is dark for you. He takes. He never says thank you.', K); await g.say('And you? Others have noticed. RED HOODS. Three flocks. They come for your square when you wake up. It\'s always when you wake up.', K);
   }

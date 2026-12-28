@@ -96,7 +96,7 @@ person({ id: 'amara', name: 'Amara', look: 'amara', role: 'Three-pointers and bi
   traits: ['Born and raised in Daybreak. Captain of the under-20s. Going pro, no question mark.', 'Bets five dollars a shot. Her mother thinks she collects coins.', 'Trains before breakfast. You were probably still awake.'],
   talk: async g => {
     const W = 'Amara', i = await g.ask(pick(['You and me. The bin is the basket. Five dollars. Scared?', 'Hoodie! You owe me a rematch and the hoodie owes me an apology.']), ['CLOSE SHOT ($5)', 'FROM THE BENCH ($5, PAYS 4x)', 'NO WAY'], W, 2);
-    if (i === 2 || i < 0) return g.say(pick(['That\'s what I thought.', 'Smart. I haven\'t missed since Tuesday.']), W); if (g.save.money < 5) return g.say('No coins, no court.', W);
+    if (i === 2 || i < 0) return g.say(pick(['That\'s what I thought.', 'Smart. I haven\'t missed since breakfast.']), W); if (g.save.money < 5) return g.say('No coins, no court.', W);
     sfx.play('jump'); await g.wait(0.7); const hit = Math.random() < (i === 0 ? 0.52 : 0.24) * (g.zoapT > 0 ? 1.4 : 1);
     if (hit) { sfx.play('success'); g.addMoney(i === 0 ? 5 : 15); await g.say(i === 0 ? '(It bounces twice on the rim of the bin, thinks about its life, and drops in.)' : '(From the bench. Over the slide. Over a pigeon. IN. The playground goes silent.)'); await g.say(i === 0 ? 'Lucky. LUCKY.' : '...Okay. OKAY. Who ARE you?', W); if (i === 1 && !today(g, 'amaraWin')) { g.set('amaraWin', g.day); respect(g, 2); } }
     else { sfx.play('bump'); g.addMoney(-5); await g.say('(It hits the lamp post, the bench and a passing uncle.)'); await g.say('Five dollars, please. The uncle is free.', W); }
@@ -163,7 +163,7 @@ person({ id: 'zoe', name: 'Zoey', look: 'zoe', role: 'Skater. The benches fear h
 person({ id: 'pantelis', name: 'Brad', look: 'pantelis', role: 'Gym. Protein. Gym.', color: GOLD, speed: 2.4,
   trainer: T('BRAD & BROS', [['thug', 12], ['hooligan', 12]], 'beatPantelis', 85, 'Bro. Bro. Are you using this sidewalk? I need it for lunges. No? You\'re using it? BRO.', 'My... pump... it\'s gone...', 'I\'m on a rest week, bro. Muscles grow when you rest. In a few days: different story.', 2),
   plan: [[0, null], [9, spot(A, 27, 17, 'lifting a bin', { act: 'box' })], [13, spot('market', 7, 6, 'comparing yogurts')], [16, spot('kormazSt', 22, 11, 'lifting a Saint\'s motorbike')], [19, spot(X, 27, 9, 'flexing at a shop window')], [23, null]],
-  traits: ['Skipped leg day once, in 2016. Still in counseling.', 'Eats eleven yogurts a day. High protein. Obviously.', 'Says "bro" as a verb.'], talk: async g => { await g.say('Bro, do you even lift?', 'Brad'); } });
+  traits: ['Skipped leg day once, in 2016. Still in counseling.', 'Eats fourteen yogurts a day. High protein. Obviously.', 'Says "bro" as a verb.'], talk: async g => { await g.say('Bro, do you even lift?', 'Brad'); } });
 // ------------------------------------------------------------------ the avenue, the park, the night
 person({ id: 'eleni', name: 'Ellen', look: 'eleni', role: 'Night-shift nurse.', color: BLUE, speed: 2.2,
   plan: [[0, spot(A, 48, 9, 'on a cigarette break from the night shift', { act: 'smoke' })], [6, spot(X, 26, 41, 'walking home')], [8, bench(X, 0, 'having a coffee before sleeping')], [10, null], [18, bench(P, 3, 'getting some air before work')], [21, spot(A, 48, 9, 'on her way to the hospital')]],

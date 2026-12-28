@@ -68,7 +68,7 @@ function react(g: Game, id: string, who: E | null) {
   if (id === 'clap' || id === 'cheer') { for (const e of ped.slice(0, 2)) { look(g, e); hold(g, e, 2.2, Math.random() < 0.6 ? 'clap' : undefined); } if (ped[0]) g.ui.bark(nm(ped[0]), pick(['Who are we clapping for?', 'YEAH! ...What happened?', 'Finally, somebody appreciates this street.'])); return; }
   if (id === 'twostep' || id === 'robot') {
     const c = near.find(isCop); let n = 0; for (const e of ped) if (n < 4 && hold(g, e, 6 + Math.random() * 2, n === 1 ? id : n > 1 && Math.random() < 0.5 ? 'clap' : undefined)) { look(g, e); n++; }
-    if (c) g.ui.bark(nm(c), 'Sir. Sir. This is a sidewalk, not a wedding.'); else if (ped[0]) g.ui.bark(nm(ped[0]), id === 'robot' ? pick(['He\'s broken. Somebody turn him off and on again.', 'Pay the man, he\'s silver on the inside.']) : pick(['Okay, he\'s actually good.', 'Go Mars! Go Mars!', 'My uncle danced like that. Once.']));
+    if (c) g.ui.bark(nm(c), 'Sir. Sir. This is a sidewalk, not a wedding.'); else if (ped[0]) g.ui.bark(nm(ped[0]), id === 'robot' ? pick(['He\'s broken. Somebody turn him off and on again.', 'Somebody put a coin in him, see if he stops.']) : pick(['Okay, he\'s actually good.', 'Go Mars! Go Mars!', 'My uncle danced like that. Once.']));
     if (n >= 2 && g.flag('danceDay') !== g.day) { g.set('danceDay', g.day); g.addMoney(n); g.ui.toast(`SOMEBODY THREW YOU $${n}`); g.save.respect = (g.save.respect || 0) + 1; }
     return;
   }
@@ -93,7 +93,6 @@ export function update(g: Game, dt: number): boolean {
   const p = g.player as any, was = p.emote;
   if (W.on) { wheel(g, dt); return true; }
   if (input.hit('emote')) { open(g); return true; }
-  if (!g.flag('emoteTip') && (freeT += dt) > 6 && !g.ui.toasts.length) { g.set('emoteTip'); g.ui.toast(pads.used ? 'HOLD SELECT: EMOTES' : 'HOLD TAB: EMOTES'); g.ui.toast(pads.used ? 'CLICK THE RIGHT STICK: OBJECTIVE' : 'O: SHOW THE OBJECTIVE'); }
   if (was) {
     was.t += dt; if (!was.seen && was.t >= was.at) { was.seen = true; if (!g.coop?.pics) react(g, was.id, was.who && !was.who.hidden ? was.who : null); }
     const v = input.vec(); if ((v.x || v.y || ['jump', 'x', 'a', 'b', 'run', 'form'].some(k => input.hit(k))) && was.t > 0.12 || (was.end && was.t >= was.end)) { p.emote = null; if (input.hit('b') || input.hit('run')) input.pressed.delete('b'); }

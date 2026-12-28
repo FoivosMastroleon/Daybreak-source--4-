@@ -3,7 +3,7 @@ import asyncio, os, shutil, subprocess, json
 from app1 import P
 from net_h import ok, bad
 from playwright.async_api import async_playwright
-S="[window.FF,innerWidth,innerHeight,document.getElementById('screen').getBoundingClientRect().width|0,document.getElementById('help').offsetHeight].join()"
+S="[window.FF,innerWidth,innerHeight,document.getElementById('screen').getBoundingClientRect().width|0,0].join()"
 async def main():
     shutil.rmtree('/tmp/dh_f',ignore_errors=True); wm=subprocess.Popen(['openbox'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); A=P('Ful',9305,'/tmp/dh_f')
     async with async_playwright() as pw:

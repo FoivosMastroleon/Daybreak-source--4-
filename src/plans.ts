@@ -52,7 +52,7 @@ w('clubBiker', [[0, 'B'], [4, null], [13, 'B']], { why: 'keeping non-members out
 w('bartender', [[0, 'B'], [5, null], [12, 'B']], { why: 'behind the bar' });
 w('kyria', [[0, null], [7, 'B'], [12, null], [17, bench('petarSt', 0, 'inspecting everybody who walks past')], [21, null]], { speed: 1.4, why: 'sweeping the sidewalk again' });
 w('petarMom', [[0, 'B'], [10, spot('market', 5, 8, 'arguing about the price of cheese')], [12, 'B']], { why: 'cooking', off: ['Nine dollars for cheese! NINE! I\'m calling the police. I\'m calling the CHEESE police!', 'You\'re too thin. Come home, eat. Bring the thin one too.'] });
-w('stavros', [[0, null], [8, 'B'], [20, spot(A, 14, 8, 'having a moonshine after work')], [23, null]], { why: 'under a car at Duke Auto', off: ['The garage is closed. My eyes are closed. Whatever you have, bring it tomorrow. After eight.', 'One moonshine for the back, one for the knees, and one because it\'s Tuesday.'] });
+w('stavros', [[0, null], [8, 'B'], [20, spot(A, 14, 8, 'having a moonshine after work')], [23, null]], { why: 'under a car at Duke Auto', off: ['The garage is closed. My eyes are closed. Whatever you have, bring it tomorrow. After eight.', 'One moonshine for the back, one for the knees, and one because the first two were lonely.'] });
 w('mechanic', [[0, null], [8, 'B'], [19, null]], { why: 'hitting something with a hammer' });
 w('lefteris', [[0, 'B'], [4, null], [12, spot(A, 30, 21, 'telling Duke how to tune an engine')], [16, 'B']], { why: 'looking for somebody to race', off: ['He says the carburetor is fine. The carburetor is NOT fine. I can hear it crying.'] });
 w('kostas', [[0, null], [9, 'B'], [22, null]], { why: 'at his corner' });

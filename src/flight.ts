@@ -58,7 +58,7 @@ function touchDown(g: Game) {
   p.z = p.zFrom = F.land; p.flying = false;
   F.st = 'off'; F.h = 0; (g as any).flyH = 0; (g as any).flyK = 0; (g as any).flyPose = 0;
   sfx.play('land'); (g as any).shakeT = 0.25;
-  if ((g as any).form?.id !== 'hawk') g.ui.toast(F.land > 2.5 ? (highCount(g) >= 3 ? 'ROOFTOP. F: TAKE OFF AGAIN' : 'ROOFTOP. JUMP (F) OFF THE EDGE TO GET DOWN') : highCount(g) >= 3 ? 'TOUCHDOWN. F: TAKE OFF AGAIN' : 'TOUCHDOWN. YOUR LEGS FORGOT HOW TO WALK.');
+  if ((g as any).form?.id !== 'hawk') g.ui.toast(F.land > 2.5 ? (highCount(g) >= 3 ? 'ROOFTOP. {jump}: TAKE OFF AGAIN' : 'ROOFTOP. JUMP ({jump}) OFF THE EDGE TO GET DOWN') : highCount(g) >= 3 ? 'TOUCHDOWN. {jump}: TAKE OFF AGAIN' : 'TOUCHDOWN. YOUR LEGS FORGOT HOW TO WALK.');
   if (F.land <= 2.5) (g as any).placeFollower?.();
 }
 
@@ -79,7 +79,7 @@ function flight(g: Game, dt: number): boolean {
   }
   F.t += dt;
   // height: up to above the rooftops, a slow bob up there, down onto the landing spot
-  if (F.st === 'up') { const u = Math.min(1, F.t / (hawk ? 1.5 : 2.6)); F.h = F.base + (F.top - F.base) * ease(u); if (u >= 1) { F.st = 'fly'; if (!F.hint) { F.hint = 1; g.ui.toast('ARROWS: FLY  ·  RUN: FASTER  ·  Z: LAND (ROOFS TOO)'); } } }
+  if (F.st === 'up') { const u = Math.min(1, F.t / (hawk ? 1.5 : 2.6)); F.h = F.base + (F.top - F.base) * ease(u); if (u >= 1) { F.st = 'fly'; if (!F.hint) { F.hint = 1; g.ui.toast('{run}: FASTER  ·  {use}: LAND (ROOFS TOO)'); } } }
   if (F.st === 'fly') F.h = F.top + Math.sin(F.t * 1.6) * 0.35;
   if ((F.st === 'up' || F.st === 'fly') && n < 3) {
     F.st = 'down'; F.t = 0; F.vx = F.vy = 0; a.flyMove = false; F.target = landingSpot(g, p.x, p.y); F.land = F.target.z;

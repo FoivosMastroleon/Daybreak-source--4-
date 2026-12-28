@@ -72,7 +72,7 @@ function run(g: Game, dt: number): boolean {
     if (S.roll) { S.roll = false; S.busy = true; g.runScript(async () => { await (HOOKS as any).smoke(g); S.busy = false; }); return true; }
     // resting: everybody in the crew slowly gets their health back
     S.heal += dt; if (S.heal > 0.5) { S.heal = 0; for (const q of g.save.party) { const m = statOf(q, 'hp'); if (q.hp < m) { q.hp = Math.min(m, q.hp + Math.max(1, Math.round(m * 0.02))); if (q === g.save.party[0] && q.hp >= m) g.ui.toast('RESTED: FULL HP'); } } }
-    if (!S.hint && S.bench.t === 'swings') { S.hint = true; g.ui.toast('Z: JUMP OFF'); } if (!S.hint) { S.hint = true; g.ui.toast(g.save.party[0].hp < statOf(g.save.party[0], 'hp') ? 'RESTING: HP COMES BACK  ·  X: STOGIE = FULL HP' : 'Z: STAND UP  ·  X: ROLL A STOGIE'); }
+    if (!S.hint && S.bench.t === 'swings') { S.hint = true; g.ui.toast('{ok}: JUMP OFF'); } if (!S.hint) { S.hint = true; g.ui.toast(g.save.party[0].hp < statOf(g.save.party[0], 'hp') ? 'RESTING: HP COMES BACK  ·  {hit}: STOGIE = FULL HP' : '{ok}: STAND UP  ·  {hit}: ROLL A STOGIE'); }
     if (input.hit('x')) { S.busy = true; g.runScript(async () => { await (HOOKS as any).smoke(g); S.busy = false; }); return true; }
     if (input.hit('map')) { g.runScript(() => g.openMap()); return true; }
     if (input.hit('inv')) { g.runScript(() => g.openInventory()); return true; }

@@ -82,7 +82,7 @@ const S: Record<string, Script> = {
       await g.say('You know what scares me? The Wilsons from the second floor. They fought every night for thirty years. This week: nothing. They sit at the window. Both of them. Like plants.', 'Honey Bob');
       g.set('rentKiosk'); await S.rentCheck(g, e); return;
     }
-    if (g.flag('ch2Done') && !g.flag('ch3Done') && g.flag('o2Book')) { await g.say('They found him right behind my kiosk. Thirty years I sell newspapers here. Now I am the newspaper.', 'Honey Bob'); return base.kiosk(g, e); }
+    if (g.flag('ch2Done') && !g.flag('ch3Done') && g.flag('o2Book')) { await g.say('They found the inspector right behind my kiosk. Thirty years I sell newspapers here. Now I am the newspaper.', 'Honey Bob'); return base.kiosk(g, e); }
     return base.kiosk(g, e);
   },
   async gyros(g, e) {
@@ -220,13 +220,13 @@ const S: Record<string, Script> = {
   },
   async petarMeet(g) {
     await g.say('Bro. BRO. I saw the whole thing. My neighbor took one PINCH of that and now he waters his television. You took a bag and you said "ow".', 'Pete');
-    await g.say('Also, is that a lighter in your pocket? Can I... can I lick your shoe? For one hit? Either shoe. Your choice.', 'Pete');
+    await g.say('Also, you got anything? A snack? A smoke? I\'ll lick your shoe for it. Either shoe. Your choice.', 'Pete');
     const i = await g.ask('Pete looks at your shoes with genuine love.', ['GIVE HIM A SNACK', 'LET HIM LICK THE SHOE', 'NO'], 'Pete', 2);
     if (i === 2) { await g.say('That\'s okay. I\'ll be here. I\'m always here.', 'Pete'); return; }
     let licked = i === 1;
     if (i === 0) {
       const k = ['koulouri', 'frappe', 'spanakopita'].find(k => (g.save.bag[k] || 0) > 0);
-      if (!k) { await g.say('You don\'t have a snack? Then... the shoe.', 'Pete'); licked = true; }
+      if (!k) { await g.say('No snack? ...I already offered the shoe. A deal is a deal.', 'Pete'); licked = true; }
       else { g.save.bag[k]--; await g.say('(Pete eats it in one bite, including the paper.)'); }
     }
     if (licked) await g.say('(He actually does it. Slowly. Respectfully. You will never forget this.)');
@@ -283,8 +283,9 @@ const S: Record<string, Script> = {
   async bino(g, e) {
     if (!(g.flag('ch4Start') && !g.flag('ch4Deal'))) return base.bino(g, e);
     await g.say('Johnny wants HALF. *sniff* Half! Of my business! I built this from nothing. From LESS than nothing!', 'Beans');
-    await g.say('So we hit him first. Tonight Smiley\'s boys pick up a crate in Skyline Park. Not powder. The ROCKS. The stuff before they grind it. You know them, they know you. We ambush, everybody wins. Mostly me.', 'Beans');
+    await g.say('So we hit him first. Tonight Smiley\'s boys pick up a crate in Skyline Park. Not powder. The ROCKS. The stuff before they grind it. You keep them busy, we take the crate, everybody wins. Mostly me.', 'Beans');
     await g.say('Beans has had three coffees and four... other things. But he\'s right.', 'Zeke the Freak');
+    await g.say('I\'ve had it in my face and I\'ve seen it in the sauce. I want to see what it is before they grind it. Fine. I\'m in.', ME);
     g.set('ch4Deal'); g.refreshNpcs();
     g.objective('Meet Beans at Skyline Park after 22:00. (Your bed has a "sleep till 22:00" option.)');
   },
@@ -430,7 +431,7 @@ const S: Record<string, Script> = {
     await g.say('Then I go where I can have it all to myself.', 'Johnny');
     await g.say('(He takes a brass door handle out of his apron, sticks it on the walk-in freezer, and turns. There\'s no freezer. There\'s dust, and stars, and no sound at all.)');
     if (g.flag('o5String')) await g.say('(Hank\'s String is warm around your neck. You are still you. You go through.)');
-    const bag = g.save.bag; if ((bag.moonglass || 0) + (bag.dreamglass || 0) < 3) { bag.moonglass = (bag.moonglass || 0) + 3; g.ui.toast('+3 MOONGLASS: SMASH THEM IN THE FIGHT (I)'); }
+    const bag = g.save.bag; if ((bag.moonglass || 0) + (bag.dreamglass || 0) < 3) { bag.moonglass = (bag.moonglass || 0) + 3; g.ui.toast('+3 MOONGLASS: SMASH THEM IN THE FIGHT ({items})'); }
     const back = { x: g.player.x, y: g.player.y };
     await HOOKS.moonFight.go(g);
     const J = HOOKS.moonFight.spawn(g);
@@ -438,7 +439,7 @@ const S: Record<string, Script> = {
     await g.say('LOOK AT IT! No rent! No bikers! No police! ALL MINE!', 'Johnny');
     await g.say('Who\'s going to eat the brisket, Johnny?', ME);
     await g.say('...', 'Johnny');
-    await g.say('(His skin starts to shine. Nothing you do is going to get through that. Unless you break something he\'s made of. Smash a crystal: I, in the fight.)');
+    await g.say('(His skin starts to shine. Nothing you do is going to get through that. Unless you break something he\'s made of. Smash a crystal in the fight: {items}.)');
     const r = await g.startBattle([['gioni', L(g) + 5]], 'KING JOHNNY', 500, [J]);
     if (r !== 'win') return;                                   // you wake up at home; the back room waits
     await g.say('(It goes out of him like light out of a fridge when you close it. He sits down in the dust. He looks around for something to want.)');
@@ -553,7 +554,7 @@ export function objectiveNow(g: Game): string {
     [!f('hasCloner') || !f('hasDolphin'), 'Get the card cloner (shop by the market, opens 10:00) and the Dolphin Zero (kid at the playground).'], [!f('toolsDelivered'), 'Bring the card cloner and the Dolphin Zero to Vincent at BYTE ME.'],
     [!f('ch1Done') && !f('hasBag'), 'Get the bag from Pinky outside BYTE ME and take it to the Smokehouse.'], [!f('ch1Done'), 'Take Pinky\'s bag to Johnny at the Smokehouse.'], [!f('ch2Start'), 'Go home and sleep.'],
     [!f('rentAssigned'), 'Go to the Smokehouse. Johnny Brisket is waiting.'], [!f('rentKiosk') || !f('rentSouvlaki') || !f('rentCafe'), 'Collect Johnny\'s "rent": the kiosk, the Rib Shack (north of Everett St) and the coffeeshop at the south end.'], [!f('rentDone'), 'Bring the rent to Johnny at the Smokehouse.'],
-    [!!f('ch2Wheels') && !f('ch2WheelsDone'), 'Steal a car or a bike (walk up to one and press Y) and park it on the sidewalk across from the Saints clubhouse, north up Orchard St.'], [!f('gunDone'), 'Plant the gun behind the bar in the Saints clubhouse... or warn the Saints.'], [!f('ch2Done'), 'Get home and sleep. Tomorrow will be worse.'],
+    [!!f('ch2Wheels') && !f('ch2WheelsDone'), 'Steal a car or a bike (walk up to one and press {use}) and park it on the sidewalk across from the Saints clubhouse, north up Orchard St.'], [!f('gunDone'), 'Plant the gun behind the bar in the Saints clubhouse... or warn the Saints.'], [!f('ch2Done'), 'Get home and sleep. Tomorrow will be worse.'],
     [!f('ch3Start'), 'Go home and sleep.'], [!f('runnerCaught'), 'Take the bus to Skyline Park (bus stop on Everett St) and find Nash\'s runner.'], [!f('petarJoined'), 'Find Pete somewhere in Skyline Park.'], [!f('ch3Done'), 'Go with Pete to his place: three blocks east of the square along Mill St.'],
     [!!f('momCar') && !f('momCarDone'), 'Get Pete\'s mom\'s white Fiat back from Duke Auto on Grand Avenue (south down Pluto St), then drive it back to Pete\'s block.'], [!f('ch4Deal'), 'Talk to Beans at the south end of the square.'],
     [!!f('binoCar') && !f('binoCarDone'), 'Take Beans\' cousin\'s green car from Skyline Park (west road) to Duke\'s drop-off pad on Grand Avenue.'], [!f('ch4Done'), 'Meet Beans at Skyline Park after 22:00. (Your bed has a "sleep till 22:00" option.)'],

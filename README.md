@@ -2,6 +2,16 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v7.8: tips, Xbox names first, cleaner page, dialogue pass
+
+- **Page** (`src/index.html`, `resize` in `src/game.ts`): no strip under the game, no border, no buttons. The picture fills the window. `#boot` is the loading screen; `main.ts` takes it away after three frames.
+- **Button names** (`src/keys.ts`): any text can hold `{jump}`, `{use}`, `{items}`... and shows the button of the device in use (`pads.last`; Xbox until a key is pressed). Never write a letter in a text.
+- **Tips** (`src/tips.ts`): the `TIPS` list, each with a `when`. One at a time, never during talk, films or menus. Flags `tip_<id>` are personal online. `controlsCard` is the first-scene card; a friend online gets his own when he comes in (`tip_card`). `window.__noTips` turns everything off for tests.
+- **Menu > Controls** (`src/pause.ts`): Xbox controller, Keyboard, Two players, Set up, Names, Tips.
+- **Dialogue**: every line read; wrong names, contradictions and jokes without a subject rewritten. The chapter films (`RECAP` in `src/intro.ts`) say what happened.
+- **Online people** (`who` in `src/net/coop.ts`): a guest took the name and lines of a passer-by from his own game, only the look came from the host. Now all of it comes from the host. Test: `co27.py`.
+- Tests: `tips.py`, `co26.py` (host and friend), `films.py` (pictures of the chapter films).
+
 ## v7.7: enchanted gear, the rift, people who react, things that work
 
 - **Enchanting** (`src/enchant.ts` = the rules, `src/arcane.ts` = the menu): star iron = EMBER (burns / less damage), moonglass = FROST (slows, freezes / faster), dreamglass = VERTIGO (dizzy, HP back / heals), all three = DAYBREAK (after the story). Levels I to V, X after the story; III and V add something. It belongs to the piece (`fighter.ench[id]`), so it travels with the fighter online. Done at Gladys Scrap, the forge, Old Hank, and wherever gear is upgraded. The glow: `shine`, `weapon` and `rift` in `src/r3d/index.ts`, sparks and rings in `src/r3d/fx.ts` (a ring travels as a floater that starts with a zero-width space, so friends see it).

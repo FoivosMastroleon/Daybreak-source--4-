@@ -69,7 +69,7 @@ export class PauseView {
     if (input.hit('up')) { let k = i - 1; while (k >= 0 && L[k].off) k--; if (k < 0) { top(); return; } i = k; sfx.play('move'); }
     else if (input.hit('down')) { let k = i + 1; while (k < n && L[k].off) k++; if (k < n) { i = k; sfx.play('move'); } else sfx.play('bump'); }
     else if (input.hit('left') || input.hit('right')) { const d = input.hit('right') ? 1 : -1; if (r?.adj) { r.adj(d); sfx.play('move'); } else if (this.tab === 'settings') sfx.play('bump'); else this.step(d, 'arrows'); }
-    else if (this.tab === 'controls' && !r?.act && (input.hit('a') || input.hit('x'))) { this.page = (this.page + 1) % 4; sfx.play('select'); }
+    else if (this.tab === 'controls' && !r?.act && !r?.adj && (input.hit('a') || input.hit('x'))) { if (i === 5) this.tipPg++; else this.page = (this.page + 1) % 4; sfx.play('select'); }
     else if (input.hit('a') && r) { if (r.act) { sfx.play('select'); this.send(r.act); } else if (r.adj) { r.adj(1); sfx.play('select'); } else sfx.play('bump'); }
     this.idx[this.tab] = i;
   }
@@ -111,7 +111,7 @@ export class PauseView {
         { label: 'Graphics', value: () => GN[this.gfx] + (this.gfx !== GFX ? ' *' : ''), adj: d => { this.gfx = G[(G.indexOf(this.gfx) + d + 3) % 3]; }, act: async () => { if (this.gfx === GFX) { this.gfx = G[(G.indexOf(GFX) + 1) % 3]; return; } const k = await g.ui.choose([`SWITCH TO ${GN[this.gfx].toUpperCase()} AND RESTART`, 'CANCEL'], { cancel: 1, title: 'Needs a quick restart. Your game is saved first.', center: true, y: 70 }); if (k === 0) { store('xaravgi-gfx', this.gfx); g.persist(); location.reload(); } else this.gfx = GFX; } },
       ];
     }
-    if (this.tab === 'controls') return [{ label: 'Keyboard' }, { label: 'Xbox controller' }, { label: 'Two players' }, { label: 'Set up', act: async () => { pads.setup = new PadSetup(); } }];
+    if (this.tab === 'controls') { const N = ['auto', 'xbox', 'keyboard'] as const, W = { auto: 'Automatic', xbox: 'Xbox', keyboard: 'Keyboard' }; return [{ label: 'Xbox controller' }, { label: 'Keyboard' }, { label: 'Two players' }, { label: 'Set up', act: async () => { pads.setup = new PadSetup(); } }, { label: 'Names', value: () => W[pads.names], adj: (d: number) => { pads.names = N[(N.indexOf(pads.names) + d + 3) % 3]; store('daybreak-names', pads.names); } }, { label: 'Tips' }]; }
     return [];
   }
   gfx = GFX; saved = -9;
@@ -202,27 +202,43 @@ export class PauseView {
   }
   private drawControls(hi: Hi) {
     const i = this.idx.controls ?? 0, P = ['On foot', 'In a car', 'In a fight', 'In menus']; this.title(hi, 'Controls'); this.list(hi, 40, 66, this.rows(), 12);
-    if (i < 2) { let x = 78; P.forEach((t, k) => { const w = Hi.width(t, 's', 800) + 9, X = x, on = k === this.page; if (on) hi.vec(c => { slant(c, X, 19, w, 9); c.fillStyle = C0 + '0.92)'; c.fill(); }); hi.text(X + w / 2, 20.7, t, on ? '#0d1013' : C0 + '0.55)', 's', 'center', undefined, undefined, 800); x += w + 1; }); }
-    if (i === 0) {
+    if (i < 2) this.pages(hi, P);
+    if (i === 1) this.keyboard(hi); else if (i === 0) this.controller(hi);
+    else if (i === 4) wrapW('What the game calls the buttons on the screen. Automatic shows the names of whatever you touched last: the controller or the keyboard. It starts with the Xbox names.', 148, 'd', 500).forEach((l, q) => hi.text(82, 36 + q * 7.4, l, UI_C.text, 'd', 'left', undefined, undefined, 500));
+    else if (i === 5) { const L = (HOOKS.seenTips ? HOOKS.seenTips(this.g) : []) as { title: string; text: string }[], n = L.length; if (!n) hi.text(82, 36, 'The game explains things the first time you meet them. You can read them again here.', UI_C.text, 'd', 'left', undefined, 148, 500); else { const per = 4, pg = this.tipPg % Math.ceil(n / per); let y = 30; for (const t of L.slice(pg * per, pg * per + per)) { hi.text(82, y, t.title, UI_C.accent, 'n', 'left', undefined, 148, 800); y += 8; for (const l of wrapW(t.text, 148, 's', 500)) { hi.text(82, y, l, UI_C.text, 's', 'left', undefined, undefined, 500); y += 6; } y += 3.4; } if (n > per) hi.text(230, 21, `${pg + 1} / ${Math.ceil(n / per)}`, UI_C.dim, 's', 'right', undefined, undefined, 700); } }
+    else if (i === 3) this.padInfo(hi);
+    else this.twoPlayers(hi);
+    this.foot(hi, i < 2 ? [[this.ok(), 'On foot, car, fight, menus'], [this.back(), 'Back to the street']] : i === 5 ? [[this.ok(), 'More'], [this.back(), 'Back to the street']] : [[this.back(), 'Back to the street']]);
+  }
+  tipPg = 0;
+  /** the card at the start of the story: the controller, or the keyboard if you ask for it */
+  card(hi: Hi, kb: boolean) {
+    this.page = 0; hi.text(10, 8, 'Controls', UI_C.text, 'b', 'left', undefined, undefined, 900); hi.text(10, 20.5, kb ? 'Keyboard' : 'Xbox controller', UI_C.accent, 'n', 'left', undefined, undefined, 800);
+    if (kb) this.keyboard(hi, 80, 9); else this.controller(hi, 120);
+    hi.text(10, LH - 21, 'In a car, in a fight, two players: it\'s all in the menu, under Controls.', UI_C.dim, 's', 'left', undefined, undefined, 600);
+    this.foot(hi, [[pads.used ? 'A' : 'Z', 'Start'], [pads.used ? 'X' : 'C', kb ? 'Show the controller' : 'Show the keyboard']]);
+  }
+  private pages(hi: Hi, P: string[]) { let x = 78; P.forEach((t, k) => { const w = Hi.width(t, 's', 800) + 9, X = x, on = k === this.page; if (on) hi.vec(c => { slant(c, X, 19, w, 9); c.fillStyle = C0 + '0.92)'; c.fill(); }); hi.text(X + w / 2, 20.7, t, on ? '#0d1013' : C0 + '0.55)', 's', 'center', undefined, undefined, 800); x += w + 1; }); }
+  private keyboard(hi: Hi, X = 82, Y0 = 34) {
       const K: [string[], string][][] = [
         [[['Arrows', 'WASD'], 'Walk'], [['Shift', 'B', 'X'], 'Run (hold), dodge (tap)'], [['F'], 'Jump'], [['Y', 'Z', 'Space'], 'Talk, take, open, get in a car'], [['C', 'L'], 'Punch'], [['Tab', 'N'], 'Map (tap Tab)'], [['Tab', 'G'], 'Emotes (hold Tab)'], [['O'], 'Show or hide the objective'], [['I'], 'Items'], [['T'], 'Change shape'], [['Enter', 'Esc'], 'Menu'], [['P', 'M'], 'Depth blur, music']],
         [[['Arrows', 'WASD'], 'Drive where you point'], [['B', 'X'], 'Brake'], [['Y', 'Z'], 'Get out (when slow)'], [['Tab', 'N'], 'Map'], [['O'], 'Show or hide the objective'], [['Enter', 'Esc'], 'Menu']],
         [[['Arrows', 'WASD'], 'Move'], [['C', 'Z'], 'Punch. When the bar is full, C is the special'], [['X', 'B'], 'Dodge, hold to run away'], [['F'], 'Jump. Then C: flying kick'], [['G'], 'Grab. G again: throw'], [['R'], 'Lock on. Q / E: next one'], [['V'], 'Call your crew, or eat'], [['T'], 'Change shape']],
         [[['Q', 'E'], 'Previous or next section'], [['Arrows'], 'Move'], [['Z', 'Space'], 'Choose'], [['X', 'Esc'], 'Back'], [['C'], 'Zoom the map, switch the items list'], [['Enter'], 'Close the menu']]];
-      K[this.page].forEach(([ks, t], r) => { const y = 34 + r * 10.4; let x = 82; for (const k of ks) x += this.key(hi, x, y, k) + 1.6; hi.text(136, y + 0.9, t, UI_C.text, 'd', 'left', undefined, 98, 600); hi.vec(c => { c.fillStyle = C0 + '0.07)'; c.fillRect(82, y + 9, 150, 0.4); }); });
-    } else if (i === 1) this.controller(hi);
-    else if (i === 3) {
+      K[this.page].forEach(([ks, t], r) => { const y = Y0 + r * 10.4; let x = X; for (const k of ks) x += this.key(hi, x, y, k) + 1.6; hi.text(X + 54, y + 0.9, t, UI_C.text, 'd', 'left', undefined, 98, 600); hi.vec(c => { c.fillStyle = C0 + '0.07)'; c.fillRect(X, y + 9, 150, 0.4); }); });
+  }
+  private padInfo(hi: Hi) {
       const L = [...(navigator.getGamepads?.() || [])].filter((p): p is Gamepad => !!p), K: Record<string, string> = { own: 'You set this one up yourself.', standard: 'Known: Xbox layout.', xraw: 'Xbox layout.', dinput: 'Unusual button order. The game guesses it.' }; let y = 36;
       hi.text(82, y, 'Your controller', UI_C.accent, 'n', 'left', undefined, undefined, 800); y += 9; if (!L.length) { hi.text(82, y, 'None is connected, or no button was pressed yet.', UI_C.text, 'd', 'left', undefined, 148, 500); y += 9; }
       for (const p of L.slice(0, 3)) { hi.text(82, y, p.id.replace(/\s*\(.*$/, '').slice(0, 34) || 'Controller', UI_C.text, 'd', 'left', undefined, 148, 700); hi.text(82, y + 7, K[kindOf(p)], UI_C.dim, 'd', 'left', undefined, 148, 500); hi.text(82, y + 14, 'Pressed now: ' + ([...readPad(p)].join(', ') || 'nothing'), UI_C.text, 'd', 'left', undefined, 148, 500); y += 25; }
       wrapW(`Wrong buttons? Choose Set up and press each button once when the game asks. It is remembered.`, 148, 'd', 500).forEach((l, q) => hi.text(82, y + 4 + q * 7, l, UI_C.text, 'd', 'left', undefined, undefined, 500));
     }
-    else [['Joining', 'Connect a second controller and press Start on it. With one controller and the keyboard, hold both sticks in on the controller.'], ['On the street', 'Tank follows you by himself. If there is only one controller, it walks and drives for you, like the keyboard.'], ['In a fight', 'Player 2 is Tank, with the same buttons: X punch, B dodge, A jump, Y eat.'], ['Leaving', 'Hold both sticks in again. The crew member goes back to following you.']].forEach(([h, t], k) => { const y = 36 + k * 30; hi.text(82, y, h, UI_C.accent, 'n', 'left', undefined, undefined, 800); wrapW(t, 148, 'd', 500).slice(0, 3).forEach((l, q) => hi.text(82, y + 8 + q * 7, l, UI_C.text, 'd', 'left', undefined, undefined, 500)); });
-    this.foot(hi, i < 2 ? [[this.ok(), 'On foot, car, fight, menus'], [this.back(), 'Back to the street']] : [[this.back(), 'Back to the street']]);
+  private twoPlayers(hi: Hi) {
+    [['Joining', 'Connect a second controller and press Start on it. With one controller and the keyboard, hold both sticks in on the controller.'], ['On the street', 'Tank follows you by himself. If there is only one controller, it walks and drives for you, like the keyboard.'], ['In a fight', 'Player 2 is Tank, with the same buttons: X punch, B dodge, A jump, Y eat.'], ['Leaving', 'Hold both sticks in again. The crew member goes back to following you.']].forEach(([h, t], k) => { const y = 36 + k * 30; hi.text(82, y, h, UI_C.accent, 'n', 'left', undefined, undefined, 800); wrapW(t, 148, 'd', 500).slice(0, 3).forEach((l, q) => hi.text(82, y + 8 + q * 7, l, UI_C.text, 'd', 'left', undefined, undefined, 500)); });
   }
   /** a controller with every button named */
-  private controller(hi: Hi) {
-    const X = 156, Y = 92, P = this.page, T: Record<string, string>[] = [
+  private controller(hi: Hi, X = 156) {
+    const Y = 92, P = this.page, T: Record<string, string>[] = [
       { LS: 'Walk', RS: 'Click: objective', DP: 'Walk', A: 'Jump', B: 'Hold: run. Tap: dodge', X: 'Punch', Y: 'Talk, take, get in', LB: 'Items', RB: 'Run', RT: 'Change shape', SE: 'Tap: map. Hold: emotes', ST: 'Menu' },
       { LS: 'Drive where you point', RS: 'Click: objective', DP: 'Drive', A: '', B: 'Brake', X: '', Y: 'Get out (when slow)', LB: 'Items', RB: '', RT: '', SE: 'Map', ST: 'Menu' },
       { LS: 'Move', RS: 'Click: lock on. Push: next', DP: 'Move', A: 'Jump. Then X: flying kick', B: 'Tap: dodge. Hold: run away', X: 'Punch, special when full', Y: 'Call your crew, or eat', LB: '', RB: 'Grab. Again: throw', RT: 'Change shape', SE: '', ST: '' },
@@ -242,8 +258,8 @@ export class PauseView {
       const v = t[k]; if (!v) return; const [a, b] = at[k], sx = al === 'left' ? x - 1.5 : al === 'right' ? x + 1.5 : x, sy = al === 'center' ? (y > Y ? y - 1 : y + 12) : y + 3; hi.vec(c => { c.strokeStyle = C0 + '0.45)'; c.lineWidth = 0.4; c.beginPath(); c.moveTo(X + a, Y + b); c.lineTo(sx, sy); c.stroke(); if (!'ABXY'.includes(k)) { c.fillStyle = C0 + '0.9)'; c.beginPath(); c.arc(X + a, Y + b, 0.8, 0, 7); c.fill(); } });
       hi.text(x, y, name, UI_C.accent, 'xs', al, undefined, undefined, 800); wrapW(v, w, 's', 600).slice(0, 3).forEach((l, i) => hi.text(x, y + 5.4 + i * 5.8, l, UI_C.text, 's', al, undefined, undefined, 600));
     };
-    lab('LB', 106, 44, 'right', 'LB', 30); lab('LS', 106, 72, 'right', 'Left stick', 32); lab('DP', 106, 106, 'right', 'D-pad', 32);
-    lab('RT', 206, 34, 'left', 'RT', 30); lab('RB', 206, 50, 'left', 'RB', 30); lab('Y', 206, 66, 'left', 'Y', 30); lab('B', 206, 86, 'left', 'B', 30); lab('A', 206, 108, 'left', 'A', 30);
-    lab('X', 188, 128, 'center', 'X', 44); lab('RS', 160, 142, 'center', 'Right stick', 40); lab('SE', 142, 34, 'center', 'Select', 40); lab('ST', 178, 34, 'center', 'Start', 30); hi.vec(c => { for (const [k, col] of [['A', '#3aa64a'], ['B', '#d63f34'], ['X', '#2f72d8'], ['Y', '#f0b41c']]) { c.fillStyle = col; c.beginPath(); c.arc(X + at[k][0], Y + at[k][1], 3.1, 0, 7); c.fill(); } }); caps();
+    lab('LB', X - 50, 44, 'right', 'LB', 30); lab('LS', X - 50, 72, 'right', 'Left stick', 32); lab('DP', X - 50, 106, 'right', 'D-pad', 32);
+    lab('RT', X + 50, 34, 'left', 'RT', 30); lab('RB', X + 50, 50, 'left', 'RB', 30); lab('Y', X + 50, 66, 'left', 'Y', 30); lab('B', X + 50, 86, 'left', 'B', 30); lab('A', X + 50, 108, 'left', 'A', 30);
+    lab('X', X + 32, 128, 'center', 'X', 44); lab('RS', X + 4, 142, 'center', 'Right stick', 40); lab('SE', X - 14, 34, 'center', 'Select', 40); lab('ST', X + 22, 34, 'center', 'Start', 30); hi.vec(c => { for (const [k, col] of [['A', '#3aa64a'], ['B', '#d63f34'], ['X', '#2f72d8'], ['Y', '#f0b41c']]) { c.fillStyle = col; c.beginPath(); c.arc(X + at[k][0], Y + at[k][1], 3.1, 0, 7); c.fill(); } }); caps();
   }
 }

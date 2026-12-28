@@ -291,7 +291,7 @@ export const GEAR: Record<string, Gear> = {
   tiedye: { name: 'Tie-Dye Hoodie', slot: 'outfit', def: 4, spd: 2, effect: 'regen', price: 0, desc: 'Every color at once. Found on a roof, smells like patchouli. Time heals. So does this.' },
   crewhood: { name: 'Redline Crew Hoodie', slot: 'outfit', def: 6, atk: 3, effect: 'crit', price: 0, desc: 'Blood-red, hood up. Redline crew colors: people step aside.' },
   balaclava: { name: 'Balaclava', slot: 'face', atk: 2, effect: 'mask', price: 0, desc: 'Nobody can tell who you are. Crimes you commit draw half the heat.' },
-  cghood: { name: 'Big House 43 Hoodie', slot: 'outfit', def: 8, atk: 4, effect: 'meter', price: 0, desc: 'Maroon, hood up, CG43 on the back. DrLove signed the sleeve.' },
+  cghood: { name: 'Big House 43 Hoodie', slot: 'outfit', def: 8, atk: 4, effect: 'meter', price: 0, desc: 'Maroon, hood up, BH43 on the back. DrLove signed the sleeve.' },
   pharaoh: { name: 'Pharaoh\'s Chain', slot: 'acc', atk: 4, def: 4, effect: 'crit', price: 0, desc: 'A gold cartouche on a chain, a copy Nile had made for you.' },
   gasmask: { name: 'Gas Mask', slot: 'face', def: 4, effect: 'mask', price: 0, desc: 'Black rubber, two round lenses, one filter. Crimes draw half the heat.' },
   helmet: { name: 'Racing Helmet', slot: 'outfit', def: 7, spd: 2, effect: 'tough', price: 0, desc: 'Larry\'s lucky helmet. Smells of victory and garlic.' },

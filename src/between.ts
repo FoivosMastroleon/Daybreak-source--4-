@@ -150,7 +150,7 @@ async function o3(g: Game) {
   await g.say('(He peels something off the back of his phone. A tab, with a little smiling sun on it.)');
   g.save.bag.lsd = (g.save.bag.lsd || 0) + 1; g.ui.toast('+1 LSD TAB');
   await g.say('One. Outside, somewhere nice. I\'ll be right here. Unless I see a snack.', 'Pete');
-  g.objective('Take the LSD tab (open your ITEMS (LB, or I on a keyboard), then USE) and talk to the man in the hat before it wears off.'); g.set('noStoryGuide');
+  g.objective('Take the LSD tab (open your items with {items}, then USE) and talk to the man in the hat before it wears off.'); g.set('noStoryGuide');
 }
 let hat: Ent | null = null, hatMap = '', hatWait = 0;
 function hatman(g: Game, dt: number): (() => Promise<void>) | null {
@@ -181,7 +181,7 @@ SCRIPTS.hatman = async g => {
   await g.say('So why not me? I had a whole bag of it in my face.', ME);
   await g.say('Kid. You\'ve been half over there your whole life. You can\'t rob a house where nobody ever locked the door.', H);
   await g.say('Who\'s digging?', ME);
-  await g.say('I only do hats. Ask the bird. The old man with the bees knows the way. First somebody will run off with a crate, then somebody will call you about his knee.', H);
+  await g.say('I only do hats. But there\'s a bird over there who sees everything, and an old man with bees who knows the way to him. You\'ll know it\'s time when somebody calls you about his knee.', H);
   await g.say('His KNEE?', ME);
   await g.say('(He lifts his hat. There\'s a very small street under it, with the lights on. Then there\'s only a wall.)');
   g.set('o3Talk'); g.set('o3Done'); respect(g, 2); sfx.play('success'); rest(g, 'ch4');
@@ -199,8 +199,8 @@ async function o5(g: Game) {
   await sms(g, 'HONEY BOB', 'HONEY. THE SHOP PEOPLE KNOW SOMETHING. ABOUT WHO TAKES THE RENT. BUT THEY\'RE AFRAID, AND THEY DON\'T TALK TO JUST ANYBODY. BECOME SOMEBODY.');
   await g.say('(A bee lands on your sleeve. There\'s a very small note tied to its leg. The handwriting is enormous.)');
   await g.say('("BRING ME TEN. WHOLE, NOT GROUND. FROM OVER THERE. WHERE YOU ARE GOING, YOU WILL NEED THEM. BRING THE BEE BACK TOO. H.")');
-  if (standing(g) >= f(g, 'o5Need')) { await g.say('(You already are somebody. It happened somewhere between the rent and the sandbox. Nobody told you.)'); g.objective(`Bring Old Hank ${NEED} crystals from the other worlds: eat a red cap or mad honey (you have some, or ask a dealer), and break the crystals with Z.`); }
-  else g.objective(`Become a ${needRank(g).name} (${f(g, 'o5Need')} Respect), and bring Old Hank ${NEED} crystals from the other worlds: eat a red cap or mad honey, and break them with Z.`);
+  if (standing(g) >= f(g, 'o5Need')) { await g.say('(You already are somebody. Somewhere between the rent and the sandbox, people started to know your name. Nobody told you.)'); g.objective(`Bring Old Hank ${NEED} crystals from the other worlds: eat a red cap or mad honey (you have some, or ask a dealer), and break the crystals with {use}.`); }
+  else g.objective(`Become a ${needRank(g).name} (${f(g, 'o5Need')} Respect), and bring Old Hank ${NEED} crystals from the other worlds: eat a red cap or mad honey, and break them with {use}.`);
   if (glassN(g) < NEED) g.set('noStoryGuide');
 }
 over('thymios', async g => {

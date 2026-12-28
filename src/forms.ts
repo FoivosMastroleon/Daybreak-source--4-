@@ -10,19 +10,20 @@ import { hitPerson, scatter, knockSoft } from './punch';
 import { bodyDims } from './vehicles';
 import { PEDS, streetCrime } from './law';
 import { UI_C, pill, Hi } from './ui';
+import { keyed } from './keys';
 import type { Game } from './game';
 import type { Brawl } from './brawl';
 
 export interface Form { id: string; name: string; verb: string; how: string; desc: string; color: string; from: 'juniper' | 'forge'; speed: number; cd: number; fight: { dmg: number; kb: number; taken: number; haste: number; reach: number; hit: number; spd: number } }
 export const FORMS: Record<string, Form> = {
-  hawk: { id: 'hawk', name: 'HAWK', verb: 'FLY / SCREECH', how: 'F or C: take off. Up there: arrows fly, RUN is faster, C screeches, Z lands (roofs too)', desc: 'Flies over everything, lands on any roof and sees every stash and ladder.', color: '#d8a05a', from: 'juniper', speed: 0.8, cd: 3, fight: { dmg: 1.25, kb: 0.9, taken: 0.95, haste: 0.7, reach: 20, hit: 9, spd: 1.3 } },
-  wolf: { id: 'wolf', name: 'WOLF', verb: 'LUNGE', how: 'C: lunge and bite. Hold RUN: nobody in this city is faster', desc: 'The fastest thing on foot. Long jumps, and a lunge that takes anybody down.', color: '#9aa4b8', from: 'juniper', speed: 1.62, cd: 0.9, fight: { dmg: 1.45, kb: 1.1, taken: 0.9, haste: 0.72, reach: 20, hit: 11, spd: 1.35 } },
-  bear: { id: 'bear', name: 'BEAR', verb: 'CHARGE', how: 'C: charge through people, tables and cars', desc: 'Slow, enormous, takes half the damage. The charge goes through everything.', color: '#b07a4a', from: 'juniper', speed: 0.92, cd: 1.6, fight: { dmg: 2.1, kb: 2.3, taken: 0.5, haste: 1.25, reach: 24, hit: 14, spd: 0.9 } },
-  cat: { id: 'cat', name: 'CAT', verb: 'LEAP UP', how: 'C: leap onto the roof in front of you. No fall hurts you', desc: 'The police never notice a cat. Leaps from the street onto a roof, always lands on its feet.', color: '#f0a050', from: 'juniper', speed: 1.2, cd: 0.6, fight: { dmg: 1.15, kb: 0.7, taken: 0.85, haste: 0.6, reach: 18, hit: 9, spd: 1.35 } },
-  frog: { id: 'frog', name: 'FROG', verb: 'TONGUE', how: 'F: a giant leap, over walls and onto low roofs. C: the tongue', desc: 'Leaps half a block, over anything. The tongue hits from far away and cracks a crystal in one go.', color: '#7ad84a', from: 'forge', speed: 0.95, cd: 0.7, fight: { dmg: 1.2, kb: 1.2, taken: 0.9, haste: 0.9, reach: 30, hit: 10, spd: 1.1 } },
-  mole: { id: 'mole', name: 'MOLE', verb: 'DIG', how: 'C: go under, C again: come up. Dig through grass and earth to find things', desc: 'Goes underground: nobody sees you, cars pass over you, and the earth is full of lost things.', color: '#9a86b0', from: 'forge', speed: 0.85, cd: 0.5, fight: { dmg: 1.35, kb: 1.3, taken: 0.75, haste: 0.9, reach: 18, hit: 11, spd: 0.95 } },
-  fox: { id: 'fox', name: 'FOX', verb: 'STEAL', how: 'C behind somebody: their wallet. In front of them: a scene', desc: 'Fast and quiet. Empties the pockets of anybody who isn\'t looking.', color: '#f0803a', from: 'forge', speed: 1.42, cd: 0.7, fight: { dmg: 1.25, kb: 0.8, taken: 0.9, haste: 0.6, reach: 18, hit: 10, spd: 1.4 } },
-  golem: { id: 'golem', name: 'STONE GOLEM', verb: 'STOMP', how: 'C: stomp. Everybody near falls over, cars stop dead, crystals break', desc: 'Cars bounce off you. Takes a quarter of the damage, and one stomp breaks every crystal around.', color: '#6ae0f0', from: 'forge', speed: 0.7, cd: 1.8, fight: { dmg: 1.8, kb: 2.0, taken: 0.25, haste: 1.35, reach: 24, hit: 13, spd: 0.75 } },
+  hawk: { id: 'hawk', name: 'HAWK', verb: 'FLY / SCREECH', how: '{jump} or {hit}: take off. Up there: steer with {move}, {run} is faster, {hit} screeches, {use} lands (roofs too)', desc: 'Flies over everything, lands on any roof and sees every stash and ladder.', color: '#d8a05a', from: 'juniper', speed: 0.8, cd: 3, fight: { dmg: 1.25, kb: 0.9, taken: 0.95, haste: 0.7, reach: 20, hit: 9, spd: 1.3 } },
+  wolf: { id: 'wolf', name: 'WOLF', verb: 'LUNGE', how: '{hit}: lunge and bite. Hold {run}: nobody in this city is faster', desc: 'The fastest thing on foot. Long jumps, and a lunge that takes anybody down.', color: '#9aa4b8', from: 'juniper', speed: 1.62, cd: 0.9, fight: { dmg: 1.45, kb: 1.1, taken: 0.9, haste: 0.72, reach: 20, hit: 11, spd: 1.35 } },
+  bear: { id: 'bear', name: 'BEAR', verb: 'CHARGE', how: '{hit}: charge through people, tables and cars', desc: 'Slow, enormous, takes half the damage. The charge goes through everything.', color: '#b07a4a', from: 'juniper', speed: 0.92, cd: 1.6, fight: { dmg: 2.1, kb: 2.3, taken: 0.5, haste: 1.25, reach: 24, hit: 14, spd: 0.9 } },
+  cat: { id: 'cat', name: 'CAT', verb: 'LEAP UP', how: '{hit}: leap onto the roof in front of you. No fall hurts you', desc: 'The police never notice a cat. Leaps from the street onto a roof, always lands on its feet.', color: '#f0a050', from: 'juniper', speed: 1.2, cd: 0.6, fight: { dmg: 1.15, kb: 0.7, taken: 0.85, haste: 0.6, reach: 18, hit: 9, spd: 1.35 } },
+  frog: { id: 'frog', name: 'FROG', verb: 'TONGUE', how: '{jump}: a giant leap, over walls and onto low roofs. {hit}: the tongue', desc: 'Leaps half a block, over anything. The tongue hits from far away and cracks a crystal in one go.', color: '#7ad84a', from: 'forge', speed: 0.95, cd: 0.7, fight: { dmg: 1.2, kb: 1.2, taken: 0.9, haste: 0.9, reach: 30, hit: 10, spd: 1.1 } },
+  mole: { id: 'mole', name: 'MOLE', verb: 'DIG', how: '{hit}: go under, {hit} again: come up. Dig through grass and earth to find things', desc: 'Goes underground: nobody sees you, cars pass over you, and the earth is full of lost things.', color: '#9a86b0', from: 'forge', speed: 0.85, cd: 0.5, fight: { dmg: 1.35, kb: 1.3, taken: 0.75, haste: 0.9, reach: 18, hit: 11, spd: 0.95 } },
+  fox: { id: 'fox', name: 'FOX', verb: 'STEAL', how: '{hit} behind somebody: their wallet. In front of them: a scene', desc: 'Fast and quiet. Empties the pockets of anybody who isn\'t looking.', color: '#f0803a', from: 'forge', speed: 1.42, cd: 0.7, fight: { dmg: 1.25, kb: 0.8, taken: 0.9, haste: 0.6, reach: 18, hit: 10, spd: 1.4 } },
+  golem: { id: 'golem', name: 'STONE GOLEM', verb: 'STOMP', how: '{hit}: stomp. Everybody near falls over, cars stop dead, crystals break', desc: 'Cars bounce off you. Takes a quarter of the damage, and one stomp breaks every crystal around.', color: '#6ae0f0', from: 'forge', speed: 0.7, cd: 1.8, fight: { dmg: 1.8, kb: 2.0, taken: 0.25, haste: 1.35, reach: 24, hit: 13, spd: 0.75 } },
 };
 export const JUNIPER_FORMS = ['wolf', 'hawk', 'cat', 'bear'], FORGE_FORMS = ['frog', 'mole', 'fox', 'golem'];
 const S = { id: '', e: 60, cd: 0, save: null as any, dig: 0, seekT: 0, tired: false, w0: null as any, sp0: 0, hint: 0 };
@@ -52,7 +53,7 @@ export function change(g: Game, id: string, quiet = false): boolean {
   if (S.e < 6) { g.ui.toast('TOO TIRED TO BE ANYTHING ELSE. WAIT A MOMENT'); sfx.play('bump'); return false; }
   HOOKS.seatOff?.(g); S.id = id; S.dig = 0; S.tired = false; (g as any).digging = false; (g as any).form = FORMS[id]; g.set('formLast', id); burst(g);
   if (id === 'wolf' || id === 'bear') sfx.play('growl'); if (id === 'hawk') sfx.play('shriek');
-  if (!quiet) { const k = 'formTip_' + id; if (!g.flag(k)) { g.set(k); g.ui.toast(FORMS[id].how.toUpperCase()); } else g.ui.toast(`${FORMS[id].name}  ·  C: ${FORMS[id].verb}`); }
+  if (!quiet) { const k = 'formTip_' + id; if (!g.flag(k)) { g.set(k); g.ui.toast(keyed(FORMS[id].how).toUpperCase()); } else g.ui.toast(`${FORMS[id].name}  ·  {hit}: ${FORMS[id].verb}`); }
   return true;
 }
 export function formOff(g: Game, why?: string) {
@@ -148,7 +149,7 @@ HOOKS.formMods = () => S.id ? FORMS[S.id].fight : null;
 const hudPrev = HOOKS.hud;
 HOOKS.hud = (g: Game, hi: Hi) => {
   hudPrev?.(g, hi); if (!known(g).length || g.cine || g.scene === 'title' || closed(g) || g.drive) return; const m = maxE(g); if (!S.id && S.e >= m - 0.5 && g.scene !== 'brawl') return;
-  const f = S.id ? FORMS[S.id] : null, y = LHB(g), w = 66, t = f ? `${f.name} ${Math.ceil(S.e)}s` : S.e >= m - 0.5 ? `T: ${FORMS[g.flag('formLast') || known(g)[0]]?.name || 'SHAPE'}` : `SPIRIT ${Math.round(S.e / m * 100)}%`;
+  const f = S.id ? FORMS[S.id] : null, y = LHB(g), w = 66, t = f ? `${f.name} ${Math.ceil(S.e)}s` : S.e >= m - 0.5 ? `{shape}: ${FORMS[g.flag('formLast') || known(g)[0]]?.name || 'SHAPE'}` : `SPIRIT ${Math.round(S.e / m * 100)}%`;
   pill(hi, 6, y, w, 8, 'rgba(18,20,32,0.78)'); hi.vec(c => { c.fillStyle = f ? f.color : '#8f98b8'; c.beginPath(); c.roundRect(7, y + 1, Math.max(5, (w - 2) * S.e / m), 6, 3); c.fill(); }); hi.text(6 + w / 2, y + 1.4, t, S.e / m > 0.45 ? '#12141e' : UI_C.text, 'xs', 'center', undefined, w - 4, 800);
 };
 let hudY = 39; const LHB = (g: Game) => { void g; return hudY; };

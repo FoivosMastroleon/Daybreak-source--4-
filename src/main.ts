@@ -28,6 +28,7 @@ import './sewers';
 import './wear';
 import './arcane';
 import './uses';
+import './tips';
 import './dev';
 
 bindKeyboard();
@@ -53,7 +54,7 @@ const folder = document.getElementById('musicFolder') as HTMLInputElement | null
 const added = (n: number) => say(n ? `ADDED ${n} SONG${n > 1 ? 'S' : ''}  ·  ${music.tracks.length} IN PLAYLIST` : 'NO SONGS FOUND THERE');
 for (const inp of [pick, folder]) inp?.addEventListener('change', () => { const fs = Array.from(inp.files || []); if (fs.length) added(music.addFiles(fs)); inp.value = ''; });
 (window as any).pickMusic = (dir = false) => { music.unlock(); (dir ? folder : pick)?.click(); };
-for (const id of ['musicBtn', 'musicBtn2']) document.getElementById(id)?.addEventListener('click', e => { e.preventDefault(); music.unlock(); pick?.click(); });
+for (const id of ['musicBtn2']) document.getElementById(id)?.addEventListener('click', e => { e.preventDefault(); music.unlock(); pick?.click(); });
 addEventListener('keydown', e => { if (e.code !== 'KeyM' || e.repeat) return; const t = performance.now(); let other = false; const see = (q: KeyboardEvent) => { if (q.code !== 'KeyM') other = true; }; addEventListener('keydown', see, true); setTimeout(() => { removeEventListener('keydown', see, true); if (other && performance.now() - t < 900) return; if (!music.loaded) pick?.click(); else say(music.toggle() ? 'MUSIC ON' : 'MUSIC OFF'); }, 330); });
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); const fs = Array.from(e.dataTransfer?.files || []); if (fs.length) added(music.addFiles(fs)); });
@@ -68,7 +69,7 @@ function start() {
   let beat: Worker | null = null; setInterval(() => { if (game.coop && !beat) try { beat = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),40)']))); beat.onmessage = () => { if (document.hidden && game.coop && !(window as any).__pause) { game.blind = true; game.frame(performance.now()); game.blind = false; } }; } catch { /* then it pauses while hidden */ } else if (!game.coop && beat) { beat.terminate(); beat = null; } }, 1000);
   // the Windows program asks before it closes (app/main.cjs): friends get the game handed over, a one-player game may want saving
   if (desk) { document.body.classList.add('desk'); (window as any).__save = () => game.persist(); (window as any).__leaving = async () => { if (game.coop) { game.coop.close(); await new Promise(r => setTimeout(r, 650)); return 'go'; } return game.scene === 'title' ? 'go' : game.scene !== 'world' || game.busy && !game.pause || game.cine ? 'busy' : 'ask'; }; }
-  if (!desk && canFull()) { const b = document.getElementById('fullBtn'); if (b) { b.hidden = false; b.addEventListener('click', () => { setFull(!fullOn()); b.blur(); }); } addEventListener('keydown', e => { if (e.key === 'Enter' && e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) setFull(!fullOn()); } }, true); }
+  if (!desk && canFull()) { addEventListener('keydown', e => { if (e.key === 'Enter' && e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) setFull(!fullOn()); } }, true); }
   addEventListener('pagehide', () => game.coop?.close(true));
   // keep progress across live page updates
   const hot = (window as any).claude?.hot;
@@ -86,6 +87,7 @@ function start() {
   // freezes: a frame that comes seconds after the one before (while the window is visible) is written down, and so is the memory now and then
   let lastT = 0, memT = 0; const mem = () => { const m = (performance as any).memory; return m ? Math.round(m.usedJSHeapSize / 1e6) + ' MB' : '?'; };
   glog(`game ${BUILD} ready, ${navigator.userAgent.replace(/.*(Chrome\/[\d.]+).*/, '$1')}, memory ${mem()}`);
-  const loop = (t: number) => { requestAnimationFrame(loop); if (lastT && t > 15000 && t - lastT > 2500 && !document.hidden) glog(`!! the game stood still for ${((t - lastT) / 1000).toFixed(1)} s in ${game.save?.map}, ${game.scene}${game.coop ? ', online' : ''} (memory ${mem()})`); lastT = t; if (t - memT > 300000) { memT = t; glog(`memory ${mem()}, ${game.save?.map}, ${game.scene}`); } if ((window as any).__pause) return; try { game.frame(t); row = 0; } catch (e) { oops(e); if (++row > 40) { row = 0; game.rescue(); } } };   // __pause: tests step the game themselves
+  let boot = document.getElementById('boot'), shown = 0;
+  const loop = (t: number) => { requestAnimationFrame(loop); if (lastT && t > 15000 && t - lastT > 2500 && !document.hidden) glog(`!! the game stood still for ${((t - lastT) / 1000).toFixed(1)} s in ${game.save?.map}, ${game.scene}${game.coop ? ', online' : ''} (memory ${mem()})`); lastT = t; if (t - memT > 300000) { memT = t; glog(`memory ${mem()}, ${game.save?.map}, ${game.scene}`); } if ((window as any).__pause) return; try { game.frame(t); row = 0; if (boot && ++shown > 2) { const b = boot; boot = null; b.classList.add('gone'); setTimeout(() => b.remove(), 600); } } catch (e) { oops(e); if (++row > 40) { row = 0; game.rescue(); } } };   // __pause: tests step the game themselves
   requestAnimationFrame(loop);
 }

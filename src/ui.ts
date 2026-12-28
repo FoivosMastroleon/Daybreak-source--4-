@@ -5,6 +5,7 @@
 import { voice } from './voice';
 import { sfx } from './sfx';
 import { LW, LH, NARROW, setWide, input } from './core';
+import { keyed } from './keys';
 
 type G = CanvasRenderingContext2D;
 const FALL = ', "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -33,7 +34,7 @@ export class Hi {
   /** screens laid out for a picture 240 wide (the menus): drawn in the middle of a wider one */
   narrow(f: () => void) { const w = LW, o = (w - NARROW) / 2; if (o <= 0) { f(); return; } this.ox += o; setWide(NARROW); try { f(); } finally { setWide(w); this.ox -= o; } }
   text(x: number, y: number, text: string, color = UI_C.text, size: Size = 'n', align: TextCmd['align'] = 'left', shadow?: string, maxW?: number, weight = 600, spacing = 0) {
-    this.cmds.push({ k: 't', x: x + this.ox, y, text, color, size, align, shadow, maxW, weight, spacing });
+    text = keyed(text); this.cmds.push({ k: 't', x: x + this.ox, y, text, color, size, align, shadow, maxW, weight, spacing });
   }
   /** Label in small caps style: bold, upper case, letter-spaced */
   label(x: number, y: number, text: string, color = UI_C.accent, align: TextCmd['align'] = 'left', size: Size = 'xs') {
@@ -103,7 +104,7 @@ export function starShape(g: G, cx: number, cy: number, r: number) {
 }
 /** Word wrap to a width in logical px */
 export function wrapW(text: string, maxW: number, size: Size = 'n', weight = 600): string[] {
-  const out: string[] = [];
+  const out: string[] = []; text = keyed(text);
   for (const para of text.split('\n')) {
     let line = '';
     for (const w of para.split(' ')) {
@@ -153,21 +154,24 @@ export class UI {
     return p;
   }
   showText(text: string, who?: string, auto?: number): Promise<void> {
+    text = keyed(text);
     if (auto === undefined && !this.say) { if (who && /big gus/i.test(who)) sfx.play('growl'); else if (!who) sfx.play('talk', 0.6); }
     voice.speak(who, this.pages(text, !!(who && this.face(who)))[0].join(' '));
     if (who) { this.lastWho = who; this.lastWhoT = 30; }
     return new Promise(res => { this.say = { text, who, page: 0, chars: 0, resolve: res, auto }; });
   }
   choose(opts: string[], o: { cancel?: number; x?: number; y?: number; title?: string; center?: boolean } = {}): Promise<number> {
+    opts = opts.map(keyed); if (o.title) o.title = keyed(o.title);
     return new Promise(res => { this.choice = { opts, idx: 0, resolve: res, cancel: o.cancel ?? -1, x: o.x, y: o.y, title: o.title, center: o.center }; });
   }
   async ask(text: string, opts: string[], who?: string, cancel = -1): Promise<number> {
+    text = keyed(text); opts = opts.map(keyed);
     this.say = { text, who, page: 0, chars: 9999, resolve: () => {}, auto: -1 }; voice.speak(who, text, { max: 2.4 });
     const i = await this.choose(opts, { cancel }); voice.hush();
     this.say = null;
     return i;
   }
-  toast(text: string) { this.toasts.push({ text, t: 2.6 }); }
+  toast(text: string) { text = keyed(text); this.toasts.push({ text, t: 2.6 }); }
   bark(who: string, text: string) { if (!this.say) voice.speak(who, text, { vol: 0.65, max: 1.7 }); this.barkMsg = { who, text, t: 4 }; }
   barkMsg: { who: string; text: string; t: number } | null = null;
   location(text: string) { this.loc = { text, t: 2.8 }; }
@@ -246,7 +250,7 @@ export class UI {
     }
     // the objective: small, bottom centre, there for ten seconds
     if (this.objK > 0.02 && !this.say && !this.choice && !this.hideObj && (this.objLine || this.obj)) {
-      const raw = (this.objLine || this.obj?.text || '').replace(/^>\s*/, ''), job = /^JOB: /.test(raw), text = raw.replace(/^JOB: /, ''), k = this.objK, e = 1 - Math.pow(1 - Math.min(1, k * 1.05), 3);
+      const raw = keyed(this.objLine || this.obj?.text || '').replace(/^>\s*/, ''), job = /^JOB: /.test(raw), text = raw.replace(/^JOB: /, ''), k = this.objK, e = 1 - Math.pow(1 - Math.min(1, k * 1.05), 3);
       let lines = wrapW(text, 96, 's', 600); if (lines.length > 3) lines = [lines[0], lines[1], lines[2].replace(/\s*\S*$/, '') + '…'];
       const head = this.objNew ? (job ? 'New job step' : 'New objective') : job ? 'Job' : 'Objective';
       const w = Math.max(46, Math.min(106, Math.max(Hi.width(head.toUpperCase(), 'xs', 800, 0.08) + 14, ...lines.map(l => Hi.width(l, 's', 600))) + 9)), h = 9.5 + lines.length * 6.2, x = (hud ? LW / 2 + 1 : LW / 2) - w / 2, y = LH - 4 - h + (1 - e) * 5;

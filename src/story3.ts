@@ -124,7 +124,7 @@ HOOKS.beforeSteal = async (g: Game, v: Vehicle): Promise<boolean | undefined> =>
     if (g.wanted < 2) g.save.wanted = 2; g.ui.toast('THE COPS ARE CURIOUS');
     return true;
   }
-  if (v.tag === 'panazvan') { await g.say('(Redline van. Three padlocks, a dent shaped like a face, and a sticker: "MY OTHER CAR IS A LONGSHIP".)'); return false; }
+  if (v.tag === 'panazvan') { await g.say('(Redline van. Three padlocks, a dent shaped like a face, and a sticker: "HOW\'S MY DRIVING? RUN.".)'); return false; }
   if (v.tag === 'lefteris') { await g.say('Touch my car and I\'ll race you to the hospital.', 'Fast Larry'); return false; }
   if (v.tag === 'morello') {
     const m = g.world.ents.find(x => x.id === 'morello' && !x.hidden);
@@ -230,7 +230,7 @@ async function sellRide(g: Game, v: Vehicle) {
   g.exitVehicle();
   g.world.vehicles = g.world.vehicles.filter(x => x !== v);
   g.addMoney(p);
-  await g.say(['(Two mechanics appear from nowhere. Forty seconds later it\'s eleven boxes of parts.)', '(The mechanic is already unscrewing the plates before you close the door.)', '(Duke counts the cash twice and then once more for luck.)'][Math.floor(Math.random() * 3)]);
+  await g.say(['(Two mechanics appear from nowhere. Forty seconds later it\'s nine boxes of parts.)', '(The mechanic is already unscrewing the plates before you close the door.)', '(Duke counts the cash twice and then once more for luck.)'][Math.floor(Math.random() * 3)]);
   g.set('ridesSold', (g.flag('ridesSold') || 0) + 1);
   if (f(g, 'blOwlDeal') && !f(g, 'hasOwl')) { g.set('hasOwl'); await g.say('And as promised: the old sailor\'s dollar. Ugly bird on the back. Take it before I get attached.', 'Duke'); g.ui.toast('GOT: THE LUCKY DOLLAR'); }
   if (hot) { g.set('hot_' + hot); g.ui.toast('HOT LIST: ' + hot.toUpperCase()); await checkHotList(g); }
@@ -309,7 +309,7 @@ SCRIPTS.lostdog = async (g) => {
 wrap('gyros', async (g, e, orig) => {
   const s = jobState(g, 'souvlaki');
   if (s === 'active' && (g.flag('souvStep') || 0) >= SOUV.length) {
-    await g.say('Four orders, all hot! You\'re hired. Not really. But take this, it\'s grease-proof.', 'Grill Man');
+    await g.say('Four orders, all hot! You\'re hired. Not really. But take my old apron. It\'s grease-proof.', 'Grill Man');
     await finishJob(g, 'souvlaki', 40, 'apronArmor'); return;
   }
   if (s === 'active' && !g.watch) { await g.say('The orders are getting cold! Move!', 'Grill Man'); startSouvTimer(g); return; }
@@ -343,7 +343,7 @@ function startSouvTimer(g: Game) {
 wrap('regular', async (g, e, orig) => {
   const s = jobState(g, 'bounty');
   if (s === 'active' && [1, 2, 3].every(i => f(g, 'beatBounty' + i))) {
-    await g.say('All three? Mitch, the Fridge AND Louie? ...I only posted those to feel important. Here, here. Take it before I change my mind.', 'Regular');
+    await g.say('All three? Mitch, the Fridge AND Lenny? ...I only posted those to feel important. Here, here. Take it before I change my mind.', 'Regular');
     await finishJob(g, 'bounty', 300, undefined, 4); return;
   }
   if (!s && job('bounty').avail(g) && await g.ui.choose(['TALK', 'ASK ABOUT WORK'], { cancel: 0, title: 'Regular' }) === 1) {
@@ -591,7 +591,7 @@ const BEATS: { when: (g: Game) => boolean; run: (g: Game) => Promise<void> }[] =
     await g.say('Steal a car. Not from MY street. Park it across from the clubhouse. If it goes bad, you drive away. If it goes good... you also drive away.', 'Johnny');
     await g.say('I\'ve never driven a car in my life.', ME);
     await g.say('Nobody in this town has. Look at the traffic.', 'Smiley');
-    g.objective('Steal a car or a bike (walk up to one and press Y) and park it on the sidewalk across from the Saints clubhouse, north up Orchard St.');
+    g.objective('Steal a car or a bike (walk up to one and press {use}) and park it on the sidewalk across from the Saints clubhouse, north up Orchard St.');
   } },
   { when: g => f(g, 'ch3Done') && !f(g, 'momCar') && !f(g, 'ch4Deal'), run: async g => {
     g.set('momCar'); g.set('objAfterMom', g.flag('obj') || '');
@@ -664,7 +664,7 @@ JOBS.push({
   line: g => {
     switch (BL(g)) {
       case 1: return f(g, 'beatBustThieves') ? 'Bring the bust of Ben Franklin back to Mr BadLuck at The Map.' : 'Get Mr BadLuck\'s bust of Ben Franklin back from the junkies in the weeds, middle of Skyline Park.';
-      case 2: return f(g, 'hasOwl') ? 'Bring the The Lucky Dollar coin back to Mr BadLuck.' : f(g, 'blOwlDeal') ? 'Sell Duke any stolen car on his drop-off pad. He\'ll throw in the lucky dollar.' : 'Get the The Lucky Dollar coin back from Duke, on Grand Avenue.';
+      case 2: return f(g, 'hasOwl') ? 'Bring the Lucky Dollar back to Mr BadLuck.' : f(g, 'blOwlDeal') ? 'Sell Duke any stolen car on his drop-off pad. He\'ll throw in the lucky dollar.' : 'Get the Lucky Dollar back from Duke, on Grand Avenue.';
       case 3: if (f(g, 'blMuseum')) return !f(g, 'blLoaded') ? 'Bring a car to the door of The Map so the twins can load the Founder.' : 'Drive the Founder to the City Museum, east end of Grand Avenue.';
         return `The Founder: the museum, or ${buyer(g)}'s money? Decide at The Map.`;
       case 4: return !f(g, 'blVespaAsked') ? 'Talk to Mr BadLuck.' : f(g, 'blCarb') ? 'Take the carburetor to Mr BadLuck.' : 'Find a 1974 Vespa carburetor. Duke\'s mechanic hoards strange parts.';
@@ -694,7 +694,7 @@ SCRIPTS.badluck = async (g) => {
   const b = BL(g);
   if (b === 0) {
     await g.say('AHOY! Welcome aboard The Map! Every table is a continent, every chair an island, and the toilet is Atlantis: nobody has found it in years.', BADLUCK);
-    await g.say('I am BadLuck. Seventy years young. Sailor, philosopher, owner of a Vespa that has not moved since Nixon.', BADLUCK);
+    await g.say('I am BadLuck. Seventy years young. Sailor, philosopher, owner of a Vespa that has not moved since 1994.', BADLUCK);
     await g.say('You look like a young man with nothing to lose. Perfect. Benjamin Franklin flew a kite in a storm with a key on it. Nothing to lose either. Speaking of Franklin... somebody STOLE HIM.', BADLUCK);
     await g.say('My marble bust of Ben Franklin! Two junkies took him last night. They think they can sell wisdom at the flea market for fifty dollars. Wisdom is worth at least a hundred. His FACE is on it!', BADLUCK);
     const i = await g.ask('Bring Franklin home and The Map will owe you. I pay in money, drinks and philosophy. Mostly philosophy.', ['I\'LL BRING HIM BACK', 'NOT NOW'], BADLUCK, 1);
@@ -718,7 +718,7 @@ SCRIPTS.badluck = async (g) => {
     await g.say('My eagle! Look at his eyes. Older than the city and still judging everybody. Here, a hundred dollars. And a moonshine. The twins will bring it. Many times.', BADLUCK);
     g.reward(100); respect(g, 1); g.set('bl', 3);
     await g.say('Now come closer. Closer. Last week the twins dug a wine cellar under the floor. Andy hit something with the shovel. Randy hit Andy. And then we found... HIM.', BADLUCK);
-    await g.say('(Behind the bar, under a tablecloth, stands a marble statue of a young man with long braids and the smile of someone who knows a joke you don\'t.)');
+    await g.say('(Behind the bar, under a tablecloth, stands a marble statue of a young man with a ponytail and the smile of someone who knows a joke you don\'t.)');
     await g.say('THE FOUNDER. The man who built Port Mercy. Lost for a hundred and fifty years. In my cafe. Under the wine. God has a sense of humor, and it is exactly like mine.', BADLUCK);
     if (f(g, 'ch7Gioni')) g.set('blBuyerNez');
     g.set('blKouros'); g.refreshWorld();
@@ -798,7 +798,7 @@ const FREUD = [
 ];
 SCRIPTS.mapDizzy = async (g) => {
   await g.say('(He has the thousand-yard stare of a man who came in for one coffee.)');
-  await g.say('They asked if I wanted a drink. I said no. That was Tuesday. What day is it? Don\'t answer. They\'ll hear you and bring another one.', 'Customer');
+  await g.say('They asked if I wanted a drink. I said no. That was Friday. What day is it? Don\'t answer. They\'ll hear you and bring another one.', 'Customer');
 };
 wrapNow('stavros', async (g, e, orig) => {
   if (BL(g) === 2 && !f(g, 'hasOwl') && !f(g, 'blOwlDeal') && !(f(g, 'momCar') && !f(g, 'momCarFree'))) {

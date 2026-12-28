@@ -61,10 +61,10 @@ HOOKS.overlay = (g: Game, hi: Hi) => {
 // ---- who does it
 (HOOKS as any).enchant = enchantMenu;
 const gladys = SCRIPTS.ct_gladys;
-SCRIPTS.ct_gladys = async (g, e) => { const i = await g.ask(pick(['Four heaps, one welder. Me. What do you need?', 'I can weld a boat. I can weld a rumor. Show me.']), ['ENCHANT MY THINGS', 'TALK', 'BYE'], 'Gladys Scrap', 2); if (i === 0) await enchantMenu(g, 'Gladys Scrap'); else if (i === 1) await gladys(g, e); };
+SCRIPTS.ct_gladys = async (g, e) => { const i = await g.ask(pick(['Four heaps, one welder. Me. What do you need?', 'I can weld a boat. I welded my own door shut once. Show me.']), ['ENCHANT MY THINGS', 'TALK', 'BYE'], 'Gladys Scrap', 2); if (i === 0) await enchantMenu(g, 'Gladys Scrap'); else if (i === 1) await gladys(g, e); };
 ITEMS.stariron.desc = 'Metal that fell into the Dwarf Island from above. Hammered into a weapon it burns whoever you hit; in clothes it takes the punches for you.';
-ITEMS.moonglass.desc = 'A crystal from the Moon. In a weapon it slows and freezes; in clothes it makes you quick. Smashed in a fight (I) it breaks anybody\'s guard.';
-ITEMS.dreamglass.desc = 'A crystal from the Dreamwood. In a weapon it leaves them dizzy and feeds you; in clothes it heals. Smashed in a fight (I) it breaks anybody\'s guard.';
+ITEMS.moonglass.desc = 'A crystal from the Moon. In a weapon it slows and freezes; in clothes it makes you quick. Smashed in a fight ({items}) it breaks anybody\'s guard.';
+ITEMS.dreamglass.desc = 'A crystal from the Dreamwood. In a weapon it leaves them dizzy and feeds you; in clothes it heals. Smashed in a fight ({items}) it breaks anybody\'s guard.';
 
 // ------------------------------------------------------------------ THE RIFT
 const WHERE = ['xaravgi', 'panorama', 'avenue', 'kormazSt', 'petarSt', 'kritisSt', 'paliatzi', 'lantern', 'overlook', 'stadium', 'rustworks', 'canal', 'harbor'];

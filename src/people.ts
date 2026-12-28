@@ -22,7 +22,7 @@ export const PEOPLE: Person[] = [
     'Lives next door. Shares the last of the good stuff on the 3:40 night bus.',
     'Always ready for a fight he didn\'t start.',
     'Addicted to: energy drinks and other people\'s bad ideas.'] },
-  { key: 'petar', name: 'PETE', look: 'petar', role: 'Best friend. Hood up.', color: LILAC, names: ['PETE'], had: f('petarJoined'), traits: [
+  { key: 'petar', name: 'PETE', look: 'petar', role: 'Best friend, since the shoe. Hood up.', color: LILAC, names: ['PETE'], had: f('petarJoined'), traits: [
     'Knows everyone in Skyline Park. Everyone owes him a favor or a fiver.',
     'Catchphrase: "Would you also like some skunk?"',
     'Grows "herbs" in his room. His mother has never once believed the word.',
@@ -53,7 +53,7 @@ export const PEOPLE: Person[] = [
     'Calls everybody "honey". Pays nobody. Not even Johnny. Yet.',
     'Hears every rumor first, then sells those too.'] },
   { key: 'nezoski', name: 'NASH', look: 'nezoski', role: 'Kingpin of Skyline Park.', color: PURPLE, names: ['NASH'], traits: [
-    'Glasses, suit, and nobody knows his real job.',
+    'Glasses and a suit. Looks like your bank. Worse terms.',
     'His boys run the dealers in the park and sell stolen cars to Duke.',
     'Speaks very calmly. His accountants are very nervous people.'] },
   { key: 'bino', name: 'BEANS', look: 'bino', role: 'Hustler with big plans.', color: GREEN, names: ['BEANS', 'BEANS'], had: f('ch4Deal'), traits: [
@@ -88,7 +88,7 @@ export const PEOPLE: Person[] = [
     'Laughs so hard at losers that his sunglasses fall off.'] },
   { key: 'badluck', name: 'MR BADLUCK', look: 'badluck', role: 'Philosopher. Owner of The Map.', color: BLUE, names: ['MR BADLUCK'], traits: [
     'Seventy years young. Sailor, philosopher, owner of The Map cafe-bar.',
-    'His mint-green 1974 Vespa has not moved since Nixon.',
+    'His mint-green 1974 Vespa has not moved since 1994. He says it\'s resting.',
     'Carries a silver dollar from 1794 he calls lucky. It isn\'t.',
     'Quotes Benjamin Franklin at the people who come to collect money from him.'] },
   { key: 'twins', name: 'ANDY & RANDY', look: 'twin', role: 'The twins at The Map.', color: BLUE, names: ['ANDY', 'RANDY'], traits: [

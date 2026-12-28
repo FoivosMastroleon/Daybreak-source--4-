@@ -20,9 +20,7 @@ export const SCRIPTS: Record<string, Script> = {
     await g.say('*BZZZT* Your phone buzzes.');
     await g.say('"Mars! Champ! BYTE ME. Now. Or I make a little phone call to my friends in blue. Smiley face."', 'VINCENT (SMS)');
     await g.say('...Great. Just great. I was going to have such a productive day on this couch.', ME);
-    await g.say('(Rest in your bed to heal. ENTER opens the menu.)');
-    await g.say('(Fights happen right on the street. Z = attack (3-hit combo), X = dodge, C = special when the yellow bar is full, V = eat a snack.)');
-    await g.say('(Got a second controller? Press START on it and your neighbor Tank joins as Player 2.)');
+    if (HOOKS.controlsCard && !(window as any).__noTips) await HOOKS.controlsCard(g);   // what the buttons do (tips.ts)
     g.objective('Go to BYTE ME, across Pluto St from the square.');
     g.ui.location(g.world.def.name);
   },
@@ -306,7 +304,7 @@ export const SCRIPTS: Record<string, Script> = {
     g.addTamaloo();
     await g.say('Tank joined the crew! (He fights next to you. A second player can control him: START on a 2nd controller.)');
   },
-  async neighbor(g) { await g.say('Mars! You look terrible. Good terrible or bad terrible?', 'Neighbor'); },
+  async neighbor(g) { await g.say('Mars! You look terrible. Did you sleep, or did you just lie down?', 'Neighbor'); },
   async dog(g, e) { e.bubble = '♥'; e.bubbleT = 1.2; await g.say('Woof! (The only one on this square who doesn\'t want anything from you.)'); },
 
   // =============== Panorama ===============
