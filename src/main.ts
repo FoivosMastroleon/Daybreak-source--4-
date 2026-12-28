@@ -29,6 +29,8 @@ import './wear';
 import './arcane';
 import './uses';
 import './tips';
+import './dressing';
+import './stage';
 import './dev';
 
 bindKeyboard();

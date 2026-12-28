@@ -22,13 +22,15 @@ const rng = (s: number) => () => { s = (s * 1103515245 + 12345) & 0x7fffffff; re
 Object.assign(LOOKS, {
   thymios: { skin: '#dba882', hair: '#f0eee8', style: 'long', shirt: '#e8dcc0', jacket: '#6a5a3a', pants: '#5a4a34', shoes: '#3a2818', beard: true },
   poacher: { skin: '#e0b088', hair: '#3a2a1a', style: 'cap', cap: '#5a6a3a', shirt: '#7a3a2a', jacket: '#4a5a34', pants: '#3a3a2a', shoes: '#2a2018', mustache: true },
+  poacherB: { skin: '#c89068', hair: '#1e1610', style: 'cap', cap: '#8a5a2a', shirt: '#4a5a6a', jacket: '#6a4a2a', pants: '#2e3428', shoes: '#2a2018', beard: true },
+  poacherC: { skin: '#ecc4a0', hair: '#c8782a', style: 'short', shirt: '#8a8a4a', jacket: '#3a4a3a', pants: '#4a3a2a', shoes: '#2a2018', glasses: true },
   astrokiosk: { skin: '#e0b088', hair: '#6a6a6a', style: 'bald', shirt: '#f0f2f6', jacket: '#d8dce6', pants: '#d8dce6', shoes: '#8a8e9a', mustache: true },
 });
 ITEMS.amanita = { name: 'Amanita', price: 25, heal: undefined as any, trip: 'dream', desc: 'A red hat with white dots, prepared by an old man who knows how. Takes you somewhere else for a while.', icon: 'shroom', color: '#d8261e', brawl: false } as any;
 ITEMS.madhoney = { name: 'Mad honey', price: 35, heal: undefined as any, trip: 'moon', desc: 'Dark, bitter honey from the rhododendron slopes. One spoon and gravity becomes a suggestion.', icon: 'honey', color: '#d8850e', brawl: false } as any;
 // gathered raw in the forest: only an old man with a pot turns them into something you can take
-ITEMS.rawcap = { name: 'Fresh red cap', price: 0, desc: 'Picked in the forest. Not ready: the beekeeper has to prepare it. He is very clear about this.', icon: 'shroom', color: '#d8261e', brawl: false } as any;
-ITEMS.rawcomb = { name: 'Dark honeycomb', price: 0, desc: 'Dripping and almost black. The beekeeper knows how much is too much.', icon: 'honey', color: '#8a4a08', brawl: false } as any;
+ITEMS.rawcap = { name: 'Fresh red cap', price: 0, trip: 'dream', raw: true, desc: 'Picked in the forest. Better: let Old Hank prepare it first. Raw it works too, but it hurts, and you get less time over there.', icon: 'shroom', color: '#d8261e', brawl: false } as any;
+ITEMS.rawcomb = { name: 'Dark honeycomb', price: 0, trip: 'moon', raw: true, desc: 'Dripping and almost black. Better: let Old Hank prepare it first. Raw it works too, but it hurts, and you get less time up there.', icon: 'honey', color: '#8a4a08', brawl: false } as any;
 // only grows on the other side
 ITEMS.moonglass = { name: 'Moonglass', price: 14, desc: 'A crystal from the Moon. Dealers pay well, gear gets better with it, and smashed on the ground ({items}, in a fight) it breaks anybody\'s guard. Even a boss\'s.', icon: 'crystal', color: '#a8d8ff', brawl: false } as any;
 ITEMS.dreamglass = { name: 'Dreamglass', price: 12, desc: 'A crystal from the Dreamwood. It hums when you\'re tired. Sell it, build it into your gear, or smash it in a fight ({items}) to break everybody\'s guard.', icon: 'crystal', color: '#ff9ae8', brawl: false } as any;
@@ -72,8 +74,10 @@ function forest(): MapDef {
   return { id: 'forest', name: 'PINEWOOD RIDGE', w: W, h: H, ground: G, objs, blds: [{ x: 21, y: 2, w: 5, h: 3, kind: 'house', wall: '#a87a4a', door: 2 } as any], warps: [],
     npcs: [
       { id: 'thymios', x: 23, y: 7, dir: 'down', look: 'thymios', script: 'thymios', name: 'Old Hank' },
-      { id: 'poacher', x: 39, y: 9, dir: 'down', look: 'poacher', name: 'Mushroom hunter', hideIf: 'forestDone',
-        trainer: { name: 'THE MUSHROOM HUNTERS', range: 4, team: [['thug', 11], ['hooligan', 11], ['pickpocket', 12]], flag: 'beatPoachers', money: 80, intro: 'This hive is ours. The mushrooms are ours. The forest is ours. We have an app.', lose: 'Fine! Take the honey! The bees like you better anyway!', after: 'We\'re just... hiking. We\'re hikers now.' } },
+      // the three of them round the big hive, once it's honey time
+      { id: 'poacher', x: 39, y: 8, dir: 'down', look: 'poacher', name: 'Honey hunter', showIf: 'sawKing', hideIf: 'beatPoachers',
+        trainer: { name: 'THE HONEY HUNTERS', gang: ['poacherB', 'poacherC'], range: 4, team: [['thug', 11], ['hooligan', 11], ['pickpocket', 12]], flag: 'beatPoachers', money: 80, intro: 'This hive is ours. The honey is ours. The forest is ours. We have an app.', lose: 'Fine! Take the honey! The bees like you better anyway!', after: 'We\'re just... hiking. We\'re hikers now.' } },
+      { id: 'poacherB', x: 38, y: 6, dir: 'right', look: 'poacherB', script: 'poacherB', name: 'Honey hunter', showIf: 'sawKing', hideIf: 'beatPoachers' }, { id: 'poacherC', x: 40, y: 6, dir: 'left', look: 'poacherC', script: 'poacherB', name: 'Honey hunter', showIf: 'sawKing', hideIf: 'beatPoachers' },
       { id: 'hiker', x: 20, y: 33, dir: 'right', look: 'tourist', script: 'hiker', name: 'Lost hiker', wander: 2 },
     ] as any, roads: [{ x: 0, y: 39, w: W, h: 2, dir: 'h' }], crossings: [], carLanes: [], locked: { '23,4': 'Old Hank\'s hut. A handwritten sign: "KNOCK. THE BEES WILL OPEN."' }, mood: 'forest', wild: true } as any;
 }
@@ -137,15 +141,15 @@ function picked(g: Game, t: Trip) {
   else { t.left += 8; g.ui.toast('+8 SECONDS'); }   // a thought, a drop: a little longer over there
   if (t.mission && t.got >= t.need) g.objective(t.kind === 'dream' ? 'Talk to the Pigeon King.' : 'Jump the crack and talk to the queen in the comb.');
 }
-export async function enter(g: Game, kind: Kind, mission = false) {
+export async function enter(g: Game, kind: Kind, mission = false, raw = false) {
   const p = g.player, ret = { map: g.save.map, x: p.x, y: p.y, dir: p.dir }; HOOKS.seatOff?.(g); HOOKS.flightOff?.(g);
   (g as any).warpK = 1; sfx.play('whisper'); await g.wait(1.1); await g.fadeTo(1);
-  const dw = kind === 'dwarfs', need = mission ? (dw ? 0 : 3) : 6; g.set('trip', { kind, ret, left: mission ? -1 : dw ? 120 : 90, got: 0, need, mission, by: g.coop?.s.me, id: Math.floor(Math.random() * 1e9) } as any);
+  const dw = kind === 'dwarfs', need = mission ? (dw ? 0 : 3) : 6; g.set('trip', { kind, ret, left: mission ? -1 : dw ? 120 : raw ? 55 : 90, got: 0, need, mission, by: g.coop?.s.me, id: Math.floor(Math.random() * 1e9) } as any);
   g.loadMap(kind, START[kind].x, START[kind].y, 'up'); scatterWisps(g, need, mission && !dw ? 0 : 16); note(g); (g as any).warpK = 0; sfx.play('success');
   if (mission && !dw) g.objective(kind === 'dream' ? 'The Dreamwood: pick up your 3 lost thoughts (they glow).' : 'The Moon: catch 3 honey drops. Hold a direction and press jump: gravity is off duty.');
   await g.wait(0.4); await g.fadeTo(0); g.ui.location(g.world.def.name);
   if (dw) { g.ui.toast(mission ? 'SOMEBODY IS SHOUTING ABOUT RENT' : '120 SECONDS. BREAK THE ORE ({use})'); return; }
-  g.ui.toast(mission ? (kind === 'dream' ? 'FIND YOUR 3 LOST THOUGHTS' : 'LOW GRAVITY: HOLD A DIRECTION AND JUMP ({jump})') : `90 SECONDS. BREAK THE CRYSTALS ({use})`);
+  g.ui.toast(mission ? (kind === 'dream' ? 'FIND YOUR 3 LOST THOUGHTS' : 'LOW GRAVITY: HOLD A DIRECTION AND JUMP ({jump})') : `${raw ? 55 : 90} SECONDS. BREAK THE CRYSTALS ({use})`);
 }
 export async function leave(g: Game) {
   const t = tripOf(g); if (!t) return; (g as any).warpK = 1; sfx.play('whisper'); await g.wait(0.7); await g.fadeTo(1);
@@ -155,15 +159,18 @@ export async function leave(g: Game) {
 }
 let busyT = 0;
 /** eat one, anywhere in the city */
-export async function eat(g: Game, kind: Kind): Promise<boolean> {
+export async function eat(g: Game, kind: Kind, raw = false): Promise<boolean> {
   if (g.drive) { await g.say('(Not while driving. You\'d end up on the moon AND in a fountain.)'); return false; }
   if (tripOf(g)) { await g.say('(You\'re already there. There is no more there than this.)'); return false; }
   if (morph.t > 0) { await g.say('(The world is still busy changing. Let it finish.)'); return false; }
   if (g.wanted >= 1 && !g.law.evading) { await g.say('(Not with the police watching. They\'d want to come along.)'); return false; }
   if (g.watch || g.chase) { await g.say('(Finish this first. One reality at a time.)'); return false; }
-  sfx.play('open'); await g.say(kind === 'dwarfs' ? pick(['(It tastes like a library that caught fire. The floor gets closer. No: you get shorter.)', '(You chew. Somewhere far below, somebody hits an anvil, and your teeth hear it first.)']) : kind === 'dream' ? pick(['(It tastes like a wet book. For a while, nothing. Then the sidewalk clears its throat.)', '(You chew. A pigeon stops, looks at you, and salutes.)']) : pick(['(Bitter. Then sweet. Then your feet stop agreeing with the ground.)', '(One spoon. Somewhere above you, something very big starts to buzz.)']));
-  if (kind !== 'dwarfs' && !g.world.def.indoor && Math.random() < 0.4) { morph.kind = kind; morph.t = morph.max = 60; morph.seed++; morph.map = g.save.map; g.ui.toast(kind === 'dream' ? 'THE CITY IS GROWING. 60s' : 'GRAVITY HAS LEFT THE CITY. 60s'); sfx.play('success'); return true; }
-  g.runLater(() => enter(g, kind, kind === 'dwarfs' && !f(g, 'dwarfDone'))); return true;
+  if (raw) { if (await g.ask(kind === 'dream' ? '(Raw. Old Hank has a word for people who eat them raw. The word is "cousin".)' : '(Straight from the comb. Nobody has told you how much is too much, and the comb isn\'t going to.)', ['EAT IT ANYWAY', 'BETTER NOT'], undefined, 1) !== 0) return false; const q = g.save.party[0]; q.hp = Math.max(1, Math.round(q.hp * 0.6)); }
+  HOOKS.act?.(g, g.player, 'eat', 2.6, kind === 'moon' ? 'honey' : 'shroom'); sfx.play('open'); await g.say(raw ? '(It tastes like a mistake. The mistake starts working at once. You\'ll have less time over there, and your stomach wants a word.)' : kind === 'dwarfs' ? pick(['(It tastes like a library that caught fire. The floor gets closer. No: you get shorter.)', '(You chew. Somewhere far below, somebody hits an anvil, and your teeth hear it first.)']) : kind === 'dream' ? pick(['(It tastes like a wet book. For a while, nothing. Then the sidewalk clears its throat.)', '(You chew. A pigeon stops, looks at you, and salutes.)']) : pick(['(Bitter. Then sweet. Then your feet stop agreeing with the ground.)', '(One spoon. Somewhere above you, something very big starts to buzz.)']));
+  // (half the time it is only the city that changes, but never while Hank waits for his crystals, and never twice in a row)
+  const need = f(g, 'o5Start') && !f(g, 'o5String') && !f(g, 'ch6Start');
+  if (kind !== 'dwarfs' && !g.world.def.indoor && !need && !f(g, 'morphLast') && Math.random() < 0.4) { g.set('morphLast'); morph.kind = kind; morph.t = morph.max = 60; morph.seed++; morph.map = g.save.map; g.ui.toast(kind === 'dream' ? 'THE CITY IS GROWING. 60s' : 'GRAVITY HAS LEFT THE CITY. 60s'); sfx.play('success'); return true; }
+  g.set('morphLast', false); g.runLater(() => enter(g, kind, kind === 'dwarfs' && !f(g, 'dwarfDone'), raw)); return true;
 }
 /** the world you're in changes instead: drawn by the renderer (r3d/wild.ts) */
 export const morph = { kind: 'dream' as Kind, t: 0, max: 60, seed: 1, map: '' };
@@ -172,6 +179,7 @@ export const morph = { kind: 'dream' as Kind, t: 0, max: 60, seed: 1, map: '' };
 // ------------------------------------------------------------------ the mission
 const THY = 'Old Hank', ME = 'MARS';
 const sms = (g: Game, who: string, text: string) => g.say(`"${text}"`, `${who} (SMS)`);
+const OBJ1 = 'First the red caps: find 3 patches in the forest (west, east, up by the rocks) and bring them to Old Hank. The honey comes later.', OBJ2 = 'Now the honey: find the big wild hive, high up in the north-east of the forest, and bring the dark honey to Old Hank.';
 const PATCH = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7'];
 const shrooms = (g: Game) => PATCH.filter(k => f(g, 'shroom_' + k)).length;
 async function begin(g: Game) {
@@ -196,30 +204,44 @@ SCRIPTS.thymios = async g => {
     await g.say('BadLuck sent you. The knee, was it? In \'74 he sent me a senator.', THY);
     await g.say('People are waking up empty. Somebody\'s digging up their dreams and selling them. A man in a hat told me you know the way in.', ME);
     await g.say('I know the old way. Not the door. A door is for taking things. The old way is only for looking. For that I need two things, and my legs are older than the road.', THY);
-    await g.say('Red hats with white dots. Three patches: west, east, and up by the rocks in the north-west. And the dark honey from the wild hive, north-east. You bring, I prepare.', THY);
+    await g.say('One. The red hats, with white dots. Three patches of them. And only then, two: the honey. Never the other way round. Honey on an empty head is how I lost my cousin.', THY);
+    await g.say('So. First the red hats. West, east, up by the rocks. I won\'t point. Walk slowly and look between the trees: they\'re red, boy, they\'re not hiding. You bring, I prepare.', THY);
     await g.say('Can\'t I just eat one on the way?', ME);
     await g.say('You can. My cousin did. He was a very good cousin. You bring, I PREPARE.', THY);
-    g.set('forestAsked'); g.objective('Find the 3 amanita patches in the forest and take the dark honey from the wild hive (north-east). Then go back to Old Hank.'); return;
+    g.set('forestAsked'); g.objective(OBJ1); return;
   }
-  if (n < 3 || !f(g, 'gotComb')) { await g.say(n < 3 && !f(g, 'gotComb') ? `Red hats: ${n} of 3. Honey: none. Walk, boy. The forest only opens for feet.` : n < 3 ? `The honey, good. Red hats: ${n} of 3.` : 'Three red hats. Beautiful. Now the honey. North-east. Mind the men with the app.', THY); return; }
+  if (n < 3 && !f(g, 'sawKing')) { await g.say(n ? `Red hats: ${n} of 3. Walk, boy. The forest only opens for feet.` : 'No red hats yet. First the red hats, then the honey. West, east, up by the rocks. The forest only opens for feet.', THY); return; }
   if (!f(g, 'sawKing')) {
+    if (!f(g, 'gaveCaps')) { g.set('gaveCaps'); await g.say('Three red hats. Beautiful. Give them here.', THY); HOOKS.give?.(g, g.player, g.world.ents.find(e => e.id === 'thymios'), 'shroom'); await g.wait(1.5); }
     await g.say('(He works by the fire for an hour without a word. A pot, a cloth, something he counts under his breath. The bees go quiet.)');
     await g.say('First the red hat. It opens the wood. Somebody there will talk to you. Be polite. He has a lot of cousins.', THY);
     if (await g.ask('(He holds out a wooden cup. It smells like rain in a library.)', ['DRINK IT', 'GIVE ME A MINUTE'], THY, 1) !== 0) return;
+    HOOKS.act?.(g, g.world.ents.find(e => e.id === 'thymios'), 'lookdown', 2, null); HOOKS.act?.(g, g.player, 'drink', 2.4, 'cup'); await g.wait(1.5);
     g.runLater(() => enter(g, 'dream', true)); return;
   }
-  await g.say('You\'re back. Your eyes are the right size again. Now the honey. That one goes up.', THY);
+  if (!f(g, 'gotComb')) {
+    if (!f(g, 'honeyAsked')) {
+      g.set('honeyAsked'); await g.say('You\'re back. Your eyes are the right size again. Good. Now, two: the honey.', THY);
+      await g.say('Not from my hives. The wild one. It hangs in a split tree, high up in the north-east, and the honey in it is almost black. There are small wild hives too. Leave those: that\'s breakfast honey.', THY);
+      await g.say('And there are three men standing round it, with nets. They have an app. You\'ll hear them before you see them.', THY); g.objective(OBJ2); return;
+    }
+    await g.say('The dark honey, boy. The big wild hive, north-east. Follow the arguing.', THY); g.objective(OBJ2); return;
+  }
+  await g.say('That\'s the one. Look how slowly it moves. It has nowhere to be. This one goes up.', THY);
   if (await g.ask('(A spoon. The honey is almost black. It moves very slightly on its own.)', ['EAT IT', 'GIVE ME A MINUTE'], THY, 1) !== 0) return;
+  HOOKS.act?.(g, g.world.ents.find(e => e.id === 'thymios'), 'lookdown', 2, null); HOOKS.act?.(g, g.player, 'eat', 2.4, 'honey'); await g.wait(1.5);
   g.runLater(() => enter(g, 'moon', true));
 };
+SCRIPTS.poacherB = async g => { await g.say(pick(['Don\'t touch the net. It\'s a rental.', 'Forty dollars a gram. FORTY. And he wants to sell it for thirty-five. That\'s my partner. That\'s who I work with.', 'The bees keep looking at me. Why do they only look at me?']), 'Honey hunter'); if (!f(g, 'beatPoachers')) { const q = g.world.ents.find(e => e.id === 'poacher' && !e.hidden); if (q) { await g.trainerEncounter(q); g.refreshNpcs(); } } };
 SCRIPTS.hiker = async g => { await g.say(pick(['Hello! Is this Yosemite?', 'I followed the app. The app followed a raccoon. Now it is me, the app and the raccoon.', 'I have been here since Sunday. The bees are very nice hosts.']), 'Lost hiker'); };
 SCRIPTS.obj_amanita = async g => {
   const o = g.lastObj; if (o.gone) return;
   if (f(g, 'forestDone')) { g.set('pick_' + o.id, g.day); o.gone = true; const n = 1 + (Math.random() < 0.35 ? 1 : 0); g.save.bag.rawcap = (g.save.bag.rawcap || 0) + n; sfx.play('coin'); g.ui.toast(`+${n} FRESH RED CAP`); if (!f(g, 'gatherHint')) { g.set('gatherHint'); await g.say('(You wrap them in your sleeve. Raw, they\'re no use to anybody. The old man prepares them. They grow back overnight.)'); } return; }
   if (!f(g, 'forestAsked')) { await g.say('(Red hats with white dots. Beautiful, and none of your business. Old Hank picks these. Nobody else.)'); return; }
-  g.set('shroom_' + o.id); o.gone = true; sfx.play('coin'); const n = shrooms(g); g.ui.toast(`AMANITA ${n}/3`);
+  if (shrooms(g) >= 3) { await g.say('(You have three. Greedy people in this forest end up in Old Hank\'s stories.)'); return; }
+  HOOKS.act?.(g, g.player, 'kneel', 1.6, 'shroom'); await g.wait(0.9); g.set('shroom_' + o.id); o.gone = true; sfx.play('coin'); const n = shrooms(g); g.ui.toast(`AMANITA ${n}/3`);
   await g.say(['(You put them in your hoodie pocket. The hoodie feels warmer.)', '(Second patch. One of them seems to be looking at you. You apologise and take it anyway.)', '(That\'s all three. The forest has gone very quiet, like a waiter when you ask for the check.)'][n - 1] || '(Got it.)');
-  if (n >= 3 && f(g, 'gotComb')) g.objective('Bring everything back to Old Hank at his hut.');
+  if (n >= 3) g.objective('Bring the three red caps to Old Hank at his hut.');
 };
 SCRIPTS.obj_wildhive = async g => {
   if (f(g, 'forestDone')) {
@@ -228,12 +250,14 @@ SCRIPTS.obj_wildhive = async g => {
     if (k === 1) { const q = g.save.party[0], d = Math.max(1, Math.round(statOf(q, 'hp') * 0.12)); q.hp = Math.max(1, q.hp - d); (g.player as any).shakeT = 1; sfx.play('hit'); g.ui.toast(`BEES: -${d} HP`); }
     g.set('pick_' + o.id, g.day); const n = k === 1 ? 2 : 1; g.save.bag.rawcomb = (g.save.bag.rawcomb || 0) + n; sfx.play('success'); g.ui.toast(`+${n} DARK HONEYCOMB`); return;
   }
-  if (!f(g, 'forestAsked') || f(g, 'gotComb')) { await g.say('(A wild hive as big as a fridge, hanging in a split tree. It hums in B flat.)'); return; }
-  if (!f(g, 'beatPoachers')) { await g.say('(Three men with nets are standing in front of it, arguing about the price per gram.)'); return; }
+  const big = (g.lastObj as any)?.id === 'h1'; if (!f(g, 'forestAsked') || f(g, 'gotComb')) { await g.say(big ? '(A wild hive as big as a fridge, hanging in a split tree. It hums in B flat.)' : '(A small wild hive. The honey is as pale as tea. It smells like breakfast.)'); return; }
+  if (!f(g, 'sawKing')) { await g.say('(Old Hank was very clear: first the red caps, THEN the honey. You think of his cousin, and put your hands back in your pockets.)'); return; }
+  if (!big) { await g.say('(The honey in this one is as pale as tea. Hank said dark, almost black: the BIG wild hive, high up in the north-east, with the three men round it.)'); return; }
+  if (!f(g, 'beatPoachers')) { const q = g.world.ents.find(e => e.id === 'poacher' && !e.hidden); await g.say('Hey! Hands off. We were here first. We have a WEBSITE.', 'Honey hunter'); if (q) { await g.trainerEncounter(q); g.refreshNpcs(); } return; }
   const i = await g.ask('(The comb drips something almost black. Forty thousand bees look at you.)', ['REACH IN SLOWLY', 'REACH IN FAST', 'WALK AWAY'], undefined, 2); if (i === 2 || i < 0) return;
   if (i === 1) { const q = g.save.party[0], d = Math.max(1, Math.round(q.hp * 0.15)); q.hp = Math.max(1, q.hp - d); (g.player as any).shakeT = 1; sfx.play('hit'); g.ui.toast(`BEES: -${d} HP`); await g.say('(You reach in fast. The bees are faster.)'); }
   else await g.say('(Slowly. You hum along. B flat. A bee sits on your nose, thinks about it, and leaves.)');
-  g.set('gotComb'); sfx.play('success'); g.ui.toast('GOT: DARK HONEYCOMB'); if (shrooms(g) >= 3) g.objective('Bring everything back to Old Hank at his hut.');
+  g.set('gotComb'); sfx.play('success'); HOOKS.act?.(g, g.player, 'carry', 2.4, 'comb'); g.ui.toast('GOT: DARK HONEYCOMB'); g.objective('Bring the dark honey to Old Hank at his hut.');
 };
 SCRIPTS.obj_pigeonking = async g => {
   const t = tripOf(g), K = 'The Pigeon King'; g.set('metKing'); if (!t) return;
@@ -300,11 +324,13 @@ HOOKS.mainTarget = (g: Game) => {
   if (t && (m === 'dream' || m === 'moon')) { const w = near((t.mission ? wisps(g) : nodes(g)).filter(o => !o.gone)); if (w && (!t.mission || t.got < t.need)) return at(m, w.x, w.y); const k = g.world.def.objs.find(o => o.t === 'pigeonking' || o.t === 'moonqueen')!; return at(m, k.x, k.y + 2); }
   if (f(g, 'forestStart') && !f(g, 'forestDone')) {
     if (m !== 'forest') { const b = (g.world.def as any).bus; return b ? at(m, b.x, b.y) : Tg('xaravgi', 22, 4); }
-    if (f(g, 'forestAsked') && (shrooms(g) < 3 || !f(g, 'gotComb'))) { const L2 = g.world.def.objs.filter(o => (o.t === 'amanita' && !(o as any).gone && !f(g, 'shroom_' + (o as any).id)) || (o.t === 'wildhive' && !f(g, 'gotComb'))); const o = near(L2 as any[]); if (o) return at(m, o.x, o.y + 1); }
     const th = g.world.ents.find(e => e.id === 'thymios'); return at(m, th?.x ?? 23, th?.y ?? 7);
   }
   return mtPrev ? mtPrev(g) : null;
 };
+/** in the forest you look for things yourself: no arrow while you do */
+(HOOKS as any).noArrow = (g: Game) => g.save.map === 'forest' && !tripOf(g) && !!f(g, 'forestAsked') && !f(g, 'forestDone') && (f(g, 'sawKing') ? !!f(g, 'honeyAsked') && !f(g, 'gotComb') : shrooms(g) < 3);
+const note0 = HOOKS.objNote; HOOKS.objNote = (g: Game) => f(g, 'forestAsked') && !f(g, 'sawKing') && !tripOf(g) ? `RED CAPS ${Math.min(3, shrooms(g))}/3` : note0 ? note0(g) : '';
 /** the Panaz don't come until you've been to the other side */
 const wakePrev = SCRIPTS.onWake;
 SCRIPTS.onWake = async (g, e) => { if (f(g, 'ch4Done') && !f(g, 'ch5Start') && !f(g, 'forestDone')) { if (f(g, 'forestStart')) await g.say('(You dream of bees. Something is unfinished up on the mountain.)'); return; } if (wakePrev) await wakePrev(g, e); };
@@ -313,6 +339,7 @@ const calmEnough = (g: Game) => !f(g, 'ch5Active') && !(f(g, 'ch7Start') && !f(g
 let doneT = 0;
 function tick(g: Game, dt: number, lone = true): (() => Promise<void>) | null {
   if (morph.t > 0) { morph.t = Math.max(0, morph.t - dt); if (g.save.map !== morph.map) morph.t = 0; if (morph.t === 0) g.ui.toast('THE CITY GOES BACK TO NORMAL. MORE OR LESS'); }
+  if (g.save.map === 'forest' && !g.coop?.guest) for (const e of g.world.ents as any[]) if (e.id === 'poacherB' || e.id === 'poacherC') { if (!e.hidden && f(g, 'beatPoachers') && !g.busy && g.scene === 'world') { g.refreshNpcs(); break; } if (!e.prop) e.prop = { k: 'net' }; }
   // picked mushrooms stay picked
   if (g.save.map === 'forest') for (const o of g.world.def.objs as any[]) if (o.t === 'amanita') o.gone = f(g, 'forestDone') ? f(g, 'pick_' + o.id) === g.day : !!f(g, 'shroom_' + o.id);
   const t = tripOf(g) as any, C = g.coop; if (t && C && t.by !== C.s.me) {   // somebody else's trip: I'm along for the ride
@@ -343,7 +370,7 @@ HOOKS.tick = (g: Game, dt = 1 / 60) => tick(g, dt) || (tickPrev ? tickPrev(g, dt
 /** dealers pay for crystals: more each at once, less if you flood them the same day */
 async function sellGlass(g: Game, who: string) {
   for (;;) { const b = g.save.bag, ids = ['moonglass', 'dreamglass', 'stariron', 'runestone', 'ring'].filter(k => (b[k] || 0) > 0); if (!ids.length) { await g.say('Come back when your pockets rattle.', who); return; } const sold = f(g, 'glassDay') === g.day ? f(g, 'glassSold') || 0 : 0, rate = sold > 30 ? 0.5 : 1, pr = (k: string) => Math.max(1, Math.floor(ITEMS[k].price * rate));
-    const i = await g.ui.choose([...ids.map(k => `${ITEMS[k].name} x${b[k]}  $${pr(k) * b[k]}`), 'DONE'], { cancel: ids.length, title: rate < 1 ? 'HALF PRICE: HE HAS PLENTY TODAY' : 'SELL ALL OF' }); if (i < 0 || i >= ids.length) return; const n = b[ids[i]]; g.addMoney(pr(ids[i]) * n); b[ids[i]] = 0; g.set('glassDay', g.day); g.set('glassSold', sold + n); await g.say(pick(['Don\'t tell me where. I don\'t want to know where.', 'It\'s warm. Why is it warm?', 'People ask for this now. Quiet people. With good shoes.']), who); }
+    const i = await g.ui.choose([...ids.map(k => `${ITEMS[k].name} x${b[k]}  $${pr(k) * b[k]}`), 'DONE'], { cancel: ids.length, rich: { kind: 'shop', title: rate < 1 ? 'HALF PRICE: HE HAS PLENTY TODAY' : 'SELL ALL OF', right: `$${g.save.money}`, rows: ids.map(k => ({ name: `${ITEMS[k].name} x${b[k]}`, icon: ITEMS[k].icon, color: ITEMS[k].color, price: `$${pr(k) * b[k]}`, desc: ITEMS[k].desc, stat: `$${pr(k)} EACH` })) } }); if (i < 0 || i >= ids.length) return; const n = b[ids[i]]; g.addMoney(pr(ids[i]) * n); b[ids[i]] = 0; g.set('glassDay', g.day); g.set('glassSold', sold + n); await g.say(pick(['Don\'t tell me where. I don\'t want to know where.', 'It\'s warm. Why is it warm?', 'People ask for this now. Quiet people. With good shoes.']), who); }
 }
 HOOKS.deal = (g: Game, who: string, items: string[]) => deal(g, who, items);
 async function deal(g: Game, who: string, items: string[]) { if (['moonglass', 'dreamglass', 'stariron', 'runestone', 'ring'].some(k => (g.save.bag[k] || 0) > 0)) { const i = await g.ask('Buying or selling?', ['BUY', 'SELL CRYSTALS', 'BYE'], who, 2); if (i === 1) { await sellGlass(g, who); return; } if (i !== 0) return; } await g.shop(items, who); }
@@ -359,7 +386,7 @@ let typed = '', turn = 0;
 addEventListener('keydown', ev => {
   if (ev.repeat || !/^Key[A-Z]$/.test(ev.code)) return; typed = (typed + ev.code.slice(3)).slice(-5);
   const g = (window as any).game as Game | undefined; if (!g || g.scene !== 'world' || g.ui.active || g.busy || g.drive) return;
-  if (typed.endsWith('TREE') && !typed.endsWith('HREE')) { typed = ''; for (const k of ['forestStart', 'forestAsked', 'forestDone', 'sawKing', 'gotComb', 'beatPoachers', 'shroom_a1', 'shroom_a2', 'shroom_a3']) g.set(k, false); g.runScript(() => begin(g)); }
+  if (typed.endsWith('TREE') && !typed.endsWith('HREE')) { typed = ''; for (const k of ['forestStart', 'gaveCaps', 'honeyAsked', 'forestAsked', 'forestDone', 'sawKing', 'gotComb', 'beatPoachers', 'shroom_a1', 'shroom_a2', 'shroom_a3']) g.set(k, false); g.runScript(() => begin(g)); }
   else if (typed === 'GLOBE') { typed = ''; if (tripOf(g)) g.runScript(() => leave(g)); else { const k = turn++ % 2 ? 'moon' : 'dream'; g.runScript(() => enter(g, k as Kind)); } }
 });
 (window as any).__other = { enter, leave, begin, eat, tripOf }; Object.assign(window as any, { __SCRIPTS: SCRIPTS, __HOOKS: HOOKS }); void L;

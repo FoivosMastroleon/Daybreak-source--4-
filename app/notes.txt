@@ -1,8 +1,13 @@
-No more black strip and empty frame: the game fills the whole page or window
-The controls at the start show the Xbox controller. Keyboard, two players and the rest are in Menu > Controls
-Button names follow what you play with: controller or keyboard. You can also fix them in Menu > Controls > Names
-28 short tips that show up when you need them: the bus, cars, ladders, vending machines, police, crystals and more. Read them again in Menu > Controls > Tips
-Dialogue polished: clearer jokes, clearer reasons, and everybody talks like he really lives in Port Mercy
-The films between chapters now tell you what happened and what comes next
-Online: every player gets the controls and the tips on his own
-Online: a passer-by is now the same person for everybody. Before, your friend could meet an old man who was called Grandma and talked like her
+New opening: a short film on who Mars is, who Tank is, and how a backpack and a phone got you into all this
+Mission talks are acted out: people hold what they talk about, hand it over, eat, kneel, whisper. Old Hank's blanket is there, and so is the bee. The camera comes closer
+Old Hank: red caps first, then the honey, and the game says so. The three hunters stand by the big hive. No pointer in the forest: you search. Eating a cap or honey always takes you to the other world
+Ladders: climb up, climb down, stop where you like, jump to slide
+Smoother dodge, and running works in a fight: tap to dodge, hold to run
+Cars: jump on them while they move and ride along. Drivers reverse and go round you while you talk, and your friend no longer walks through them
+Sitting: you walk round the couch, pouf or bench, never through it. Online, two people get a half each
+You can no longer pass through street signs, and no longer get stuck on the bushes by the playground
+The swing swings, and the slide is climbed and slid down properly
+Your own clothes on the motorbike, also for your friends online
+Menus: Items, Gear and Key items are one press away. Every shop shows pictures, and the skill points screen is new
+The health inspector: police tape and a crowd at the kiosk, a chimney on the roof and his lunchbox behind it
+Fixed: arrows for the coffee shop and the green car, leaving the clubhouse on foot or by car, Pete's mom and her Fiat, the floating shelter in the chapter 3 film

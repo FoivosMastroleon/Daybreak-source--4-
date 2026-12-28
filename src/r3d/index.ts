@@ -41,7 +41,8 @@ export function freeGroup(g: any) {
   const own = (x: any) => !SHARED.has(x); for (const x of geos) if (own(x)) x.dispose(); for (const x of texs) if (own(x)) x.dispose(); for (const x of mats) if (own(x)) x.dispose();
 }
 import { makeCar3D, makeBike3D } from './vehicles3d';
-import { S_P, S_T, softTex, SWINGS } from './props';
+import { holdProp, blanket, ground } from './stage3d';
+import { S_P, S_T, softTex, swingOf, swingAt, SWINGS } from './props';
 import { drawLoose, chairMesh } from './loose3d';
 import { drawDrops } from './drops3d';
 
@@ -72,6 +73,7 @@ function gradePortrait(d: Uint8ClampedArray) {
     d[i] = Math.max(0, Math.min(255, ((R - 0.5) * 1.06 + 0.5) * 255)); d[i + 1] = Math.max(0, Math.min(255, ((G - 0.5) * 1.06 + 0.5) * 255)); d[i + 2] = Math.max(0, Math.min(255, ((B - 0.5) * 1.06 + 0.5) * 255));
   }
 }
+const V4 = new THREE.Vector3();
 export class R3D {
   ok = false; canvas!: HTMLCanvasElement; renderer!: THREE.WebGLRenderer; scene = new THREE.Scene();
   cam = new THREE.PerspectiveCamera(26, LW / LH, 0.5, 500);
@@ -373,20 +375,21 @@ export class R3D {
       it.A.talk = !!(shot && shot.kind === 'face' && shot.ent === e && shot.talk) || says || (!!e.chatting && !e.moving); it.A.say = says || (shot && shot.ent === e && shot.talk) ? voice.open() : undefined;
       const zb = e.z || e.zFrom ? (e.moving ? (e.zFrom || 0) + ((e.z || 0) - (e.zFrom || 0)) * (e.fall ? Math.min(1, e.t) ** 2 : Math.min(1, e.t)) : (e.z || 0)) : 0;
       it.A.carry = e.heldChair ? 1 + (e.punchT > 0 ? Math.sin(Math.min(1, 1 - e.punchT / (e.punchD || 0.4)) * Math.PI) : 0) : 0;
-      it.A.climb = !!e.climbing; it.A.sitK = e.sitK || 0; it.A.sitPose = e.sitPose || 0; it.A.sitUp = !!e.sitUp; it.A.fall = !!e.fall; it.A.crumple = e.crumple || 0;
+      it.A.climb = !!e.climbing; it.A.climbZ = zb; it.A.swing = e.sitK > 0.3 ? swingOf(e) : undefined; it.A.sitK = e.sitK || 0; it.A.sitPose = e.sitPose || 0; it.A.sitUp = !!e.sitUp; it.A.fall = !!e.fall; it.A.crumple = e.crumple || 0;
       const roll = e.rollT > 0;
       let box: any = null; if (e.act === 'box' && !e.moving && !e.busy && !e.walk) { const u = (now / 1000 + (e.x % 7)) % 2.4; box = u < 1.08 ? { m: 'attack', t: u % 0.36, c: 1 + Math.floor(u / 0.36) } : { m: 'guard', t: u, c: 1 }; }   // shadow boxing
       if (roll) { it.A.t = e.rollDur - e.rollT; it.A.dur = e.rollDur; }
       const ln = e === game.player && game.leanCur ? game.leanCur : { x: 0, y: 0 };
       if (!w3.indoor && !(e.z > 0) && !e.sitK) { const nd = world.nudge(e.px + 8, e.py + 8.5), q = e as any; q.ndx = (q.ndx || 0) + (nd.x - (q.ndx || 0)) * Math.min(1, dt * 10); q.ndy = (q.ndy || 0) + (nd.y - (q.ndy || 0)) * Math.min(1, dt * 10); if (nd.x || nd.y || Math.abs(q.ndx) + Math.abs(q.ndy) > 0.05) { ln2.x = ln.x + q.ndx; ln2.y = ln.y + q.ndy; } else { ln2.x = ln.x; ln2.y = ln.y; } } else { ln2.x = ln.x; ln2.y = ln.y; }
       const fa = e.faceA !== undefined && e.faceDir === e.dir && !e.sitK ? e.faceA : null, dg = e.diag && e.moving ? e.diag : null, yawE = fa !== null ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : dg ? Math.atan2(-dg.dx, -dg.dy) : DIRYAW[e.dir];
-      this.drive(it, e.px + 8 + ln2.x, e.py + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 ? 'down' : e.hurtT > 0 ? 'hurt' : e.punchT > 0 && !e.heldChair ? 'attack' : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + 8 + ln2.x) * S_P - it.x, (e.py + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
+      this.drive(it, e.px + 8 + ln2.x, e.py + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 || e.lie ? 'down' : e.hurtT > 0 ? 'hurt' : e.punchT > 0 && !e.heldChair ? 'attack' : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + 8 + ln2.x) * S_P - it.x, (e.py + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
       if (e.punchT > 0) { it.A.t = e.punchD - e.punchT; it.A.dur = e.punchD; it.A.combo = e.punchC || 1; } else if (e.hurtT > 0) { it.A.t = 0.35 - e.hurtT; it.A.dur = 0.35; }
       if (e.yoga || e.act === 'yoga') { it.A.combo = e.yoga || 1 + Math.floor((now / 9000 + (e.x % 3)) % 3); (it.A as any).wob = e.yoga ? e.wob || 0 : 0; }
       if (e.emote && !e.moving) { it.A.t = e.emote.t; it.A.dur = e.emote.dur; if (YOGA_E[e.emote.id]) { it.A.combo = YOGA_E[e.emote.id]; (it.A as any).wob = 0; } else (it.A as any).emo = e.emote.id; }
       if (it.k.wrists) finger(it.k, !!(e.emote && !e.moving && e.emote.id === 'finger'));
       if (box) { it.A.t = box.t; it.A.dur = 0.36; it.A.combo = box.c; }
       if (roll) { it.A.t = e.rollDur - e.rollT; }
+      if (e.lie) it.A.t = 1; holdProp(it, e.prop?.k); if (e.blanket || (it as any).blan) { blanket(it, e.blanket); const b = (it as any).bee; if (b && e.blanket === 'bee') { b.position.z = -0.3 - 0.012 * Math.abs(Math.sin(now / 90)); b.position.x = 0.06 + 0.05 * Math.sin(now / 900); } }
       if (e.shakeT > 0) { const k = e.shakeT; it.k.root.position.x += Math.sin(now * 0.08) * 0.07 * k; it.k.root.position.z += Math.cos(now * 0.097) * 0.05 * k; }
       if (e === game.player && game.flyH > 0) {   // flying: up in the air, arms out, a shadow far below
         const ground = it.el || 0, fy = game.flyH; it.k.root.position.y = fy + ground; it.A.fly = game.flyPose || 0; it.A.flyMove = !!e.moving || !!game.flyMove; it.A.flyFast = !!game.flyFast; it.A.flyDown = game.flyDown || 0; { const tr = wrapA(yawE - it.yaw); it.A.bank = Math.max(-0.7, Math.min(0.7, tr * 1.6)); }
@@ -404,10 +407,11 @@ export class R3D {
     if (!this.fx) this.fx = new Fx(this.scene);
     for (const e of people) { const it = this.insts.get(e); if (!it) continue; const G = e === game.player && !game.form && !game.cine ? this.glowOf(game.save.party[0]) : e === game.follower ? this.glowOf(game.save.party[1]) : (e as any).glow || null; if (G || (it as any).halo) { this.shine(it, G, dt); this.weapon(it, 'fist', G?.w && !e.heldChair ? G.w : null, G?.wn || 0); } }
     for (const e of world.ents as any[]) if (e.litT > 0 && !e.hidden) { const it = this.insts.get(e); if (it) this.fx.aura(it.x, (it.el || 0), it.z, e.lit, 26, dt); }
+    game.dressTick(); ground([...((window as any).__stage?.S.ground || []), ...game.dressing()], this.scene, w3.el); if (game.dust && Math.random() < dt * 60) { const d = game.dust, x = d.x * S_P, z = d.y * S_P; this.puff(new THREE.Vector3(x + (Math.random() - 0.5) * 0.7, w3.el(x, z) + 1 + Math.random() * 0.8, z + (Math.random() - 0.5) * 0.7), [0xbfeaff, 0xffffff, 0xd8c8ff][Math.floor(Math.random() * 3)], 0.05 + Math.random() * 0.1, 1.3, new THREE.Vector3((Math.random() - 0.5) * 0.6, -0.15, (Math.random() - 0.5) * 0.6), true, 0.9); }
     this.rift(game.rift, w3, dt);
     if (game.brawl) this.fx.rings(game.brawl.floaters, (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }));
     { if (!this.fx) this.fx = new Fx(this.scene); if (this.frameNo > 5 && !game.pause && dt > 0) for (const e of people) { const it: any = this.insts.get(e); if (!it || it.k.kind === 'dog' || e.climbing || e.sitK > 0 || e.flying) continue; const me = e === game.player, v = this.seen(it, dt), z0 = e.z || 0; this.fx.person(e, { x: it.x, y: (it.el || 0) + z0, z: it.z, jump: e.jumpT > 0 && e.jumpH > 0 ? 1 - e.jumpT / e.jumpDur : -1, h: e.jumpH || 0, phase: it.A.phase, color: this.kick(world, e.px + 8, e.py + 9), indoor: !!w3.indoor, me: me && !game.cine, from: me ? null : { x: (game.player.px + 8) * S_P, z: (game.player.py + 9) * S_P }, ...v }); } }
-    { const q = (window as any).__seat, w = (window as any).__swing; for (const s of SWINGS) { const on = q?.st === 'sit' && q.bench?.t === 'swings' && w && w.x === s.x && w.y === s.y && w.side === s.side; if (!on && Math.abs(s.pv.rotation.x) < 0.004) continue; s.pv.rotation.x += ((on ? -w.a : 0) - s.pv.rotation.x) * Math.min(1, dt * (on ? 25 : 2)); s.pv.updateMatrix(); s.pv.updateMatrixWorld(true); } }
+    for (const s of SWINGS) { const a = swingAt(s.x, s.y, s.side); if (a === null && Math.abs(s.pv.rotation.x) < 0.004) continue; s.pv.rotation.x += ((a === null ? 0 : -a) - s.pv.rotation.x) * Math.min(1, dt * (a !== null ? 40 : 2)); s.pv.updateMatrix(); s.pv.updateMatrixWorld(true); }
     // --- brawl fighters ---
     if (game.brawl) for (const b of game.brawl.bodies) {
       if (b.gone) continue;
@@ -735,6 +739,7 @@ export class R3D {
     return { halfW: d * vH * aspect, north: camH / Math.tan(a0) - back, south: back - camH / Math.tan(Math.min(1.5, a1)), camH, back };
   }
   playerZ = 0; playerEl = 0; camY = 0; viewUp = 0;
+  talkK = 0; talkS = 0; talkT = 0; talkW = 2; talkP = new THREE.Vector3();
   camera(game: any, cx: number, cy: number, dt: number) {
     const w3 = this.w3!;
     let want = 22;
@@ -766,7 +771,13 @@ export class R3D {
     const wantY = up >= 0 ? up * 0.85 : game.scene === 'world' && !w3.indoor ? this.playerZ + this.playerEl * 0.85 : 0;   // and up the hill with you
     this.camY += (wantY - this.camY) * Math.min(1, dt * 5);
     this.cam.position.set(this.target.x, camH + this.camY, this.target.z + back);
-    this.cam.lookAt(this.target.x, this.camY, this.target.z);
+    const L = new THREE.Vector3(this.target.x, this.camY, this.target.z);
+    // while people talk the camera comes down to them, close enough to see hands and what they hold; the box with the words is below
+    { const st = (window as any).__stage?.S, a = game.player, o = st?.focus && !st.focus.hidden && Math.hypot(st.focus.px - a.px, st.focus.py - a.py) < 90 ? st.focus : st?.last && st.last !== a ? st.last : st?.prev, on = game.scene === 'world' && !game.cine && !game.drive && !game.pause && game.ui.active && !a.hidden && !(a.z > 2.5) && !!o && !o.hidden && Math.hypot(o.px - a.px, o.py - a.py) < 90;
+      this.talkT = on ? this.talkT + dt : 0; const to = on && this.talkT > 0.25 ? 1 : 0; this.talkK += (to - this.talkK) * Math.min(1, dt * (to ? 2.6 : 4)); if (this.talkK < 0.004) this.talkK = 0;
+      if (on) { const x = ((a.px + o.px) / 2 + 8) * S_P, z = ((a.py + o.py) / 2 + 9) * S_P, w = Math.hypot(a.px - o.px, a.py - o.py) * S_P, y = w3.indoor ? 0 : w3.el(x, z), k = this.talkK < 0.02 ? 1 : Math.min(1, dt * 3); this.talkP.lerp(V4.set(x, y, z), k); this.talkW += (w - this.talkW) * k; const vert = w > 0.2 ? Math.abs(a.py - o.py) / Math.hypot(a.px - o.px, a.py - o.py) : 0; this.talkS += (vert * 3.1 - this.talkS) * k; }
+      if (this.talkK > 0) { const e = this.talkK * this.talkK * (3 - 2 * this.talkK), p = this.talkP, D = 1 + Math.min(1.2, this.talkW * 0.12); this.cam.position.lerp(V4.set(p.x + this.talkS * D, p.y + 4.7 * D, p.z + 6.9 * D), e); L.lerp(V4.set(p.x, p.y + 0.5, p.z + 0.1), e); } }
+    this.cam.lookAt(L);
     this.cam.aspect = aspect; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
   }
 

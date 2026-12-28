@@ -55,13 +55,13 @@ export class PauseView {
     if (input.hit('start') && this.t > 0.15) { this.close(); return; }
     if (this.focus === 'tabs') {
       if (input.hit('left')) this.step(-1, 'tabs'); else if (input.hit('right')) this.step(1, 'tabs');
-      else if (input.hit('down') || input.hit('a')) { this.focus = 'body'; sfx.play('tick'); }
+      else if (input.hit('down') || input.hit('a')) { this.focus = 'body'; if (this.tab === 'items' && this.inv) this.inv.bar = true; sfx.play('tick'); }
       else if (input.hit('b')) this.close();
       return;
     }
     const top = () => { this.focus = 'tabs'; sfx.play('tick'); };
     if (this.tab === 'map') { if (!this.map) { if (input.hit('b')) this.close(); else if (input.hit('up')) top(); else if (input.hit('left')) this.step(-1, 'tabs'); else if (input.hit('right')) this.step(1, 'tabs'); return; } if (input.hit('up')) { const s = this.map.sel; this.map.update(dt); if (this.map.sel === s) top(); return; } this.map.update(dt); return; }
-    if (this.tab === 'items') { const v = this.inv!; if (input.hit('up') && v.sel < (v.tab === 1 ? 4 : 5)) { top(); return; } v.update(dt); return; }
+    if (this.tab === 'items') { const v = this.inv!; if (input.hit('up') && v.bar) { top(); return; } v.update(dt); return; }
     if (this.tab === 'people') { if (input.hit('up') && this.people!.sel < 4) { top(); return; } this.people!.update(dt); return; }
     if (input.hit('b')) { this.close(); return; }
     // plain lists

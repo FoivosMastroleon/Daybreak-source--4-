@@ -90,7 +90,7 @@ SCRIPTS.giorgaras = async (g: Game) => {
         const ids = Object.keys(stash.items).filter(k => stash.items[k] > 0 && ITEMS[k]);
         if (!ids.length) { await g.say('Finished. Everything back. Now we are friends, mmmh? No. But okay.', GG); g.set('gfStash', null); break; }
         const list = [...ids.map(k => `${ITEMS[k].name} x${stash.items[k]}  $10 each`), 'NO THANKS'];
-        const k = await g.ui.choose(list, { cancel: list.length - 1, title: `"FINDER'S FEE"  ·  YOU HAVE $${g.save.money}` });
+        const k = await g.ui.choose(list, { cancel: list.length - 1, rich: { kind: 'shop', title: `"FINDER'S FEE"`, right: `$${g.save.money}`, foot: '"Everything safe."', rows: ids.map(q => ({ name: ITEMS[q].name, icon: ITEMS[q].icon, color: ITEMS[q].color, price: '$10', own: `${stash.items[q]} LEFT`, desc: ITEMS[q].desc })) } });
         if (k < 0 || k >= ids.length) break;
         if (g.save.money < 10) { await g.say('Ten dollars. Finder\'s fee. Phil found it personally.', GG); break; }
         const id = ids[k]; g.addMoney(-10); stash.items[id]--; g.save.bag[id] = (g.save.bag[id] || 0) + 1; g.set('gfStash', stash); g.ui.toast(`+1 ${ITEMS[id].name.toUpperCase()} (YOURS ANYWAY)`);

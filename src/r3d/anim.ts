@@ -17,6 +17,7 @@ export interface AnimState {
   say?: number;      // 0..1: how far open the mouth is right now (follows the voice); left out = quiet small talk
   smoke?: number;    // 0..1: hand to mouth (or leaning over the bong)
   smokeBong?: boolean;
+  climbZ?: number; swing?: number;
   climb?: boolean;    // on a ladder: hands and feet alternate
   sitK?: number; sitPose?: number; sitUp?: boolean; carry?: number;   // sitting down 0..1, which way he sits, on the way up
   fall?: boolean; crumple?: number; fly?: number; flyMove?: boolean; flyFast?: boolean; flyDown?: number; bank?: number; fv?: number;
@@ -117,8 +118,14 @@ export function animate(k: any, A: AnimState, dt: number) {
     const u = clamp01(A.t / 0.35);
     T.lie = ease(u) * Math.PI / 2; T.shZ0 = -1.2; T.shZ1 = 1.1; T.shX0 = 0.2; T.el0 = 0.4; T.el1 = 0.7; T.knee0 = -0.5; T.knee1 = -0.15; T.hipX0 = 0.4; T.neckX = -0.2; T.neckY = 0.5;
   }
-  // dodge = a forward roll (Dark Souls style): tuck in, the body turns a full circle around the hips (applied below), then unfold
-  if (m === 'dodge') { const u = clamp01(A.t / Math.max(0.05, A.dur)), f = Math.min(1, Math.sin(Math.min(1, u * 1.1) * Math.PI) * 1.6); T.spineX = 0.85 * f; T.neckX = 0.55 * f; T.knee0 = T.knee1 = -2.1 * f; T.hipX0 = T.hipX1 = 1.7 * f; T.ankle0 = T.ankle1 = 0.4 * f; T.shX0 = T.shX1 = 1.3 * f; T.el0 = T.el1 = 1.9 * f; T.shZ0 = -0.25 * f; T.shZ1 = 0.25 * f; T.bodyY = -0.1 * f; }
+  // dodge = a low forward roll: he dives into it hands first, goes over the shoulder in a ball, and comes out in a running step
+  if (m === 'dodge') {
+    const u = clamp01(A.t / Math.max(0.05, A.dur)), S = (a: number, b: number) => ease(clamp01((u - a) / (b - a))), dive = S(0, 0.16) * (1 - S(0.2, 0.38)), tuck = S(0.12, 0.34) * (1 - S(0.66, 0.92)), out = S(0.7, 0.95);
+    T.spineX = -0.5 * dive - 0.95 * tuck - 0.2 * out; T.neckX = 0.1 * dive - 0.6 * tuck + 0.1 * out; T.spineY = 0.22 * tuck;
+    T.shX0 = 2.2 * dive + 1.35 * tuck + 0.5 * out; T.shX1 = 1.9 * dive + 1.35 * tuck - 0.5 * out; T.el0 = 0.35 * dive + 1.7 * tuck + 1.0 * out; T.el1 = 0.35 * dive + 1.7 * tuck + 1.0 * out; T.shZ0 = -0.16 - 0.1 * tuck; T.shZ1 = 0.16 + 0.1 * tuck;
+    T.hipX0 = 0.75 * dive + 1.95 * tuck + 0.85 * out; T.hipX1 = -0.35 * dive + 1.85 * tuck - 0.25 * out; T.knee0 = -1.1 * dive - 2.2 * tuck - 0.95 * out; T.knee1 = -0.5 * dive - 2.2 * tuck - 0.4 * out; T.ankle0 = T.ankle1 = 0.35 * tuck;
+    T.bodyY = -0.2 * dive - 0.12 * out;
+  }
   if (m === 'ride') { T.hipX0 = T.hipX1 = 1.45; T.hipZ0 = -0.15; T.hipZ1 = 0.15; T.knee0 = T.knee1 = -1.55; T.ankle0 = T.ankle1 = 0.2; T.shX0 = T.shX1 = 1.05; T.el0 = T.el1 = 0.45; T.shZ0 = -0.15; T.shZ1 = 0.15; T.spineX = -0.3; T.bodyY = -0.35; T.neckX = 0.25; }
   // ---- yoga: 1 the tree, 2 the warrior, 3 the lotus. speed carries how badly it's going (-1..1) ----
   if (m === 'yoga') { const w = (A as any).wob || 0, s = Math.sin(tm * 1.3) * 0.03 + Math.sin(tm * 9) * 0.05 * Math.abs(w), c = A.combo;
@@ -134,7 +141,7 @@ export function animate(k: any, A: AnimState, dt: number) {
   }
   // ---- climbing a ladder ----
   if (A.climb) {
-    const c = Math.sin(tm * 7), c2 = Math.cos(tm * 7);
+    const q = A.climbZ !== undefined ? A.climbZ * 4.4 : tm * 7, c = Math.sin(q), c2 = Math.cos(q);   // hands and feet go with the height: when he stops, they stop
     T.shX0 = 2.5 + 0.35 * c; T.shX1 = 2.5 - 0.35 * c; T.el0 = 0.6 - 0.3 * c; T.el1 = 0.6 + 0.3 * c; T.shZ0 = -0.1; T.shZ1 = 0.1;
     T.hipX0 = 0.9 + 0.45 * c; T.hipX1 = 0.9 - 0.45 * c; T.knee0 = -1.3 - 0.4 * c; T.knee1 = -1.3 + 0.4 * c; T.spineX = 0.08; T.neckX = -0.25; T.bodyY = 0.04 * c2;
   }
@@ -144,9 +151,12 @@ export function animate(k: any, A: AnimState, dt: number) {
       hipX0: 1.5, hipX1: 1.5, hipZ0: -0.1, hipZ1: 0.1, knee0: -1.45, knee1: -1.45, ankle0: 0.03, ankle1: 0.03, bodyY: -0.36, spineX: 0.03, spineY: 0.05 * sw, shX0: 0.42, shX1: 0.42, el0: 0.75, el1: 0.75, shZ0: -0.1, shZ1: 0.1, neckX: 0.03 * sw, neckY: 0.45 * Math.sin(tm * 0.33 + A.seed), pelvisY: 0 };
     if (P === 1) Object.assign(S, { spineX: 0.2, neckX: -0.12, shX0: -0.1, shZ0: -1.15, el0: 0.35, hipX1: 1.62, hipZ1: 0.34, knee1: -1.2, hipX0: 1.35, knee0: -1.2 });        // leaning back, an arm along the backrest
     if (P === 3) Object.assign(S, { spineX: 0.2, neckX: -0.12, shX1: -0.1, shZ1: 1.15, el1: 0.35, hipX0: 1.62, hipZ0: -0.34, knee0: -1.2, hipX1: 1.35, knee1: -1.2 });   // the same, other arm
+    if (P === 4) Object.assign(S, { hipX0: 1.32, hipX1: 1.32, knee0: -0.12, knee1: -0.12, spineX: 0.28, neckX: -0.18, shX0: 0.05, shX1: 0.05, shZ0: -0.5, shZ1: 0.5, el0: 0.4, el1: 0.4, bodyY: -0.42 });   // down the slide, legs out in front
     if (P === 2) Object.assign(S, { spineX: -0.5, neckX: 0.3 + 0.05 * sw, shX0: 0.95, shX1: 0.95, el0: 1.0, el1: 1.0, shZ0: 0.05, shZ1: -0.05, hipZ0: -0.24, hipZ1: 0.24, neckY: 0.12 * sw });   // elbows on the knees
     for (const q in S) T[q] = T[q] + (S[q] - T[q]) * e;
     T.spineX -= 0.62 * mid; T.neckX += 0.35 * mid; T.hipX0 += 0.3 * mid; T.hipX1 += 0.3 * mid;
+    if (A.swing !== undefined) {   // on a swing: hands on the chains, legs out on the way forward and under on the way back
+      const f = A.swing, lg = clamp01(0.5 + 1.1 * f) * e; T.shX0 = T.shX1 = 1.55 * e; T.shZ0 = -0.34 * e; T.shZ1 = 0.34 * e; T.el0 = T.el1 = 1.55 * e; T.knee0 = T.knee1 = -1.75 + 1.45 * lg; T.hipX0 = T.hipX1 = 1.35 + 0.22 * lg; T.spineX = 0.05 + 0.22 * lg; T.neckX = -0.1 * lg; T.neckY *= 0.3; }
     if (A.sitUp) { T.shX0 += 0.35 * mid; T.shX1 += 0.35 * mid; T.el0 += 0.35 * mid; T.el1 += 0.35 * mid; } else { T.shX0 -= 0.75 * mid; T.shX1 -= 0.75 * mid; T.el0 -= 0.3 * mid; T.el1 -= 0.3 * mid; T.neckY += 0.5 * mid; }
   }
   // ---- carrying a chair over his head (carry 1..2: 2 = brought down in a swing) ----
@@ -203,9 +213,10 @@ export function animate(k: any, A: AnimState, dt: number) {
   k.body.rotation.x = C.lie ? C.lie : C.bodyX; if (C.lie) k.body.position.y = C.bodyY + 0.12 * Math.sin(C.lie);
   k.body.position.z = 0; k.body.position.x = 0; k.body.rotation.z = C.roll;
   if (Math.abs(C.pitch) > 0.001 && !C.lie) { const h = 0.5 * (k.H || 1), th = C.pitch; k.body.rotation.x = th; k.body.position.y = C.bodyY + h - h * Math.cos(th); k.body.position.z = -h * Math.sin(th); }   // tip about the hips, not the feet
-  if (m === 'dodge') {
-    const u = clamp01(A.t / Math.max(0.05, A.dur)), e = u < 0.08 ? 0 : u > 0.88 ? 1 : (u - 0.08) / 0.8, th = -Math.PI * 2 * (e * e * (3 - 2 * e)), h = 0.5 * (k.H || 1), lift = 0.42 * Math.sin(Math.PI * e);
-    k.body.rotation.x = th; k.body.position.y = C.bodyY + h - h * Math.cos(th) + lift; k.body.position.z = -h * Math.sin(th);
+  if (A.swing !== undefined && A.sitK > 0.5) { const th = A.swing, h = 0.46; k.body.rotation.x = th; k.body.position.y = C.bodyY + h - h * Math.cos(th); k.body.position.z = -h * Math.sin(th); }   // he hangs in line with the chains
+  if (m === 'dodge') {   // the ball turns about its own middle, low over the ground
+    const u = clamp01(A.t / Math.max(0.05, A.dur)), e = clamp01((u - 0.06) / 0.8), r = e * e * (3 - 2 * e) * 0.55 + e * 0.45, th = -Math.PI * 2 * r, H = k.H || 1, h = 0.5 * H, ball = Math.sin(Math.PI * clamp01((u - 0.04) / 0.88)), low = -0.17 * H * ball;
+    k.body.rotation.x = th; k.body.position.y = C.bodyY * (1 - ball) + h - h * Math.cos(th) + low; k.body.position.z = -h * Math.sin(th);
   }
   // blink
   const bl = ((tm + A.seed * 7) % 4.2) < 0.13 ? 1 : 0;

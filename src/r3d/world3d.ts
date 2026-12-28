@@ -248,6 +248,8 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
   }
   if (stills.length) mergeStatic(stills, group);
   try { group.add(buildDecor(world, out.el)); } catch (e) { console.warn('decor', e); }
+  // the pole of a street sign is as solid as any other
+  for (const o of def.objs) if (o.t === 'streetsign') { const z = objSize(o); (world.decor ||= []).push({ x: (o.x + z.w / 2) * T, y: (o.y + z.h / 2) * T + (ctx.underAwning(o) ? 0.52 / S_P : 0), r: 1.1 }); }
   try { const sg = buildSignals(world, out.el); if (sg) { group.add(sg.g); out.anims.push(() => sg.upd()); } } catch (e) { console.warn('signals', e); }
   // real grass on the lawns and weedy patches (cinematic and sharp graphics)
   if (GFX !== 'cur' && !def.indoor) try {

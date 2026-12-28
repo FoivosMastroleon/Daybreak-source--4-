@@ -4,13 +4,25 @@ import { RM } from './widen';
 import type { Game } from './game';
 import type { Ent } from './world';
 import { SCRIPTS, HOOKS } from './story';
-import { makeFighter } from './data';
+import { makeFighter, LOOKS } from './data';
+import { T, Dir } from './core';
+import { makeEnt } from './world';
 
 type Script = (g: Game, e: Ent) => Promise<void>;
 const ME = 'MARS';
 const base: Record<string, Script> = { ...SCRIPTS };
 const L = (g: Game) => g.save.party[0].level;
 const sms = (g: Game, who: string, text: string) => g.say(`"${text}"`, `${who} (SMS)`);
+
+/** the morning they find the inspector: down to the square, a crowd behind the tape, and him in the grass under somebody's tiger blanket */
+async function crimeScene(g: Game): Promise<() => void> {
+  g.set('ch2Tape'); if (g.coop?.guest) { g.refreshNpcs(); return () => {}; }
+  await g.fadeTo(1); if (g.save.map !== 'xaravgi') g.loadMap('xaravgi', 17, 19, 'left'); const p = g.player as any; p.x = p.fx = 17; p.y = p.fy = 19; p.px = 17 * T; p.py = 19 * T; p.dir = 'left'; p.faceA = undefined; g.refreshNpcs();
+  const w = g.world, add = (id: string, look: string, x: number, y: number, dir: Dir) => { const e = makeEnt(id, x, y, dir, LOOKS[look], { id, x, y, dir, look, name: '' } as any); w.ents.push(e); return e; };
+  const him = add('crimeman', 'suit', 15, 19, 'down') as any; him.px = 14.5 * T; him.py = 18.6 * T; const crowd = [add('crowd1', 'guy', 17, 21, 'left'), add('crowd2', 'yiayia', 15, 21, 'up'), add('crowd3', 'woman', 17, 18, 'left')].filter(e => !!e.look);
+  HOOKS.act?.(g, him, 'sit', 90); him.blanket = 'tiger'; await g.wait(0.4); await g.fadeTo(0); let i = 0; for (const e of crowd) HOOKS.act?.(g, e, ['point', 'whisper', 'think'][i++ % 3], 6);
+  return () => { for (const e of [him, ...crowd]) { const k = w.ents.indexOf(e); if (k >= 0) w.ents.splice(k, 1); } };
+}
 
 const S: Record<string, Script> = {
   // =================== hooks ===================
@@ -82,7 +94,7 @@ const S: Record<string, Script> = {
       await g.say('You know what scares me? The Wilsons from the second floor. They fought every night for thirty years. This week: nothing. They sit at the window. Both of them. Like plants.', 'Honey Bob');
       g.set('rentKiosk'); await S.rentCheck(g, e); return;
     }
-    if (g.flag('ch2Done') && !g.flag('ch3Done') && g.flag('o2Book')) { await g.say('They found the inspector right behind my kiosk. Thirty years I sell newspapers here. Now I am the newspaper.', 'Honey Bob'); return base.kiosk(g, e); }
+    if (g.flag('ch2Done') && !g.flag('ch3Done') && g.flag('o2Book')) { await g.say('They found the inspector in front of my kiosk. In FRONT. Thirty years I sell newspapers here. Now I am the newspaper.', 'Honey Bob'); return base.kiosk(g, e); }
     return base.kiosk(g, e);
   },
   async gyros(g, e) {
@@ -137,14 +149,14 @@ const S: Record<string, Script> = {
     g.objective('Johnny will find out. Head back to the square... carefully.');
   },
   async raid(g) {
-    g.set('raidPending', false);
+    g.set('raidPending', false); g.set('raidRun'); g.set('raidDrove', false);
     await g.say('(You step outside. Six police cars come screaming up Orchard St.)');
     await g.say('POLICE! EVERYBODY ON THE FLOOR! We had a very anonymous call!', 'Police');
     await g.say('(Through the window you see them pull a towel out from behind the bar. The Saints VP is in cuffs before he finishes his beer.)');
     await g.say('Kid! The laptop! Whoever has that map, don\'t let them FIND it!', 'Saints VP');
     await g.say('...Hey! You! In the hoodie!', 'Police');
     g.addWanted(2.3);
-    g.objective('Lose the cops! Get home and sleep it off.');
+    g.objective('Lose the cops: take the ride you parked across the street, or run for it.');
   },
   async ambush(g) {
     g.set('ambushPending', false);
@@ -169,10 +181,11 @@ const S: Record<string, Script> = {
   },
   async ch2End(g) {
     await g.say('*BZZZT*');
-    await sms(g, 'TANK', 'Bro. Wake up. Cops at the kiosk. They found somebody behind it.');
+    await sms(g, 'TANK', 'Bro. Wake up. Cops at the kiosk. They found somebody. Come down.');
+    const w0 = await crimeScene(g);
     await g.say('(The whole square is standing behind the police tape. It\'s the health inspector. He\'s alive. Eyes open. A napkin from the Smokehouse in his pocket. Somebody asks him his name, and he looks at the question like it\'s a very small bird, far away.)');
     await g.say('He was asking what\'s in the sauce.', ME);
-    g.set('ch2Done'); g.refreshNpcs();
+    g.set('ch2Done'); g.refreshNpcs(); w0();
     g.ui.chapter('END OF CHAPTER 2', 'THE KING IS BACK');
     await g.wait(3);
   },
@@ -506,7 +519,7 @@ export function questTarget(g: Game): Target | null {
   const f = (k: string) => g.flag(k);
   const T = (map: string, x: number, y: number) => ({ map, x: RM.x(map, x), y: RM.y(map, y) });
   const bed = T('home', 0, 2), giorgio = T('netcafe', 6, 3), gioni = T('restaurant', 12, 5);
-  if (f('gameDone')) return null;
+  if (f('gameDone') || (HOOKS as any).noArrow?.(g)) return null;
   const ext = HOOKS.mainTarget ? HOOKS.mainTarget(g) : null; if (ext) return ext;
   if (!f('metGiorgio')) return giorgio;
   if (!f('hasLaptop')) return T('xaravgi', 21, 10);

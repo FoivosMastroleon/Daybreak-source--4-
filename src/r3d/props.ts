@@ -15,6 +15,12 @@ export const S_T = 1.5;          // units per tile
 /** the seats of the swings in the streets drawn so far */
 export const SWINGS: { pv: THREE.Group; x: number; y: number; side: number }[] = [];
 export const S_P = S_T / T;      // units per pixel
+/** how far from hanging straight a swing with somebody on it is (radians; the chains are SW_L px long). Works for you and for friends: it's read off where they sit */
+export const SW_L = 18.7;
+const swinger = (e: any) => { const o = (window as any).game?.world?.def.objs.find((o: any) => o.t === 'swings' && e.px + 8 > o.x * T && e.px + 8 < (o.x + objSize(o).w) * T && Math.abs(e.py - restY(o)) < SW_L); return o; };
+const restY = (o: any) => (o.y + (objSize(o).h - 1) / 2) * T - 1.5;
+export const swingOf = (e: any): number | undefined => { const o = swinger(e); return o ? Math.asin(Math.max(-0.8, Math.min(0.8, (e.py - restY(o)) / SW_L))) : undefined; };
+export const swingAt = (x: number, y: number, side: number): number | null => { const g = (window as any).game; if (!g?.player) return null; for (const e of [g.player, g.follower, ...(g.coop?.bodies() || [])]) if (e && e.sitK > 0.3 && !e.hidden && Math.abs(e.py - y * T) < 34 && Math.abs(e.px - x * T) < 60) { const o = swinger(e); if (o && o.x === x && o.y === y && (e.px + 8 < (o.x + objSize(o).w / 2) * T ? 0 : 1) === side) return swingOf(e)!; } return null; };
 const _m = new Map();
 const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
 export const std = (c, o = {}) => memo('std' + c + JSON.stringify(o), () => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.75, metalness: o.m ?? 0, emissive: o.e ?? 0x000000, emissiveIntensity: o.ei ?? 1, transparent: !!o.op, opacity: o.op ?? 1 }));

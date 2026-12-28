@@ -13,7 +13,7 @@ import { voice } from './voice';
 export interface Cine {
   t: number; dur: number; from: { x: number; y: number }; to: { x: number; y: number };
   caps: { text: string; at: number }[]; title?: string; sub?: string; titleAt?: number; label?: string;
-  sepia: number; jail: number; letter: number; rain: boolean; next: boolean; skip: boolean; follow?: Ent | null;
+  sepia: number; rec?: boolean; jail: number; letter: number; rain: boolean; next: boolean; skip: boolean; follow?: Ent | null;
   /** 2.5D close-ups: a face in the world, or a character portrait on a backdrop */
   shot3d?: { kind: 'face'; ent: Ent; side?: number; talk?: boolean } | { kind: 'cam'; a: Rail; b?: Rail; follow?: Ent; hand?: number; key?: number; pts?: [number, number][]; open?: boolean } | { kind: 'portrait'; look: any; id: string; tint?: string } | null;
   titleY?: number;
@@ -24,7 +24,7 @@ const ease = (k: number) => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 const tile = (m: string, x: number, y: number) => ({ x: RM.x(m, x) * T + 8 - LW / 2, y: RM.y(m, y) * T + 8 - LH / 2 });
 
 interface Shot { map: string; from: [number, number]; to: [number, number]; dur: number; caps: [string, number][]; title?: string; sub?: string; titleAt?: number; titleY?: number; label?: string; sepia?: boolean; jailEnd?: boolean;
-  cast?: { look: string; x: number; y: number; dir: Dir; walk?: [Dir, number, number]; bench?: boolean; talk?: boolean }[]; follow?: number;
+  cast?: { look: string; x: number; y: number; dir: Dir; walk?: [Dir, number, number]; bench?: boolean | number; talk?: boolean; /** what he does and what he holds (emotes.ts, r3d/stage3d.ts) */ act?: string; prop?: string; pack?: boolean }[]; follow?: number; /** seen through somebody's phone */ rec?: boolean;
   /** the film camera (numbers in tiles of the map as it is now, or around the one it follows). Left out: it finds a good place by itself */
   cam?: { a: Rail; b: Rail; follow?: boolean; hand?: number; key?: number; open?: boolean }; clear?: boolean; /** the camera comes from the other side */ flip?: boolean; /** not much room in front of him: closer, with a wider lens */ close?: boolean; /** same place and people as the shot before: a straight cut */ cut?: boolean }
 const NAMES: Record<string, string> = { gioni: 'JOHNNY' };
@@ -56,8 +56,32 @@ const SHOTS: Shot[] = [
     caps: [['And yesterday, Johnny got out.', 1.0]] },
   // you
   { map: 'home', from: [4, 4], to: [4, 4], dur: 6, cast: [{ look: 'player', x: 3, y: 4, dir: 'up' }],
-    cam: { a: [6.6, 2.6, 7.0, 4.2, 0.9, 3.4, 36], b: [5.6, 2.1, 6.1, 4.3, 1.0, 3.2, 33], key: 3 },
+    cam: { a: [-3.4, 2.5, -2.7, 0.2, 0.75, 0, 38], b: [-2.8, 1.9, -2.3, 0.1, 0.8, 0, 34], follow: true, key: 3 },
     caps: [['You slept through all of it.', 0.7]] },
+  // who you are
+  { map: 'home', from: [4, 4], to: [4, 4], dur: 7.6, cut: true, title: 'MARS', sub: 'PROFESSIONAL STONER', titleAt: 0.8, titleY: 108,
+    cast: [{ look: 'player', x: 3, y: 4, dir: 'up' }], cam: { a: [1.6, 1.2, -2.3, 0, 0.95, 0, 32], b: [0.7, 1.15, -1.9, 0, 0.98, 0, 28], follow: true, key: 3 },
+    caps: [['This is you. Mars. "Marcus Miller", but only in front of a judge.', 0.4], ['Nobody expects much from Mars. He has never let them down.', 4.1]] },
+  // and who lives next door
+  { map: 'xaravgi', from: [39, 38], to: [39, 38], dur: 7.8, clear: true, title: 'TANK', sub: 'THE NEIGHBOR', titleAt: 0.8, titleY: 108,
+    cast: [{ look: 'tamaloo', x: 39, y: 37, dir: 'down', act: 'flex' }], cam: { a: [-1.8, 0.6, 3.6, 0, 1.0, 0, 36], b: [0.8, 1.0, 3.1, 0, 1.02, 0, 34], follow: true, hand: 0.8, key: 2 },
+    caps: [['That\'s Tank. He lives next door, on energy drinks and other people\'s bad ideas.', 0.4], ['He has never started a fight. He has finished about two hundred.', 4.3]] },
+  { map: 'xaravgi', from: [19, 18], to: [19, 18], dur: 7.4,
+    cast: [{ look: 'tamaloo', x: 19, y: 18, dir: 'down', bench: 1, act: 'laugh' }, { look: 'player', x: 19, y: 18, dir: 'down', bench: -1, act: 'puff', prop: 'smoke' }],
+    cam: { a: [-2.6, 0.9, 3.0, -0.45, 0.92, 0, 40], b: [0.4, 1.1, 2.9, -0.45, 0.95, 0, 40], follow: true, hand: 0.7, key: 2 },
+    caps: [['They met on the 3:40 night bus. One had a lighter. The other one had everything else.', 0.4], ['That was six years ago. Nobody has checked the time since.', 4.6]] },
+  // how it all went wrong: a backpack, fifty dollars, and a man with a phone
+  { map: 'xaravgi', from: [17, 17], to: [17, 17], dur: 8.6, rec: true, label: 'THREE WEEKS AGO',
+    cast: [{ look: 'player', x: 17, y: 13, dir: 'down', walk: ['down', 7, 0.1], pack: true }, { look: 'yiayia', x: 18, y: 17, dir: 'left', act: 'cough' }, { look: 'kid1', x: 19, y: 19, dir: 'left', act: 'point' }],
+    cam: { a: [17.8, 1.35, 25.0, 18.5, 1.1, 15, 27], b: [18.3, 1.4, 24.9, 18.55, 1.0, 21.6, 34], hand: 2.2, key: 3, open: true },
+    caps: [['Then, three weeks ago, a man gave Mars fifty dollars to carry a backpack across the square.', 0.3], ['Mars didn\'t ask what was in it. The backpack sort of told everybody by itself.', 4.6]] },
+  { map: 'xaravgi', from: [4, 16], to: [4, 16], dur: 6.6, sepia: true, label: 'THREE WEEKS AGO', title: 'VINCENT', sub: 'BYTE ME, INTERNET CAFE', titleAt: 0.8, titleY: 108,
+    cast: [{ look: 'giorgio', x: 5, y: 15, dir: 'down', act: 'read', prop: 'phone' }], cam: { a: [-1.6, 1.0, 3.7, 0, 1.05, 0, 36], b: [-0.5, 1.2, 2.9, 0, 1.08, 0, 32], follow: true, hand: 0.7, key: 2 },
+    caps: [['The man was Vincent. He runs the internet cafe. He was also filming.', 0.4]] },
+  { map: 'netcafe', from: [4, 5], to: [4, 5], dur: 8.4,
+    cast: [{ look: 'giorgio', x: 4, y: 6, dir: 'right', act: 'offer', prop: 'phone', talk: true }, { look: 'player', x: 5, y: 6, dir: 'left', act: 'facepalm' }],
+    cam: { a: [-0.9, 1.15, 4.0, 0.55, 1.1, 0, 36], b: [1.0, 1.3, 3.7, 0.55, 1.12, 0, 34], follow: true, hand: 0.7, key: 2.4 },
+    caps: [['So now, when Vincent needs a favor, he doesn\'t ask. He presses play.', 0.4], ['And this morning, with Johnny back on the street, Vincent needs a lot of favors.', 4.4]] },
 ];
 /** a shot without a camera of its own: low and close to the people in it, or, with nobody there, a crane coming down over the street */
 function findCam(map: string, s: Shot, cast: Ent[], n: number): NonNullable<Cine['shot3d']> {
@@ -72,22 +96,23 @@ async function film(g: Game, c: Cine, s: Shot, n: number, old: Ent[]): Promise<E
   if (!s.cut) {
     g.loadMap(s.map, RM.x(s.map, s.from[0]), RM.y(s.map, s.from[1]), 'down'); (g.ui as any).loc = null; g.player.hidden = true; g.follower = null;
     for (const e of g.world.ents) if (e.id.startsWith('ped')) e.hidden = true;   // no extras in the close-ups
-    const spots = (s.cast || []).map(m => [RM.x(s.map, m.x), RM.y(s.map, m.y)]); for (const e of g.world.ents) if (spots.some(([x, y]) => Math.hypot(e.x - x, e.y - y) < 2.5)) e.hidden = true;
+    const spots = (s.cast || []).map(m => [RM.x(s.map, m.x), RM.y(s.map, m.y)]); for (const e of g.world.ents) if (spots.some(([x, y]) => Math.hypot(e.x - x, e.y - y) < 2.5) || (s.cast || []).some(m => e.def?.look === m.look)) e.hidden = true;
     if (s.clear) { const T0 = g.world.traffic; T0.clearFor({ x: (spots[0][0] - 3) * T, y: (spots[0][1] - 8) * T, w: 7 * T, h: 34 * T }); }
     cast = (s.cast || []).map((m, i) => {
       const e = makeEnt('cine' + i, RM.x(s.map, m.x), RM.y(s.map, m.y), m.dir, m.look === 'player' ? g.playerLook() : LOOKS[m.look]) as any; e.voiceName = NAMES[m.look]; e.chatting = !!m.talk;
-      if (m.bench) { const b = g.world.def.objs.filter(o => o.t === 'bench').sort((p, q) => Math.hypot(p.x - e.x, p.y - e.y) - Math.hypot(q.x - e.x, q.y - e.y))[0]; if (b) { e.px = b.x * T + 15; e.py = b.y * T - 1.5; e.sitK = 1; e.sitPose = 2; e.busy = true; } }
-      if (m.look === 'player') { const b = g.world.def.objs.find(o => o.t === 'sofa'); if (b) { e.px = b.x * T + 14; e.py = b.y * T + 1; e.sitK = 1; e.sitPose = 0; e.busy = true; } }
+      if (m.act) e.emote = { id: m.act, t: 0, dur: 99, stage: true }; if (m.prop) e.prop = { k: m.prop }; if (m.pack) e.blanket = 'pack';
+      if (m.bench) { const b = g.world.def.objs.filter(o => o.t === 'bench').sort((p, q) => Math.hypot(p.x - e.x, p.y - e.y) - Math.hypot(q.x - e.x, q.y - e.y))[0]; if (b) { e.px = b.x * T + (typeof m.bench === 'number' ? 8 + m.bench * 6.5 : 15); e.py = b.y * T - 1.5; e.sitK = 1; e.sitPose = 2; e.busy = true; } }
+      if (m.look === 'player' && s.map === 'home') { const b = g.world.def.objs.find(o => o.t === 'sofa'); if (b) { e.px = b.x * T + 14; e.py = b.y * T + 1; e.sitK = 1; e.sitPose = 0; e.busy = true; } }
       g.world.ents.push(e); return e; });
   }
   const k = s.cam, mid = cast.map(e => [e.px / T + 0.5, e.py / T + 0.55] as [number, number]);
   const shot: Cine['shot3d'] = !g.r3d ? null : k ? { kind: 'cam', a: k.a, b: k.b, follow: k.follow ? cast[0] : undefined, hand: k.hand, key: k.key, open: k.open, pts: k.open ? undefined : mid } : { ...findCam(s.map, s, cast, n), pts: cast.length ? mid : undefined } as any;
   Object.assign(c, { t: 0, dur: s.dur, from: tile(s.map, ...s.from), to: tile(s.map, ...s.to), caps: s.caps.map(([text, at]) => ({ text, at })), title: s.title, sub: s.sub, titleAt: s.titleAt ?? 0, titleY: s.titleY ?? (cast.length ? LH - 54 : undefined),
-    label: s.label, sepia: s.sepia ? 1 : 0, jail: 0, next: false, follow: s.follow !== undefined ? cast[s.follow] : null, shot3d: shot });
+    label: s.label, sepia: s.sepia ? 1 : 0, rec: !!s.rec, jail: 0, next: false, follow: s.follow !== undefined ? cast[s.follow] : null, shot3d: shot });
   (s.cast || []).forEach((m, i) => { if (m.walk && !s.cut) { const [d, steps, delay] = m.walk; void g.wait(delay).then(() => g.walk(cast[i], d, steps, 1.7)); } });
   if (!s.cut) { await g.wait(0.12); c.t = 0; await g.fadeTo(0); }   // (the street is built while the picture is still black)
   if (s.title) sfx.play('map');
-  while (c.t < s.dur && !c.next && !c.skip) { await g.wait(0.02); if (s.jailEnd && c.t > s.dur - 1.3 && c.jail === 0) c.jail = 0.001; }
+  let t0 = c.t; while (c.t < s.dur && !c.next && !c.skip) { await g.wait(0.02); for (const e of cast as any[]) if (e.emote) e.emote.t += Math.max(0, c.t - t0); t0 = c.t; if (s.jailEnd && c.t > s.dur - 1.3 && c.jail === 0) c.jail = 0.001; }
   if (s.jailEnd && !c.skip) {   // the cell door slams shut on the flashback, also when you ask for the next shot
     if (c.jail === 0) c.jail = 0.001; for (let i = 0; i < 150 && c.jail < 1 && !c.skip; i++) await g.wait(0.02);
     sfx.play('hit'); sfx.play('door'); g.shakeT = 0.25; await g.wait(0.7);
@@ -142,6 +167,10 @@ export function cineWorldFx(g: CanvasRenderingContext2D, c: Cine, clock: number,
       g.moveTo(x, y); g.lineTo(x - 1.6, y + 6);
     }
     g.stroke(); g.restore();
+  }
+  if (c.rec) {   // through a phone: the frame, a red dot, the time
+    const x0 = 34, y0 = 30, x1 = LW - 34, y1 = LH - 40, s = 9; g.save(); g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1; g.beginPath(); for (const [x, y, a, b] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { g.moveTo(x + a * s, y); g.lineTo(x, y); g.lineTo(x, y + b * s); } g.stroke();
+    if (Math.floor(c.t * 1.6) % 2 === 0) { g.fillStyle = '#ff2a2a'; g.beginPath(); g.arc(x0 + 8, y0 + 8, 2.4, 0, 7); g.fill(); } g.fillStyle = '#fff'; g.font = '700 6px Barlow, Arial, sans-serif'; g.textBaseline = 'middle'; g.fillText('REC  00:' + String(12 + Math.floor(c.t)).padStart(2, '0'), x0 + 13, y0 + 8.4); g.restore();
   }
   if (c.jail > 0) {
     const y0 = -LH + ease(c.jail) * LH;

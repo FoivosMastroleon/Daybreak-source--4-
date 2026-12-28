@@ -2,6 +2,18 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v7.9: scenes acted out, ladders, seats, menus with pictures
+
+- **Scenes** (`src/stage.ts`, `src/r3d/stage3d.ts`): every line of talk goes through `HOOKS.line`. `CUES` are the moments staged by hand (a blanket, a towel, ten crystals on a cloth), the rest follows from the words (`THINGS`, `direction`, `speech`). `act(g, e, gesture, seconds, prop)`, `give(g, from, to, prop)`. New props go in `MAKE`, new gestures in `src/r3d/emo.ts`. Online everybody moves his own people and the pose travels with him. The talk camera is at the end of `camera()` in `src/r3d/index.ts`.
+- **Opening film** (`SHOTS` in `src/intro.ts`): Mars, Tank, the backpack, Vincent. A cast member can have `act`, `prop`, `pack`; `rec` draws the phone frame; a `cam` with `follow` is measured from the first person.
+- **What the story leaves lying around** (`src/dressing.ts`): the police tape (solid, for everybody) and the inspector's lunchbox. The chimney is in `roofItems`.
+- **Ladders** (`climb` in `src/game.ts`): push up or down, let go = hang, run = faster, jump = slide. `window.__autoClimb` for tests.
+- **Seats** (`src/seat.ts`): walks round to the front, halves by player id online. **Slide and swings**: `src/uses.ts`, `swingOf` in `src/r3d/street.ts`.
+- **Cars** (`carAt`, `carried` in `src/walk.ts`; `brakeUnder` in `src/traffic.ts`): land on a moving car, ride along; drivers go round people who talk; the crew counts as people.
+- **Menus** (`src/shopview.ts`): `ui.choose(..., { rich })` draws shops and skills with pictures. Items: up from the first row = the row of lists.
+- **Old Hank** (`src/otherside.ts`): caps, dream, honey, moon, in that order; `HOOKS.noArrow` in the forest.
+- Tests: `co28.py` (two players: a bench, a bike, the tape, props), `npcc.py` (who walks through what), `intro79.py` (pictures of the film).
+
 ## v7.8: tips, Xbox names first, cleaner page, dialogue pass
 
 - **Page** (`src/index.html`, `resize` in `src/game.ts`): no strip under the game, no border, no buttons. The picture fills the window. `#boot` is the loading screen; `main.ts` takes it away after three frames.

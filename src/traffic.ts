@@ -175,7 +175,7 @@ export class Traffic {
     }
     const cars = this.cars(), W = w.w * T, H = w.h * T, P: { x: number; y: number; me: boolean }[] = [];
     if (people) for (const q of people) P.push({ ...q, me: false });
-    else for (const e of [player, ...w.mates, ...w.ents]) { if (e.hidden || (e as any).flying || (e.z || 0) > 2) continue; P.push({ x: e.px + 8, y: e.py + 8.5, me: e === player || w.mates.includes(e) }); if (e.moving) P.push({ x: e.x * T + 8, y: e.y * T + 8.5, me: e === player || w.mates.includes(e) }); }
+    else for (const e of [player, ...((w as any).crew || []), ...w.mates, ...w.ents] as Ent[]) { if (e.hidden || (e as any).flying || (e.z || 0) > 2) continue; P.push({ x: e.px + 8, y: e.py + 8.5, me: e === player || w.mates.includes(e), air: ((e as any).jumpT || 0) > 0 && e.moving } as any); if (e.moving) P.push({ x: e.x * T + 8, y: e.y * T + 8.5, me: e === player || w.mates.includes(e) }); }
     const vb = w.vehicles.map(v => ({ v, b: box(v) }));
     for (const j of this.junctions) { for (const c of j.in) if (!cars.includes(c)) j.in.delete(c); if (!j.in.size) j.axis = null; j.wait.h = Math.max(0, j.wait.h - dt * 0.2); j.wait.v = Math.max(0, j.wait.v - dt * 0.2); }
     if (people) soft = true;
@@ -184,7 +184,7 @@ export class Traffic {
       if ((c.shakeT || 0) > 0) c.shakeT = Math.max(0, c.shakeT! - dt);
       const was = { x: c.x, y: c.y }, me = P.find(q => q.me);
       // somebody is standing on the roof of the car: nobody drives anywhere like that
-      if (!people && !player.hidden && (player.z || 0) > 0.5 && (player.z || 0) < 2 && player.px + 8 > c.x - 1 && player.px + 8 < c.x + c.w + 1 && player.py + 8.5 > c.y - 1 && player.py + 8.5 < c.y + c.h + 1) { c.v = 0; c.a = 0; c.why = 'me'; c.honkT = (c.honkT || 0) + dt; if (!c.round) { c.round = true; Traffic.onRoof?.(c); } continue; }
+      if (!people && !player.hidden && (player.z || 0) > 0.5 && (player.z || 0) < 2 && player.px + 8 > c.x - 1 && player.px + 8 < c.x + c.w + 1 && player.py + 8.5 > c.y - 1 && player.py + 8.5 < c.y + c.h + 1) { this.brakeUnder(c, dt, cars, vb, P); c.why = 'me'; c.honkT = (c.honkT || 0) + dt; if (!c.round) { c.round = true; Traffic.onRoof?.(c); } continue; }
       if (c.turn) { this.turnStep(c, dt, cars, vb, P, soft); this.bump(c, me, soft, was); continue; }
       const ax = this.axis(c), v = c.v || 0, look = 30 + v * v / (2 * BRAKE) * 1.25, plan = c.plan?.t && c.plan.j.in.has(c) ? c.plan.t : null;
       c.sig = c.plan?.t ? ((DX[c.dir] * DY[c.plan.t.dir] - DY[c.dir] * DX[c.plan.t.dir] > 0 ? 1 : -1) as 1 | -1) : c.want !== c.off ? (Math.sign((c.want! - c.off!) * (ax === 'h' ? DX[c.dir] : -DY[c.dir])) as -1 | 1) : 0; c.backing = false;
@@ -231,7 +231,7 @@ export class Traffic {
       const clear = (r: R) => { if (ax === 'h' ? r.y < 0 || r.y + r.h > H : r.x < 0 || r.x + r.w > W) return false; for (let y = Math.floor(r.y / T); y <= Math.floor((r.y + r.h - 1) / T); y++) for (let x = Math.floor(r.x / T); x <= Math.floor((r.x + r.w - 1) / T); x++) if (x >= 0 && y >= 0 && x < w.w && y < w.h && (w.tile(x, y) !== 'r' || w.solid[y * w.w + x])) return false; return !cars.some(o => o !== c && hit(r, o, 3)) && !vb.some(q => hit(r, q.b, 1)) && !P.some(q => circleRect(q.x, q.y, 5, r.x, r.y, r.x + r.w, r.y + r.h)) && !this.junctions.some(j => hit(r, j.rect) && j.in.size && !(j.in.size === 1 && j.in.has(c))) && !(this.zone && hit(r, this.zone)); };
       if (why === 'veh' && (c.blockT || 0) > (who?.stolen ? 3 : 1.2) && c.want === c.off) { for (const o of [16, -16, 32, -32]) if (clear(lat(o))) { c.want = o; break; } }
       // you (or somebody else) standing in the road: a moment, a honk, then back a little and round
-      else if ((why === 'me' || why === 'man') && !soft && (c.blockT || 0) > (why === 'me' ? 1.5 : 2.6) && c.want === c.off) {
+      else if ((why === 'me' || why === 'man') && !people && (c.blockT || 0) > (why === 'me' ? 1.5 : 2.6) && c.want === c.off) {
         let ok = false; for (const o of [16, -16, 32, -32, 0]) if (o !== c.off && clear(lat(o))) { c.want = o; ok = true; break; }
         if (ok) { if (gap < 11) c.rev = 11 - gap; if (why === 'me' && !this.muted && !c.round) { c.round = true; Traffic.onRound?.(c); } }
       }
@@ -243,7 +243,7 @@ export class Traffic {
       // a car sticking out into the crossing: it backs up for you
       if (why === 'car' && (c.blockT || 0) > 5 && who && this.axis(who) !== ax && !who.turn && (who.v || 0) < 1 && !(who.rev > 0)) { who.rev = 18; who.revT = 0; for (const j of this.junctions) if (this.dist(who, j.rect) > -4) j.in.delete(who); }
       // no way round at all: back up, then turn the car around
-      if ((c.blockT || 0) > 4.5 && c.want === c.off && !c.police && !soft !== this.muted && (why === 'me' || why === 'man' || why === 'veh' || why === 'end' || (why === 'car' && this.jammed(c, who)))) {
+      if ((c.blockT || 0) > 4.5 && c.want === c.off && !c.police && !people && (why === 'me' || why === 'man' || why === 'veh' || why === 'end' || (why === 'car' && this.jammed(c, who)))) {
         const u = this.uTurn(c, cars, vb, P); if (u) { c.turn = u; c.off = c.want = 0; c.plan = null; for (const j of this.junctions) j.in.delete(c); c.blockT = 0; c.tries = 0; continue; }
         c.tries = (c.tries || 0) + 1; c.rev = c.tries % 3 ? 28 : 10; c.wantU = true; c.revT = 0; c.blockT = 2.5 - (c.id % 3) * 0.5;
       }
@@ -295,11 +295,16 @@ export class Traffic {
     }
     return null;
   }
+  /** somebody landed on the roof: the driver stands on the brake, and the car rolls to a stop with him on top */
+  brakeUnder(c: TCar, dt: number, cars: TCar[], vb: { v: any; b: R }[], P: { x: number; y: number; me: boolean }[]) {
+    c.a = 0; c.v = Math.max(0, (c.v || 0) - 95 * dt); if (c.turn || c.off !== c.want) { c.v = 0; return; } const mv = c.v * dt; if (mv <= 0) return; const to = { x: c.x + DX[c.dir] * mv, y: c.y + DY[c.dir] * mv, w: c.w, h: c.h }, st = this.strip(c, mv + 3, -1);
+    if (cars.some(o => o !== c && hit(st, o)) || vb.some(q => hit(st, q.b)) || P.some(q => !q.me && circleRect(q.x, q.y, 4, st.x, st.y, st.x + st.w, st.y + st.h)) || this.w.tile(Math.floor((to.x + (c.dir === 'right' ? c.w : 0) + (DY[c.dir] ? 8 : 0)) / T), Math.floor((to.y + (c.dir === 'down' ? c.h : 0) + (DX[c.dir] ? 8 : 0)) / T)) !== 'r') { c.v = 0; return; } c.x = to.x; c.y = to.y;
+  }
   /** did it run into you? */
   bump(c: TCar, me: P2 | undefined, soft: boolean, was: P2) {
     // a friend's body (he counts the hit on his own screen): the car stops for him all the same
-    if (!soft) for (const m of this.w.mates) if (!m.hidden && !((m.z || 0) > 0.6) && !((m as any).jumpT > 0) && circleRect(m.px + 8, m.py + 8.5, 4.4, c.x, c.y + 1, c.x + c.w, c.y + c.h - 1)) { if ((c.v || 0) >= 14) { c.stun = 1.3; c.shakeT = 1; } c.v = 0; c.a = 0; if (!c.turn && !c.off) { c.x = was.x; c.y = was.y; } }
-    if (!me || soft || !circleRect(me.x, me.y, 4.4, c.x, c.y + 1, c.x + c.w, c.y + c.h - 1)) return;
+    for (const m of soft ? [] : [...((this.w as any).crew || []), ...this.w.mates] as Ent[]) if (!m.hidden && !((m.z || 0) > 0.6) && !((m as any).jumpT > 0) && circleRect(m.px + 8, m.py + 8.5, 4.4, c.x, c.y + 1, c.x + c.w, c.y + c.h - 1)) { if ((c.v || 0) >= 14) { c.stun = 1.3; c.shakeT = 1; } c.v = 0; c.a = 0; if (!c.turn && !c.off) { c.x = was.x; c.y = was.y; } }
+    if (!me || soft || (me as any).air || !circleRect(me.x, me.y, 4.4, c.x, c.y + 1, c.x + c.w, c.y + c.h - 1)) return;
     if (this.seen) { if (!c.turn && !c.off) { c.x = was.x; c.y = was.y; } c.v = 0; return; }
     if ((c.v || 0) >= 14 && !((c.stun || 0) > 0)) { const v = c.v!, a = c.ang ?? HEAD[c.dir]; c.v = 0; c.a = 0; c.stun = 1.3; c.shakeT = 1; Traffic.onHit?.(c, v, Math.cos(a), Math.sin(a)); }
     if (!c.turn && !c.off) { c.x = was.x; c.y = was.y; }

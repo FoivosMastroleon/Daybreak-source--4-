@@ -28,7 +28,7 @@ export const MISSIONS: Mission[] = [
   { key: 'panorama', match: 'Take the bus to Skyline Park', title: 'Skyline Park', cast: [['nezoski', 'NASH', PURPLE, 'Glasses, suit, worse terms than your bank.'], ['junkie', "NASH'S RUNNER", PURPLE, 'Somewhere in Skyline Park. Fast when he wants to be.']] },
   { key: 'petar', match: 'Find Pete somewhere in Skyline Park', title: 'Pete', cast: [['petar', 'PETE', LILAC, 'Hood up. Knows everyone. Would you also like some skunk?']] },
   { key: 'home', match: 'Go with Pete to his place', title: 'Home Visit', giver: ['petarP'], cast: [['petarMom', "PETE'S MOM", LILAC, 'Three blocks east along Mill St. She has questions.']] },
-  { key: 'momcar', match: "Get Pete's mom's white Fiat", title: "Mom's Car", cast: [['petarMom', "PETE'S MOM", LILAC, 'Her white Fiat is gone.'], ['stavros', 'DUKE AUTO', GOLD, 'Grand Avenue. Buys anything with wheels. Asks nothing.']] },
+  { key: 'momcar', match: "Get Pete's mom's white Fiat", title: "Mom's Car", giver: [], cast: [['petarMom', "PETE'S MOM", LILAC, 'Her white Fiat is gone.'], ['stavros', 'DUKE AUTO', GOLD, 'Grand Avenue. Buys anything with wheels. Asks nothing.']] },
   { key: 'bino', match: 'Talk to Beans', title: 'Beans', cast: [['bino', 'BEANS', GREEN, 'South end of the square. Gold chain, big plans, half a plan.']] },
   { key: 'deal', match: 'Meet Beans at Skyline Park after 22:00', title: 'The Deal', giver: ['bino'], cast: [['bino', 'BEANS', GREEN, 'Skyline Park, after ten at night. Come alone. Bring Pete.']] },
   { key: 'delivery', match: "Take Beans' cousin's green car", title: 'Delivery', cast: [['bino', 'BEANS', GREEN, "His cousin's green car. Don't ask whose it really is."], ['stavros', 'DUKE', GOLD, 'The drop-off pad on Grand Avenue.']] },
@@ -50,7 +50,7 @@ export async function missionIntro(g: Game, m: Mission, objective: string) {
   const p = g.player;
   const near = g.world.ents.filter(e => !e.hidden && e.def && !(e.def as any).ped && !e.id.startsWith('cop') && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) <= 4)
     .sort((a, b) => (Math.abs(a.x - p.x) + Math.abs(a.y - p.y)) - (Math.abs(b.x - p.x) + Math.abs(b.y - p.y)));
-  const giver: Ent | undefined = near.find(e => m.giver?.includes(e.id)) || (m.giver ? undefined : near[0]);   // a mission that came by phone has no stranger pointing at you
+  const giver: Ent | undefined = near.find(e => m.giver?.includes(e.id)) || (m.giver ? undefined : near.find(e => m.cast.some(([look]) => e.def?.look === look)));   // a mission that came by phone has no stranger pointing at you
   const c: Cine = { t: 0, dur: 1, from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, caps: [], sepia: 0, jail: 0, letter: 0, rain: false, next: false, skip: false, label: 'NEW MISSION' };
   (c as any).street = true; g.cine = c; g.ui.toasts = [];
   const shot = async (dur: number, s3: Cine['shot3d'], caps: [string, number][], extra: Partial<Cine> = {}) => {
@@ -62,8 +62,9 @@ export async function missionIntro(g: Game, m: Mission, objective: string) {
     if (giver) {
       const dx = p.x - giver.x, dy = p.y - giver.y;
       if (!giver.moving) giver.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-      const ax = giver.px / 16 + 0.5, az = giver.py / 16 + 0.55, bx = p.px / 16 + 0.5, bz = p.py / 16 + 0.55, mx = (ax + bx) / 2, mz = (az + bz) / 2, l = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / l, uz = (bz - az) / l, sg = Math.abs(ux) < 0.3 ? 1 : Math.sign(ux), nx = -uz * sg, nz = ux * sg;   // from the side, so you see both faces
-      const at = (d: number, s: number, h: number): any => [mx + nx * d + ux * s, h, mz + nz * d + uz * s, mx, 1.05, mz, 31];
+      const room = !!g.world.def.indoor; if (room && !giver.moving) { giver.dir = 'down'; (giver as any).faceA = undefined; }
+      const ax = giver.px / 16 + 0.5, az = giver.py / 16 + 0.55, bx = p.px / 16 + 0.5, bz = p.py / 16 + 0.55, mx = (ax + bx) / 2, mz = (az + bz) / 2, l = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / l, uz = (bz - az) / l, sg = Math.abs(ux) < 0.3 ? 1 : Math.sign(ux), nx = room ? 0 : -uz * sg, nz = room ? 1 : ux * sg;   // from the side, so you see both faces
+      const at = (d0: number, s: number, h: number): any => { const d = d0 + Math.max(0, l - 1.6) * 0.75; return [mx + nx * d + (room ? 0 : ux * s), h, mz + nz * d + (room ? 0 : uz * s), mx, 1.05, mz, 31]; };
       if (!p.hidden && !g.drive) await shot(1.7, { kind: 'cam', a: at(3.3, 0.9, 1.15), b: at(2.8, 0.35, 1.25), hand: 0.8, key: g.world.def.indoor ? 0.8 : 1.3, pts: [[ax, az], [bx, bz]] }, []);
       if (!c.skip) { voice.speak((giver.def as any)?.name, objective, { max: 3 }); await shot(3.4, { kind: 'face', ent: giver, talk: true, side: 0.38 }, [[objective, 0.1]]); voice.hush(); }
     }

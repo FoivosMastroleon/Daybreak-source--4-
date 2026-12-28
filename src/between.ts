@@ -11,6 +11,7 @@ import { playChapterFilm } from './intro';
 import { respect } from './story3';
 import { RM } from './widen';
 import { sfx } from './sfx';
+import { LUNCH } from './dressing';
 import type { Game } from './game';
 import type { Look } from './sprites';
 
@@ -99,7 +100,7 @@ async function o1(g: Game) {
 const roofSpot = (g: Game) => {   // the inspector's jar: on the lowest roof of the square with a stash
   const m = g.maps.xaravgi as any, L = (m.loot || []) as any[]; const l = L.find(q => q.id === 'xaravgi:5') || L[0]; if (!l) return null;
   const b = m.blds.findIndex((q: any) => l.x >= q.x && l.x < q.x + q.w && l.y >= q.y && l.y < q.y + q.h), lad = (m.ladders || []).find((q: any) => q.bld === b);
-  return { l, lad };
+  return { l: l.id === 'xaravgi:5' ? { ...l, ...LUNCH } : l, lad };
 };
 async function o2(g: Game) {
   g.set('o2Start');
@@ -134,10 +135,11 @@ over('shopOwner', async g => {
   g.set('o2Shop'); await o2Check(g); return true;
 });
 async function o2Jar(g: Game) {
-  g.set('o2Roof'); sfx.play('success');
+  sfx.play('success');
+  { const p = g.player as any; p.faceA = Math.atan2(LUNCH.y * T - p.py - 8, LUNCH.x * T - p.px - 8); }
   await g.say('(Behind a chimney: a lunchbox with a bicycle lock on it. The key is taped to the lock. He was an inspector, not a criminal.)');
   await g.say('(Inside, a jar of the Smokehouse sauce. It has separated. On top, the sauce. On the bottom, two fingers of glitter, moving very slowly, like something asleep. The label says: "SAMPLE B. NOT FOOD.")');
-  g.ui.toast('GOT: SAMPLE B');
+  g.set('o2Roof'); g.ui.toast('GOT: SAMPLE B');
   await o2Check(g);
 }
 
@@ -199,8 +201,9 @@ async function o5(g: Game) {
   await sms(g, 'HONEY BOB', 'HONEY. THE SHOP PEOPLE KNOW SOMETHING. ABOUT WHO TAKES THE RENT. BUT THEY\'RE AFRAID, AND THEY DON\'T TALK TO JUST ANYBODY. BECOME SOMEBODY.');
   await g.say('(A bee lands on your sleeve. There\'s a very small note tied to its leg. The handwriting is enormous.)');
   await g.say('("BRING ME TEN. WHOLE, NOT GROUND. FROM OVER THERE. WHERE YOU ARE GOING, YOU WILL NEED THEM. BRING THE BEE BACK TOO. H.")');
-  if (standing(g) >= f(g, 'o5Need')) { await g.say('(You already are somebody. Somewhere between the rent and the sandbox, people started to know your name. Nobody told you.)'); g.objective(`Bring Old Hank ${NEED} crystals from the other worlds: eat a red cap or mad honey (you have some, or ask a dealer), and break the crystals with {use}.`); }
-  else g.objective(`Become a ${needRank(g).name} (${f(g, 'o5Need')} Respect), and bring Old Hank ${NEED} crystals from the other worlds: eat a red cap or mad honey, and break them with {use}.`);
+  if (standing(g) >= f(g, 'o5Need')) { await g.say('(You already are somebody. Somewhere between the rent and the sandbox, people started to know your name. Nobody told you.)'); g.objective(`Bring Old Hank ${NEED} crystals from the other worlds: eat an Amanita or Mad honey (open your items with {items}; dealers sell them), and break the crystals over there with {use}.`); }
+  else g.objective(`Become a ${needRank(g).name} (${f(g, 'o5Need')} Respect), and bring Old Hank ${NEED} crystals from the other worlds: eat an Amanita or Mad honey (your items, or a dealer), and break the crystals over there with {use}.`);
+  if (!(g.save.bag.amanita || g.save.bag.madhoney)) { g.save.bag.amanita = 1; g.ui.toast('+1 AMANITA'); await g.say('(And under the note, wrapped in a leaf: one red cap. Prepared. The bee carried that too. The bee would like you to know that.)'); }
   if (glassN(g) < NEED) g.set('noStoryGuide');
 }
 over('thymios', async g => {
@@ -341,10 +344,10 @@ HOOKS.mainTarget = (g: Game) => {
   return mtPrev ? mtPrev(g) : null;
 };
 /** a second, live line for objectives that count something */
-HOOKS.objNote = (g: Game): string => {
+const noteBefore = HOOKS.objNote; HOOKS.objNote = (g: Game): string => {
   if (f(g, 'gameDone')) return '';
   const wantShop = (f(g, 'laptopDelivered') && !f(g, 'hasCloner')) || (f(g, 'o2Book') && !f(g, 'o2Shop') && !f(g, 'ch3Start'));
-  const parts: string[] = [];
+  const parts: string[] = []; { const q = noteBefore?.(g); if (q) parts.push(q); }
   if (wantShop) { const t = g.save.time % 4320, s = g.shopC(); parts.push(s.open ? 'SHOP: OPEN NOW' : `SHOP: OPENS IN ${Math.ceil(((t < 2040 ? 2040 : 2040 + 4320) - t) / 60)}h`); }
   if (f(g, 'o2Book') && !f(g, 'o2Done') && !f(g, 'ch3Start')) parts.push('ROOF: ' + (f(g, 'o2Roof') ? 'DONE' : 'TO DO'));
   if (f(g, 'o5Start') && !f(g, 'o5Done') && !f(g, 'ch6Start')) { parts.push(`RESPECT ${Math.min(standing(g), f(g, 'o5Need'))}/${f(g, 'o5Need')}`); parts.push(f(g, 'o5String') ? 'STRING: DONE' : `CRYSTALS ${Math.min(NEED, glassN(g))}/${NEED}`); }

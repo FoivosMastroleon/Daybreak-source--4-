@@ -1,10 +1,11 @@
 // Everything that shows a Y does something: couches, beanbags and thrones are for sitting, the swing swings, the slide slides,
 // the mat is for yoga, the decks play, the TV has channels, and a kiosk sells things whoever is behind the counter.
-import { T } from './core';
+import { T, DX, DY } from './core';
 import type { Game } from './game';
 import { SCRIPTS, HOOKS } from './story';
 import { sitOn } from './seat';
-import { glide } from './walk';
+import { turn } from './walk';
+import { pathTo } from './schedule';
 import { sfx } from './sfx';
 import { statOf } from './data';
 import { refill } from './forms';
@@ -23,8 +24,15 @@ S.obj_throne = async (g: Game) => { const o = g.lastObj as any; sitOn(g, o); g.w
 S.obj_swings = async (g: Game) => { if (!g.flag('swingJoke')) { g.set('swingJoke'); g.ui.bark('MARS', 'Every kid on the square learned to fly here.'); } sitOn(g, g.lastObj as any); };
 S.obj_slide = async (g: Game) => {
   const o = g.lastObj as any, p = g.player as any, w = g.world, W = o.w || 1, H = o.h || (window as any).objSize?.(o)?.h || 2; if (!g.flag('slideJoke')) { g.set('slideJoke'); await g.say('(Somebody carved "RUST SAINTS 4 LIFE" into the slide.)'); }
-  const sx = (o.x + ((window as any).objSize?.(o)?.w || W) / 2) * T - 8, at = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [2, 0]].map(([a, b]) => [o.x + a, o.y + H + b]).find(([a, b]) => !w.blocked(a, b, p)); if (!at) { g.ui.toast('SOMEBODY\'S STANDING AT THE BOTTOM'); return; }
-  p.dir = 'down'; p.faceA = undefined; sfx.play('jump'); await new Promise<void>(r => glide(g, sx, o.y * T, 1.65, 0.5, 1.2, r)); p.dir = 'down'; await g.wait(0.25); sfx.play('swing'); await new Promise<void>(r => glide(g, (sx + at[0] * T) / 2, at[1] * T - 3, 0, 0.75, 0, r)); p.z = p.zFrom = 0; p.x = p.fx = at[0]; p.y = p.fy = at[1]; p.crumple = 0.3; sfx.play('land');
+  void W; const cx = (o.x + ((window as any).objSize?.(o)?.w || 2) / 2) * T - 8, at = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [2, 0]].map(([a, b]) => [o.x + a, o.y + H + b]).find(([a, b]) => !w.blocked(a, b, p)); if (!at) { g.ui.toast('SOMEBODY\'S STANDING AT THE BOTTOM'); return; }
+  // round to the ladder at the back, up the rungs, sit down at the top, push off, and down the chute the way it bends
+  const top = o.y * T, L = H * T, back = [0, 1].map(a => [o.x + a, o.y - 1]).find(([a, b]) => !w.blocked(a, b, p)), way = back && pathTo(w, p.x, p.y, back[0], back[1], p, true), ease = (u: number) => u * u * (3 - 2 * u); p.faceA = undefined;
+  if (way && way.length < 30) { const pts: { x: number; y: number }[] = []; let x = p.x, y = p.y; for (const d of way) { x += DX[d]; y += DY[d]; pts.push({ x: x * T, y: y * T }); } pts.push({ x: cx, y: top - 12 }); await g.play(dt => { const q = pts[0]; if (!q) return true; const dx = q.x - p.px, dy = q.y - p.py, l = Math.hypot(dx, dy), k = 74 * dt; if (l <= k) { p.px = q.x; p.py = q.y; pts.shift(); } else { p.px += dx / l * k; p.py += dy / l * k; turn(p, Math.atan2(dy, dx)); } p.gait = 'walk'; return undefined; }); }
+  p.gait = ''; p.rig = true; { const x0 = p.px, y0 = p.py; let t = 0; p.dir = 'down'; p.faceA = undefined; await g.play(dt => { t += dt; const u = Math.min(1, t / 1.05); p.px = x0 + (cx - x0) * Math.min(1, u * 5); p.py = y0 + (top - 9.5 - y0) * Math.min(1, u * 5); p.climbing = true; p.dir = 'down'; p.z = p.zFrom = 1.5 * Math.max(0, (u - 0.1) / 0.9); return u >= 1 ? true : undefined; }); }
+  p.climbing = false; { let t = 0; await g.play(dt => { t += dt; const u = Math.min(1, t / 0.75); p.dir = 'down'; p.py = top - 9.5 + 8.4 * ease(u); p.z = p.zFrom = 1.5; p.sitK = ease(Math.max(0, (u - 0.35) / 0.65)); p.sitPose = 4; return u >= 1 ? true : undefined; }); }
+  sfx.play('swing'); { let t = 0, d = 0, v = 0.25; const y0 = top - 1.1, D = L * 0.094; await g.play(dt => { t += dt; v = Math.min(1.9, v + dt * (d < 0.75 ? 3.4 : -2.6)); if (v < 0.35) v = 0.35; d = Math.min(1, d + v * dt); const y = 0.16 + 1.34 * Math.pow(0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, d * 1.06)), 0.95); p.py = y0 + d * (D - 1) / 0.094; p.z = p.zFrom = Math.max(0, y - 0.3 * Math.min(1, d * 6)); p.sitK = 1; p.sitPose = 4; p.dir = 'down'; return d >= 1 ? true : undefined; }); }
+  { const x0 = p.px, y0 = p.py, z0 = p.z; let t = 0; sfx.play('land', 0.6); await g.play(dt => { t += dt; const u = ease(Math.min(1, t / 0.45)); p.px = x0 + (at[0] * T - x0) * u; p.py = y0 + (at[1] * T - y0) * u; p.z = p.zFrom = z0 * (1 - u); p.sitK = 1 - u; p.sitUp = true; return t >= 0.45 ? true : undefined; }); }
+  p.rig = false; p.sitK = 0; p.sitUp = false; p.sitPose = 0; p.z = p.zFrom = 0; p.x = p.fx = at[0]; p.y = p.fy = at[1]; p.px = p.x * T; p.py = p.y * T; g.onStep();
 };
 
 // ---- the mats

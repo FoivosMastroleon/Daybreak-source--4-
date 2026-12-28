@@ -342,7 +342,7 @@ export class World {
   tile(x: number, y: number) { return x < 0 || y < 0 || x >= this.w || y >= this.h ? 'X' : this.def.ground[y][x]; }
   blocked(x: number, y: number, self?: Ent, npcRules = false): boolean {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return true;
-    if (this.solid[y * this.w + x]) return true;
+    if (this.solid[y * this.w + x] || (this as any).noGo?.has(y * this.w + x)) return true;
     const t = this.def.ground[y][x];
     if (t === 'X') return true;
     if (npcRules && (t === 'r' || t === '"')) return true;
@@ -409,8 +409,8 @@ export class World {
       const X = (e as any).ex ?? e.x * T, Y = (e as any).ey ?? e.y * T;
       e.t += dt * e.speed;
       if (e.t >= 1) { (e as any).carry = Math.min(0.05, (e.t - 1) / e.speed); e.t = 1; e.moving = false; }
-      e.px = e.fx * T + (X - e.fx * T) * e.t; e.py = e.fy * T + (Y - e.fy * T) * e.t;
-      if (!e.moving) { e.px = X; e.py = Y; (e as any).ex = (e as any).ey = undefined; const r = e.resolve; e.resolve = undefined; r && r(); }
+      const kt = (e as any).ease ? e.t * (1.38 - 0.38 * e.t) : e.t; e.px = e.fx * T + (X - e.fx * T) * kt; e.py = e.fy * T + (Y - e.fy * T) * kt;
+      if (!e.moving) { e.px = X; e.py = Y; (e as any).ease = false; (e as any).ex = (e as any).ey = undefined; const r = e.resolve; e.resolve = undefined; r && r(); }
     }
     if (only) return;
     for (const e of this.ents) {

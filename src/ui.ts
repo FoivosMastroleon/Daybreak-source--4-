@@ -118,7 +118,7 @@ export function wrapW(text: string, maxW: number, size: Size = 'n', weight = 600
 }
 
 interface Say { text: string; who?: string; page: number; chars: number; resolve: () => void; auto?: number }
-interface Choice { opts: string[]; idx: number; resolve: (i: number) => void; cancel: number; x?: number; y?: number; title?: string; center?: boolean }
+interface Choice { opts: string[]; idx: number; resolve: (i: number) => void; cancel: number; x?: number; y?: number; title?: string; center?: boolean; rich?: any; t?: number }
 
 const BOX_H = 31, LINES = 3, LINE_H = 7.6, FACE_W = 30, BOX_W = NARROW - 56;
 /** a portrait on a leaning slab; the head sticks out over the top */
@@ -160,9 +160,9 @@ export class UI {
     if (who) { this.lastWho = who; this.lastWhoT = 30; }
     return new Promise(res => { this.say = { text, who, page: 0, chars: 0, resolve: res, auto }; });
   }
-  choose(opts: string[], o: { cancel?: number; x?: number; y?: number; title?: string; center?: boolean } = {}): Promise<number> {
+  choose(opts: string[], o: { cancel?: number; x?: number; y?: number; title?: string; center?: boolean; rich?: any } = {}): Promise<number> {
     opts = opts.map(keyed); if (o.title) o.title = keyed(o.title);
-    return new Promise(res => { this.choice = { opts, idx: 0, resolve: res, cancel: o.cancel ?? -1, x: o.x, y: o.y, title: o.title, center: o.center }; });
+    return new Promise(res => { this.choice = { opts, idx: 0, resolve: res, cancel: o.cancel ?? -1, x: o.x, y: o.y, title: o.title, center: o.center, rich: o.rich, t: 0 }; });
   }
   async ask(text: string, opts: string[], who?: string, cancel = -1): Promise<number> {
     text = keyed(text); opts = opts.map(keyed);
@@ -296,7 +296,7 @@ export class UI {
       }
     }
     if (this.choice) {
-      const c = this.choice;
+      const c = this.choice; if (c.rich && RICH.draw) { RICH.draw(hi, c.rich, c.idx, c.opts, this.t, c.x, c.y); return; }
       const rowH = 9.4;
       const longest = Math.max(...c.opts.map(o => Hi.width(o, 'd', 700)), c.title ? Hi.width(c.title.toUpperCase(), 'xs', 800, 0.08) : 0);
       // long lists (a playlist) scroll: show a window of rows around the cursor
@@ -319,6 +319,8 @@ export class UI {
     }
   }
 }
+/** draws the lists with pictures (shopview.ts puts it here) */
+export const RICH: { draw: null | ((hi: Hi, r: any, idx: number, opts: string[], t: number, x?: number, y?: number) => void) } = { draw: null };
 /** the selected row of any list: an orange strip that runs off the left edge and leans on the right */
 export function selRow(hi: Hi, x: number, y: number, w: number, h: number, col = UI_C.accent) {
   hi.vec(g => { g.fillStyle = col; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w - h * 0.3, y + h); g.lineTo(x, y + h); g.closePath(); g.fill(); });

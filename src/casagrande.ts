@@ -59,7 +59,7 @@ export function addPaliatzi(maps: Record<string, MapDef>) {
   h.objs.push(
     { t: 'speaker', x: 3, y: 2 }, { t: 'decks', x: 4, y: 2 }, { t: 'speaker', x: 6, y: 2 }, { t: 'pc', x: 9, y: 2 }, { t: 'mic', x: 10, y: 4 },
     { t: 'shelf', x: 0, y: 2, w: 2, c: '#e0282a,#ffd23a,#3ad0c0,#1a1a1a' }, { t: 'lavalamp', x: 11, y: 2 },
-    { t: 'rug', x: 3, y: 5 }, { t: 'ctable', x: 3, y: 5 }, { t: 'sofa', x: 3, y: 6, c: '#5a1a2a', v: 1 }, { t: 'bong', x: 2, y: 6 }, { t: 'beanbag', x: 6, y: 6 },
+    { t: 'rug', x: 3, y: 5 }, { t: 'ctable', x: 3, y: 5 }, { t: 'sofa', x: 3, y: 7, c: '#5a1a2a', v: 1 }, { t: 'bong', x: 2, y: 7 }, { t: 'beanbag', x: 6, y: 6 },
     { t: 'weed', x: 11, y: 7 }, { t: 'pizza', x: 0, y: 7 },
     { t: 'cgposter', x: 2, y: 2 }, { t: 'pharaohposter', x: 8, y: 2 }, { t: 'tapestry', x: 4, y: 2 },
   );

@@ -26,6 +26,8 @@ export interface Body {
 }
 interface Proj { x: number; y: number; vx: number; vy: number; dmg: number; kb: number; side: 'ally' | 'foe'; kind: string; life: number; from: Body }
 interface Floater { x: number; y: number; text: string; color: string; t: number }
+/** a roll starts with a push and runs out into a step: its speed over the time it takes (1 on average) */
+export const rollSpeed = (u: number) => 1.38 - 0.76 * Math.max(0, Math.min(1, u));
 export interface BrawlResult { outcome: 'win' | 'lose' | 'run'; foes: Body[]; allies: Body[] }
 
 const SOLID_TILES = new Set(['X', 'W']);
@@ -418,7 +420,7 @@ export class Brawl {
         continue;
       }
       if (b.state === 'dodge') {
-        this.move(b, b.vx * dt, b.vy * dt);
+        const q = b as any, k = rollSpeed(b.t / 0.42); if (q.dvx !== undefined && b.vx) { this.move(b, q.dvx * k * dt, q.dvy * k * dt); } else this.move(b, b.vx * dt, b.vy * dt);
         if (b.t >= 0.42) { b.state = 'idle'; b.vx = b.vy = 0; }
         continue;
       }
@@ -500,14 +502,17 @@ export class Brawl {
   }
   playerControl(b: Body, inp: Input, dt: number) {
     const v = inp.vec();
-    const q0 = b as any, sprint = inp.isHeld('b') || inp.isHeld('run'), sp = T * (sprint ? 5.4 : 3.7) * this.pace(b), early = q0.bufA > 0, earlyB = q0.bufB > 0; q0.bufA = q0.bufB = 0;   // the same walk and run as on the street; a button pressed a moment too early still counts
+    const q0 = b as any, sprint = inp.isHeld('b') || inp.isHeld('run'), sp = T * (sprint ? 5.4 : 3.7) * this.pace(b), early = q0.bufA > 0; let earlyB = q0.bufB > 0; q0.bufA = q0.bufB = 0;
+    // the run button, as on the street: a tap is a dodge, holding it is running
+    if (inp.hit('b')) q0.bT = 0; else if (q0.bT >= 0) q0.bT += dt; if (q0.bT >= 0 && !inp.isHeld('b')) { earlyB = earlyB || q0.bT < 0.24; q0.bT = -1; } else if (q0.bT > 0.16) q0.bT = -1;
+      // the same walk and run as on the street; a button pressed a moment too early still counts
     if ((b.jumpT || 0) > 0.06 && (inp.hit('a') || inp.hit('x'))) { { const lk = (b as any).lock as Body | null; this.jumpKick(b, lk ? { x: lk.x - b.x, y: lk.y - b.y } : v.x || v.y ? v : { x: DX[b.dir], y: DY[b.dir] }); } return; }   // in the air, a punch becomes a flying kick
     if (inp.hit('grab') || inp.hit('emote')) { if (v.x || v.y) this.faceVec(b, v); this.grab(b); return; }
     if (inp.hit('a') || early) { this.aimAt(b, v); this.startAttack(b); return; }
     if (inp.hit('jump') && !(b.jumpT && b.jumpT > 0)) { b.jumpT = 0.5; b.inv = Math.max(b.inv, 0.42); sfx.play('jump'); }
-    if ((inp.hit('b') || earlyB) && b.cd <= 0) {
+    if (earlyB && b.cd <= 0) {
       const d = (v.x || v.y) ? v : { x: DX[b.dir], y: DY[b.dir] }; const n = Math.hypot(d.x, d.y) || 1;
-      b.state = 'dodge'; b.t = 0; b.dur = 0.42; b.vx = d.x / n * 140; b.vy = d.y / n * 140; b.inv = (b.effects.has('dodge') ? 0.45 : 0.32) + (b as any).pw.inv + 0.02 * skill(b.f, 'feet'); b.cd = 0.55; if (v.x || v.y) this.faceVec(b, v); sfx.play('jump'); return;
+      b.state = 'dodge'; b.t = 0; b.dur = 0.42; (b as any).dvx = b.vx = d.x / n * 140; (b as any).dvy = b.vy = d.y / n * 140; b.inv = (b.effects.has('dodge') ? 0.45 : 0.32) + (b as any).pw.inv + 0.02 * skill(b.f, 'feet'); b.cd = 0.55; if (v.x || v.y) this.faceVec(b, v); sfx.play('jump'); return;
     }
     if (b.ctl === 'p1' && (inp.hit('inv') || inp.hit('map'))) this.glass(b);
     if (inp.hit('x') && b.meter < 100) { this.aimAt(b, v); this.startAttack(b); return; }   // C hits, like in the street, until the special is ready

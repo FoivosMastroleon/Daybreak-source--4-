@@ -34,6 +34,11 @@ const KEY: { name: string; icon: string; color: string; desc: string; has: (g: G
 ];
 const TABS = ['ITEMS', 'GEAR', 'KEY ITEMS'];
 
+/** weapons look like themselves, clothes have the colour of the clothes */
+export const gearIcon = (id: string) => id === 'taser' ? 'fist' : GEAR[id].slot === 'weapon' ? 'w_' + (WEAPONS_[id] || 'club') : ({ outfit: 'shirt', shoes: 'shoe', acc: 'cap', eyes: 'shades', face: 'mask', skin: 'shirt' } as Record<string, string>)[GEAR[id].slot];
+const WEAPONS_: Record<string, string> = { knuckles: 'knuckles', pan: 'pan', club: 'club', knife: 'knife', chain: 'chain', bat: 'bat', nunchaku: 'nunchaku', golf: 'golf', machete: 'knife', taser: 'taser', hammer: 'hammer', bottles: 'bottle', crowbar: 'crowbar' };
+const GCOL: Record<string, string> = { hoodie: '#3a3a44', tracksuit: '#2a4aa8', leather: '#4a2e22', tiedye: '#c84ad8', crewhood: '#a82020', cghood: '#7a2238', puffer: '#e8622a', bomber: '#2a6a4c', jersey: '#f4f2ea', hivis: '#d8f03a', raincoat: '#f2b81a', suit: '#3a4050', robe: '#8aa0b8', mail: '#9aa2ae', varsity: '#7a1a2a' };
+export const gearColor = (id: string) => GEAR[id].slot === 'weapon' ? '#b9c0c8' : GCOL[id] || (['#4cc9f0', '#e8a13a', '#6ac86a', '#e0608a', '#c88af0', '#e8e4d8'][[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 6]);
 export function entries(g: Game, tab: number): Entry[] {
   if (tab === 0) return Object.keys(g.save.bag).filter(k => g.save.bag[k] > 0 && ITEMS[k]).map(k => {
     const it = ITEMS[k];
@@ -43,10 +48,10 @@ export function entries(g: Game, tab: number): Entry[] {
   if (tab === 1) {
     const out: Entry[] = [];
     const st = (id: string) => { const d = GEAR[id]; return [d.atk && `ATK +${d.atk}`, d.def && `DEF +${d.def}`, d.spd && `SPD +${d.spd}`, d.effect && (EFFECTS[d.effect]?.[0] || d.effect.toUpperCase())].filter(Boolean).join(' · ') || (d.slot === 'skin' ? 'SKIN: A LOOK, WORN OVER YOUR CLOTHES' : ''); };
-    const icon = (id: string) => ({ weapon: 'fist', outfit: 'shirt', shoes: 'shoe', acc: 'cap', eyes: 'cap', face: 'cap', skin: 'shirt' } as Record<string, string>)[GEAR[id].slot];
-    for (const f of g.save.party) for (const [, id] of Object.entries(f.gear || {})) if (id && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, icon: icon(id), color: '#ff7a1f', desc: GEAR[id].desc, stat: st(id), note: `ON ${f.name}`, use: 'TAKE OFF' });
+    const icon = gearIcon;
+    for (const f of g.save.party) for (const [, id] of Object.entries(f.gear || {})) if (id && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, icon: icon(id), color: gearColor(id), desc: GEAR[id].desc, stat: st(id), note: `ON ${f.name}`, use: 'TAKE OFF' });
     const bag = g.save.gearBag || {};
-    for (const id of Object.keys(bag)) if (bag[id] > 0 && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, count: bag[id], icon: icon(id), color: '#4cc9f0', desc: GEAR[id].desc, stat: st(id), use: 'EQUIP' });
+    for (const id of Object.keys(bag)) if (bag[id] > 0 && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, count: bag[id], icon: icon(id), color: gearColor(id), desc: GEAR[id].desc, stat: st(id), use: 'EQUIP' });
     return out;
   }
   return KEY.filter(k => k.has(g)).map(k => ({ tab, id: k.name, name: k.name, icon: k.icon, color: k.color, desc: k.desc }));
@@ -96,6 +101,18 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: string, cx: number, 
     case 'foot': E(0, 0.2, 0.55, 0.75, c); for (let i = 0; i < 5; i++) E(-0.4 + i * 0.2, -0.6 + Math.abs(i - 1.5) * 0.08, 0.1, 0.12, c); break;
     case 'fist': E(0, 0, 0.8, 0.7, '#e8bc94'); for (let i = 0; i < 4; i++) E(-0.45 + i * 0.3, -0.45, 0.16, 0.16, '#c8a07a'); R(-0.7, -0.55, 1.4, 0.25, '#c8a838', 0.1); break;
     case 'shirt': g.fillStyle = c; g.beginPath(); g.moveTo(cx - 0.4 * s, cy - 0.85 * s); g.lineTo(cx - s, cy - 0.45 * s); g.lineTo(cx - 0.75 * s, cy - 0.1 * s); g.lineTo(cx - 0.55 * s, cy - 0.2 * s); g.lineTo(cx - 0.55 * s, cy + 0.85 * s); g.lineTo(cx + 0.55 * s, cy + 0.85 * s); g.lineTo(cx + 0.55 * s, cy - 0.2 * s); g.lineTo(cx + 0.75 * s, cy - 0.1 * s); g.lineTo(cx + s, cy - 0.45 * s); g.lineTo(cx + 0.4 * s, cy - 0.85 * s); g.closePath(); g.fill(); break;
+    case 'shades': R(-1, -0.4, 0.9, 0.6, '#15161a', 0.2); R(0.1, -0.4, 0.9, 0.6, '#15161a', 0.2); R(-0.15, -0.3, 0.3, 0.14, '#15161a'); R(-0.85, -0.3, 0.25, 0.14, shine, 0.05); R(0.25, -0.3, 0.25, 0.14, shine, 0.05); break;
+    case 'mask': E(0, 0, 0.75, 0.9, c); E(-0.3, -0.12, 0.18, 0.12, '#15161a'); E(0.3, -0.12, 0.18, 0.12, '#15161a'); R(-0.28, 0.35, 0.56, 0.1, dark, 0.05); break;
+    case 'w_knuckles': g.lineWidth = 0.22 * s; g.strokeStyle = '#e8c04a'; for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(cx + (-0.66 + i * 0.44) * s, cy - 0.15 * s, 0.2 * s, 0.24 * s, 0, 0, 7); g.stroke(); } R(-0.8, 0.12, 1.6, 0.42, '#c8a038', 0.18); break;
+    case 'w_pan': E(-0.25, -0.2, 0.7, 0.7, '#5a616c'); E(-0.25, -0.2, 0.52, 0.52, '#333841'); g.save(); g.translate(cx + 0.3 * s, cy + 0.3 * s); g.rotate(0.78); g.fillStyle = '#6a4426'; g.fillRect(0, -0.12 * s, 0.85 * s, 0.24 * s); g.restore(); break;
+    case 'w_club': case 'w_bat': case 'w_golf': case 'w_crowbar': case 'w_hammer': case 'w_knife': case 'w_nunchaku': case 'w_taser': case 'w_bottle': case 'w_chain': {
+      g.save(); g.translate(cx, cy); g.rotate(-0.78); const P = (x: number, y: number, w: number, h: number, col: string, r = 0) => { g.fillStyle = col; g.beginPath(); g.roundRect(x * s, y * s, w * s, h * s, r * s); g.fill(); };
+      if (icon === 'w_club') { P(-0.95, -0.12, 1.1, 0.24, '#7a4a26', 0.1); P(0, -0.2, 1.0, 0.4, '#9a6232', 0.2); } else if (icon === 'w_bat') { P(-1, -0.1, 0.9, 0.2, '#c8945a', 0.08); P(-0.2, -0.19, 1.2, 0.38, '#d8a868', 0.19); P(-1.05, -0.15, 0.14, 0.3, '#8a5a32', 0.06); }
+      else if (icon === 'w_golf') { P(-1, -0.06, 1.7, 0.12, '#c8ccd4', 0.05); P(-1, -0.1, 0.5, 0.2, '#2a2d33', 0.08); P(0.6, -0.1, 0.32, 0.55, '#9aa0a8', 0.08); } else if (icon === 'w_crowbar') { P(-0.9, -0.09, 1.7, 0.18, '#c8402a', 0.08); P(0.66, -0.4, 0.18, 0.48, '#c8402a', 0.08); }
+      else if (icon === 'w_hammer') { P(-1, -0.1, 1.5, 0.2, '#8a5a32', 0.08); P(0.4, -0.55, 0.42, 1.1, '#9aa0a8', 0.08); } else if (icon === 'w_knife') { P(-0.9, -0.14, 0.66, 0.28, '#3a2a1e', 0.1); P(-0.26, -0.24, 0.1, 0.48, '#8a9098'); g.fillStyle = '#dfe6ee'; g.beginPath(); g.moveTo(-0.16 * s, -0.17 * s); g.lineTo(0.7 * s, -0.17 * s); g.lineTo(1.0 * s, 0.17 * s); g.lineTo(-0.16 * s, 0.17 * s); g.fill(); }
+      else if (icon === 'w_nunchaku') { P(-1, -0.5, 0.95, 0.24, '#b0522a', 0.1); P(0.05, 0.26, 0.95, 0.24, '#b0522a', 0.1); g.strokeStyle = '#c8ccd4'; g.lineWidth = 0.1 * s; g.beginPath(); g.moveTo(-0.05 * s, -0.38 * s); g.quadraticCurveTo(0.4 * s, 0, 0.05 * s, 0.38 * s); g.stroke(); } else if (icon === 'w_taser') { P(-0.8, -0.3, 1.2, 0.55, '#f2c81a', 0.12); P(-0.75, 0.1, 0.45, 0.65, '#2a2d33', 0.1); P(0.4, -0.22, 0.2, 0.12, '#9aa0a8'); P(0.4, 0.02, 0.2, 0.12, '#9aa0a8'); g.strokeStyle = '#7ad8ff'; g.lineWidth = 0.09 * s; g.beginPath(); g.moveTo(0.64 * s, -0.16 * s); g.lineTo(0.8 * s, -0.02 * s); g.lineTo(0.68 * s, 0); g.lineTo(0.86 * s, 0.14 * s); g.stroke(); }
+      else if (icon === 'w_bottle') { P(-0.8, -0.28, 1.1, 0.56, '#3a8a4a', 0.16); P(0.2, -0.13, 0.7, 0.26, '#3a8a4a', 0.08); P(-0.55, -0.28, 0.5, 0.56, '#f0ead8'); } else { g.strokeStyle = '#aab0b8'; g.lineWidth = 0.13 * s; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse((-0.8 + i * 0.4) * s, (i % 2 ? 0.08 : -0.08) * s, 0.26 * s, 0.17 * s, 0, 0, 7); g.stroke(); } }
+      g.restore(); break; }
     case 'shoe': R(-0.9, -0.1, 1.8, 0.65, c, 0.3); R(-0.9, -0.55, 0.9, 0.7, c, 0.3); R(-0.95, 0.42, 1.9, 0.2, '#f4f4f4', 0.1); break;
     default: E(0, 0, 0.8, 0.8, c);
   }
@@ -104,26 +121,32 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: string, cx: number, 
 function shadeHex(c: string) { const n = parseInt(c.slice(1), 16), f = (v: number) => Math.round(v * 0.7); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
 
 export class InvView {
+  /** the row of tabs has the cursor */ bar = false; private keep = [0, 0, 0]; private nav = false;
   tab = 0; sel = 0; scroll = 0; t = 0; busy = false; dropT = -9;
   private res: ((e: Entry | null) => void) | null = null;
   constructor(public g: Game) {}
   next(): Promise<Entry | null> { return new Promise(r => { this.res = r; }); }
   list() { return entries(this.g, this.tab); }
-  private setTab(d: number) { this.tab = (this.tab + d + TABS.length) % TABS.length; this.sel = 0; this.scroll = 0; sfx.play('move'); }
+  private setTab(d: number) { this.keep[this.tab] = this.sel; this.tab = (this.tab + d + TABS.length) % TABS.length; this.sel = this.keep[this.tab]; this.scroll = 0; sfx.play('move'); }
   update(dt: number) {
     this.t += dt;
     if (this.g.ui.toasts.length && !this.busy && this.t - this.dropT > 1.6) this.g.ui.toasts = []; // keep the screen clean (a drop says so for a moment)
     if (this.busy || this.g.ui.active || !this.res) return;
     const L = this.list(), C = this.tab === 1 ? 4 : 5;
     if (input.hit('x') || input.hit('map')) this.setTab(1);
-    else if (input.hit('left')) { if (this.sel % C === 0) this.setTab(-1); else { this.sel--; sfx.play('move'); } }
-    else if (input.hit('right')) { if (this.sel % C === C - 1 || this.sel >= L.length - 1) this.setTab(1); else { this.sel++; sfx.play('move'); } }
-    else if (input.hit('up')) { if (this.sel >= C) { this.sel -= C; sfx.play('move'); } else sfx.play('bump'); }
+    // up from the first row: onto the tabs, left and right to change them, down (or OK) back to the cards
+    else if (this.bar && (input.hit('left') || input.hit('right'))) this.setTab(input.hit('left') ? -1 : 1);
+    else if (this.bar && (input.hit('down') || input.hit('a'))) { if (L.length) { this.bar = false; sfx.play('move'); } else sfx.play('bump'); }
+    else if (this.bar && input.hit('up')) sfx.play('bump');
+    else if (input.hit('left')) { if (this.sel > 0) { this.sel--; sfx.play('move'); } else { this.bar = true; sfx.play('move'); } }
+    else if (input.hit('right')) { if (this.sel < L.length - 1) { this.sel++; sfx.play('move'); } else sfx.play('bump'); }
+    else if (input.hit('up')) { if (this.sel >= C) this.sel -= C; else this.bar = true; sfx.play('move'); }
     else if (input.hit('down')) { if (this.sel + C < L.length) { this.sel += C; sfx.play('move'); } else sfx.play('bump'); }
     else if (input.hit('a') && L[this.sel]) { sfx.play('select'); const r = this.res; this.res = null; r(L[this.sel]); }
     else if (input.hit('y') && L[this.sel]) { const e = L[this.sel], why = whyNot(this.g, e); if (why) { sfx.play('bump'); this.g.ui.toast(why); } else if (dropOne(this.g, e)) this.dropT = this.t; }
     else if (input.hit('b') || input.hit('start') || input.hit('inv')) { const r = this.res; this.res = null; r(null); }
-    this.sel = Math.max(0, Math.min(this.sel, L.length - 1));
+    if (!this.list().length) this.bar = true; void this.nav;
+    this.sel = Math.max(0, Math.min(this.sel, this.list().length - 1));
     const row = Math.floor(this.sel / C); if (row < this.scroll) this.scroll = row; if (row > this.scroll + 2) this.scroll = row - 2;
   }
   render(hi: Hi) {
@@ -133,16 +156,16 @@ export class InvView {
     let tx = 8;
     TABS.forEach((t, i) => {
       const w = Hi.width(t, 'xs', 800) + 10, on = i === this.tab, n = entries(g, i).length;
-      pill(hi, tx, 15, w + 8, 9, on ? UI_C.accent : 'rgba(255,255,255,0.08)');
+      pill(hi, tx, 15, w + 8, 9, on ? UI_C.accent : 'rgba(255,255,255,0.08)'); const bx = tx; if (on && this.bar) hi.vec(c => { c.strokeStyle = `rgba(255,255,255,${0.55 + 0.45 * Math.sin(this.t * 5)})`; c.lineWidth = 1; cutRect(c, bx - 1.4, 13.6, w + 10.8, 11.8, 3); c.stroke(); });
       hi.text(tx + 6, 16.7, t, on ? '#180a02' : UI_C.dim, 'xs', 'left', undefined, undefined, 800);
       hi.text(tx + w + 3, 16.7, String(n), on ? '#180a02' : 'rgba(255,255,255,0.35)', 'xs', 'center', undefined, undefined, 700);
       tx += w + 12;
     });
-    hi.text(LW - 8, 16.4, `$${g.save.money}`, UI_C.green, 's', 'right', undefined, undefined, 800); hi.text(LW - 30, 17, `${pads.used ? 'X' : 'C'}: next list`, 'rgba(243,238,226,0.4)', 'xs', 'right', undefined, undefined, 600);
+    hi.text(LW - 8, 16.4, `$${g.save.money}`, UI_C.green, 's', 'right', undefined, undefined, 800); hi.text(LW - 30, 17, this.bar ? 'left, right: change list' : `${pads.used ? 'X' : 'C'}: next list`, 'rgba(243,238,226,0.4)', 'xs', 'right', undefined, undefined, 600);
     if (!L.length) hi.text(LW / 2, 70, this.tab === 0 ? 'Nothing in your pockets. Vending machines and the kiosk sell snacks.' : this.tab === 1 ? 'No gear yet. Win fights, finish jobs, or shop.' : 'Nothing important on you.', UI_C.dim, 's', 'center', undefined, LW - 30, 600);
     // grid of cards
     for (let i = this.scroll * C; i < Math.min(L.length, (this.scroll + 3) * C); i++) {
-      const e = L[i], r = Math.floor(i / C) - this.scroll, x = gx + (i % C) * (cw + 3), y = gy + r * (ch + 3), on = i === this.sel;
+      const e = L[i], r = Math.floor(i / C) - this.scroll, x = gx + (i % C) * (cw + 3), y = gy + r * (ch + 3), on = i === this.sel && !this.bar;
       const pulse = 0.5 + 0.5 * Math.sin(this.t * 5);
       hi.vec(c => {
         c.fillStyle = on ? 'rgba(255,122,31,0.16)' : 'rgba(243,238,226,0.06)';

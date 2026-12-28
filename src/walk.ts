@@ -1,6 +1,7 @@
 // Marmito on foot, free of the tile grid: he walks, runs, rolls and jumps in any of eight directions from exactly where
 // he stands, slides along whatever he bumps into and steps round corners by himself. Streets, benches, car roofs and
 // rooftops all use the same code. (Everybody else still walks from tile to tile; p.x / p.y is the tile he's nearest to.)
+import { pathTo } from './schedule';
 import { shove } from './loose';
 import { T, DX, DY, Dir, input, clamp } from './core';
 import type { Game } from './game';
@@ -20,13 +21,16 @@ export function turn(p: any, a: number) {
   p.dir = Math.abs(Math.abs(c) - Math.abs(s)) < 0.1 ? (p.dir === h || p.dir === v ? p.dir : v) : Math.abs(c) > Math.abs(s) ? h : v; p.faceA = a; p.faceDir = p.dir;
 }
 const at = (w: World, fx: number, fy: number) => { const x = Math.floor(fx / T), y = Math.floor(fy / T); return x < 0 || y < 0 || x >= w.w || y >= w.h ? -1 : y * w.w + x; };
+/** the car (one that drives) under this spot; ahead = where it will be in that many seconds */
+export function carAt(w: World, fx: number, fy: number, ahead = 0): any { for (const c of w.activeCars() as any[]) { const s = ahead && !c.turn && (c.v || 0) > 3 ? c.v * ahead : 0, x = c.x + DX[c.dir as Dir] * s, y = c.y + DY[c.dir as Dir] * s; if (fx > x + 1 && fx < x + c.w - 1 && fy > y + 1 && fy < y + c.h - 1) return c; } return null; }
+let lead = 0;
 /** roofs count by their tile; a bench, a hedge or a car only where it really is */
 const roofAt = (w: World, fx: number, fy: number) => { const k = at(w, fx, fy); return k < 0 ? 0 : w.perch[k]; };
 export function topAt(w: World, fx: number, fy: number): number {
   const k = at(w, fx, fy); if (k < 0) return 0; const h = w.perch[k]; if (h > 2.5 || (h > 0 && w.full[k])) return h; if (w.def.ground[Math.floor(fy / T)][Math.floor(fx / T)] === 'X') return 0;   // water, or a hole: there is nothing to stand on, whatever floats there
   let top = 0; for (const s of w.shapeAt[k]) if (!(s.soft && w.knocked.has(s.tiles[0])) && fx > s.x0 - 1.5 && fx < s.x1 + 1.5 && fy > s.y0 - 1.5 && fy < s.y1 + 1.5) top = Math.max(top, topOf(s, fy)); if (top) return top;
   for (const v of w.vehicles) if (v.kind === 'car' && Math.abs(v.speed) < 1 && !(v as any).ai && touchesBody(v, fx, fy, 0.5)) return 1.33;
-  for (const c of w.activeCars() as any[]) if (!c.turn && (c.v || 0) < 14 && fx > c.x + 1 && fx < c.x + c.w - 1 && fy > c.y + 1 && fy < c.y + c.h - 1) return 1.33;   // even a car waiting at the light
+  if (carAt(w, fx, fy, lead)) return 1.33;   // and the ones that drive
   return 0;
 }
 export const FULL = 1, SHAPE = 2;
@@ -129,7 +133,10 @@ export function walk(g: Game, dt: number): void {
   if (!stuck || !held) { push = 0; return; }
   const kx = vx, ky = vy; vx *= 0.2; vy *= 0.2; push += dt;
   // off the edge of a bench, a bush or a car: down to the ground, or over to whatever stands next to it. He keeps his speed
-  if (z > 0 && !roof) { const c = Math.cos(ang), s = Math.sin(ang); const q = off(g, ang, 3, 22, run ? 7 : 2); if (q) { vx = kx; vy = ky; glide(g, p.px + c * q.d, p.py + s * q.d, q.z, Math.max(0.16, Math.min(0.3, q.d / Math.max(40, sp))), 0.16 + 0.1 * Math.abs(q.z - z), () => { sfx.play('land', 0.6); g.onStep(); }); } return; }
+  if (z > 0 && !roof) { let q = off(g, ang, 3, 22, run ? 7 : 2);
+    // something in the way down there: the nearest free spot more or less that way, a little further if need be. Nobody stays stuck on a bush
+    if (!q && push > 0.12) for (const o of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, ...(push > 0.6 ? [1.9, -1.9, 2.5, -2.5, 3.14] : [])]) { const k = off(g, ang + o, 3, 46, 2); if (k && (!q || k.d < q.d - 6)) { q = k; ang += o; if (k.d < 26) break; } }
+    const c = Math.cos(ang), s = Math.sin(ang); if (q) { vx = kx; vy = ky; glide(g, p.px + c * q.d, p.py + s * q.d, q.z, Math.max(0.16, Math.min(0.3, q.d / Math.max(40, sp))), 0.16 + 0.1 * Math.abs(q.z - z), () => { sfx.play('land', 0.6); g.onStep(); }); } return; }
   if (roof) { if (push > 0.25 && !g.flag('roofEdgeHint')) { g.set('roofEdgeHint'); g.ui.toast('THE EDGE: JUMP ({jump}). THE RING SHOWS WHERE YOU\'LL LAND'); } return; }
   // somebody in the way: they step aside; if they can't, you squeeze past each other
   if (push > 0.1 && inside(g, p.px + 8 + Math.cos(ang) * 3, p.py + 8.5 + Math.sin(ang) * 3) & PEOPLE) {
@@ -161,7 +168,8 @@ export interface Plan { d: number; a: number; z: number; dur: number; h: number;
 /** is there enough of it to stand on, going this way? (a fence is only a plank thick: you go over it) */
 function wide(w: World, x: number, y: number, c: number, s: number, t: number) { if (Math.abs(t - 1.33) < 0.01 && w.vehicles.some(v => v.kind === 'car' && touchesBody(v, x, y, 0.5))) return true; const k = at(w, x, y), sh = k < 0 ? null : w.shapeAt[k].find(q => q.tiles.includes(k)); if (sh && (sh.t === 'fence' || sh.t === 'railing')) return Math.abs(topAt(w, x + c * 15, y + s * 15) - t) < 0.3 && Math.abs(topAt(w, x + c * 24, y + s * 24) - t) < 0.3; return true; }
 const a_ = (g: Game) => g as any;
-export function plan(g: Game): Plan {
+export function plan(g: Game): Plan { lead = (g.player.z || 0) > 2.5 ? 0 : 0.42; try { return plan0(g); } finally { lead = 0; } }
+function plan0(g: Game): Plan {
   const p = g.player as any, w = g.world, v = input.vec(), held = !!(v.x || v.y), run = held && (input.isHeld('b') || input.isHeld('run')), z = p.z || 0, a = held ? Math.atan2(v.y, v.x) : facing(p), c = Math.cos(a), s = Math.sin(a), fx = p.px + 8, fy = p.py + 8.5;
   const zp = g.zoapT > 0, ck = g.drugT.coke > 0, lg = !!(g as any).lowG?.(), warp = (x: number, y: number) => w.warpTiles.has(Math.floor(x / T) + ',' + Math.floor(y / T)), P = (d: number): [number, number] => [fx + c * d, fy + s * d];
   const form = (g as any).form?.id as string | undefined;
@@ -203,18 +211,31 @@ export function jump(g: Game) {
   const p = g.player as any; if (p.moving) return; const q = plan(g); sfx.play('jump'); turn(p, q.a); p.gait = '';
   if (q.kind === 'hop') { p.jumpT = p.jumpDur = q.dur; p.jumpH = q.h; g.wait(q.dur).then(() => sfx.play('land')); return; }
   const tx = p.px + Math.cos(q.a) * q.d, ty = p.py + Math.sin(q.a) * q.d; if (g.drugT.coke > 0 && q.d > 60) g.ui.toast(['THE WHOLE STREET. IN ONE JUMP', 'COCAINE: A TERRIBLE IDEA WITH GREAT HANG TIME', 'YOUR HEART LANDED FIRST'][Math.floor(q.d) % 3]);
+  { const c = q.z > 1.2 && q.z < 1.5 ? carAt(g.world, tx + 8, ty + 8.5, 0.42) : null; ride.c = c; if (c) { const s = !c.turn && (c.v || 0) > 3 ? c.v * 0.42 : 0; ride.dx = tx - c.x - DX[c.dir as Dir] * s; ride.dy = ty - c.y - DY[c.dir as Dir] * s; ride.x = c.x; ride.y = c.y; } }
   p.fall = q.kind === 'drop'; glide(g, tx, ty, q.z, q.dur, q.h, () => { p.fall = false; sfx.play('land'); if (q.kind === 'drop') g.landed(q.dmg || 0); g.onStep(); });
+}
+const ride = { c: null as any, dx: 0, dy: 0, x: 0, y: 0 };
+/** on the roof of a car that is still rolling: he goes where it goes. In the air on his way to one: so does the landing spot */
+export function carried(g: Game) {
+  const p = g.player as any, w = g.world, z = p.z || 0; if (g.drive || p.hidden || g.scene !== 'world') { ride.c = null; return; }
+  if (p.moving) { const c = ride.c; if (c && z > 1.2 && z < 1.5 && p.jumpT > 0 && w.activeCars().includes(c)) { p.ex = c.x + Math.max(0, Math.min(c.w - 16 + 5, ride.dx)); p.ey = c.y + Math.max(-1, Math.min(c.h - 16 + 4, ride.dy)); ride.x = c.x; ride.y = c.y; } return; }
+  if (!(z > 0.2 && z < 2.4)) { ride.c = null; return; }
+  const c = ride.c && w.activeCars().includes(ride.c) ? ride.c : carAt(w, p.px + 8, p.py + 8.5);
+  if (c) { if (c === ride.c) { const dx = c.x - ride.x, dy = c.y - ride.y; if (Math.abs(dx) + Math.abs(dy) < 14) { p.px += dx; p.py += dy; } } ride.c = c; ride.x = c.x; ride.y = c.y; if (!carAt(w, p.px + 8, p.py + 8.5)) ride.c = null; else { const x = Math.round(p.px / T), y = Math.round(p.py / T); if (x !== p.x || y !== p.y) { p.x = p.fx = x; p.y = p.fy = y; } } }
+  if (!topAt(w, p.px + 8, p.py + 8.5) && !(p.jumpT > 0) && !(p.sitK > 0) && !p.rig && !g.climb) { ride.c = null; p.z = p.zFrom = 0; sfx.play('land', 0.5); unstick(g); }   // it drove out from under him
 }
 /** dodge roll, any direction: as far as there's room, up to two tiles */
 export function roll(g: Game) {
   const p = g.player as any; if (p.moving) return; const v = input.vec(), a = v.x || v.y ? Math.atan2(v.y, v.x) : facing(p); turn(p, a); p.gait = ''; let d = 0; const cur = (p.z || 0) > 0 ? 0 : inside(g, p.px + 8, p.py + 8.5);
   for (let k = 2; k <= 34; k += 2) { if (!fits(g, p.px + Math.cos(a) * k, p.py + Math.sin(a) * k, cur)) break; d = k; }
   const z0 = p.z || 0; if (z0 > 0 && z0 <= 2.5 && d < 28) { const q = off(g, a, Math.max(3, d), 34, Math.max(4, 30 - d)); if (q) { sfx.play('jump'); p.rollT = p.rollDur = 0.46; glide(g, p.px + Math.cos(a) * q.d, p.py + Math.sin(a) * q.d, q.z, 0.46, 0.22, () => { sfx.play('land', 0.6); g.onStep(); }); return; } }   // off the bush and on along the ground
-  sfx.play('jump'); p.rollT = p.rollDur = 0.46; if (d < 3) return; glide(g, p.px + Math.cos(a) * d, p.py + Math.sin(a) * d, p.z || 0, 0.46, 0, () => g.onStep());
+  sfx.play('jump'); p.rollT = p.rollDur = 0.5; if (d < 3) return; glide(g, p.px + Math.cos(a) * d, p.py + Math.sin(a) * d, p.z || 0, 0.46, 0, () => { vx = Math.cos(a) * 62; vy = Math.sin(a) * 62; g.onStep(); }); p.ease = true;   // out of the roll straight into the next step
 }
 
 // ------------------------------------------------------------------ your partner follows in your footsteps
-const tr = { f: null as any, pts: [] as { x: number; y: number; z: number; s: number }[], s: 0, x: 0, y: 0 };
+const tr = { f: null as any, pts: [] as { x: number; y: number; z: number; s: number }[], s: 0, x: 0, y: 0, hold: 0 };
+/** any car or scooter, parked or driving, under a body here */
+const carBody = (w: World, x: number, y: number, r: number) => w.vehicles.some(v => touchesBody(v, x, y, r)) || w.activeCars().some(c => circleRect(x, y, r, c.x, c.y, c.x + c.w, c.y + c.h));
 export function trail(g: Game, dt: number) {
   const f = g.follower as any, p = g.player as any; if (!f || (g as any).fclimb || g.climb || f.moving || f.sitK > 0 || g.drive || p.hidden) { tr.f = null; return; }
   const j = p.jumpT > 0 && p.moving ? 1 - p.jumpT / p.jumpDur : 0, z = (p.moving ? (p.zFrom || 0) + ((p.z || 0) - (p.zFrom || 0)) * (p.fall ? Math.min(1, p.t) ** 2 : Math.min(1, p.t)) : p.z || 0) + (j ? 4 * p.jumpH * j * (1 - j) : 0);
@@ -223,6 +244,9 @@ export function trail(g: Game, dt: number) {
   if (d > 1.2 || Math.abs(z - e.z) > 0.08) tr.pts.push({ x: p.px, y: p.py, z, s: e.s + d });
   const L = tr.pts[tr.pts.length - 1].s, want = L - 17; let step = 0; if (want > tr.s) step = Math.min(want - tr.s, Math.max(20, (want - tr.s) * 7) * dt, 190 * dt); tr.s += step;
   while (tr.pts.length > 2 && tr.pts[1].s < tr.s - 0.001) tr.pts.shift();
+  // a car where he wants to go: he waits, and if it stays there he walks round it like anybody else
+  if (step > 0) { const A = tr.pts[0], B = tr.pts[1], u = B.s > A.s ? clamp((tr.s - A.s) / (B.s - A.s), 0, 1) : 1, x = A.x + (B.x - A.x) * u, y = A.y + (B.y - A.y) * u;
+    if (!((f.z || 0) > 0.3) && A.z < 0.3 && carBody(g.world, x + 8, y + 8.5, 4.2) && !carBody(g.world, f.px + 8, f.py + 8.5, 3)) { tr.s -= step; step = 0; tr.hold += dt; if (tr.hold > 0.7 && p.z < 0.3 && !p.moving) { tr.hold = 0.2; const q = pathTo(g.world, f.x, f.y, p.x, p.y, f, true); if (q && q.length > 1 && q.length < 24) { const pts = [{ x: f.px, y: f.py, z: 0, s: 0 }]; let cx = f.x, cy = f.y, s = 0; for (const d of q) { cx += DX[d]; cy += DY[d]; const l = pts[pts.length - 1], X = cx * T, Y = cy * T; s += Math.hypot(X - l.x, Y - l.y); pts.push({ x: X, y: Y, z: 0, s }); } tr.pts = pts; tr.s = 0; } } } else tr.hold = 0; }
   const A = tr.pts[0], B = tr.pts[1], u = B.s > A.s ? clamp((tr.s - A.s) / (B.s - A.s), 0, 1) : 1, x = A.x + (B.x - A.x) * u, y = A.y + (B.y - A.y) * u;
   if (step > 0.15 && Math.hypot(x - f.px, y - f.py) > 0.05) turn(f, Math.atan2(y - f.py, x - f.px)); f.px = tr.x = x; f.py = tr.y = y; f.z = f.zFrom = A.z + (B.z - A.z) * u; f.x = f.fx = Math.round(x / T); f.y = f.fy = Math.round(y / T); f.gait = step > 0.1 ? p.gait || 'walk' : '';
 }

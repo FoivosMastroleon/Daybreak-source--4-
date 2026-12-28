@@ -179,7 +179,7 @@ export function buildXaravgi(): MapDef {
     { id: 'assault1', x: 29, y: 15, dir: 'left', look: 'goon', name: 'Johnny\'s guard', showIf: 'ch7Start', hideIf: 'ch7Inside',
       trainer: { name: 'JOHNNY\'S GUARD', range: 4, team: [['goon', 12], ['gunman', 12], ['gunman', 12]], flag: 'beatAssault1', money: 80, intro: 'The boss said you\'d come. The boss said bring a mop.', lose: 'Go in, then. Nobody comes out of the back room.', after: '...' } },
     { id: 'tamaloo', x: 39, y: 36, dir: 'down', look: 'tamaloo', script: 'tamaloo', name: 'Tank', hideIf: 'tamalooJoined' },
-    { id: 'bodyCops', x: 14, y: 19, dir: 'left', look: 'cop', script: 'bodyCops', name: 'Police', showIf: 'ch2Done', hideIf: 'ch3Done' },
+    { id: 'bodyCops', x: 15, y: 19, dir: 'left', look: 'cop', script: 'bodyCops', name: 'Police', showIf: 'ch2Done|ch2Tape', hideIf: 'ch3Done' },
     { id: 'guy1', x: 47, y: 39, dir: 'down', look: 'guy', script: 'neighbor', wander: 2 },
   );
 
@@ -285,7 +285,7 @@ export function buildInteriors(xa: MapDef): Record<string, MapDef> {
   hm.wallpaper = 'stoner'; hm.haze = true;
   // a stoner's flat: psychedelic wallpaper, a tapestry, the bong, the stash, a grow corner under pink light
   hm.objs.push({ t: 'bed', x: 0, y: 2 }, { t: 'lavalamp', x: 2, y: 2 }, { t: 'tv', x: 4, y: 2 }, { t: 'stash', x: 5, y: 2 }, { t: 'fridge', x: 8, y: 2 }, { t: 'stove', x: 7, y: 2 },
-    { t: 'rug', x: 3, y: 3 }, { t: 'ctable', x: 3, y: 3 }, { t: 'sofa', x: 3, y: 4, c: '#7a3a6a', v: 1 }, { t: 'bong', x: 2, y: 4 }, { t: 'beanbag', x: 6, y: 4 },
+    { t: 'rug', x: 3, y: 3 }, { t: 'ctable', x: 3, y: 3 }, { t: 'sofa', x: 3, y: 5, c: '#7a3a6a', v: 1 }, { t: 'bong', x: 2, y: 5 }, { t: 'beanbag', x: 6, y: 4 },
     { t: 'weed', x: 8, y: 5, v: 1 }, { t: 'weed', x: 8, y: 6 }, { t: 'weed', x: 7, y: 6 }, { t: 'pizza', x: 0, y: 6 },
     { t: 'tapestry', x: 1, y: 2 }, { t: 'leafposter', x: 6, y: 2 }, { t: 'poster', x: 3, y: 2, c: '#e0409a' });
   // Marmito lives alone: the bed heals the crew

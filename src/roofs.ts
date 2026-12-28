@@ -110,6 +110,8 @@ export function roofItems(m: MapDef): RoofItem[] {
     const kinds = b.kind === 'house' ? ['chimney'] : ['hut', 'solar', 'solar', 'ac', 'tank', 'laundry', 'lounge', 'plants', 'dish', 'plants'];
     const want = b.kind === 'house' ? 1 : Math.max(2, Math.min(7, Math.floor(b.w * b.h / 5)));
     let n = 0;
+    // the health inspector hid his sample here: a chimney next to the stash
+    if (m.id === 'xaravgi' && loot.some(l => l.id === 'xaravgi:5')) { out.push({ t: 'chimney', x: 40, y: 21, w: 1, s: 7, solid: true, b }); solid.add('40,21'); taken.add('40,21'); }
     for (let q = 0; q < 60 && n < want; q++) {
       const r = (k: number) => (hash(`${m.id}:${bi}:${q}:${k}`) % 10007) / 10007, t = kinds[b.kind === 'house' ? 0 : n === 0 ? 0 : Math.floor(r(1) * kinds.length)];
       if (t === 'hut' && (n > 0 || b.w < 5)) { if (n === 0) n = 0.001; continue; }

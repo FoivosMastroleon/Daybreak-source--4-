@@ -8,7 +8,10 @@ import type { MapDef } from './maps';
 import { SCRIPTS, HOOKS } from './story';
 import { LOOKS, GEAR, xpNeed } from './data';
 import { Vehicle, newVehicle, label, tc } from './vehicles';
-import { T } from './core';
+import { T, DX, DY, Dir } from './core';
+import { makeEnt } from './world';
+import { pathTo } from './schedule';
+import { turn } from './walk';
 
 type Script = (g: Game, e: Ent) => Promise<void>;
 type Tgt = { map: string; x: number; y: number };
@@ -57,6 +60,7 @@ HOOKS.mainTarget = (g: Game): Tgt | null => {
     const ride = g.world.vehicles.filter(v => !v.ai && !v.tag && !v.police).sort((a, b) => Math.hypot(a.x - g.player.px, a.y - g.player.py) - Math.hypot(b.x - g.player.px, b.y - g.player.py))[0];
     return ride ? Tl(g.save.map, Math.floor(ride.x / T), Math.floor(ride.y / T)) : Tg('xaravgi', 23, 10);
   }
+  if (f(g, 'raidRun') && !g.drive && g.wanted >= 1 && g.save.map === 'kormazSt') { const v = g.world.vehicles.filter(v => !v.ai && !v.tag && !v.police).sort((a, b) => Math.hypot(a.x - g.player.px, a.y - g.player.py) - Math.hypot(b.x - g.player.px, b.y - g.player.py))[0]; if (v) return Tl('kormazSt', Math.floor(v.x / T), Math.floor(v.y / T)); }
   if (f(g, 'momCar') && !f(g, 'momCarDone')) {
     if (!f(g, 'momCarFree')) return Tg('avenue', 24, 18);
     if (g.drive?.tag === 'momcar') return Tg('petarSt', 11, 8);
@@ -179,12 +183,24 @@ function momHome(g: Game) {
   {
     g.set('momCarDone');
     return async () => {
-      g.exitVehicle();
+      const v = vehOf(g, 'momcar') || g.drive, w = g.world; g.exitVehicle(); await g.wait(0.3);
+      // she comes out of the front door, runs to the car and hugs the hood
+      const p = g.player as any; let mom: any = null;
+      if (v && !g.coop?.guest) {
+        const door = w.def.warps.find(q => q.to === 'petarHome') || { x: p.x, y: p.y - 3 }, nose = { x: v.x + Math.cos(v.ang) * 19, y: v.y + Math.sin(v.ang) * 19 };
+        mom = makeEnt('momout', door.x, door.y + (w.blocked(door.x, door.y, p) ? 1 : 0), 'down', LOOKS.petarMom, { id: 'momout', x: door.x, y: door.y, dir: 'down', look: 'petarMom', name: 'Pete\'s mom' } as any); w.ents.push(mom); sfx.play('door');
+        const spots = [[0, 9], [0, -9], [9, 0], [-9, 0], [8, 8], [-8, 8]].map(([a, b]) => ({ x: nose.x + a, y: nose.y + b })).filter(q => !(window as any).__walk.inside(g, q.x, q.y, 2.5)).sort((a, b) => Math.hypot(a.x - mom.px, a.y - mom.py) - Math.hypot(b.x - mom.px, b.y - mom.py)), to = spots[0] || nose, tx = Math.floor(to.x / T), ty = Math.floor(to.y / T);
+        const path = pathTo(w, mom.x, mom.y, tx, ty, mom, true) || [], pts = path.map(((x: number, y: number) => (d: Dir) => { x += DX[d]; y += DY[d]; return { x: x * T, y: y * T }; })(mom.x, mom.y)); pts.pop(); pts.push({ x: to.x - 8, y: to.y - 8.5 });
+        let t = 0; mom.gait = 'run'; await g.play(dt => { t += dt; const q = pts[0]; if (!q || t > 9) return true; const dx = q.x - mom.px, dy = q.y - mom.py, l = Math.hypot(dx, dy), k = 92 * dt; if (l <= k) { mom.px = q.x; mom.py = q.y; pts.shift(); } else { mom.px += dx / l * k; mom.py += dy / l * k; turn(mom, Math.atan2(dy, dx)); } mom.x = mom.fx = Math.round(mom.px / T); mom.y = mom.fy = Math.round(mom.py / T); return undefined; });
+        mom.gait = ''; turn(mom, Math.atan2(v.y - mom.py - 8, v.x - mom.px - 8)); HOOKS.act?.(g, mom, 'hug', 5); sfx.play('heart'); (v as any).shakeT = 0.25;
+      }
+      try {
       await g.say('(Pete\'s mom runs down the stairs in slippers and hugs the hood before she hugs anybody.)');
       await g.say('My baby! Not a scratch! ...Why is there a sticker that says "PROPERTY OF DUKE"?', 'Pete\'s mom');
       await g.say('You\'re a good boy, Mars. Here. And take some cherry pie. Take three. You\'re too thin. Is it the drugs? It\'s the drugs.', 'Pete\'s mom');
       g.reward(120); g.save.bag.spanakopita = (g.save.bag.spanakopita || 0) + 3; g.ui.toast('+3 CHERRY PIE');
       respect(g, 2);
+      } finally { if (mom) { await g.fadeTo(1); const i = w.ents.indexOf(mom); if (i >= 0) w.ents.splice(i, 1); HOOKS.stageOff?.(g); await g.fadeTo(0); } }
       g.objective(String(g.flag('objAfterMom') || 'Find out what happens next.'));
     };
   }
@@ -585,18 +601,32 @@ wrap('onEnter', async (g, e, orig) => {
 /** Story beats that follow other scenes. Checked every frame (when nothing else is running), so they
  *  fire no matter which conversation or fight set the flags. */
 const BEATS: { when: (g: Game) => boolean; run: (g: Game) => Promise<void> }[] = [
+  // away from the clubhouse, on wheels or on foot: both work, and Smiley has an opinion about both
+  { when: g => { if (f(g, 'raidRun') && g.drive && !f(g, 'raidDrove')) g.set('raidDrove'); return !!f(g, 'raidRun') && g.wanted < 1 && !g.drive; }, run: async g => {
+    g.set('raidRun', false);
+    if (f(g, 'raidDrove')) await sms(g, 'SMILEY', 'You drive like a shopping cart. But you drove. Johnny says go home.'); else await sms(g, 'SMILEY', 'You RAN? With a car parked right outside? Johnny is laughing. I have not heard that sound in five years. I don\'t like it.');
+    g.objective('Go home and sleep it off.');
+  } },
   { when: g => f(g, 'rentDone') && f(g, 'hasGun') && !f(g, 'gunDone') && !f(g, 'ch2Wheels') && !f(g, 'ch2Done'), run: async g => {
     g.set('ch2Wheels');
     await g.say('One more thing. When the police come, you don\'t walk home like a tourist. You need wheels.', 'Johnny');
     await g.say('Steal a car. Not from MY street. Park it across from the clubhouse. If it goes bad, you drive away. If it goes good... you also drive away.', 'Johnny');
-    await g.say('I\'ve never driven a car in my life.', ME);
+    await g.say('I\'ve never driven a car in my life. Can\'t I just run?', ME);
     await g.say('Nobody in this town has. Look at the traffic.', 'Smiley');
+    await g.say('You want to run, run. But the car stays parked there. I sleep better when a plan has a second door.', 'Johnny');
     g.objective('Steal a car or a bike (walk up to one and press {use}) and park it on the sidewalk across from the Saints clubhouse, north up Orchard St.');
   } },
   { when: g => f(g, 'ch3Done') && !f(g, 'momCar') && !f(g, 'ch4Deal'), run: async g => {
     g.set('momCar'); g.set('objAfterMom', g.flag('obj') || '');
-    await g.say('(Pete\'s phone rings. Even from here you can hear his mother screaming.)');
-    await g.say('Her Fiat. While we were fighting, Nash\'s guys drove off in her little white Fiat.', 'Pete');
+    const mom = g.world.ents.find(e => e.id === 'petarMom' && !e.hidden);
+    if (mom) {
+      await g.say('MY CAR! Pete! PETE! My FIAT!', 'Pete\'s mom');
+      await g.say('(She is at the window with both hands in her hair. Down in the street there\'s a dry, car-shaped spot.)');
+      await g.say('Nash\'s guys. While we were fighting they drove off in it. In a white Fiat. With a rosary on the mirror.', 'Pete');
+    } else {
+      await g.say('(Pete\'s phone rings. Even from here you can hear his mother screaming.)');
+      await g.say('Her Fiat. While we were fighting, Nash\'s guys drove off in her little white Fiat.', 'Pete');
+    }
     await g.say('They don\'t keep cars. They sell them. To Duke, on Grand Avenue. He strips anything with wheels in two hours.', 'Pete');
     await g.say('Two hours? Then we have... one hour and fifty minutes of me not running.', ME);
     g.objective('Get Pete\'s mom\'s white Fiat back from Duke Auto on Grand Avenue (south down Pluto St), then drive it back to Pete\'s block.');

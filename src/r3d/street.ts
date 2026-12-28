@@ -4,7 +4,7 @@ import { shared } from './shared';
 // makeProp() asks here first (cinematic and sharp graphics); anything not listed keeps its older model.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { S_T, std, canvasTex } from './props';
+import { S_T, std, canvasTex, swingAt } from './props';
 import { VEND_C } from '../gfx';
 
 const _m = new Map(); const memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
@@ -95,7 +95,7 @@ export const STREET = {
   swings(o, g, out, W) {
     const bl = std('#2f7ad0', { r: 0.4 }), a = W / 2 - 0.16; for (const s of [-1, 1]) { for (const z of [-1, 1]) cyl(g, 0.045, 0.045, 2.42, bl, s * a, 1.18, z * 0.34, [-z * 0.28, 0, 0]); ball(g, 0.075, std('#f4bf2a', { r: 0.4 }), s * a, 2.36, 0); } cyl(g, 0.05, 0.05, W - 0.3, bl, 0, 2.34, 0, [0, 0, Math.PI / 2]);
     const seats = []; for (const s of [-1, 1]) { const p = new THREE.Group(); p.position.set(s * W * 0.22, 2.32, 0); g.add(p); for (const x of [-0.2, 0.2]) { for (let k = 0; k < 15; k++) add(p, memo('ch', () => new THREE.TorusGeometry(0.035, 0.009, 5, 10)), steel(), x, -0.08 - k * 0.112, 0, [0, k % 2 ? Math.PI / 2 : 0, 0], [0.7, 1.7, 1]); } rb(p, 0.5, 0.045, 0.2, 0.02, std('#1f2226', { r: 0.8 }), 0, -1.78, 0); seats.push(p); }
-    const ph = o.x; out.anim = t => seats.forEach((p, i) => { p.rotation.x = 0.1 * Math.sin(t * 1.5 + i * 1.3 + ph) * (i ? 0.5 : 1); });
+    const ph = o.x; out.anim = t => seats.forEach((p, i) => { const a = swingAt(o.x, o.y, i), w = a === null ? 0.1 * Math.sin(t * 1.5 + i * 1.3 + ph) * (i ? 0.5 : 1) : -a; p.rotation.x += (w - p.rotation.x) * (a === null ? 0.06 : 0.8); });
   },
   seesaw(o, g, out, W) { const p = new THREE.Group(); p.position.y = 0.52; g.add(p); rb(p, W - 0.2, 0.07, 0.24, 0.03, woodM('#3f86d8', 0.45), 0, 0, 0); for (const s of [-1, 1]) { rb(p, 0.32, 0.05, 0.3, 0.02, std('#e04a38', { r: 0.4 }), s * (W / 2 - 0.35), 0.06, 0); tube(p, 'sh' + W + s, [[s * (W / 2 - 0.62), 0, -0.13], [s * (W / 2 - 0.62), 0.27, -0.12], [s * (W / 2 - 0.62), 0.27, 0.12], [s * (W / 2 - 0.62), 0, 0.13]], 0.02, steel(), 14); } cyl(g, 0.05, 0.22, 0.5, std('#f4bf2a', { r: 0.4 }), 0, 0.25, 0); cyl(g, 0.05, 0.05, 0.34, steel(), 0, 0.5, 0, [Math.PI / 2, 0, 0]); out.anim = t => { p.rotation.z = 0.16 + 0.02 * Math.sin(t * 0.9); }; },
   rider(o, g, out) {

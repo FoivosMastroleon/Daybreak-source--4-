@@ -451,7 +451,7 @@ SCRIPTS.obj_vending = async (g) => {
   const m = VEND[g.lastObj?.v ?? 0];
   for (;;) {
     const opts = [...m.items.map(k => `${ITEMS[k].name}  $${cost(g, ITEMS[k].price)}   +${ITEMS[k].heal} HP${ITEMS[k].speed ? ' · FAST' : ''}`), 'LEAVE'];
-    const i = await g.ui.choose(opts, { cancel: opts.length - 1, title: `${m.name} MACHINE  ·  YOU HAVE $${g.save.money}` });
+    const i = await g.ui.choose(opts, { cancel: opts.length - 1, rich: { kind: 'shop', title: `${m.name} MACHINE`, right: `$${g.save.money}`, foot: '(It hums. It always hums.)', rows: m.items.map(k => ({ name: ITEMS[k].name, icon: ITEMS[k].icon, color: ITEMS[k].color, price: `$${cost(g, ITEMS[k].price)}`, own: g.save.bag[k] || 0, desc: ITEMS[k].desc, stat: `+${ITEMS[k].heal} HP${ITEMS[k].speed ? ' · FAST' : ''}` })) } });
     if (i === opts.length - 1) return;
     const id = m.items[i], it = ITEMS[id];
     if (g.save.money < cost(g, it.price)) { await g.say('(The machine looks at your coins with contempt.)'); continue; }

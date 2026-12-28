@@ -28,7 +28,7 @@ export function dressPanorama(maps: Record<string, MapDef>, sizeOf: (o: any) => 
   }
 
   // ---- the hill: a grassy mound in the west lawn, a paved path up to the top ----
-  const hill = { x: 20, y: 13, r: 6.4, h: 4.4 };
+  const hill = { x: 20, y: 13, r: 6.4, h: 4.4, flat: 0.34 };
   m.hills = [hill];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.hypot(x + 0.5 - hill.x, y + 0.5 - hill.y) < hill.r - 0.3 && G[y][x] === 'd') G[y][x] = '.';
   for (let y = 14; y <= 19; y++) if (G[y][20] === '.' || G[y][20] === 'd') G[y][20] = 'p';

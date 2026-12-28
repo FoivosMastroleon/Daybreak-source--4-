@@ -1,7 +1,7 @@
 // Game controller: scenes, player control, script API, day/night, saving.
 import { disk, desk } from './disk';
 import { sfx } from './sfx';
-import { walk, jump, roll, trail, unstick, facing, turn, plan, inside, glide, topAt } from './walk';
+import { walk, jump, roll, trail, unstick, carried, facing, turn, plan, inside, glide, topAt } from './walk';
 import { circleRect } from './shapes';
 import { noises } from './noises';
 import { punch, streetTick, scatter } from './punch';
@@ -28,7 +28,8 @@ import { Vehicle, box, overlap, maxSpeed, label, angleWrap, dir4, stepAI, tc, ou
 import { questTarget, objectiveNow, Target } from './story2';
 import { Law, tryCarjack, carInReach, spawnPeds, runOver, payFine, fightHeat } from './law';
 import { crash } from './react';
-import { InvView, Entry } from './inventory';
+import { InvView, Entry, gearIcon, gearColor } from './inventory';
+import './shopview';
 import { crewLevel, fixXp, foeLevel, gangK, levelUp, syncCrew } from './levels';
 import { nearDrop, takeDrop, nameOf as dropName } from './drops';
 import { playIntro, cineUpdate, cineCamera, cineWorldFx, cineUI, Cine } from './intro';
@@ -162,47 +163,48 @@ export class Game {
   /** roll up to two tiles in the direction you're pushing (or facing); on the spot if something's in the way */
   roll() { roll(this); }
   // ---------------- rooftops ----------------
-  climb: { lad: { x: number; y: number; h: number }; t: number; dur: number; down: boolean } | null = null;
+  climb: { lad: { x: number; y: number; h: number }; u: number; v: number; st: 'in' | 'on' | 'out'; to: 0 | 1; sx: number; sy: number; k: number; drop?: boolean } | null = null;
   ladderAt(x: number, y: number) { return this.world.def.ladders?.find(l => l.x === x && l.y === y); }
-  fclimb: { lad: { x: number; y: number; h: number }; t: number; dur: number; down: boolean; wait: number } | null = null;
+  fclimb: { lad: { x: number; y: number; h: number }; u: number; v: number; side: -1 | 1; wait: number } | null = null;
   startClimb(lad: { x: number; y: number; h: number }, down: boolean) {
     HOOKS.formOff?.(this);
-    const p = this.player; this.climb = { lad, t: 0, dur: 0.5 + lad.h * 0.24, down, sx: p.px, sy: p.py } as any;
-    if (this.follower && !this.drive) this.fclimb = { lad, t: 0, dur: 0.5 + lad.h * 0.24, down, wait: 0.55 };   // the crew climbs right after you
+    const p = this.player; this.climb = { lad, u: down ? 1 : 0, v: down ? -1 : 1, st: 'in', to: down ? 0 : 1, sx: p.px, sy: p.py, k: 0 };
+    if (this.follower && !this.drive) this.fclimb = { lad, u: down ? 1 : 0, v: 0, side: down ? 1 : -1, wait: 0.35 };   // the crew climbs right after you
     p.moving = false; p.dir = 'up'; sfx.play('jump');
     if (!this.flag('ladderHint')) { this.set('ladderHint'); if (!down) this.ui.toast('CLIMBING: ROOFS HIDE STASHES'); }
   }
+  /** where a body is on this ladder (u: 0 = the ground, 1 = the roof) */
+  private rung(L: any, u: number): { py: number; z: number } {
+    const gy = L.y * T, wy = L.y * T - 5.5 + (L.out || 0), ry = (L.y - 1) * T;
+    if (u < 0.12) return { py: gy + (wy - gy) * (u / 0.12), z: 0 }; if (u < 0.86) return { py: wy, z: L.h * (u - 0.12) / 0.74 }; return { py: wy + (ry - wy) * ((u - 0.86) / 0.14), z: L.h };
+  }
+  /** up and down as you push; let go and he hangs there. Run = faster, jump = slide down */
   updateClimb(dt: number) {
-    const c = this.climb!, p = this.player, L = c.lad; c.t += dt;
-    let u = Math.min(1, c.t / c.dur); if (c.down) u = 1 - u;
-    const gy = L.y * T, wy = L.y * T - 5.5 + ((L as any).out || 0), ry = (L.y - 1) * T;
-    let py: number, z: number;
-    if (u < 0.12) { py = gy + (wy - gy) * (u / 0.12); z = 0; }
-    else if (u < 0.86) { py = wy; z = L.h * (u - 0.12) / 0.74; }
-    else { py = wy + (ry - wy) * ((u - 0.86) / 0.14); z = L.h; }
-    { const k = Math.min(1, c.t / (c.dur * 0.12)), C = c as any; p.px = C.sx + (L.x * T - C.sx) * k; p.py = k < 1 ? C.sy + (py - C.sy) * k : py; } p.z = p.zFrom = z; p.dir = 'up';
-    (p as any).climbing = u > 0.1 && u < 0.88;
-    if (c.t >= c.dur) {
-      this.climb = null; (p as any).climbing = false;
-      p.x = L.x; p.y = c.down ? L.y : L.y - 1; p.z = p.zFrom = c.down ? 0 : L.h; p.px = p.x * T; p.py = p.y * T;
-      if (c.down) p.dir = 'down';
+    const c = this.climb!, p = this.player as any, L = c.lad, U = 1 / (0.5 + L.h * 0.36), idle = !!this.pause || this.ui.active || (this.busy && !(window as any).__autoClimb), y = idle ? 0 : input.vec().y;
+    if (c.st === 'on') {
+      if (!idle && input.hit('jump')) c.drop = true; const w = (window as any).__autoClimb ? (c.to ? 1 : -1) : c.drop ? -1 : y < -0.3 ? 1 : y > 0.3 ? -1 : 0; if (w) c.to = w > 0 ? 1 : 0;
+      c.v += (w * (c.drop ? 3 : input.isHeld('b') || input.isHeld('run') ? 1.7 : 1) - c.v) * Math.min(1, dt * 14); c.u += c.v * U * dt; if (c.u >= 0.86 || c.u <= 0.13) { c.st = 'out'; c.to = c.u > 0.5 ? 1 : 0; }
+    } else { const w = c.to ? 1 : -1; c.v = w; c.u += w * dt * (c.u < 0.13 ? 0.5 : c.u > 0.85 ? 0.42 : U); if (c.st === 'in' && (w > 0 ? c.u > 0.14 : c.u < 0.85)) c.st = 'on'; }
+    c.u = Math.max(0, Math.min(1, c.u)); const q = this.rung(L, c.u); c.k = Math.min(1, c.k + dt * 7);
+    p.px = c.sx + (L.x * T - c.sx) * c.k; p.py = c.k < 1 ? c.sy + (q.py - c.sy) * c.k : q.py; p.z = p.zFrom = q.z; p.dir = 'up'; p.faceA = undefined; p.climbing = c.u > 0.1 && c.u < 0.88;
+    if (c.st === 'out' && (c.to ? c.u >= 1 : c.u <= 0)) {
+      const down = !c.to; this.climb = null; p.climbing = false;
+      p.x = L.x; p.y = down ? L.y : L.y - 1; p.z = p.zFrom = down ? 0 : L.h; p.px = p.x * T; p.py = p.y * T; if (c.drop) sfx.play('land', 0.6);
+      if (down) p.dir = 'down';
     }
   }
   get day() { return Math.floor(this.save.time / 1440); }
   lootNow(l: any) { return lootNow(k => this.flag(k), this.day, l); }
-  /** the follower goes up (or down) the same ladder, a moment after Marmito */
+  /** the follower goes up (or down) the same ladder a few rungs behind you, and waits when you wait */
   updateFollowerClimb(dt: number) {
-    const c = this.fclimb!, f = this.follower; if (!f) { this.fclimb = null; return; }
+    const c = this.fclimb!, f = this.follower as any; if (!f) { this.fclimb = null; return; }
     if (c.wait > 0) { c.wait -= dt; return; }
-    const L = c.lad; c.t += dt; f.moving = false;
-    let u = Math.min(1, c.t / c.dur); if (c.down) u = 1 - u;
-    const gy = L.y * T, wy = L.y * T - 5.5 + ((L as any).out || 0), ry = (L.y - 1) * T;
-    let py: number, z: number;
-    if (u < 0.12) { py = gy + (wy - gy) * (u / 0.12); z = 0; } else if (u < 0.86) { py = wy; z = L.h * (u - 0.12) / 0.74; } else { py = wy + (ry - wy) * ((u - 0.86) / 0.14); z = L.h; }
-    f.px = L.x * T; f.py = py; f.z = f.zFrom = z; f.dir = 'up'; (f as any).climbing = u > 0.1 && u < 0.88;
-    if (c.t >= c.dur) {
-      this.fclimb = null; (f as any).climbing = false;
-      f.x = L.x; f.y = c.down ? L.y : L.y - 1; f.z = f.zFrom = c.down ? 0 : L.h; f.px = f.x * T; f.py = f.y * T; f.dir = c.down ? 'down' : 'up';
+    const L = c.lad, me = this.climb && this.climb.lad === L ? this.climb : null, goal = me ? Math.max(0, Math.min(1, me.u + c.side * 0.3)) : (this.player.z || 0) > 2.5 ? 1 : 0, d = goal - c.u, U = 1.25 / (0.5 + L.h * 0.36), w = Math.sign(d) * Math.min(1, Math.abs(d) * 12); f.moving = false;
+    if (me && (c.side < 0 ? me.u < 0.36 : me.u > 0.64) && (goal === 0 || goal === 1) && (c.u === 0 || c.u === 1)) return;   // not his turn yet
+    c.u = Math.max(0, Math.min(1, c.u + w * dt * (c.u < 0.13 ? 0.6 : c.u > 0.85 ? 0.5 : U))); if (Math.abs(goal - c.u) < 0.004) c.u = goal; const q = this.rung(L, c.u); f.px += (L.x * T - f.px) * Math.min(1, dt * 12); f.py = q.py; f.z = f.zFrom = q.z; f.dir = 'up'; f.faceA = undefined; f.climbing = c.u > 0.1 && c.u < 0.88;
+    if (!me && c.u === goal) {
+      const down = goal === 0; this.fclimb = null; f.climbing = false;
+      f.x = L.x; f.y = down ? L.y : L.y - 1; f.z = f.zFrom = down ? 0 : L.h; f.px = f.x * T; f.py = f.y * T; f.dir = down ? 'down' : 'up';
     }
   }
   lootCheck() {
@@ -408,6 +410,7 @@ export class Game {
     this.world.traffic.catchUp(5, this.player);
     this.coop?.moved(id, x, y, dir);
   }
+  dressing() { return HOOKS.dress ? HOOKS.dress(this) : []; } dressTick() { HOOKS.dressTick?.(this); }
   anyFlag(expr?: string) { return !!expr && expr.split('|').some(f => this.flag(f)); }
   /** Show/hide characters according to story flags */
   refreshNpcs() {
@@ -537,8 +540,8 @@ export class Game {
    *  (Never read input.hit after `await g.wait(...)`: by then the frame is over and its presses are gone) */
   private minis: ((dt: number) => boolean)[] = [];
   play<X>(step: (dt: number) => X | undefined) { return new Promise<X>(res => this.minis.push(dt => { const r = step(dt); if (r === undefined) return false; res(r); return true; })); }
-  say(text: string, who?: string) { if (who) meet(this, who); if (who && /^big gus$/i.test(who)) this.shakeT = Math.max(this.shakeT, 0.3); let q = agapoulize(text, who); if (this.coop) { q = this.coop.names(q); who = who && this.coop.names(who); this.coop.said(q, who); } return this.ui.showText(q, who); }
-  ask(text: string, opts: string[], who?: string, cancel = -1) { if (who) meet(this, who); let q = agapoulize(text, who); if (this.coop) { q = this.coop.names(q); opts = opts.map(o => this.coop!.names(o)); who = who && this.coop.names(who); this.coop.said(q, who); } return this.ui.ask(q, opts, who, cancel); }
+  say(text: string, who?: string) { if (who) meet(this, who); if (who && /^big gus$/i.test(who)) this.shakeT = Math.max(this.shakeT, 0.3); let q = agapoulize(text, who); if (this.coop) { q = this.coop.names(q); who = who && this.coop.names(who); this.coop.said(q, who); } (HOOKS as any).line?.(this, q, who); return this.ui.showText(q, who); }
+  ask(text: string, opts: string[], who?: string, cancel = -1) { if (who) meet(this, who); let q = agapoulize(text, who); if (this.coop) { q = this.coop.names(q); opts = opts.map(o => this.coop!.names(o)); who = who && this.coop.names(who); this.coop.said(q, who); } (HOOKS as any).line?.(this, q, who); return this.ui.ask(q, opts, who, cancel); }
   /** fade the screen; if another fade was still running, its waiter finishes too (so no script can hang on a lost fade) */
   fadeTo(v: number) { return new Promise<void>(res => { const prev = this.fadeRes; this.fadeTarget = v; this.fadeRes = prev ? () => { prev(); res(); } : res; }); }
   npc(id: string) { const e = this.world.ents.find(e => e.id === id)!; if (e) this.coop?.drive(e); return e; }
@@ -789,7 +792,8 @@ export class Game {
     this.player.dir = OPP[dir];
     if (tr.name === 'POLICE' && this.wanted >= 1 && await payFine(this, e)) { e.busy = false; return; }
     if (tr.name !== 'POLICE') await this.say(tr.intro, tr.name);
-    const r = await this.startBattle(tr.team, tr.name, tr.money, [e], { allies: tr.allies });
+    const gang = ((tr as any).gang || []).map((id: string) => this.world.ents.find(q => q.id === id && !q.hidden)).filter(Boolean) as Ent[];
+    const r = await this.startBattle(tr.team, tr.name, tr.money, [e, ...gang], { allies: tr.allies });
     if (r === 'win') { this.set(tr.flag); this.rm(tr.flag).t = this.save.time; await this.say(tr.lose, tr.name); }
     e.busy = false;
   }
@@ -958,7 +962,7 @@ export class Game {
     for (;;) {
       const own = (k: string) => (this.save.gearBag?.[k] || 0) > 0 || this.save.party.some(f => f.gear?.[GEAR[k].slot] === k);
       const lv = this.save.party[0].level, need = (k: string) => (GEAR[k].lvl || 0) > lv, opts = [...ids.map(k => `${GEAR[k].name}  $${cost(this, GEAR[k].price)}${own(k) ? '  (OWNED)' : need(k) ? `  LEVEL ${GEAR[k].lvl}` : ''}`), 'DONE'];
-      (this as any).tryOn = ids; const i = await this.ui.choose(opts, { cancel: opts.length - 1, title: `YOU HAVE $${this.save.money}`, x: 6, y: 4 }); (this as any).tryOn = null;
+      (this as any).tryOn = ids; const i = await this.ui.choose(opts, { cancel: opts.length - 1, x: 6, y: 4, rich: { kind: 'shop', title: who || 'FOR SALE', right: `$${this.save.money}`, rows: ids.map(k => ({ name: GEAR[k].name, icon: gearIcon(k), color: gearColor(k), price: `$${cost(this, GEAR[k].price)}`, lock: own(k) ? 'OWNED' : need(k) ? `LEVEL ${GEAR[k].lvl}` : undefined })) } }); (this as any).tryOn = null;
       if (i === opts.length - 1) return;
       const it = GEAR[ids[i]];
       if (need(ids[i])) { await this.say(`Not for you. Not yet. Come back at level ${it.lvl}.`, who); continue; }
@@ -969,9 +973,10 @@ export class Game {
   }
   /** CREW > SKILLS: a point every five levels */
   async skillMenu() {
+    const SK: Record<string, [number, string, string]> = { power: [4, '', '#ff7a4a'], tough: [5, '', '#6ac86a'], feet: [3, '', '#4cc9f0'], show: [15, '', '#ffd23a'], smart: [6, '', '#c88af0'] };
     const ids = Object.keys(SKILLS) as SkillId[];
     for (;;) {
-      const f = this.save.party[0], n = skillPoints(f), i = await this.ui.choose([...ids.map(k => `${SKILLS[k][0]}  ${'*'.repeat(skill(f, k))}${'-'.repeat(SKILL_MAX - skill(f, k))}   ${SKILLS[k][1]}`), 'BACK'], { cancel: ids.length, title: `${f.name}, LEVEL ${f.level}  ·  ${n} SKILL POINT${n === 1 ? '' : 'S'}`, x: 60, y: 40 });
+      const f = this.save.party[0], n = skillPoints(f), i = await this.ui.choose([...ids.map(k => `${SKILLS[k][0]}  ${'*'.repeat(skill(f, k))}${'-'.repeat(SKILL_MAX - skill(f, k))}   ${SKILLS[k][1]}`), 'BACK'], { cancel: ids.length, rich: { kind: 'skills', title: `${f.name}'S SKILLS  ·  LEVEL ${f.level}`, right: String(n), foot: n ? 'A point goes in for good.' : `Next point at level ${(Math.floor(f.level / 5) + 1) * 5}`, rows: ids.map((k, j) => { const [a, u, c] = SK[k] || [0, '', '#e8a13a'], v = skill(f, k); return { name: SKILLS[k][0], icon: k, color: c, desc: SKILLS[k][1], pips: v, max: SKILL_MAX, now: v ? `+${a * v}%` : '0%', next: `+${a * (v + 1)}%${u}` }; }) } });
       if (i < 0 || i >= ids.length) return; const k = ids[i];
       if (skill(f, k) >= SKILL_MAX) { this.ui.toast('THAT ONE IS FULL'); continue; } if (!n) { this.ui.toast(`NEXT POINT AT LEVEL ${(Math.floor(f.level / 5) + 1) * 5}`); continue; }
       const was = statOf(f, 'hp'); f.skills = { ...(f.skills || {}), [k]: skill(f, k) + 1 }; f.hp += statOf(f, 'hp') - was; sfx.play('success'); this.ui.toast(`${SKILLS[k][0]} ${skill(f, k)}/${SKILL_MAX}`);
@@ -1000,7 +1005,7 @@ export class Game {
     const it = ITEMS[id], party = this.save.party;
     if (it.zoap) return this.smokeZoap(false);
     if (it.drug) return this.takeDrug(it.drug);
-    if ((it as any).trip) return HOOKS.eat ? HOOKS.eat(this, (it as any).trip) : false;
+    if ((it as any).trip) return HOOKS.eat ? HOOKS.eat(this, (it as any).trip, !!(it as any).raw) : false;
     if ((it as any).ale) { const f0 = party[0]; HOOKS.formOff?.(this); for (const f of party) f.hp = Math.min(statOf(f, 'hp'), f.hp + Math.max(160, Math.round(statOf(f, 'hp') * 0.5))); (this as any).aleT = 75; sfx.play('success'); await this.say(`(It has a head like a pillow and hits like the wall behind the pillow. ${f0.name}'s fists feel heavier.)`); this.ui.toast('DWARF ALE: +35% DAMAGE FOR 75s'); return true; }
     if (it.recruit) { await this.say(it.desc); return false; }
     if (it.stars) {
@@ -1045,7 +1050,7 @@ export class Game {
   async shop(items: string[], who?: string) {
     for (;;) {
       const opts = [...items.map(k => `${ITEMS[k].name}  $${cost(this, ITEMS[k].price)}`), 'DONE'];
-      const i = await this.ui.choose(opts, { cancel: opts.length - 1, title: `YOU HAVE $${this.save.money}` });
+      const i = await this.ui.choose(opts, { cancel: opts.length - 1, rich: { kind: 'shop', title: who || 'FOR SALE', right: `$${this.save.money}`, foot: 'Come back any time.', rows: items.map(k => ({ name: ITEMS[k].name, icon: ITEMS[k].icon, color: ITEMS[k].color, price: `$${cost(this, ITEMS[k].price)}`, lock: undefined, own: this.save.bag[k] || 0, desc: ITEMS[k].desc, stat: ITEMS[k].heal ? `+${ITEMS[k].heal} HP${ITEMS[k].speed ? ' · FAST' : ''}` : undefined })) } });
       if (i === opts.length - 1) return;
       const it = ITEMS[items[i]];
       if (this.save.money < cost(this, it.price)) { await this.say("You can't afford that.", who); continue; }
@@ -1135,7 +1140,7 @@ export class Game {
     this.ui.hideObj = this.scene !== 'world' || this.busy || !!this.pause || !!this.cine || !!this.hiding;
     const jl = HOOKS.jobLine ? HOOKS.jobLine(this) : null;
     this.ui.objLine = HOOKS.tripLine?.(this) ? '> ' + HOOKS.tripLine(this) : jl ? 'JOB: ' + jl : this.flag('obj') ? '> ' + this.flag('obj') + (HOOKS.objNote?.(this) ? '  [' + HOOKS.objNote(this) + ']' : '') : '';
-    this.ui.update(dt);
+    this.ui.update(dt); HOOKS.dressTick?.(this); (HOOKS as any).stage?.(this, dt);
     if (this.pause) this.pause.update(dt); tickCrowd(this, dt);
     if (input.hit('obj') && this.scene === 'world' && !this.pause && !this.ui.active && !this.cine) this.ui.toggleObj();
     if (this.speedT > 0) this.speedT = Math.max(0, this.speedT - dt);
@@ -1162,9 +1167,9 @@ export class Game {
     if (this.drugT.pey > 0) { this.healAcc += dt; if (this.healAcc > 0.4) { this.healAcc = 0; for (const f of this.save.party) f.hp = Math.min(statOf(f, 'hp'), f.hp + Math.max(1, Math.round(statOf(f, 'hp') / 160))); } }
     if (this.climb) this.updateClimb(dt);
     if (this.fclimb) this.updateFollowerClimb(dt);
-    { const lk = this.playerLook(); if (this.player.look !== lk) this.player.look = lk; }
+    { const lk = this.playerLook(); if (this.player.look !== lk) this.player.look = lk; if (this.drive && this.drive.kind !== 'car' && this.drive.rider && this.drive.rider !== lk) this.drive.rider = lk; }
     { const L = this.lean, k = Math.min(1, dt * 10); if (L.t > 0) L.t -= dt; const tx = L.t > 0 && !this.player.moving ? L.x : 0, ty = L.t > 0 && !this.player.moving ? L.y : 0; this.leanCur.x += (tx - this.leanCur.x) * k; this.leanCur.y += (ty - this.leanCur.y) * k; }
-    if (this.coop?.pics && !this.drive && !this.busy && this.scene === 'world' && !(this.player as any).hidden) for (const c of this.world.activeCars() as any[]) if ((c.v || 0) >= 14 && circleRect(this.player.px + 8, this.player.py + 8.5, 4.4, c.x, c.y + 1, c.x + c.w, c.y + c.h - 1)) { const a = c.ang ?? { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[c.dir as Dir]; this.vehicleHit(c, c.v, Math.cos(a), Math.sin(a)); break; }   // a friend's street: its cars are pictures here, but they hit you like the real ones
+    if (this.coop?.pics && !this.drive && !this.busy && this.scene === 'world' && !(this.player as any).hidden) for (const c of this.world.activeCars() as any[]) if ((c.v || 0) >= 14 && !((this.player.z || 0) > 0.6) && !((this.player as any).jumpT > 0) && circleRect(this.player.px + 8, this.player.py + 8.5, 4.4, c.x, c.y + 1, c.x + c.w, c.y + c.h - 1)) { const a = c.ang ?? { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[c.dir as Dir]; this.vehicleHit(c, c.v, Math.cos(a), Math.sin(a)); break; }   // a friend's street: its cars are pictures here, but they hit you like the real ones
     if ((this.player as any).rollT > 0) (this.player as any).rollT = Math.max(0, (this.player as any).rollT - dt);
     if ((this.player as any).smokeT > 0) (this.player as any).smokeT = Math.max(0, (this.player as any).smokeT - dt);
     this.save.time += dt * ((window as any).__seat?.st === 'sit' ? 10 : 1);   // 1 real second = 1 game minute: a day lasts 24 minutes. On a bench the time flies
@@ -1176,7 +1181,7 @@ export class Game {
     const fo = this.follower;
     if (fo && fo.jumpT && fo.jumpT > 0) fo.jumpT = Math.max(0, fo.jumpT - dt);
     if (fo && fo.moving && !this.fclimb) { fo.t = fo.t + dt * fo.speed; if (fo.t >= 1) { (fo as any).carry = Math.min(0.05, (fo.t - 1) / fo.speed); fo.t = 1; fo.moving = false; } fo.px = (fo.fx + (fo.x - fo.fx) * fo.t) * T; fo.py = (fo.fy + (fo.y - fo.fy) * fo.t) * T; }
-    trail(this, dt); streetTick(this, dt); noises(this, dt);
+    (this.world as any).crew = this.follower && !this.follower.hidden ? [this.follower] : []; carried(this); trail(this, dt); streetTick(this, dt); noises(this, dt);
     if (!pics && !(frozen && !this.coop) && this.fade === 0 && !(this.world.def as any).dream) { const q = this.coop && !guest ? this.coop.prey(frozen) : this; if (q) this.law.tick(q, dt); }
     if (this.chase && !frozen && this.fade === 0) this.updateChase(dt);
     if (!frozen && this.fade === 0) for (const v of this.world.vehicles) if (v.ai && (pics ? (v as any).mine : !(v as any).by)) {
@@ -1339,7 +1344,7 @@ export class Game {
   }
   enterVehicle(v: Vehicle) {
     if (this.coop) this.coop.took(v); sfx.play('door');
-    v.stolen = true; v.rider = v.kind === 'car' ? null : LOOKS.player; v.speed = 0;
+    v.stolen = true; v.rider = v.kind === 'car' ? null : this.playerLook(); v.speed = 0;
     this.drive = v; this.player.hidden = true; this.player.moving = false; this.player.z = 0; this.player.zFrom = 0;
   }
   exitVehicle() {
@@ -1352,7 +1357,7 @@ export class Game {
       if (this.world.blocked(x, y, p)) continue;
       const d = Math.hypot(x * T + 8 - v.x, y * T + 8 - v.y); if (d < bd) { bd = d; best = { x, y }; }
     }
-    if (!best) { this.drive = v; v.rider = v.kind === 'car' ? null : LOOKS.player; this.ui.toast('NO ROOM TO GET OUT'); return; }
+    if (!best) { this.drive = v; v.rider = v.kind === 'car' ? null : this.playerLook(); this.ui.toast('NO ROOM TO GET OUT'); return; }
     p.x = best.x; p.y = best.y; p.px = p.x * T; p.py = p.y * T; p.hidden = false; p.moving = false;
     this.coop?.left_(v); this.placeFollower();
     if (HOOKS.onPark) { const h = HOOKS.onPark(this, v); if (h) this.runScript(h, 'must'); }
@@ -1618,7 +1623,7 @@ export class Game {
     // links between maps: every warp, plus the bus between the square and Panorama
     const links: { from: string; x: number; y: number; to: string }[] = [];
     for (const [id, m] of Object.entries(this.maps)) for (const w of m.warps) links.push({ from: id, x: w.x, y: w.y, to: w.to });
-    for (const [id, to] of [['xaravgi', 'panorama'], ['panorama', 'xaravgi']]) { const b = (this.maps[id] as any).bus; if (b) links.push({ from: id, x: b.x, y: b.y, to }); }
+    if (!this.drive) for (const [id, to] of [['xaravgi', 'panorama'], ['panorama', 'xaravgi']]) { if (links.some(l => l.from === id && l.to === to)) continue; const b = (this.maps[id] as any).bus; if (b) links.push({ from: id, x: b.x, y: b.y, to }); }
     // BFS over maps from the target back to here
     const prev = new Map<string, string>([[cur, '']]); const q = [cur];
     while (q.length) { const m = q.shift()!; if (m === t.map) break; for (const l of links) if (l.from === m && !prev.has(l.to)) { prev.set(l.to, m); q.push(l.to); } }
@@ -1727,7 +1732,9 @@ export class Game {
       g.fillStyle = '#0b2a36'; g.fillRect(x - 0.6, y - 2.6, 1.2, 3.2); g.fillRect(x - 0.6, y + 1.3, 1.2, 1.2);
     }
     const hop = this.guideTile(); if (!hop) return;
-    const hq = this.pj(hop.x * T + 8, hop.y * T + 9, 0), px = hq.x, py = hq.y - 6;
+    const hq = this.pj(hop.x * T + 8, hop.y * T + 9, 0); let px = hq.x, py = hq.y - 6;
+    // far away (or behind the camera, where a projected point comes out mirrored): the way there from where you stand
+    { const me = this.drive || { x: this.player.px + 8, y: this.player.py + 9 }, X = hop.x * T + 8 - me.x, Y = hop.y * T + 9 - me.y, l = Math.hypot(X, Y); if (this.r3d && l > 110) { const a = this.pj(me.x, me.y, 0), b = this.pj(me.x + X / l * 40, me.y + Y / l * 40, 0), k = Math.hypot(b.x - a.x, b.y - a.y) || 1; if (hq.z > 1 || (hq.x - a.x) * (b.x - a.x) + (hq.y - a.y) * (b.y - a.y) < 0 || px < 6 || px > LW - 6 || py < 10 || py > LH - 18) { px = a.x + (b.x - a.x) / k * 900; py = a.y + (b.y - a.y) / k * 900; } } }
     const onScreen = px > 6 && px < LW - 6 && py > 10 && py < LH - 18;
     const pulse = 0.5 + 0.5 * Math.sin(this.clock * 5);
     if (onScreen) {
