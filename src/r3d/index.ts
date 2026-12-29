@@ -392,7 +392,7 @@ export class R3D {
       const m = r.material as THREE.MeshBasicMaterial; m.opacity += ((L ? 0.85 : 0) - m.opacity) * Math.min(1, dt * 12); r.visible = m.opacity > 0.03;
       if (L) { m.color.set(L.hurt ? 0xff5a4a : 0x5aff8a); const y = L.z > 0 ? L.z + 0.06 : w3.el(L.x * S_P, L.y * S_P) + 0.05, k = Math.min(1, dt * 18), far = Math.abs(r.position.y - y) > 1; r.position.x += (L.x * S_P - r.position.x) * (far ? 1 : k); r.position.z += (L.y * S_P - r.position.z) * (far ? 1 : k); r.position.y = y; r.scale.setScalar(1 + 0.08 * Math.sin(now / 160)); } }
     if (!this.fx) this.fx = new Fx(this.scene);
-    for (const e of people) { const it = this.insts.get(e); if (!it) continue; const G = e === game.player && !game.form && !game.cine ? this.glowOf(game.save.party[0]) : e === game.follower ? this.glowOf(game.save.party[1]) : (e as any).glow || null; if (G || (it as any).halo) { this.shine(it, G, dt); this.weapon(it, 'fist', G?.w && !e.heldChair ? G.w : null, G?.wn || 0); } }
+    for (const e of people) { const it = this.insts.get(e); if (!it) continue; const G = e === game.player && !game.form && !game.cine ? this.glowOf(game.save.party[0]) : e === game.follower ? this.glowOf(game.walker()) : (e as any).glow || null; if (G || (it as any).halo) { this.shine(it, G, dt); this.weapon(it, 'fist', G?.w && !e.heldChair ? G.w : null, G?.wn || 0); } }
     for (const e of world.ents as any[]) if (e.litT > 0 && !e.hidden) { const it = this.insts.get(e); if (it) this.fx.aura(it.x, (it.el || 0), it.z, e.lit, 26, dt); }
     game.dressTick(); ground([...((window as any).__stage?.S.ground || []), ...game.dressing()], this.scene, w3.el); if (game.dust && Math.random() < dt * 60) { const d = game.dust, x = d.x * S_P, z = d.y * S_P; this.puff(new THREE.Vector3(x + (Math.random() - 0.5) * 0.7, w3.el(x, z) + 1 + Math.random() * 0.8, z + (Math.random() - 0.5) * 0.7), [0xbfeaff, 0xffffff, 0xd8c8ff][Math.floor(Math.random() * 3)], 0.05 + Math.random() * 0.1, 1.3, new THREE.Vector3((Math.random() - 0.5) * 0.6, -0.15, (Math.random() - 0.5) * 0.6), true, 0.9); }
     this.rift(game.rift, w3, dt);
@@ -417,7 +417,7 @@ export class R3D {
       }
       if ((b as any).tripT > 0 && (b as any).alone && b.state === 'idle') { mode = 'emote'; (it.A as any).emo = 'twostep'; t = b.anim; }
       const A = it.A; if (A.mode !== mode) { A.mode = mode; A.t = 0; }
-      A.t = t; A.dur = dur; A.combo = b.combo || 1;
+      A.t = t; A.dur = dur; A.combo = b.combo || 1; (A as any).block = b.state === 'guard';
       const pos = { x: b.x + ((b as any).ox || 0), y: b.y - 4 + ((b as any).oy || 0) };
       const fa = (b as any).ang, lay = (b as any).lay, yaw = b.state === 'down' && lay !== undefined ? Math.atan2(-Math.cos(lay), -Math.sin(lay)) : fa !== undefined && Math.cos(fa) * ({ left: -1, right: 1 }[b.dir] || 0) + Math.sin(fa) * ({ up: -1, down: 1 }[b.dir] || 0) > 0.45 ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : DIRYAW[b.dir]; if (b.state === 'walk' && (b as any).fast) mode = 'run';
       this.drive(it, pos.x, pos.y, yaw, dt, mode, b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, b.state === 'thrown' ? 0.8 : 1.1, b.state === 'held' ? 0.22 : 0);

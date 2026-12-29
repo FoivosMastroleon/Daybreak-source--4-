@@ -2,6 +2,16 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.6: fights that fight back, and a crew that listens
+
+- **`src/combat.ts`** holds the balance, in one place: how each type fights (`TYPE`, `OWN`), courage by level (`grit`), how much gear counts (`edge`, `armor`, `tuneFor`), health (`BODY_HP`, `BOSS_HP`), the most one blow can take (`MOST`), growth per player and per called crew member (`TOUGH`, `TOUGH_BOSS`, `CREW_ADDS`), Settings > Fights (`hardness`).
+- **`src/brawl.ts`**: new state `guard` (`blocked`), `react` (one look at each punch: block, slip or nothing), `slip`, `angry` (boss rounds and "ENOUGH!"), `mercy` (a moment of safety after three quick hits), `mark` (whom he goes for when there are several of us), strings of hits, `tired` (open after a miss or a big one). A dodge cancels a swing except in the instant it lands.
+- **Health with more people** is always `weigh()`: it keeps the share of health and is worked out only by the PC that owns the fight.
+- **Crew**: `crew`, `waiting()`, `canCall()`, `orders()`, `bringIn()`, `sendHome()`. Somebody who is here can't be called again, by construction. At most `Brawl.ALL` at once. `Game.walker()` is who walks with you, `walkWith()`, `letGoOf()`, `crewMax()`. Saves from before keep the second in the list until you choose.
+- **Online**: message `fc` (call / home) from a friend to the owner; `by` and `key` in the intro say whose crew member it is; his health goes back to his own save.
+- Removed: "A LOCAL JUMPS IN TO HELP" (rank 5 used to create a fighter in every fight).
+- Tests: `fair86.py [reps] [skill] [case]` a stand-in plays fights with real buttons and prints how they went; `crew86.py`; online `co31.py` (two players and their crews), `co32.py` (three against a boss).
+
 ## v8.5: ready for release, pictures and speed
 
 - **`src/r3d/fuse.ts`**: a finished character (45 to 80 meshes) becomes 7 to 12 skinned meshes, one per kind of stuff; colour and roughness travel in the corners. One more mesh on `SHADOW_LAYER` does nothing but cast the shadow. Joints, lids and lips are still groups, so `anim.ts` is unchanged. `raw: 1` on a look keeps the pieces apart (the statue needs it).

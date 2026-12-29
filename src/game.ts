@@ -31,6 +31,7 @@ import { Law, tryCarjack, carInReach, spawnPeds, runOver, payFine, fightHeat } f
 import { crash } from './react';
 import { InvView, Entry, gearIcon, gearColor } from './inventory';
 import './shopview';
+import { tuneFor } from './combat';
 import { crewLevel, fixXp, foeLevel, gangK, levelUp, syncCrew } from './levels';
 import { nearDrop, takeDrop, nameOf as dropName } from './drops';
 import { playIntro, cineUpdate, cineCamera, cineWorldFx, cineUI, Cine } from './intro';
@@ -426,7 +427,7 @@ export class Game {
     if (!gift) this.coop?.gift({ crew: JSON.parse(JSON.stringify(f)) });
     const p = this.save.party;
     if (p.length >= 6) { const i = [...p.keys()].reverse().find(i => i > 1 && ARCH[p[i].arch].recruit > 0); p.splice(i ?? p.length - 1, 1); }
-    f.level = Math.max(1, Math.min(f.level, crewLevel(p))); f.xp = xpFor(f.level); f.xv = 2; p.push(f); syncCrew(p); this.placeFollower();
+    f.level = Math.max(1, Math.min(f.level, crewLevel(p))); f.xp = xpFor(f.level); f.xv = 2; this.keepWalker(); p.push(f); syncCrew(p); this.placeFollower();
   }
   async upgradeMenu(who: string, priceMul = 1) {
     { const i = await this.ui.choose(['MAKE IT STRONGER ($)', 'ENCHANT IT (CRYSTALS)', 'BACK'], { cancel: 2, title: 'WHAT WILL IT BE?' }); if (i === 1) return (HOOKS as any).enchant(this, who); if (i !== 0) return; }
@@ -473,10 +474,28 @@ export class Game {
     }
     if (best) this.world.step(e, best, 6.2);
   }
-  /** The second crew member walks behind Marmito (player 2 controls them in fights) */
+  /** how many of your people you can have in one fight: respect decides */
+  crewMax() { const r = rank(this); return r >= 5 ? 3 : r >= 4 ? 2 : 1; }
+  /** everybody but the leader; the one who walks with you comes first */
+  crewList(): { f: Fighter; key: string }[] { const w = this.walker(), L = this.save.party.map((f, i) => ({ f, key: i + ':' + f.name })).slice(1); return w ? [...L.filter(c => c.f === w), ...L.filter(c => c.f !== w)] : L; }
+  /** the one you asked to walk with you. Player 2 always plays the second in the list; a save from before you could choose keeps him too */
+  walker(): Fighter | undefined {
+    const P = this.save.party; if (pads.p2 !== null) return P[1]; if (this.flag('solo')) return undefined;
+    return P.slice(1).find(f => (f as any).walk) || (this.flag('crewPick') ? undefined : P[1]);
+  }
+  /** choose who walks with you; nobody = they all stay around until you need them */
+  walkWith(f: Fighter | null) { for (const q of this.save.party) if (q === f) (q as any).walk = 1; else delete (q as any).walk; this.set('crewPick'); this.set('solo', false); this.placeFollower(); }
+  /** before somebody new comes in: whoever walks with you now stays the one, the new one doesn't just tag along */
+  private keepWalker() { if (!this.flag('crewPick')) { const w = this.save.party[1]; if (w) (w as any).walk = 1; this.set('crewPick'); } }
+  /** he goes back to his own life. What you gave him to wear comes back to you */
+  letGoOf(f: Fighter) {
+    const P = this.save.party, i = P.indexOf(f); if (i < 1) return false; const bag = this.save.gearBag || (this.save.gearBag = {}); for (const id of Object.values(f.gear || {})) if (id && GEAR[id]) bag[id] = (bag[id] || 0) + 1;
+    this.keepWalker(); P.splice(i, 1); this.placeFollower(); return true;
+  }
+  /** the crew member you asked walks behind Marmito (player 2 controls them in fights) */
   placeFollower() {
-    const f = this.save.party[1];
-    if (!f || this.coop || (this.world.def as any).dream || (this.flag('solo') && pads.p2 === null)) { this.follower = null; return; }
+    const f = this.walker();
+    if (!f || this.coop || (this.world.def as any).dream) { this.follower = null; return; }
     const p = this.player, bx = p.x - DX[p.dir], by = p.y - DY[p.dir];
     const ok = !this.world.blocked(bx, by, p), pz = p.z || 0, roofOk = pz > 2.5 && Math.abs(this.world.perchAt(bx, by) - pz) < 0.6;
     this.follower = makeEnt('follower', ok || roofOk ? bx : p.x, ok || roofOk ? by : p.y, p.dir, f.look ? LOOKS[f.look] : ARCH[f.arch].look);
@@ -502,7 +521,7 @@ export class Game {
     if (!t) { t = { ...makeFighter('tamaloo', p[0].level, 'TANK'), gear: { outfit: 'hoodie' } }; p.push(t); }
     if (!gift) this.coop?.gift({ tank: true, crew: JSON.parse(JSON.stringify(t)) });
     p.splice(p.indexOf(t), 1); p.splice(1, 0, t);
-    this.set('tamalooJoined');
+    this.set('tamalooJoined'); this.keepWalker(); for (const q of p) delete (q as any).walk; (t as any).walk = 1;
     const npc = this.world.ents.find(e => e.id === 'tamaloo'); if (npc) npc.hidden = true;
     this.placeFollower();
   }
@@ -633,14 +652,13 @@ export class Game {
     if (!party.length) party.push(this.save.party[0]);
     br.addAlly(party[0], p.px + 8, p.py + 13, 'p1', p.dir);
     { const cr = (p as any).heldChair as Loose | undefined, b1 = br.bodies[0] as any; if (cr) { b1.wpn0 = b1.weapon; b1.weapon = CHAIR; b1.chair = cr; cr.held = b1; (p as any).heldChair = null; } }   // the chair comes into the fight with you
-    if (party[1] && !this.coop) {   // online, friends fight together and the crew stays home
-      const fo = this.follower;
-      const fx = fo ? fo.px + 8 : p.x * T + 8 - DX[p.dir] * 12, fy = fo ? fo.py + 13 : p.y * T + 13 - DY[p.dir] * 12;
-      if (pads.p2 !== null) br.addAlly(party[1], fx, fy, 'p2', p.dir); else br.reserve = { f: party[1], x: fx, y: fy };   // alone: he comes when you call him (Y)
+    {   // the crew: nobody joins by himself. You call whom you want (Y), alone or online
+      const fo = this.follower, w = this.walker(), P2 = pads.p2 !== null && !this.coop ? this.save.party[1] : undefined, fx = fo ? fo.px + 8 : p.x * T + 8 - DX[p.dir] * 12, fy = fo ? fo.py + 13 : p.y * T + 13 - DY[p.dir] * 12;
+      if (P2 && P2.hp > 0) br.addAlly(P2, fx, fy, 'p2', p.dir);
+      br.crew = this.crewList().filter(c => c.f !== P2 && c.f !== party[0]).map(c => (c.f === w && fo ? { ...c, x: fx, y: fy } : c)); br.crewMax = this.crewMax();
     }
-    const L0 = crewLevel(this.save.party); br.gang = gangK(team.length);
+    const L0 = crewLevel(this.save.party); br.gang = gangK(team.length); br.tune = tuneFor(this.save.party[0]);
     for (const [a, l] of opts.allies || []) { const f = makeFighter(a, Math.min(L0 + 1, Math.max(L0 - 2, l))); br.addAlly(f, p.x * T + 8 + (Math.random() - 0.5) * 30, p.y * T + 13 + (Math.random() - 0.5) * 20, 'ai', p.dir); }
-    if (rank(this) >= 5 && trainer !== 'POLICE' && !(opts.allies || []).length) { const f = makeFighter(['hooligan', 'graffiti', 'pickpocket', 'thug'][nf % 4], Math.max(3, this.save.party[0].level - 1), 'A LOCAL'); br.addAlly(f, p.x * T + 8 + 18, p.y * T + 13 + 8, 'ai', p.dir); this.ui.toast('A LOCAL JUMPS IN TO HELP'); }
     const foes = team.map(([a, l]) => makeFighter(a, foeLevel(a, l, L0))); if (opts.foe) foes.forEach(opts.foe);
     const guest = !!this.coop?.pics; if (guest) for (const e of ents) this.coop!.drive(e);
     foes.forEach((f, i) => { if (ents[i]) { const e = ents[i]; br.addFoe(f, { x: e.px + 8, y: e.py + 13, ent: e }); e.hidden = true; } });
@@ -755,8 +773,9 @@ export class Game {
           if (!boss) this.save.bag.beer--;
           if (boss || Math.random() < 0.25 + ARCH[cand.arch].recruit / 255 * 0.6) {
             cand.hp = Math.ceil(statOf(cand, 'hp') / 2); cand.xp = xpFor(cand.level); cand.xv = 2;
-            this.save.party.push(cand); this.placeFollower();
+            this.keepWalker(); this.save.party.push(cand); this.placeFollower();
             await this.say(`"...Cheers." The ${cand.name} joined your crew!`);
+            if (!this.coop && pads.p2 === null) { const w = this.walker(), k = await this.ask(`${cand.name}: now what?`, ['WAIT FOR MY CALL', w ? `WALK WITH ME INSTEAD OF ${w.name}` : 'WALK WITH ME'], undefined, 0); if (k === 1) this.walkWith(cand); }
           } else await this.say(`The ${cand.name} knocks the beer out of your hand and limps away. Rude.`);
         }
       }
@@ -1709,7 +1728,7 @@ export class Game {
     const fol = this.follower ? [this.follower] : [];
     if (this.coop) for (const o of this.coop.others.values()) if (o.here && (!o.b.hidden || o.busy === 'drive') && !this.coop.fights.inside(o.id) && this.riding !== o.id) { const q = this.pj(o.b.px + 8, o.b.py + 9, 26 + (o.b.z || 0) * T); if (q.x > -20 && q.x < LW + 20 && q.y > 0 && q.y < LH) mateTag(hi, q.x, q.y - 8, o.name, o.busy); }
     for (const e of [...this.world.ents, ...fol]) {
-      const name = e.def?.name || (e === this.follower ? (this.save.party[1]?.name || '') : '');
+      const name = e.def?.name || (e === this.follower ? (this.walker()?.name || '') : '');
       if (e.hidden || !name || e === p) continue;
       const d = Math.hypot(e.px - p.px, e.py - p.py) / T, ped = !!(e.def as any)?.roam;
       const far = ped ? 3.5 : 8; if (d > far) continue;

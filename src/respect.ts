@@ -13,8 +13,8 @@ export const RANKS: Rank[] = [
   { at: 10, name: 'KNOWN FACE', color: '#4cc9f0', short: 'SHOPS 10% OFF', perk: '10% off in every shop, kiosk and vending machine (always at least a dollar).' },
   { at: 25, name: 'STREET NAME', color: '#3aa860', short: 'FEWER AMBUSHES', perk: 'Half the ambushes in the weeds, and people you rob hand it over instead of fighting.' },
   { at: 50, name: 'LOCAL LEGEND', color: '#e0a930', short: 'NOBODY SNITCHES', perk: 'Nobody snitches: crimes bring half the heat, and your wanted stars fade 60% faster.' },
-  { at: 90, name: 'BOSS OF THE BLOCK', color: '#e07a30', short: 'CREW HITS 15% HARDER', perk: 'You and your crew hit 15% harder, and beaten rivals join you without a beer.' },
-  { at: 150, name: 'KING OF DAYBREAK', color: '#d8483a', short: 'DAILY TRIBUTE + BACKUP', perk: '20% off everywhere, $40 from the shops every morning, and a local jumps in to help in every fight.' },
+  { at: 90, name: 'BOSS OF THE BLOCK', color: '#e07a30', short: 'CREW HITS 15% HARDER', perk: 'You and your crew hit 15% harder, beaten rivals join you without a beer, and you can call two of them into the same fight.' },
+  { at: 150, name: 'KING OF DAYBREAK', color: '#d8483a', short: 'TRIBUTE + THREE CREW AT ONCE', perk: '20% off everywhere, $40 from the shops every morning, and your word is enough: you can call three of your crew into the same fight. Nobody comes unless you say so.' },
 ];
 export const rank = (g: Game) => { const r = g.save.respect || 0; let k = 0; RANKS.forEach((q, i) => { if (r >= q.at) k = i; }); return k; };
 /** what something costs you: friends of the street pay less */

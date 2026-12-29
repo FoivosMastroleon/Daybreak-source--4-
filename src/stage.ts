@@ -18,7 +18,7 @@ const clean = (s: string) => s.toLowerCase().replace(/\s*\(sms\)\s*$/, '').repla
 function person(g: Game, who?: string): E {
   if (!who) return null; const n = clean(who); if (n === 'mars' || (g.coop && n === clean(g.coop.myName))) return g.player.hidden ? null : g.player;
   if (g.coop) for (const o of g.coop.others.values()) if (o.here && clean(o.name) === n) return o.b;
-  const f = g.follower; if (f && clean(g.save.party[1]?.name || '') === n) return f;
+  const f = g.follower; if (f && clean(g.walker()?.name || '') === n) return f;
   const p = g.player, l = (g.world.ents as E[]).filter(e => !e.hidden && e.def && (clean(e.def.name || '') === n || (ALIAS[n] || []).includes(e.def.look) || clean(e.def.name || '').split(' ').includes(n)) && Math.hypot(e.px - p.px, e.py - p.py) < 200);
   return l.sort((a, b) => Math.hypot(a.px - p.px, a.py - p.py) - Math.hypot(b.px - p.px, b.py - p.py))[0] || null;
 }

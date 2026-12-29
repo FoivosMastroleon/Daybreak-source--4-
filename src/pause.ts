@@ -1,5 +1,6 @@
 // The menu: one screen, nine sections across the top. LB/RB (Q/E) or the arrows move between them.
 // Game · Map · Items · Crew · Jobs · People · Respect · Settings · Controls
+import { HARD, hardness } from './combat';
 import { LW, LH, input, pads, GFX } from './core';
 import { PadSetup, kindOf, readPad } from './padread';
 import { fullOn, canFull, setFull } from './screen';
@@ -86,9 +87,14 @@ export class PauseView {
         { label: 'Load last save', sign: 'load', act: () => g.loadLast(this) }, { label: 'Exit to main menu', sign: 'exit', act: () => g.exitTitle(this, up) }];
     }
     if (this.tab === 'crew') {
-      const p = g.save.party, L: Row[] = p.map((f, i) => ({ label: f.name, value: () => `Lv ${f.level}`, act: async () => { const o = ['CHANGE GEAR', ...(i > 0 ? ['PUT IN FRONT'] : []), 'BACK'], k = o[await g.ui.choose(o, { cancel: o.length - 1, title: f.name, x: 96, y: 40 })]; if (k === 'CHANGE GEAR') await g.equipMenu(f); else if (k === 'PUT IN FRONT') { p.splice(i, 1); p.unshift(f); this.idx.crew = 0; g.placeFollower(); await g.say(`${f.name} now leads the crew.`); } } }));
+      const p = g.save.party, w = g.walker(), solo = !g.coop, L: Row[] = p.map((f, i) => ({ label: f.name, value: () => (solo && f === g.walker() ? 'With you' : i ? `Lv ${f.level}` : `Lv ${f.level}`), act: async () => {
+        const story = f.arch === 'tamaloo', o = ['CHANGE GEAR', ...(i > 0 ? [...(solo ? [f === w ? 'STAY BACK' : 'WALK WITH ME'] : []), 'PUT IN FRONT', ...(story ? [] : ['SEND AWAY'])] : []), 'BACK'], k = o[await g.ui.choose(o, { cancel: o.length - 1, title: f.name, x: 96, y: 40 })];
+        if (k === 'CHANGE GEAR') await g.equipMenu(f); else if (k === 'WALK WITH ME') { g.walkWith(f); sfx.play('success'); } else if (k === 'STAY BACK') { g.walkWith(null); sfx.play('close'); }
+        else if (k === 'PUT IN FRONT') { const lead = p[0], was = g.walker(); p.splice(i, 1); p.unshift(f); this.idx.crew = 0; if (was === f) g.walkWith(lead); else g.placeFollower(); await g.say(`${f.name} now leads the crew.`); }
+        else if (k === 'SEND AWAY') { if (await g.ask(`Send ${f.name} home for good? You get back the gear you gave out.`, ['NO, STAY', 'SEND AWAY'], undefined, 0) === 1 && g.letGoOf(f)) { this.idx.crew = 0; await g.say(`"No hard feelings." ${f.name} leaves the crew.`); } }
+      } }));
       { L.push({ label: 'Skills', value: () => (skillPoints(p[0]) ? `${skillPoints(p[0])} point${skillPoints(p[0]) > 1 ? 's' : ''} to spend` : 'All spent'), act: () => g.skillMenu() }); }
-      if (p.length > 1) { const flip = () => { g.set('solo', !g.flag('solo')); g.placeFollower(); }; L.push({ label: 'Crew on the street', value: () => (g.flag('solo') ? 'Stay back' : 'Follow me'), adj: flip }); }
+      if (p.length > 1 && solo) { const turn = (d: number) => { const A = [null, ...p.slice(1)] as (Fighter | null)[], k = A.indexOf(g.walker() || null); g.walkWith(A[(k + (d || 1) + A.length) % A.length]); }; L.push({ label: 'Walks with you', value: () => g.walker()?.name || 'Nobody', adj: turn }); }
       return L;
     }
     if (this.tab === 'jobs') {
@@ -105,6 +111,7 @@ export class PauseView {
         { label: 'Sound effects', value: () => (sfx.enabled ? 'On' : 'Off'), adj: () => void sfx.toggle() }, { label: 'Effects volume', pct: () => sfx.vol, adj: d => vol(sfx, 'vol', d) },
         { label: 'Voices', value: () => (voice.on ? 'Mumbling' : 'Off'), adj: () => void voice.toggle() },
         { head: 'Play', label: 'Steering', value: () => (g.driveMode === 'easy' ? 'Point to go' : 'Classic'), adj: () => { g.driveMode = g.driveMode === 'easy' ? 'classic' : 'easy'; store('xaravgi-drive', g.driveMode); } },
+        { label: 'Fights', value: () => ({ easy: 'Relaxed', normal: 'Normal', hard: 'Hard' })[hardness()] + (g.coop ? ' (yours)' : ''), adj: d => { const k = HARD.indexOf(hardness()); store('daybreak-fights', HARD[(k + (d || 1) + 3) % 3]); } },
         { label: 'Objective box', value: () => (g.ui.objPin ? 'Always on' : 'Hides after 10 s'), adj: () => { g.ui.objPin = !g.ui.objPin; store('xaravgi-obj', g.ui.objPin ? 'on' : 'auto'); } },
         { label: 'Name tags', value: () => (g.showNames ? 'On' : 'Off'), adj: () => { g.showNames = !g.showNames; store('xaravgi-names', g.showNames ? '1' : '0'); } },
         { head: 'Picture', label: 'Depth blur', value: () => (r3?.tiltOn ? 'On' : 'Off'), adj: () => { if (r3) r3.tiltOn = !r3.tiltOn; } },
@@ -186,7 +193,7 @@ export class PauseView {
     // what he has on: a slot for each piece
     caption(hi, x, 103, 'Gear', LW - 10 - x); const GH: Record<string, string> = { Outfit: 'shirt', Shoes: 'shoe', Extra: 'cap', Glasses: 'shades', Face: 'mask', Skin: 'shirt' }; const S: [string, string | undefined][] = [['Weapon', f.gear?.weapon], ['Outfit', f.gear?.outfit], ['Shoes', f.gear?.shoes], ['Extra', f.gear?.acc], ['Glasses', f.gear?.eyes], ['Face', f.gear?.face], ['Skin', f.gear?.skin]];
     S.forEach(([k, id], i) => { const cx = x + (i % 2) * 56, y = 109.6 + (i >> 1) * 12, nm = id ? GEAR[id].name : k === 'Weapon' ? WEAPONS[gs.weapon].name : 'Empty'; hi.vec(c => { cutRect(c, cx, y, 10.6, 10.6, 2); c.fillStyle = id || k === 'Weapon' ? ink(0.1) : ink(0.04); c.fill(); if (id) drawIcon(c, gearIcon(id), cx + 5.2, y + 5.2, 3.5, gearColor(id)); else if (k === 'Weapon') drawIcon(c, 'fist', cx + 5.2, y + 5.2, 3.3, '#e8bc94'); else { c.globalAlpha = 0.16; drawIcon(c, GH[k], cx + 5.2, y + 5.2, 3.3, '#c8c4ba'); c.globalAlpha = 1; } }); hi.text(cx + 13, y + 0.6, k, ink(0.45), 'xs', 'left', undefined, undefined, 600); hi.text(cx + 13, y + 5.2, nm, id || k === 'Weapon' ? UI_C.text : ink(0.28), 'xs', 'left', undefined, 41, 700); });
-    this.foot(hi, [[this.ok(), 'Gear and order'], [this.back(), 'Back to the street']]);
+    this.foot(hi, [[this.ok(), 'Orders'], [this.back(), 'Back to the street']]);
   }
   private drawJobs(hi: Hi) {
     const g = this.g, L = this.rows(), J = (HOOKS.jobsList ? HOOKS.jobsList(g) : []) as any[], story = !!g.flag('obj'), i = Math.min(this.idx.jobs ?? 0, L.length - 1), done = J.filter(j => j.state === 'done').length, x = 132;

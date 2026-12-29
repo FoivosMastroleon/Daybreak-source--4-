@@ -22,6 +22,7 @@ class W:
             await asyncio.sleep(.1)
         return None
     async def shot(s,name,n=2):
+        await s.E("document.getElementById('boot')?.remove();0")
         await s.E(f"(async()=>{{for(let i=0;i<{n};i++){{game.lastTime=performance.now()-33;game.blind=false;game.frame(performance.now());game.blind=true;await new Promise(r=>setTimeout(r,0))}}}})()"); await s.pg.screenshot(path=O+name+'.jpg',type='jpeg',quality=88)
 PAGES=[]
 async def warp_all(m,x,y,d='down'):

@@ -69,7 +69,7 @@ export function animate(k: any, A: AnimState, dt: number) {
   }
   // ---- fight guard (also the base for fight actions) ----
   const guard = () => { const b = Math.sin(tm * 7) * 0.025; T.shX0 = T.shX1 = 0.55; T.el0 = T.el1 = 2.0; T.shZ0 = -0.22; T.shZ1 = 0.22; T.knee0 = T.knee1 = -0.32; T.hipX0 = T.hipX1 = 0.16; T.ankle0 = T.ankle1 = 0.16; T.spineX = -0.1; T.spineY = 0.25; T.bodyY = -0.05 + b; T.neckX = 0.1; T.neckY = -0.2; T.hipX0 += 0.18; T.hipX1 -= 0.05; };
-  if (m === 'guard') guard();
+  if (m === 'guard') { guard(); if ((A as any).block) { const s = Math.sin(tm * 9) * 0.02; T.shX0 = T.shX1 = 1.18 + s; T.el0 = T.el1 = 2.28; T.shZ0 = 0.2; T.shZ1 = -0.2; T.spineX = -0.2; T.spineY = 0; T.neckX = 0.24; T.neckY = 0; T.bodyY = -0.1; T.knee0 = T.knee1 = -0.5; T.hipX0 = T.hipX1 = 0.3; } }   // forearms up in front of the face
   if (m === 'attack' || m === 'swing' || m === 'throw') {
     guard();
     const u = clamp01(A.t / Math.max(0.05, A.dur));

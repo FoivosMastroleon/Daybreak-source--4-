@@ -1,5 +1,6 @@
 // Real-time street brawls, fought on the map itself (screen-locked like Streets of Rage).
 // Up to two players (P1 keyboard/controller, P2 second controller) or AI crew vs a gang.
+import { BODY_HP, BOSS_HP, CREW_ADDS, MOST, PLAIN, Style, styleOf, TOUGH, TOUGH_BOSS, Tune } from './combat';
 import { box, touchesBody } from './vehicles';
 import { circleRect, BODY_R } from './shapes';
 import { sfx } from './sfx';
@@ -15,7 +16,7 @@ import { Hi, UI_C, panel, bar, pill, rrect, yBubble } from './ui';
 import { ink, hints, capW, cap, signAt, sign, tag, since } from './kit';
 
 type Ctl = 'p1' | 'p2' | 'ai' | 'net';   // net = a friend, moved by his own PC (net/fight.ts)
-type State = 'idle' | 'walk' | 'attack' | 'hurt' | 'down' | 'dodge' | 'special' | 'windup' | 'aim' | 'enter' | 'jkick' | 'grab' | 'held' | 'thrown' | 'floor' | 'cast';
+type State = 'idle' | 'walk' | 'attack' | 'hurt' | 'down' | 'dodge' | 'special' | 'windup' | 'aim' | 'enter' | 'jkick' | 'grab' | 'held' | 'thrown' | 'floor' | 'cast' | 'guard';
 export interface Body {
   id: number; side: 'ally' | 'foe'; f: Fighter; look: Look; name: string; arch: string;
   x: number; y: number; vx: number; vy: number; dir: Dir;
@@ -47,11 +48,34 @@ export class Brawl {
   resolve!: (r: BrawlResult) => void;
   banner = 1.2; showHelp = false; checkT = 0.8;
   /** the crew member who waits until you call him (Y), and where he comes from */
-  reserve: { f: Fighter; x: number; y: number } | null = null; calledT = -1;
+  /** your crew, waiting for a sign from you. Nobody is in this fight because he happens to be yours: you call him (Y), or he stays out of it.
+   *  [meBy] is who's asking: '' on the PC that runs the fight, a player's id in a friend's copy of it */
+  crew: { f: Fighter; key: string; x?: number; y?: number; pend?: number }[] = []; crewMax = 1; meBy = ''; calledT = -1;
+  /** a friend's copy of the fight can't add anybody itself: it asks the owner */
+  onCrew: ((a: 'call' | 'home', key: string, f: Fighter) => void) | null = null;
+  static ALL = 3;   // never more than three of them at once, however many of us there are
+  private calledBy(by: string) { return this.bodies.filter(b => (b as any).called && !b.gone && ((b as any).by || '') === by); }
+  /** who could come right now: in shape, not here already */
+  waiting() { const here = new Set(this.calledBy(this.meBy).map(b => (b as any).key)); return this.crew.filter(c => c.f.hp > 0 && !here.has(c.key) && !((c.pend || 0) > this.t)); }
+  canCall(by = this.meBy, max = this.crewMax) { const up = (b: Body) => b.state !== 'down' && !((b as any).leaving > 0); return this.calledBy(by).filter(up).length < max && this.bodies.filter(b => (b as any).called && !b.gone && up(b)).length < Brawl.ALL; }
+  /** the one a quick tap brings */
+  get reserve() { return this.canCall() ? this.waiting()[0] || null : null; }
+  private foodLeft() { return Object.keys(this.bag).some(k => (this.bag[k] || 0) > 0 && ITEMS[k]?.heal && ITEMS[k].brawl !== false && !ITEMS[k].party); }
+  /** what holding the button offers */
+  orders(): { k: 'call' | 'home' | 'eat'; name: string; hp: number; c?: Brawl['crew'][0]; b?: Body }[] {
+    const L: ReturnType<Brawl['orders']> = []; if (this.canCall()) for (const c of this.waiting()) L.push({ k: 'call', name: c.f.name, hp: c.f.hp / statOf(c.f, 'hp'), c });
+    for (const b of this.calledBy(this.meBy)) if (b.state !== 'down' && !((b as any).leaving > 0)) L.push({ k: 'home', name: b.f.name, hp: b.f.hp / b.max, b }); if (this.foodLeft()) L.push({ k: 'eat', name: 'Eat', hp: 1 }); return L;
+  }
+  wheel = -1;
+  private order(me: Body, o: ReturnType<Brawl['orders']>[0]) { if (o.k === 'eat') this.eat(me); else if (o.k === 'call') this.call(me, o.c!); else if (this.onCrew) this.onCrew('home', (o.b as any).key, o.b!.f); else this.sendHome(o.b!); }
+  /** he waves and goes: he's out of it, with whatever health he has left */
+  sendHome(b: Body) { const q = b as any; if (!q.called || b.gone || q.leaving > 0) return; this.letGo(b); q.leaving = 1.1; b.inv = 2; b.state = 'walk'; this.floaters.push({ x: b.x, y: b.y - 28, text: 'LATER!', color: '#cfeaff', t: 0.9 }); sfx.play('move'); this.balance(); }
   /** no picking things up (online: the others wouldn't see it) */
   noProps = false;
   /** set by the 3D renderer: game px (+height) -> screen */
   pj: ((x: number, y: number, h?: number) => { x: number; y: number; z: number }) | null = null;
+  /** how this fight is set (combat.ts) */
+  tune: Tune = PLAIN;
   constructor(public world: World, public cam: { x: number; y: number }, public bag: Record<string, number>, public onEat: (id: string) => void, size = { w: LW, h: LH }) {
     const W = world.w * T, H = world.h * T;
     // the arena: the screen in 2D; a slightly smaller box in 2.5D so everyone stays in view
@@ -71,14 +95,14 @@ export class Brawl {
     const look = f.look ? LOOKS[f.look] : a.look;
     const b: Body = {
       id: nextId++, side, f, look, name: f.name, arch: f.arch, x, y, vx: 0, vy: 0, dir,
-      max: Math.round(statOf(f, 'hp') * (side === 'foe' ? a.boss || this.gang : 1)), atk: statOf(f, 'atk') + g.atk, def: statOf(f, 'def') + g.def, spd: statOf(f, 'spd') + g.spd,
+      max: Math.round(statOf(f, 'hp') * (side === 'foe' ? (a.boss ? a.boss * ((a.boss || 0) >= 2 ? BOSS_HP(this.tune.grit) : 1.2) : this.gang * BODY_HP(this.tune.grit) * styleOf(f.arch).hp) * this.tune.hp : 1)), atk: statOf(f, 'atk') + g.atk, def: statOf(f, 'def') + g.def, spd: statOf(f, 'spd') + g.spd,
       weapon: WEAPONS[g.weapon] || WEAPONS.fists, ai: a.ai || 'melee', effects: g.effects,
       state: 'idle', t: 0, dur: 0, combo: 0, comboT: 0, hit: new Set(), inv: 0, flash: 0, meter: 0, cd: 0.6 + Math.random() * 0.6, ctl, anim: 0,
       reviveT: 0, gone: false, aimX: 0, aimY: 0, tx: x, ty: y, think: 0,
     };
     { const q = b as any; q.pw = powerOf(f); q.spdK = Math.max(1, b.spd); q.pace0 = 1 + (a.base.spd - 55) / 260 + g.raw * 0.01 + 0.03 * skill(f, 'feet'); q.pace0 *= q.pw.pace; }
     if (f.hp <= 0) f.hp = 1;
-    if (side === 'foe') f.hp = b.max;
+    if (side === 'foe') { f.hp = b.max; const q = b as any; q.st = styleOf(f.arch); q.hitK = q.st.dmg * this.tune.dmg; q.wt = 1; this.weigh(b); }
     this.bodies.push(b);
     return b;
   }
@@ -213,11 +237,13 @@ export class Brawl {
 
   /** real people on our side. Enemies stand up to all of them: more health, and more of them attack at once */
   players = 1;
-  static tough = [1, 1, 1.9, 2.6]; static pace = [1, 1, 1.5, 2];
-  crowd(n: number) {
-    n = Math.max(1, Math.min(3, n)); const k = Brawl.tough[n] / Brawl.tough[this.players]; this.players = n; if (k === 1) return;
-    for (const o of this.bodies) if (o.side === 'foe' && !o.gone && o.state !== 'down') { o.max = Math.max(1, Math.round(o.max * k)); o.f.hp = Math.max(1, Math.round(o.f.hp * k)); }
-  }
+  static tough = TOUGH; static pace = [1, 1, 1.45, 1.9];
+  crowd(n: number) { this.players = Math.max(1, Math.min(3, n)); this.balance(); }
+  /** crew members who are in it, called by somebody */
+  helpers() { return this.bodies.filter(b => b.side === 'ally' && b.ctl === 'ai' && (b as any).called && !b.gone && b.state !== 'down' && !((b as any).leaving > 0)).length; }
+  /** everybody's health fits the number of people against them. It only changes by the difference, so nobody is healed or hurt by it */
+  balance() { for (const o of this.bodies) if (o.side === 'foe' && !o.gone && o.state !== 'down') this.weigh(o); }
+  private weigh(o: Body) { const q = o as any, w = (this.heavy(o) ? TOUGH_BOSS : Brawl.tough)[this.players] * (1 + CREW_ADDS * this.helpers()), k = w / (q.wt || 1); q.wt = w; if (Math.abs(k - 1) < 1e-6) return; const hp = o.f.hp / Math.max(1, o.max); o.max = Math.max(1, Math.round(o.max * k)); o.f.hp = Math.max(1, Math.round(o.max * hp)); }
   run(): Promise<BrawlResult> { return new Promise(r => (this.resolve = r)); }
 
   // ---------- collision ----------
@@ -291,6 +317,12 @@ export class Brawl {
 
   // ---------- combat helpers ----------
   alive(side: 'ally' | 'foe') { return this.bodies.filter(b => b.side === side && b.state !== 'down' && !b.gone); }
+  /** whom he goes for. Alone against you: you. Against several he picks somebody and sticks with him for a while; whoever hit him last is on his mind */
+  private mark(b: Body, side: 'ally' | 'foe') {
+    const near = this.nearest(b, side); if (b.side !== 'foe' || !near) return near; const L = this.alive(side); if (L.length < 2) return near; const q = b as any;
+    if ((q.markT = (q.markT || 0) - 1 / 60) <= 0 || !q.mark_ || q.mark_.state === 'down' || q.mark_.gone) { q.markT = 2.5 + Math.random() * 2.5; let bs = 1e9; for (const o of L) { const s = Math.hypot(o.x - b.x, o.y - b.y) * (o.ctl === 'ai' ? 1.25 : 1) - (q.hurtBy === o ? 26 : 0) + Math.random() * (this.heavy(b) ? 40 : 18); if (s < bs) { bs = s; q.mark_ = o; } } }
+    return Math.hypot(q.mark_.x - b.x, q.mark_.y - b.y) > 70 && Math.hypot(near.x - b.x, near.y - b.y) < 20 ? near : q.mark_ as Body;
+  }
   nearest(b: Body, side: 'ally' | 'foe') {
     let best: Body | null = null, bd = 1e9;
     for (const o of this.alive(side)) { const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < bd) { bd = d; best = o; } }
@@ -300,7 +332,41 @@ export class Brawl {
     const dx = x - b.x, dy = y - b.y; if (dx || dy) (b as any).ang = Math.atan2(dy, dx);
     b.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
   }
+  // ---------------------------------------------------------------- hands up, out of the way, and bosses who have had enough
+  /** a raised guard: punches from the front do next to nothing. Two or three good ones, a finisher, a flying kick, a throw or a hit from behind open it */
+  private blocked(att: Body, def: Body, base: number, kb: number, knock: boolean): boolean {
+    const q = def as any, [fx, fy] = this.look(def), dx = att.x - def.x, dy = att.y - def.y, front = dx * fx + dy * fy > -0.2 * Math.hypot(dx, dy); if (!front) return false;
+    q.held_ = (q.held_ || 0) + (knock ? 9 : att.combo === 3 || kb > 1.9 ? 1.6 : 1); const max = this.heavy(def) ? 4.4 : 2.5;
+    if (q.held_ >= max) { q.held_ = 0; q.open_ = this.t; def.state = 'hurt'; def.t = 0; def.dur = this.heavy(def) ? 0.7 : 0.95; def.inv = 0; def.flash = 0.2; def.cd = 0.4; this.floaters.push({ x: def.x, y: def.y - 30, text: 'GUARD BROKEN', color: '#8affff', t: 0.9 }); sfx.play('heavy', 0.7); this.shake = Math.max(this.shake, 0.14); return knock; }   // (a kick that breaks it also lands)
+    const d = Math.max(1, Math.round(base * hitK(att.f.level) * 0.12)); def.f.hp = Math.max(1, def.f.hp - d); def.inv = 0.12; const a = Math.atan2(-dy, -dx); def.vx = Math.cos(a) * 22 * kb; def.vy = Math.sin(a) * 22 * kb; def.t = Math.max(0, def.t - 0.12);
+    this.floaters.push({ x: def.x, y: def.y - 24, text: 'BLOCK', color: '#9fc4d8', t: 0.55 }); this.floaters.push({ x: def.x - Math.cos(a) * 5, y: def.y - 4 - Math.sin(a) * 5, text: '\u200bblock8', color: '#cfeaff', t: 0.25 }); sfx.play('bump'); this.shake = Math.max(this.shake, 0.05); att.meter = Math.min(100, att.meter + 3); this.onBlock?.(att); return true;
+  }
+  onBlock: ((att: Body) => void) | null = null;
+  /** three quick ones and you get a moment: nobody is juggled to death by a crowd */
+  private mercy(b: Body) { const q = b as any; q.chain = this.t - (q.chainT ?? -9) < 0.95 ? (q.chain || 0) + 1 : 1; q.chainT = this.t; if (q.chain >= 3) { q.chain = 0; b.inv = 0.75; } }
+  /** a boss: at two thirds and at one third he changes, and if you take a lot off him at once he throws you off */
+  private angry(b: Body, dmg: number) {
+    const q = b as any, k = b.f.hp / Math.max(1, b.max), ph = k < 0.34 ? 2 : k < 0.67 ? 1 : 0; q.sum = (this.t - (q.sumT ?? -9) < 2.4 ? q.sum || 0 : 0) + dmg; if (this.t - (q.sumT ?? -9) >= 2.4) q.sumT = this.t; if (b.f.hp <= 0) return;
+    const next = ph > (q.phase || 0), enough = q.sum > b.max * 0.15 && this.t - (q.offT ?? -9) > 7; if (!next && !enough || b.state === 'special' || q.stopT > 0) return;
+    q.sum = 0; q.offT = this.t; if (next) { q.phase = ph; q.calm = 1.6; } this.letGo(b); b.state = 'windup'; b.t = 0; b.dur = 0.42; q.next = 'slam'; b.vx = b.vy = 0; b.inv = 0.42; q.held_ = 0;
+    this.floaters.push({ x: b.x, y: b.y - 34, text: next ? (ph === 2 ? 'NOW I\'M SERIOUS' : 'ROUND TWO') : 'ENOUGH!', color: '#ff8a4a', t: 1.3 }); this.ring(b.x, b.y, 'dawn', 20); sfx.play('heavy', 0.8);
+  }
+  /** a punch is on its way: hands up or step aside. He gets one look at each punch */
+  private react(b: Body, tg: Body, d: number): boolean {
+    const q = b as any, st = q.st as Style | undefined; if (!st || b.side !== 'foe' || q.stopT > 0) return false; const coming = (tg.state === 'attack' && tg.t < tg.dur * 0.35 || tg.state === 'jkick' && tg.t < 0.1) && d < this.rch(tg) + 9; if (!coming) return false;
+    const id = tg.id * 1e4 + ((tg as any).atk0 || 0); if (q.sawA === id) return false; q.sawA = id; const [fx, fy] = this.look(tg); if (((b.x - tg.x) * fx + (b.y - tg.y) * fy) < 0) return false;   // aimed at somebody else
+    const big = this.heavy(b), G = this.tune.grit, k = this.tune.react * (0.4 + 0.6 * G) * (tg.ctl === 'ai' ? 0.45 : 1) * (q.tired > 0 ? 0 : 1), r = Math.random(), pb = (big ? 0.3 + 0.08 * (q.phase || 0) : st.block) * k, pd = (big ? 0.14 + st.dodge * 0.3 : st.dodge) * k;
+    if (tg.state === 'attack' && r < pb) { this.faceTo(b, tg.x, tg.y); b.state = 'guard'; b.t = 0; b.dur = 0.5 + Math.random() * 0.45; b.vx = b.vy = 0; return true; }
+    if (r < pb + pd && this.t - (q.slipT ?? -9) > (big ? 2.6 : 1.5)) { q.slipT = this.t; this.slip(b, tg); return true; }
+    return false;
+  }
+  /** a step to the side (or back), low and quick; from there he hits back */
+  slip(b: Body, tg: Body, back = false) {
+    const dx = b.x - tg.x, dy = b.y - tg.y, n = Math.hypot(dx, dy) || 1, s = Math.random() < 0.5 ? 1 : -1; let x = back ? dx / n : -dy / n * s * 0.85 + dx / n * 0.5, y = back ? dy / n : dx / n * s * 0.85 + dy / n * 0.5; if (!this.free(b.x + x * 12, b.y + y * 12)) { x = dx / n; y = dy / n; }
+    this.faceTo(b, tg.x, tg.y); b.state = 'dodge'; b.t = 0; b.dur = 0.42; (b as any).dvx = b.vx = x * 105; (b as any).dvy = b.vy = y * 105; b.inv = 0.26; b.cd = Math.min(b.cd, 0.12); if ((b as any).rage !== undefined || Math.random() < 0.5) (b as any).rage = 1; sfx.play('jump');
+  }
   startAttack(b: Body) {
+    (b as any).atk0 = ((b as any).atk0 || 0) + 1;
     if (b.comboT > 0 && b.combo < 3) b.combo++; else b.combo = 1;
     b.state = 'attack'; b.t = 0; b.dur = b.weapon.dur * (b.combo === 3 ? 1.35 : 1) * (b.ctl !== 'ai' && b.side === 'ally' ? this.on(b).haste : 1); b.hit.clear(); b.comboT = 0;
   }
@@ -315,6 +381,9 @@ export class Brawl {
   damage(att: Body, def: Body, base: number, kb: number, fromX: number, fromY: number, knock = false) {
     if (def.inv > 0 || def.state === 'down' || def.gone) return;
     { const m = this.mods(); if (att.side === 'ally') base *= m.crew || 1; if (att.ctl !== 'ai' && att.side === 'ally') { base *= this.on(att).dmg; kb *= this.on(att).kb; } else if (def.ctl !== 'ai' && def.side === 'ally') base *= this.on(def).taken; }
+    if (att.side === 'foe') base *= ((att as any).hitK || 1) * (att.state === 'attack' && (att as any).run > 0 ? 0.62 : 1);   // the second and third of a string are lighter
+    if (def.state === 'guard' && this.blocked(att, def, base, kb, knock)) return;
+    if (def.side === 'foe' && (def as any).tired > 0) base *= 1.25;
     const eff = effectiveness(ARCH[att.arch].type, ARCH[def.arch].type);
     const mult = eff > 1 ? 1.25 : eff < 1 ? 0.8 : 1;
     const crit = Math.random() < (att.effects.has('crit') ? 0.18 : 0.06); if (def.effects.has('tough')) base *= 0.85; const PA = (att as any).pw as Power, PD = (def as any).pw as Power; base *= PA.dmg * PD.taken;
@@ -324,12 +393,14 @@ export class Brawl {
     let dmg = Math.max(1, Math.round(base * lv * (atkS / (atkS + defS)) * 2 * mult * (crit ? 1.5 : 1) * (0.85 + Math.random() * 0.3)));
     if ((def as any).open > 0) dmg = Math.round(dmg * 1.9);
     if ((att as any).tripT > 0) dmg = Math.max(1, Math.round(dmg * (this.heavy(att) ? 0.55 : 1.5)));   // on the blotters a boss hits air, and a friend hits a friend properly
-    if (this.heavy(att)) dmg = Math.max(1, Math.round(dmg * 0.72));   // a boss has the health of three: he doesn't need the fists of three
-    def.f.hp = Math.max(0, def.f.hp - dmg); if (PA.weapon) this.touched(att, def, dmg);
+    if (this.heavy(att)) dmg = Math.max(1, Math.round(dmg * (0.33 + 0.28 * this.tune.grit) * [1, 1.08, 1.18][(att as any).phase || 0]));
+    if (def.side === 'foe') dmg = Math.min(dmg, Math.max(3, Math.round(def.max * (this.heavy(def) ? MOST.boss * ((def as any).tired > 0 ? 1.5 : 1) : MOST.body))));
+    if (this.heavy(def) && (def as any).calm > 0) dmg = Math.max(1, Math.round(dmg * 0.4));
+    def.f.hp = Math.max(0, def.f.hp - dmg); (def as any).hurtBy = att; if (PA.weapon) this.touched(att, def, dmg);
     if (def.f.hp <= 0 && def.side === 'ally' && PD.again && !(def as any).rose) { (def as any).rose = true; def.f.hp = Math.max(1, Math.round(def.max * 0.35)); def.inv = 1.2; this.ring(def.x, def.y, 'dream', 34); this.floaters.push({ x: def.x, y: def.y - 32, text: 'NOT TODAY', color: EL.dream.color, t: 1.2 }); }
     if (def.effects.has('thorns') && att.f.hp > 1) { const back = Math.min(att.f.hp - 1, Math.max(1, Math.round(dmg * 0.2))); att.f.hp -= back; this.floaters.push({ x: att.x, y: att.y - 26, text: String(back), color: '#c8d0dc', t: 0.6 }); }
     if (att.effects.has('vamp') && att.f.hp < att.max) att.f.hp = Math.min(att.max, att.f.hp + Math.max(1, Math.round(dmg * 0.12)));
-    def.flash = 0.15; def.inv = 0.14; sfx.play('hit');
+    def.flash = 0.15; def.inv = 0.14; sfx.play('hit'); if (def.side === 'ally' && def.ctl !== 'ai') this.mercy(def); if (this.heavy(def)) this.angry(def, dmg);
     const ang = Math.atan2(def.y - fromY, def.x - fromX);
     def.vx = Math.cos(ang) * 55 * kb; def.vy = Math.sin(ang) * 55 * kb;
     att.meter = Math.min(100, att.meter + (att.effects.has('meter') ? 16 : 8) * PA.meter * (1 + 0.15 * skill(att.f, 'show'))); def.meter = Math.min(100, def.meter + 5);
@@ -338,7 +409,7 @@ export class Brawl {
     if (def.f.hp <= 0) { this.letGo(def); def.state = 'down'; def.t = 0; def.vx *= 1.6; def.vy *= 1.6; (def as any).lay = this.world.layAngle(def.x, def.y - 4.5, ang + Math.PI); }
     else if (knock && !this.heavy(def)) { this.letGo(def); def.state = 'floor'; def.t = 0; def.dur = 1.05; def.inv = 1.15; }   // on the ground, then back up
     else if (this.heavy(def)) { const q = def as any, busy = ['windup', 'attack', 'special', 'aim'].includes(def.state); def.vx *= 0.3; def.vy *= 0.3; q.poise = (q.poise || 0) + kb; if (q.poise >= (busy ? 4.5 : 2.6)) { q.poise = 0; def.state = 'hurt'; def.t = 0; def.dur = 0.3; q.rage = 1; def.cd = 0; } }   // a boss doesn't flinch at every punch: it takes a few, then he staggers once and comes back angry
-    else if (def.side === 'foe' && ((def as any).took = this.t - ((def as any).tookT || -9) < 0.9 ? ((def as any).took || 0) + 1 : 1, (def as any).tookT = this.t, (def as any).took > 3) && kb < 1.6) { (def as any).took = 0; def.inv = 0.3; def.cd = 0; def.vx *= 0.4; def.vy *= 0.4; }   // nobody lets himself be hit forever: after three in a row he shrugs one off and swings back
+    else if (def.side === 'foe' && ((def as any).took = this.t - ((def as any).tookT || -9) < 0.9 ? ((def as any).took || 0) + 1 : 1, (def as any).tookT = this.t, (def as any).took > (this.tune.grit > 0.35 ? 2 : 3)) && kb < 1.6) { (def as any).took = 0; (def as any).rage = 1; def.inv = 0.3; def.cd = 0; def.vx *= 0.4; def.vy *= 0.4; }   // nobody lets himself be hit forever: after three in a row he shrugs one off and swings back
     else if (def.state !== 'attack' || kb > 1.3) { def.state = 'hurt'; def.t = 0; def.dur = 0.22 + 0.06 * kb; }
     if ((def as any).chair && ['hurt', 'floor', 'down'].includes(def.state)) this.dropChair(def, true);
     if (knock || kb > 1.5 || def.state === 'down') tipNear(this.world, def.x, def.y - 4.5, 9, fromX, fromY - 4.5);
@@ -443,7 +514,7 @@ export class Brawl {
     if ((this.checkT -= dt) <= 0) { this.checkT = this.free_ ? 2.5 : 0.8; if (!this.free_ || this.alive('foe').some(b => { const me = this.bodies.find(q => q.ctl === 'p1'); return !!me && Math.hypot(b.x - me.x, b.y - me.y) < 120; })) this.untangle(); }
     if (this.free_) this.follow(dt);
     const engaged = this.bodies.filter(b => b.side === 'foe' && (b.state === 'windup' || b.state === 'attack' || b.state === 'aim')).length;
-    let tokens = 1 + this.players - engaged;   // each player more, one enemy more dares to attack
+    let tokens = 1 + this.players + (this.tune.grit > 0.45 && this.alive('foe').length > 3 ? 1 : 0) + (this.helpers() > 1 ? 1 : 0) - engaged;   // each player more, one enemy more dares to attack
     for (const b of this.bodies) {
       if (b.gone) continue;
       if (b.jumpT && b.jumpT > 0) b.jumpT = Math.max(0, b.jumpT - dt);
@@ -458,6 +529,8 @@ export class Brawl {
       }
       if (b.state === 'hurt') { if (b.t >= b.dur) b.state = 'idle'; this.physics(b, dt); continue; }
       if (b.state === 'floor') { if (b.t >= b.dur) { b.state = 'idle'; b.inv = 0.35; b.cd = Math.max(b.cd, 0.4); } this.physics(b, dt); continue; }
+      if ((b as any).tired > 0) (b as any).tired -= dt; if ((b as any).calm > 0) (b as any).calm -= dt; if ((b as any).eatT > 0) (b as any).eatT -= dt;
+      if (b.state === 'guard') { const tg = this.nearest(b, b.side === 'foe' ? 'ally' : 'foe'), Q = b as any; if (tg && this.t > (Q.turnT || 0)) { Q.turnT = this.t + 0.4; this.faceTo(b, tg.x, tg.y); } /* behind his arms he turns slowly: get round him */ this.physics(b, dt); if (b.t >= b.dur) { b.state = 'idle'; (b as any).held_ = Math.max(0, ((b as any).held_ || 0) - 1); b.cd = Math.min(b.cd, 0.1); (b as any).rage = 1; } continue; }   // hands down, and straight back at you
       if (b.state === 'jkick') { this.kicking(b, dt); continue; }
       if (b.state === 'grab') { this.holding(b, dt); continue; }
       if (b.state === 'held') { this.struggle(b); continue; }
@@ -466,14 +539,19 @@ export class Brawl {
       if (b.state === 'attack') {
         const k = b.t / b.dur;
             if (k > 0.3 && k < 0.75) this.meleeHits(b);
-        if (k > 0.55 && (b as any).bufB > 0 && b.cd <= 0) { b.state = 'idle'; continue; }   // a dodge gets you out of the end of a swing
-        if (b.t >= b.dur) { b.state = 'idle'; b.comboT = 0.32; if (b.side === 'foe') b.cd = ((b.ai === 'melee' ? 0.9 : 1.2) + Math.random() * 0.8) * (this.heavy(b) ? 0.6 : 1); }
+        if ((k < 0.3 || k > 0.55) && (b as any).bufB > 0 && b.cd <= 0) { b.state = 'idle'; continue; }   // a dodge gets you out of a swing, except in the instant it lands
+        if (b.t >= b.dur) { b.state = 'idle'; b.comboT = 0.32; if (b.side === 'foe') {
+          const q = b as any, st = q.st as Style, tg = this.nearest(b, 'ally'), big = this.heavy(b), G = this.tune.grit, more = big ? 1 + (q.phase || 0) + (G > 0.3 ? 1 : 0) : 1 + (st.combo - 1) * (0.5 + 0.5 * G), d = tg ? Math.hypot(tg.x - b.x, tg.y - b.y) : 99; q.run = (q.run || 0) + 1;
+          if (q.whiff) { q.whiff = 0; q.run = 0; b.comboT = 0; q.tired = big ? 1.05 : 0.8; b.cd = big ? 1.05 : 1; }   // he hit the air: he is off balance and wide open for a moment
+          else if (b.ai === 'melee' && tg && d < this.rch(b) + 9 && q.run < more + Math.random() * 0.6 && Math.random() < (big ? 0.6 + 0.25 * G : 0.4 + 0.35 * G)) { b.comboT = 1; this.faceTo(b, tg.x, tg.y); this.startAttack(b); if (d > this.rch(b) - 1) { b.vx += (tg.x - b.x) / d * 60; b.vy += (tg.y - b.y) / d * 60; } }   // a second one, a third one
+          else { q.run = 0; b.comboT = 0; b.cd = ((b.ai === 'melee' ? 0.85 : 1.15) + Math.random() * 0.75) * st.pace * (1 - 0.28 * G) * (big ? [0.95, 0.78, 0.62][q.phase || 0] : 1); }
+        } }
         this.physics(b, dt); continue;
       }
       if (b.state === 'special') {
-        if (b.t > 0.15 && b.t < 0.45) for (const o of this.bodies) if (o.side !== b.side && !b.hit.has(o.id) && Math.hypot(o.x - b.x, o.y - b.y) < 30 * this.k3) { b.hit.add(o.id); this.damage(b, o, b.weapon.dmg * 2.2 + 6, 2.2, b.x, b.y); }
+        if (b.t > 0.15 && b.t < 0.45) for (const o of this.bodies) if (o.side !== b.side && !b.hit.has(o.id) && Math.hypot(o.x - b.x, o.y - b.y) < 30 * this.k3) { b.hit.add(o.id); this.damage(b, o, b.weapon.dmg * (b.side === 'foe' ? 1.2 : 2.2) + 6, 2.2, b.x, b.y, b.side === 'foe'); }
         b.dir = (['down', 'left', 'up', 'right'] as Dir[])[Math.floor(b.t * 16) % 4]; (b as any).ang = undefined;
-        if (b.t >= 0.55) b.state = 'idle';
+        if (b.t >= 0.55) { b.state = 'idle'; if (b.side === 'foe') { b.cd = 1.15; (b as any).tired = 1.15; } }   // after a big one he needs a breath: that's your moment
         continue;
       }
       if (b.state === 'cast') { this.casting(b, dt); continue; }
@@ -484,15 +562,15 @@ export class Brawl {
       }
       if (b.state === 'windup') {
         if (b.t >= b.dur) {
-          if (b.ai === 'throw') { const tg = this.nearest(b, b.side === 'foe' ? 'ally' : 'foe'); if (tg) this.throwProj(b, tg.x, tg.y - 8); b.state = 'idle'; b.cd = 1.4 + Math.random(); }
-          else { const nx = (b as any).next, tg = this.nearest(b, b.side === 'foe' ? 'ally' : 'foe'); (b as any).next = null; if (nx === 'jkick' && tg) this.jumpKick(b, { x: tg.x - b.x, y: tg.y - b.y }); else if (nx === 'grab') this.grab(b); else this.startAttack(b); }
+          if (b.ai === 'throw') { const tg = this.nearest(b, b.side === 'foe' ? 'ally' : 'foe'); if (tg) this.throwProj(b, tg.x, tg.y - 8); const q = b as any; q.run = (q.run || 0) + 1; if (b.side === 'foe' && q.run < 2 && Math.random() < 0.3 + 0.5 * this.tune.grit) { b.t = 0; b.dur = 0.22; } else { q.run = 0; b.state = 'idle'; b.cd = (1.3 + Math.random()) * (1 - 0.25 * this.tune.grit); } }
+          else { const nx = (b as any).next, tg = this.nearest(b, b.side === 'foe' ? 'ally' : 'foe'); (b as any).next = null; if (nx === 'slam') { b.state = 'special'; b.t = 0; b.hit.clear(); this.shake = 0.2; } else if (nx === 'jkick' && tg) this.jumpKick(b, { x: tg.x - b.x, y: tg.y - b.y }); else if (nx === 'grab') this.grab(b); else this.startAttack(b); }
         }
         continue;
       }
       if (b.state === 'aim') {
         const tg = this.nearest(b, 'ally');
         if (tg && b.t < b.dur - 0.18) { b.aimX = tg.x; b.aimY = tg.y - 8; this.faceTo(b, tg.x, tg.y); }
-        if (b.t >= b.dur) { this.throwProj(b, b.aimX, b.aimY); b.state = 'idle'; b.cd = 1.8 + Math.random() * 0.8; this.shake = 0.1; }
+        if (b.t >= b.dur) { this.throwProj(b, b.aimX, b.aimY); const q = b as any; q.run = (q.run || 0) + 1; this.shake = 0.1; if (this.heavy(b) && q.run < 2 + (q.phase || 0)) { b.t = 0; b.dur = 0.42; } else { q.run = 0; b.state = 'idle'; b.cd = (1.7 + Math.random() * 0.8) * (this.heavy(b) ? 0.6 : 1 - 0.2 * this.tune.grit); } }
         continue;
       }
       if (b.ctl === 'net') { this.physics(b, dt); continue; }
@@ -521,7 +599,7 @@ export class Brawl {
       if (d > 0 && d < sep) { const p = (sep - d) / 2; if (a.ctl !== 'net') this.move(a, -dx / d * p, -dy / d * p); if (b.ctl !== 'net') this.move(b, dx / d * p, dy / d * p); }
     }
     // reinforcements
-    if (this.queue.length && this.alive('foe').length < 3) { const q = this.addFoe(this.queue.shift()!), k = Brawl.tough[this.players]; q.max = Math.round(q.max * k); q.f.hp = q.max; }
+    if (this.queue.length && this.alive('foe').length < 3) { this.addFoe(this.queue.shift()!); }
     // end conditions
     if (this.free_ && this.endT < 0 && this.alive('ally').length && (this.farT > 2.2 || (this.farT > 0 && !this.alive('foe').length && !this.queue.length && this.bodies.some(b => (b as any).lost)))) { this.outcome = 'run'; this.endT = 0.05; return; }
     if (!this.alive('foe').length && !this.queue.length && this.bodies.every(b => b.side !== 'foe' || b.gone || b.state === 'down')) { this.outcome = 'win'; this.endT = this.free_ ? 0.9 : 1.6; }
@@ -550,7 +628,7 @@ export class Brawl {
       const cx = b.x + fx * r * 0.65, cy = b.y + fy * r * 0.65, hw = (DY[b.dir] === 0 ? r * 0.6 : r * 0.7) + 5, hh = (DX[b.dir] === 0 ? r * 0.6 : 10) + 7;
       const inBox = t3 ? (fwd > -2 && fwd < maxF && lat < maxL || fwd > 0 && lat <= fwd * 1.05 && Math.hypot(dx, dy) < maxF) : (Math.abs(o.x - cx) < hw && Math.abs(o.y - cy) < hh);
       if (inBox) {
-        b.hit.add(o.id);
+        b.hit.add(o.id); if (b.side === 'foe' && o.side === 'ally' && o.inv > 0 && (o.state === 'dodge' || (o.jumpT || 0) > 0) && !((b as any).whiff > 0)) { (b as any).whiff = 1; this.floaters.push({ x: o.x, y: o.y - 28, text: 'DODGED', color: '#9affc8', t: 0.6 }); o.meter = Math.min(100, o.meter + 6); }
         const fin = b.combo === 3;
         this.damage(b, o, b.weapon.dmg * (fin ? 1.4 : 1), b.weapon.kb * (fin ? 2.2 : 1), b.x, b.y, chair); landed++;
         if (b.weapon.stun && Math.random() < b.weapon.stun && o.f.hp > 0 && !this.heavy(o) && o.ctl !== 'net') { o.state = 'hurt'; o.t = 0; o.dur = 0.9; o.vx = o.vy = 0; o.flash = 0.3; this.floaters.push({ x: o.x, y: o.y - 30, text: 'SHOCKED', color: '#8ad8ff', t: 0.8 }); }
@@ -579,7 +657,13 @@ export class Brawl {
     if (b.ctl === 'p1' && (inp.hit('inv') || inp.hit('map'))) this.glass(b);
     if (inp.hit('x') && b.meter < 100) { this.aimAt(b, v); this.startAttack(b); return; }   // C hits, like in the street, until the special is ready
     if (inp.hit('x') && b.meter >= 100) { b.state = 'special'; b.t = 0; b.meter = 0; b.hit.clear(); this.shake = 0.15; return; }
-    if (inp.hit('y')) { if (this.reserve && b.ctl === 'p1') this.call(b); else this.eat(b); }
+    // Y: a tap calls the first one who can come (or eats, if there's nobody to call). Holding it, you choose who comes, who goes home, or a snack
+    if (inp.hit('y')) { if (b.ctl === 'p1' && this.crew.length) { q0.yT = 0; this.wheel = -1; } else this.eat(b); }
+    if (b.ctl === 'p1' && q0.yT >= 0) {
+      if (this.t - (q0.yAt ?? this.t) > Math.max(0.12, dt * 2.5)) { q0.yT = -1; this.wheel = -1; } q0.yAt = this.t;   // somebody hit you in the middle of it: never mind
+      if (q0.yT >= 0) { const L = this.orders(); q0.yT += dt; if (inp.isHeld('y')) { if (q0.yT > 0.24 && this.wheel < 0 && L.length) { this.wheel = 0; sfx.play('tick'); } if (this.wheel >= 0 && inp.hit('b')) { q0.yT = -1; this.wheel = -1; return; } if (this.wheel >= 0) { const d = (inp.hit('down') || inp.hit('right') ? 1 : 0) - (inp.hit('up') || inp.hit('left') ? 1 : 0); if (d && L.length) { this.wheel = (this.wheel + d + L.length) % L.length; sfx.play('move'); } this.go(b, 0, 0, dt); b.state = 'idle'; return; } }
+        else { const o = this.wheel >= 0 ? L[Math.min(this.wheel, L.length - 1)] : null; q0.yT = -1; this.wheel = -1; if (o) this.order(b, o); else if (this.reserve) this.call(b); else this.eat(b); } }
+    } else q0.yAt = undefined;
     if (v.x || v.y) {
       const n = Math.hypot(v.x, v.y);
       this.go(b, v.x / n * sp, v.y / n * sp, dt);
@@ -601,7 +685,7 @@ export class Brawl {
       for (const o of this.bodies) {
         if (o.side === b.side || b.hit.has(o.id) || o.gone || ['down', 'floor', 'thrown'].includes(o.state)) continue;
         const dx = o.x - b.x, dy = o.y - b.y, fwd = dx * fx + dy * fy, lat = Math.abs(dx * fy - dy * fx);
-        if (fwd > -2 && fwd < r && lat < side) { b.hit.add(o.id); this.damage(b, o, Math.max(9, b.weapon.dmg) * 1.7, 2.4, b.x, b.y, true); b.vx *= -0.25; b.vy *= -0.25; this.shake = Math.max(this.shake, 0.16); }
+        if (fwd > -2 && fwd < r && lat < side) { b.hit.add(o.id); this.damage(b, o, Math.max(9, b.weapon.dmg) * (b.side === 'foe' ? 1.15 : 1.7), 2.4, b.x, b.y, true); b.vx *= -0.25; b.vy *= -0.25; this.shake = Math.max(this.shake, 0.16); }
       }
     }
     if (b.t >= b.dur) { b.state = 'idle'; b.vx = b.vy = 0; b.cd = Math.max(b.cd, b.side === 'foe' ? 1.1 : 0.2); }
@@ -611,7 +695,7 @@ export class Brawl {
     if ((this as any).mirror) return null; const fx = DX[b.dir], fy = DY[b.dir], r = this.k3 < 1 ? 12 : 18;
     let best: Body | null = null, bd = 1e9;
     for (const o of this.bodies) {
-      if (o.side === b.side || o.gone || this.heavy(o) || !['idle', 'walk', 'hurt', 'windup', 'attack'].includes(o.state) || (o.jumpT || 0) > 0.05) continue;
+      if (o.side === b.side || o.gone || this.heavy(o) || !['idle', 'walk', 'hurt', 'windup', 'attack', 'guard'].includes(o.state) || (o.jumpT || 0) > 0.05) continue;
       const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy); if (d < r && dx * fx + dy * fy > -3 && d < bd) { bd = d; best = o; }
     }
     return best;
@@ -691,7 +775,7 @@ export class Brawl {
   }
   private lockable(o: Body) { return o.side === 'foe' && !o.gone && o.state !== 'down'; }
   locking(b: Body, inp: Input) {
-    const q = b as any; if (b.state !== 'idle' && b.state !== 'walk') { q.mx = q.my = 0; if (b.state !== 'held' && b.state !== 'grab') { if (inp.hit('a') || (inp.hit('x') && b.meter < 100)) q.bufA = 0.3; if (inp.hit('b')) q.bufB = 0.3; } } q.bufA = Math.max(0, (q.bufA || 0) - 1 / 60); q.bufB = Math.max(0, (q.bufB || 0) - 1 / 60);
+    const q = b as any; if (b.state !== 'idle' && b.state !== 'walk') { q.mx = q.my = 0; if (b.state !== 'held' && b.state !== 'grab') { if (inp.hit('a') || (inp.hit('x') && b.meter < 100)) q.bufA = 0.3; if (inp.hit('b')) { q.bufB = 0.3; q.bufA = 0; } } } q.bufA = Math.max(0, (q.bufA || 0) - 1 / 60); q.bufB = Math.max(0, (q.bufB || 0) - 1 / 60);
     let lk = q.lock as Body | null;
     if (lk && !this.lockable(lk)) { lk = q.lock = this.nearestFoe(b, null); }
     if (inp.hit('lock')) { if (lk) { q.lock = null; return; } lk = q.lock = this.nearestFoe(b, null); if (lk) sfx.play('tick'); return; }
@@ -719,43 +803,65 @@ export class Brawl {
     const food = Object.keys(this.bag).filter(k => (this.bag[k] || 0) > 0 && ITEMS[k]?.heal && ITEMS[k].brawl !== false && !ITEMS[k].party).sort((a, c) => ITEMS[a].heal! - ITEMS[c].heal!);
     const miss = b.max - b.f.hp, id = food.find(k => healOf(k, b.max) >= miss) || food[food.length - 1];
     if (!id) { this.floaters.push({ x: b.x, y: b.y - 24, text: 'NO FOOD', color: '#ff7a6a', t: 0.8 }); return; }
-    if (b.f.hp >= b.max) return;
+    if (b.f.hp >= b.max) return; if ((b as any).eatT > 0) { this.floaters.push({ x: b.x, y: b.y - 24, text: 'STILL CHEWING', color: '#ffd23a', t: 0.6 }); return; } (b as any).eatT = 3;
     this.bag[id]--; this.onEat(id);
     const h = healOf(id, b.max); b.f.hp = Math.min(b.max, b.f.hp + h);
     this.floaters.push({ x: b.x, y: b.y - 24, text: '+' + h, color: '#7aff7a', t: 0.9 });
   }
-  /** Y: the crew member runs in from the side */
-  call(me: Body) {
-    const r = this.reserve!; this.reserve = null; let x = r.x, y = r.y;
-    if (Math.hypot(x - me.x, y - me.y) < 40 || !this.free(x, y)) { const s = me.x < (this.bx0 + this.bx1) / 2 ? -1 : 1; for (const d of [70, 55, 40, 25]) for (const k of [s, -s]) if (this.free(me.x + k * d, me.y)) { x = me.x + k * d; y = me.y; break; } }
-    const q = this.addAlly(r.f, x, y, 'ai', me.dir); q.inv = 0.6;
-    this.floaters.push({ x, y: y - 28, text: r.f.name + '!', color: '#ffd23a', t: 1.1 }); this.calledT = 1.6; sfx.play('select');
+  /** he runs in from the side */
+  call(me: Body, r: Brawl['crew'][0] | null = this.reserve) {
+    if (!r) return; if (this.onCrew) { r.pend = this.t + 1.5; this.onCrew('call', r.key, r.f); sfx.play('select'); return; }
+    this.bringIn(me, r.f, r.key, '', r.x, r.y);
+  }
+  bringIn(me: Body, f: Fighter, key: string, by: string, x0?: number, y0?: number): Body | null {
+    if (this.endT >= 0 || this.calledBy(by).some(b => (b as any).key === key)) return null; let x = x0 ?? me.x, y = y0 ?? me.y;
+    if (Math.hypot(x - me.x, y - me.y) < 40 || Math.hypot(x - me.x, y - me.y) > 120 || !this.free(x, y)) { const s = me.x < (this.bx0 + this.bx1) / 2 ? -1 : 1; for (const d of [70, 55, 40, 25]) for (const k of [s, -s]) if (this.free(me.x + k * d, me.y)) { x = me.x + k * d; y = me.y; break; } }
+    const q = this.addAlly(f, x, y, 'ai', me.dir) as any; q.inv = 0.6; q.called = true; q.key = key; q.by = by; this.balance();
+    this.floaters.push({ x, y: y - 28, text: f.name + '!', color: '#ffd23a', t: 1.1 }); this.calledT = 1.6; sfx.play('select'); return q;
+  }
+  /** the corner that says who you can call; held down, a list to choose from */
+  private drawCrew(hi: Hi) {
+    const r = this.reserve, L = this.wheel >= 0 ? this.orders() : [];
+    if (L.length) {
+      const w = 74, h = 10, x = LW - w - 6, y = LH - 26 - L.length * h, i = Math.min(this.wheel, L.length - 1);
+      hi.vec(c => { c.fillStyle = 'rgba(12,14,17,0.88)'; c.fillRect(x, y - 11, w, L.length * h + 12); c.fillStyle = UI_C.gold; c.fillRect(x, y - 11, w, 0.7); c.fillStyle = 'rgba(255,210,58,0.2)'; c.fillRect(x, y + i * h, w, h); c.fillStyle = UI_C.gold; c.fillRect(x, y + i * h, 1.4, h); L.forEach((o, k) => { if (o.k === 'eat') return; const Y = y + k * h; c.fillStyle = ink(0.16); c.fillRect(x + w - 20, Y + 4.1, 15, 1.8); c.fillStyle = o.hp > 0.35 ? UI_C.green : UI_C.red; c.fillRect(x + w - 20, Y + 4.1, 15 * Math.max(0.05, Math.min(1, o.hp)), 1.8); }); });
+      hi.text(x + 5, y - 9, this.crewMax > 1 ? `Your crew: ${this.calledBy(this.meBy).filter(b => b.state !== 'down').length} of ${this.crewMax} here` : 'Your crew', UI_C.dim, 'xs', 'left', undefined, undefined, 700);
+      L.forEach((o, k) => { hi.text(x + 5, y + k * h + 1.4, o.k === 'eat' ? 'Eat something' : (o.k === 'call' ? 'Call ' : 'Send off ') + o.name[0] + o.name.slice(1).toLowerCase(), k === i ? UI_C.gold : UI_C.text, 's', 'left', undefined, w - 30, k === i ? 800 : 600); }); return;
+    }
+    if (!r) return; const y = LH - 38, t = (pads.used ? '' : 'V  ') + 'CALL ' + r.f.name, w = Hi.width(t, 'xs', 800) + 15.5, x = LW - w - 6, more = this.orders().length > 1;
+    if (pads.used) yBubble(hi, x, y, w, t); else { const n = 'Call ' + r.f.name, W = Hi.width(n, 's', 800) + 21, X = LW - W - 5; hi.vec(c => { c.fillStyle = 'rgba(12,14,17,0.84)'; c.beginPath(); c.moveTo(X + 2.5, y); c.lineTo(X + W, y); c.lineTo(X + W, y + 11); c.lineTo(X, y + 11); c.closePath(); c.fill(); }); cap(hi, X + 5, y + 1.7, 'V'); hi.text(X + 16, y + 2.5, n, UI_C.gold, 's', 'left', undefined, undefined, 800); }
+    if (more) hi.text(LW - 7, y + 12.5, 'Hold to choose', UI_C.dim, 'xs', 'right', 'rgba(0,0,0,0.6)', undefined, 600);
   }
   aiThink(b: Body, dt: number, tokens: number): number {
     if ((b as any).tripT > 0 && !this.heavy(b)) { this.tripping(b, dt); return tokens; }
+    if ((b as any).leaving > 0) { const q = b as any, me = this.bodies.find(o => o !== b && o.side === 'ally' && o.ctl !== 'ai') || b, k = b.x < me.x ? -1 : 1; q.leaving -= dt; b.inv = 1; this.faceVec(b, { x: k, y: 0 }); this.go(b, k * T * 6, 0, dt); b.state = 'walk'; q.fast = true; if (q.leaving <= 0) { b.gone = true; this.balance(); } return tokens; }
     const enemySide = b.side === 'foe' ? 'ally' : 'foe';
-    const tg = this.nearest(b, enemySide);
+    const tg = this.mark(b, enemySide);
     if (!tg) { b.state = 'idle'; return tokens; }
     const dx = tg.x - b.x, dy = tg.y - b.y, d = Math.hypot(dx, dy) || 1;
     const far = d > 46, sp = T * (far ? (b.side === 'ally' ? 5.2 : 4.7) : b.side === 'ally' ? 3.9 : 3.3) * this.pace(b); (b as any).fast = far;
-    b.think -= dt;
+    b.think -= dt; if (this.react(b, tg, d)) return tokens; const big = this.heavy(b), Q = b as any, G = this.tune.grit;
+    // somebody who throws or shoots doesn't let you stand next to him
+    if (b.side === 'foe' && b.ai !== 'melee' && d < 19 && this.t - (Q.slipT ?? -9) > 2.4 - G && Math.random() < dt * (3 + 4 * G)) { Q.slipT = this.t; this.slip(b, tg, true); return tokens; }
     if (b.weapon.arts && d < 40 * (this.k3 < 1 ? 1 : 1.3) && b.cd <= 0 && Math.random() < dt * 1.6) { this.faceTo(b, tg.x, tg.y); if (this.art(b, Math.random() < 0.35 ? 1 : 0)) return tokens; }   // a crew member who carries one knows how it works
     // the tough ones grab a chair when one is close
     if (b.side === 'foe' && b.ai === 'melee' && !(b as any).chair && !this.heavy(b) && b.state !== 'windup' && Math.random() < dt * 4 && ARCH[b.arch].type !== 'BRAINS' && this.pickChair(b)) return tokens;
     if (b.ai === 'melee') {
       const t3 = this.k3 < 1, reach = this.rch(b) + (t3 ? 0 : 4);
       // line up horizontally-ish with the target, like a beat-'em-up
-      const wantX = tg.x - Math.sign(dx || 1) * (reach - 2), wantY = tg.y;
+      // two on the same side get in each other's way: the quick ones go round
+      const other = b.side === 'foe' && Q.st?.flank && this.bodies.some(o => o !== b && o.side === 'foe' && !o.gone && o.state !== 'down' && Math.sign(tg.x - o.x) === Math.sign(dx) && Math.hypot(o.x - tg.x, o.y - tg.y) < Math.min(d - 2, 30)), sx = other ? -Math.sign(dx || 1) : Math.sign(dx || 1);
+      const wantX = tg.x - sx * (reach - 2), wantY = tg.y;
       const ex = wantX - b.x, ey = wantY - b.y, ed = Math.hypot(ex, ey);
       const inRange = Math.abs(dx) < reach + (t3 ? 0.3 : 4) && Math.abs(dy) < (t3 ? 4 : 9) || d < reach;
       if (inRange && b.cd <= 0 && (b.side === 'ally' || tokens > 0)) {
         this.faceTo(b, tg.x, tg.y);
-        if (b.side === 'foe') { tokens--; b.state = 'windup'; b.t = 0; b.dur = ((b as any).rage ? 0.18 : ARCH[b.arch].type === 'MUSCLE' ? 0.38 : 0.24) + (tg.ctl === 'net' ? 0.1 : 0); (b as any).rage = 0;  if (!(tg.jumpT! > 0) && Math.random() < (ARCH[b.arch].type === 'MUSCLE' ? 0.22 : 0.07)) (b as any).next = 'grab'; }
+        if (b.side === 'foe') { tokens--; b.state = 'windup'; b.t = 0; b.dur = (Q.rage ? (big ? 0.34 : 0.2) : big ? 0.46 : (ARCH[b.arch].type === 'MUSCLE' ? 0.36 : 0.25) * (Q.st?.wind || 1)) + (tg.ctl === 'net' ? 0.1 : 0); Q.rage = 0; Q.run = 0; if (big && (Q.phase || 0) > 0 && this.t - (Q.offT ?? -9) > 5 && Math.random() < 0.22) { Q.next = 'slam'; Q.offT = this.t; b.dur = 0.62; this.ring(b.x, b.y, 'dawn', 20); } else if (!(tg.jumpT! > 0) && Math.random() < (ARCH[b.arch].type === 'MUSCLE' ? 0.22 : 0.07)) (b as any).next = 'grab'; }
         else { this.startAttack(b); b.cd = 0.25 + Math.random() * 0.3; }
         return tokens;
       }
       // from a few steps away, now and then: a running jump kick
-      const near = t3 ? [15, 36] : [24, 54]; if (b.side === 'foe' && b.cd <= 0 && tokens > 0 && b.think <= 0 && d > near[0] && d < near[1] && Math.abs(dy) < d * 0.7) { b.think = 0.8 + Math.random() * 0.7; if (Math.random() < (this.heavy(b) ? 0.12 : 0.35)) { tokens--; this.faceTo(b, tg.x, tg.y); b.state = 'windup'; b.t = 0; b.dur = 0.3; (b as any).next = 'jkick'; return tokens; } }
+      const near = t3 ? [15, 36] : [24, 54]; if (b.side === 'foe' && b.cd <= 0 && tokens > 0 && b.think <= 0 && d > near[0] && d < near[1] && Math.abs(dy) < d * 0.7) { b.think = 0.8 + Math.random() * 0.7; if (Math.random() < (big ? 0.38 + 0.12 * (Q.phase || 0) : 0.3 + 0.12 * G)) { tokens--; this.faceTo(b, tg.x, tg.y); b.state = 'windup'; b.t = 0; b.dur = big ? 0.4 : 0.32; (b as any).next = 'jkick'; return tokens; } }
       if (ed > (t3 ? 1 : 3) && !(inRange && b.cd > 0)) {   // (stopping earlier than that is stopping just out of reach, and then nobody ever hits anybody)
         const u = b as any, wait = b.side === 'foe' && b.cd > 0 && d < 42 * (t3 ? 0.8 : 1);
         let st: { x: number; y: number };
@@ -765,7 +871,7 @@ export class Brawl {
         } else st = this.unstick(b, this.steer(b, this.free(wantX, wantY) ? wantX : tg.x, this.free(wantX, wantY) ? wantY : tg.y), dt);
         this.go(b, st.x * sp, st.y * sp, dt); if (far && !wait) this.faceVec(b, { x: u.mx || dx, y: u.my || dy }); else this.faceTo(b, tg.x, tg.y); b.state = Math.hypot(u.mx, u.my) > 6 ? 'walk' : 'idle';
       } else { this.go(b, 0, 0, dt); b.state = 'idle'; this.faceTo(b, tg.x, tg.y); }
-      if (b.side === 'ally' && b.f.hp < b.max * 0.3 && b.think <= 0) { this.eat(b); b.think = 4; }
+      if (b.side === 'ally' && !(b as any).by && b.f.hp < b.max * 0.3 && b.think <= 0) { this.eat(b); b.think = 4; }
     } else {
       const want = b.ai === 'gun' ? 95 : 70;
       if (d < want - 15) { this.go(b, -dx / d * sp, -dy / d * sp, dt); b.state = 'walk'; }
@@ -955,7 +1061,7 @@ export class Brawl {
     };
     if (this.banner > 0 && !this.free_) big('FIGHT!', UI_C.accent, Math.min(1, this.banner * 3), this.showHelp ? (pads.used ? 'X punch  ·  B dodge  ·  A jump, then X: flying kick  ·  RB grab' : 'C punch  ·  X dodge  ·  F jump, then C: flying kick  ·  G grab') + ((this.bag.moonglass || 0) + (this.bag.dreamglass || 0) > 0 ? '  ·  I crystal' : '') : undefined);
     if (this.free_ && this.t < 7 && this.showHelp) { const P = pads.used, mx = LW < 330 ? (LW + 50) / 2 : LW / 2, L: [string, string][] = [[P ? 'X' : 'C', 'Punch'], [P ? 'B' : 'X', 'Dodge'], [P ? 'A' : 'F', 'Jump'], [P ? 'A X' : 'F C', 'Flying kick'], [P ? 'RB' : 'G', 'Grab']], w = L.reduce((a, [k, t]) => a + k.split(' ').reduce((q, z) => q + capW(z) + 1.4, 0) + Hi.width(t, 's', 600) + 10, 2); hi.vec(c => { c.fillStyle = 'rgba(12,14,17,0.82)'; c.beginPath(); c.moveTo(mx - w / 2 + 3, LH - 16.5); c.lineTo(mx + w / 2, LH - 16.5); c.lineTo(mx + w / 2 - 3, LH - 4); c.lineTo(mx - w / 2, LH - 4); c.closePath(); c.fill(); }); hints(hi, mx, LH - 14.2, L, 'center', ink(0.86)); }
-    if (this.reserve && this.endT < 0 && this.alive('foe').length) { const t = (pads.used ? '' : 'V  ') + 'CALL ' + this.reserve.f.name, w = Hi.width(t, 'xs', 800) + 15.5, x = LW - w - 6, y = LH - 38; if (pads.used) yBubble(hi, x, y, w, t); else { const n = 'Call ' + this.reserve.f.name, W = Hi.width(n, 's', 800) + 21, X = LW - W - 5; hi.vec(c => { c.fillStyle = 'rgba(12,14,17,0.84)'; c.beginPath(); c.moveTo(X + 2.5, y); c.lineTo(X + W, y); c.lineTo(X + W, y + 11); c.lineTo(X, y + 11); c.closePath(); c.fill(); }); cap(hi, X + 5, y + 1.7, 'V'); hi.text(X + 16, y + 2.5, n, UI_C.gold, 's', 'left', undefined, undefined, 800); } }
+    if (this.crew.length && this.endT < 0 && left) this.drawCrew(hi);
     if (this.farT > 0.3) tag(hi, LW / 2, 18, 'Losing them...', { align: 'center', bg: 'rgba(12,14,17,0.84)', fg: UI_C.green, h: 9 });
     if (this.endT >= 0 && this.outcome !== 'run' && !(this.free_ && this.outcome === 'win')) big(this.outcome === 'win' ? 'K.O.!' : 'KNOCKED OUT', this.outcome === 'win' ? UI_C.accent : UI_C.red, 1);
   }

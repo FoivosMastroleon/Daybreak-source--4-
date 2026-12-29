@@ -37,7 +37,7 @@ export const TIPS: Tip[] = [
   { id: 'seller', title: 'Gear', text: 'The Seller has weapons and clothes. They change how hard you hit and how much you can take, so look at the numbers.', when: (g, p) => ent(g, p, e => e.def?.script === 'seller', 4) },
   { id: 'gear', title: 'Something new to wear', text: 'You\'re carrying gear you haven\'t put on. {items}, then the second list, then choose it.', when: g => { const on = new Set(g.save.party.flatMap(q => Object.values(q.gear || {}))); return Object.keys(g.save.bag).some(k => bag(g, k) > 0 && GEAR[k] && !on.has(k)); } },
   { id: 'skill', title: 'A skill point', text: 'Spend it in the menu, under Crew, then Skills. You get another one every five levels.', when: g => skillPoints(g.save.party[0]) > 0 },
-  { id: 'crew', title: 'Your crew', text: 'They walk with you and stay out of a fight until you call them with {crew}. Give them gear in the menu, under Crew.', when: g => g.save.party.length > 1 && !g.busy },
+  { id: 'crew', title: 'Your crew', text: 'They stay out of a fight until you call them with {crew}; hold it to choose who comes or who goes home. In the menu, under Crew, you decide who walks with you.', when: g => g.save.party.length > 1 && !g.busy },
   { id: 'witness', title: 'Somebody is calling the police', text: 'The one with the ! over his head. Stop him before the call goes through, or be somewhere else when they come.', when: (g, p) => ent(g, p, e => e.callT > 0 && e.def?.ped !== undefined, 10) },
   { id: 'wanted', title: 'The police want a word', text: 'They search inside the circle on the small map. Leave it and stay out of sight, or hide in a dumpster, until the stars go out. If they catch you, you can pay.', when: g => g.wanted >= 1 && out(g) },
   { id: 'crystal', title: 'Star iron, moonglass, dreamglass', text: 'Don\'t sell it. Gladys Scrap at the Rustworks hammers it into your weapons and clothes, and they learn new tricks.', when: g => !f(g, 'enchTip') && bag(g, 'stariron') + bag(g, 'moonglass') + bag(g, 'dreamglass') > 0 && !(g.world.def as any).dream },
@@ -46,6 +46,8 @@ export const TIPS: Tip[] = [
   { id: 'friends', title: 'Playing together', text: 'You don\'t have to stay in the same area. {drop} in the bag puts one thing on the ground, so a friend can pick it up.', when: g => !!g.coop && walked > 45 },
   { id: 'special', title: 'The bar is full', text: 'Your next {hit} is your special. It hits everybody around you.', where: 'fight', when: g => { const b = (g.brawl as any)?.bodies?.find((q: any) => q.ctl === 'p1'); return !!b && b.meter >= 100 && b.f.hp > 0; } },
   { id: 'grab', title: 'Grab and throw', text: '{grab} grabs somebody close to you. {hit} for a knee, {grab} again to throw him at his friends.', where: 'fight', when: () => fights >= 3 },
+  { id: 'guard', title: 'He has his hands up', text: 'Punches do nothing to a raised guard. Keep at it until it breaks, hit him from behind, {grab} him, or jump and kick.', where: 'fight', when: g => !!(g.brawl as any)?.bodies?.some((q: any) => q.side === 'foe' && q.state === 'guard') },
+  { id: 'boss', title: 'Big ones hit back', text: 'Wait for the swing, dodge it, then hit: after a miss he is wide open. When a ring appears around him, get away.', where: 'fight', when: g => !!(g.brawl as any)?.bodies?.some((q: any) => q.side === 'foe' && (g.brawl as any).heavy?.(q)) },
   { id: 'lock', title: 'Lock on', text: '{lock} keeps you facing one of them, wherever you step. Good against the big ones.', where: 'fight', when: () => fights >= 5 },
 ];
 

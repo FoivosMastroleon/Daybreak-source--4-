@@ -1,8 +1,10 @@
-Runs much lighter: about 40% less work for the graphics card in every area, up to two thirds less indoors, and the short stutter after starting or changing clothes is gone
-The game now watches its own speed and aims for 60 pictures a second. If your PC is struggling it softens the picture a little, and sharpens it again when there is room
-Settings, Speed readout: shows FPS and how hard your PC is working
-Shops and homes have real walls now: panels, windows with daylight, pictures, clocks and lamps. Tables are laid and chairs have cushions
-People stand in the shade of houses and trees instead of glowing through it
-Real water in pools and fountains, solid rock in the pits of the moon and the dream, better bus shelters, litter that looks like litter
-Lights near the ground are no longer cut in half, and eyes and gold keep their shine after a hit
-Long sessions no longer use more and more memory
+Fights are a real challenge now. Everybody fights his own way: heavies put their hands up, quick ones slip your punches and get behind you, throwers keep their distance, cops block a lot
+They get braver and smarter as your level goes up, hit in combinations and answer when you just hammer the button. Better gear still pays off, it just doesn't end a fight in three seconds
+Bosses last. They change at two thirds and at one third of their health, throw you off when you hit too hard too fast, and leave themselves open when they miss
+Fair as well: you can dodge out of your own swing at any moment, a dodge at the right time leaves him wide open, three quick hits give you a moment to breathe, and a snack takes 3 seconds to chew
+New ways to deal with a raised guard: break it, get behind him, grab him, or jump and kick
+King of Daybreak: no more strangers running into your fights. Nobody joins or follows unless you ask
+Your crew, your choice: tap Y (V on the keyboard) to call the first one, hold it to choose who comes, who goes home, or to eat. One at a time, two for a Boss of the Block, three for the King
+Menu, Crew: choose who walks with you, tell him to stay back, or send somebody away for good and get your gear back
+Online: every player can call his own crew. Enemies grow with the number of people against them, and everybody sees the same fight
+Settings, Fights: Relaxed, Normal or Hard
