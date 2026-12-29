@@ -1,10 +1,8 @@
-Fights are a real challenge now. Everybody fights his own way: heavies put their hands up, quick ones slip your punches and get behind you, throwers keep their distance, cops block a lot
-They get braver and smarter as your level goes up, hit in combinations and answer when you just hammer the button. Better gear still pays off, it just doesn't end a fight in three seconds
-Bosses last. They change at two thirds and at one third of their health, throw you off when you hit too hard too fast, and leave themselves open when they miss
-Fair as well: you can dodge out of your own swing at any moment, a dodge at the right time leaves him wide open, three quick hits give you a moment to breathe, and a snack takes 3 seconds to chew
-New ways to deal with a raised guard: break it, get behind him, grab him, or jump and kick
-King of Daybreak: no more strangers running into your fights. Nobody joins or follows unless you ask
-Your crew, your choice: tap Y (V on the keyboard) to call the first one, hold it to choose who comes, who goes home, or to eat. One at a time, two for a Boss of the Block, three for the King
-Menu, Crew: choose who walks with you, tell him to stay back, or send somebody away for good and get your gear back
-Online: every player can call his own crew. Enemies grow with the number of people against them, and everybody sees the same fight
-Settings, Fights: Relaxed, Normal or Hard
+Fly from one area to the next: push against the edge of the map as a hawk or on three things at once, and you arrive in the air. Friends see you leave and see you come in
+Jobs: mandatory and optional missions are two lists now, each with its own numbers. Track and stop tracking do what they say, and a new job can be tracked too: the arrow takes you to whoever has it
+People: the menu says where somebody really is, also while they are on their way. Nile and Syrup are at the Big House when it says so
+Gear by kind: weapons, hoodies, jackets, pants, shoes, head, face, extras, skins
+Settings in five parts, with a line that explains each one. The whole list scrolls, also with the mouse wheel
+A new picture style asks first, saves your game, and brings you back to the exact spot
+New water in the harbor and the canal: clear ripples, deep in the middle, foam along the stone, the sky in it. The sewers are as filthy as ever, in much more detail
+The opening tells you about the shop with no name on Pluto Street, and why it is Mars's business

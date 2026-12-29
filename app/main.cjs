@@ -37,6 +37,7 @@ function run() {
   const tellFull = () => win.webContents.send('full', win.isFullScreen());
   ipcMain.on('full', (e, v) => { if (mine(e)) win.setFullScreen(!!v); }); ipcMain.on('full?', e => { if (mine(e)) tellFull(); });
   ipcMain.on('quit', e => { if (mine(e)) win.close(); });
+  ipcMain.on('restart', e => { if (mine(e)) { session.defaultSession.flushStorageData(); void win.webContents.loadURL(pathToFileURL(page()).href); } });   // the same window with the page fresh: a new picture style. The game has saved itself before it asks
   /** the small window before the game: looks for a newer one, gets it, and goes on. No internet, no answer or a bad file: the game that's here starts */
   async function launcher() {
     small = new BrowserWindow({ width: 760, height: 428, frame: false, resizable: false, maximizable: false, fullscreenable: false, center: true, backgroundColor: '#0a0c0e', title: 'Daybreak', show: false, icon: path.join(__dirname, 'icon.png'), webPreferences: { preload: path.join(__dirname, 'launcher-preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false } });

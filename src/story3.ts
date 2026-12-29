@@ -283,7 +283,7 @@ const JOBS: Job[] = [
 ];
 const job = (id: string) => JOBS.find(j => j.id === id)!;
 const jobState = (g: Game, id: string) => g.flag('job_' + id) as undefined | 'active' | 'done';
-function startJob(g: Game, id: string) { g.set('job_' + id, 'active'); g.set('activeJob', id); g.set('wp', null); g.set('noStoryGuide', false); g.ui.toast('JOB STARTED: ' + job(id).title.toUpperCase()); g.refreshNpcs(); }
+function startJob(g: Game, id: string) { g.set('job_' + id, 'active'); g.track('job:' + id); g.ui.toast('JOB STARTED: ' + job(id).title.toUpperCase()); g.refreshNpcs(); }
 async function finishJob(g: Game, id: string, money: number, gear?: string, rp = 2) {
   g.set('job_' + id, 'done'); if (g.flag('activeJob') === id) g.set('activeJob', null);
   g.ui.toast('JOB COMPLETE: ' + job(id).title.toUpperCase()); sfx.play('success');
@@ -296,7 +296,7 @@ HOOKS.jobLine = (g: Game) => { const id = g.flag('activeJob'); return id && jobS
 HOOKS.activeJobs = (g: Game) => JOBS.filter(j => jobState(g, j.id) === 'active').map(j => ({ id: j.id, title: j.title, line: j.line(g), target: j.target(g) }));
 HOOKS.giverIds = (g: Game) => JOBS.filter(j => j.avail(g) && !jobState(g, j.id)).map(j => j.giver);
 /** the Jobs section of the menu (pause.ts) */
-HOOKS.jobsList = (g: Game) => JOBS.filter(j => j.avail(g) || jobState(g, j.id)).map(j => { const st = jobState(g, j.id); return { id: j.id, title: j.title, state: st === 'done' ? 'done' : st === 'active' ? 'active' : 'new', line: st === 'active' ? j.line(g) : '', where: j.where }; }).sort((p, q) => ['active', 'new', 'done'].indexOf(p.state) - ['active', 'new', 'done'].indexOf(q.state));
+HOOKS.jobsList = (g: Game) => JOBS.filter(j => j.avail(g) || jobState(g, j.id)).map(j => { const st = jobState(g, j.id); return { id: j.id, title: j.title, state: st === 'done' ? 'done' : st === 'active' ? 'active' : 'new', line: st === 'active' ? j.line(g) : '', where: j.where, giver: j.giver }; }).sort((p, q) => ['active', 'new', 'done'].indexOf(p.state) - ['active', 'new', 'done'].indexOf(q.state));
 HOOKS.jobsTotal = JOBS.length;
 
 // Lost dog — Agapoulas, the kiosk owner
@@ -428,7 +428,7 @@ SCRIPTS.lefteris = async (g) => {
   const i = await g.ask(`Fast Larry. Undefeated on Grand Avenue since 2009. Race ${n}: the ${r.name}${r.laps > 1 ? ', two laps' : ''}. Avenue east, turn at the end, back west. $${r.prize} if you win. Nothing if you lose. Except shame.`, ['LET\'S RACE', 'NOT NOW'], 'Fast Larry', 1);
   if (i) return;
   if (!jobState(g, 'races')) startJob(g, 'races');
-  g.set('activeJob', 'races'); g.set('raceReady', n);
+  g.track('job:races'); g.set('raceReady', n);
   await g.say('Bring a car or a bike to the start line at the west end. My Lancia doesn\'t like waiting. Neither do I.', 'Fast Larry');
 };
 function racePath(laps: number) {
@@ -895,7 +895,7 @@ wrapNow('onEnter', async (g, e, orig) => {
   await orig(g, e);
   if (g.save.map === 'avenue' && f(g, 'blLoaded') && !f(g, 'blDelivered') && !f(g, 'blAmbushed')) {
     g.set('blAmbushed');
-    if (g.drive) g.exitVehicle();
+    if (g.drive) g.exitVehicle(); (HOOKS as any).flightOff?.(g);
     await g.say(`(A black car swerves across all four lanes and stops in front of you. ${buyer(g) === 'Johnny' ? 'Johnny\'s' : 'Nash\'s'} men get out with baseball bats.)`);
     await g.say('Culture belongs to people who can afford it. Out of the car.', `${buyer(g)}'s man`);
     await g.startBattle([['goon', L(g) + 1], ['goon', L(g) + 1], ['thug', L(g) + 2]], 'ART DEALERS', 60);

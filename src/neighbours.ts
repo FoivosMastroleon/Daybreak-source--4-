@@ -125,7 +125,7 @@ person({ id: 'lazarou', name: 'Professor Langley', look: 'lazarou', role: 'Archa
     if (g.save.money < 15) return g.say('Science needs funding, my boy.', W);
     const L: { map: string; x: number; y: number }[] = []; for (const [m, d] of Object.entries(g.maps)) if (!d.indoor) for (const l of (d as any).loot || []) if (g.lootNow(l)) L.push({ map: m, x: l.x, y: l.y });
     if (!L.length) return g.say('Nothing today. The city is clean. It worries me. Keep your money.', W);
-    const here = L.filter(l => l.map === g.save.map), t = pick(here.length ? here : L); g.addMoney(-15); g.set('noStoryGuide', false); g.set('wp', { ...t, label: 'Rooftop stash' });
+    const here = L.filter(l => l.map === g.save.map), t = pick(here.length ? here : L); g.addMoney(-15); g.track('place:stash', { ...t, label: 'Rooftop stash' });
     await g.say(`There. On your map. A roof ${t.map === g.save.map ? 'you can almost see from here' : `over by ${g.maps[t.map].name.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase())}`}. Find the ladder. Or fly, I don't judge.`, W); g.ui.toast('TRACKING: ROOFTOP STASH');
   } });
 // Spyros & Voula: never apart, never agreeing

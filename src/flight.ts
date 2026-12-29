@@ -11,12 +11,15 @@ import type { Game } from './game';
 import { input } from './core';
 import { sfx } from './sfx';
 import { turn } from './walk';
+import type { Exit } from './streets';
 
 type Dir = 'up' | 'down' | 'left' | 'right';
 const DX: Record<Dir, number> = { up: 0, down: 0, left: -1, right: 1 };
 const DY: Record<Dir, number> = { up: -1, down: 1, left: 0, right: 0 };
 
-const F = { st: 'off' as 'off' | 'up' | 'fly' | 'down', h: 0, base: 0, top: 10, land: 0, t: 0, map: '', target: null as null | { x: number; y: number; z: number }, hint: 0, hold: false, bank: 0, v: 0, vx: 0, vy: 0 };
+/** how he was flying when he left the last area: he goes on like that in the next one */
+interface Carry { to: string; px: number; py: number; vx: number; vy: number; ang?: number; clock: number }
+const F = { st: 'off' as 'off' | 'up' | 'fly' | 'down', h: 0, base: 0, top: 10, land: 0, t: 0, map: '', target: null as null | { x: number; y: number; z: number }, hint: 0, hold: false, push: 0, carry: null as null | Carry, bank: 0, v: 0, vx: 0, vy: 0 };
 
 /** how many different substances are working right now */
 export function highCount(g: Game) {
@@ -59,8 +62,32 @@ function touchDown(g: Game) {
   F.st = 'off'; F.h = 0; (g as any).flyH = 0; (g as any).flyK = 0; (g as any).flyPose = 0;
   sfx.play('land'); (g as any).shakeT = 0.25;
   if ((g as any).form?.id !== 'hawk') g.ui.toast(F.land > 2.5 ? (highCount(g) >= 3 ? 'ROOFTOP. {jump}: TAKE OFF AGAIN' : 'ROOFTOP. JUMP ({jump}) OFF THE EDGE TO GET DOWN') : highCount(g) >= 3 ? 'TOUCHDOWN. {jump}: TAKE OFF AGAIN' : 'TOUCHDOWN. YOUR LEGS FORGOT HOW TO WALK.');
-  if (F.land <= 2.5) (g as any).placeFollower?.();
+  if (F.land <= 2.5 || !g.follower) (g as any).placeFollower?.();   // (whoever walks with you catches up)
 }
+
+/** the area on the other side of this edge: up here you don't need the street that leads there, only the right side of the map */
+export function skyExit(g: Game, side: Exit['side']): Exit | null {
+  const L = (((g.world.def as any).exits || []) as Exit[]).filter(e => e.side === side), p = g.player, at = side === 'L' || side === 'R' ? p.py / T : p.px / T, mid = (e: Exit) => side === 'L' || side === 'R' ? e.cy : e.cx;
+  return L.length ? L.reduce((a, b) => Math.abs(mid(a) - at) <= Math.abs(mid(b) - at) ? a : b) : null;
+}
+/** over the edge and into the next area, still in the air. The same way through as on foot (Game.warp), so stories and friends hear about it as usual */
+function across(g: Game, e: Exit) {
+  const p = g.player as any, W = g.world.w, H = g.world.h, lr = e.side === 'L' || e.side === 'R', off = lr ? p.py / T - e.cy : p.px / T - e.cx, w = g.world.def.warps.filter(q => q.to === e.to && (lr ? q.x === (e.side === 'L' ? 0 : W - 1) : q.y === (e.side === 'T' ? 0 : H - 1))).sort((a, b) => Math.abs((lr ? a.y - e.cy : a.x - e.cx)) - Math.abs((lr ? b.y - e.cy : b.x - e.cx)))[0], to = g.maps[e.to];
+  if (!w || !to) return false;
+  // as far along the side as he was here, a little way in from the edge he arrives at
+  const c = (v: number, m: number) => Math.max(2, Math.min(m - 3, v)), side = w.face === 'left' || w.face === 'right', x = side ? c(w.tx + DX[w.face] * 2, to.w) : c(w.tx + off, to.w), y = side ? c(w.ty + off, to.h) : c(w.ty + DY[w.face] * 2, to.h), s = Math.max(2 * T, Math.hypot(F.vx, F.vy));
+  F.push = 0; F.carry = { to: e.to, px: x * T, py: y * T, vx: DX[w.face] * s, vy: DY[w.face] * s, ang: { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[w.face as Dir], clock: g.clock };
+  void g.runScript(() => g.warp(w.to, w.tx, w.ty, w.face), 'story').finally(() => { if (F.carry) { F.carry = null; F.vx *= -0.5; F.vy *= -0.5; } });   // (a friend is in the middle of a scene: not now)
+  return true;
+}
+/** called at the end of every change of map: somebody who came by air is put back where he was, in the air */
+HOOKS.arrived = (g: Game) => {
+  const c = F.carry, a = g as any, p = g.player as any; F.carry = null; if (!c || c.to !== g.save.map || F.st === 'off' || g.world.def.indoor) return;
+  const w = g.world; let top = 0; for (let i = 0; i < w.perch.length; i++) top = Math.max(top, w.perch[i]);
+  F.map = (w.def as any).id || w.def.name; F.top = Math.max(10, top + 4); F.st = 'fly'; F.base = 0; F.land = 0; F.target = null; F.h = F.top; F.t = 0; F.vx = c.vx; F.vy = c.vy; F.push = -0.6;
+  p.flying = true; p.z = p.zFrom = 0; p.px = c.px; p.py = c.py; p.x = p.fx = Math.round(c.px / T); p.y = p.fy = Math.round(c.py / T); p.moving = false; if (c.ang !== undefined) turn(p, c.ang);
+  a.flyH = F.h; a.flyK = 1; a.flyPose = 1; a.flyDown = 0; g.follower = null;
+};
 
 function flight(g: Game, dt: number): boolean {
   const p = g.player as any, w = g.world, a = g as any, hawk = a.form?.id === 'hawk', n = hawk ? (a.hawkTired ? 0 : 3) : a.devFly ? 3 : highCount(g);
@@ -77,7 +104,7 @@ function flight(g: Game, dt: number): boolean {
     p.flying = true; p.jumpT = 0;
     if (!hawk) { g.ui.toast(a.devFly ? 'UP YOU GO. TYPE fly AGAIN TO LAND' : 'THREE AT ONCE. YOUR FEET LEAVE THE GROUND'); sfx.play('start'); } else { F.hint = 1; sfx.play('jump'); }
   }
-  F.t += dt;
+  F.t += dt; p.flying = true;
   // height: up to above the rooftops, a slow bob up there, down onto the landing spot
   if (F.st === 'up') { const u = Math.min(1, F.t / (hawk ? 1.5 : 2.6)); F.h = F.base + (F.top - F.base) * ease(u); if (u >= 1) { F.st = 'fly'; if (!F.hint) { F.hint = 1; g.ui.toast('{run}: FASTER  ·  {use}: LAND (ROOFS TOO)'); } } }
   if (F.st === 'fly') F.h = F.top + Math.sin(F.t * 1.6) * 0.35;
@@ -112,12 +139,15 @@ function flight(g: Game, dt: number): boolean {
   p.px = Math.max(T, Math.min((w.w - 2) * T, p.px + F.vx * dt)); p.py = Math.max(T, Math.min((w.h - 2) * T, p.py + F.vy * dt));
   if (held) turn(p, Math.atan2(uy, ux)); p.diag = null;
   const tx = Math.round(p.px / T), ty = Math.round(p.py / T); if (tx !== p.x || ty !== p.y) p.steps++; p.x = p.fx = tx; p.y = p.fy = ty;
+  // against the edge of the map, and still pushing: the next area starts here
+  { const e0 = 1.02 * T, side = held && F.st === 'fly' ? (p.px <= e0 && ux < -0.45 ? 'L' : p.px >= (w.w - 2) * T - 1 && ux > 0.45 ? 'R' : p.py <= e0 && uy < -0.45 ? 'T' : p.py >= (w.h - 2) * T - 1 && uy > 0.45 ? 'B' : null) : null, ex = side ? skyExit(g, side as Exit['side']) : null;
+    if (ex && !g.chase && !a.watch) { F.push += dt; if (F.push > 0.3 && across(g, ex)) return true; } else F.push = Math.min(0, F.push + dt); }
   a.flyMove = s2 > sp * 0.25; a.flyFast = run && a.flyMove;
   void T;
   return true;
 }
 
-HOOKS.flight = flight; HOOKS.flyNow = () => { F.hold = false; };
+HOOKS.skyExit = skyExit; HOOKS.flight = flight; HOOKS.flyNow = () => { F.hold = false; };
 /** a fight or a script needs him on the ground, now */
 (HOOKS as any).flightOff = (g: Game) => { if (F.st === 'off') return; const a = g as any, p = g.player as any; F.st = 'off'; F.h = 0; a.flyH = a.flyK = a.flyPose = 0; p.flying = false; p.z = p.zFrom = 0; const q = landingSpot(g, p.x, p.y); p.x = q.x; p.y = q.y; p.px = q.x * T; p.py = q.y * T; p.moving = false; if (q.z > 2.5) p.z = p.zFrom = q.z; };
 (window as any).__flight = F;

@@ -149,6 +149,7 @@ const S: Record<string, Script> = {
     g.objective('Johnny will find out. Head back to the square... carefully.');
   },
   async raid(g) {
+    (HOOKS as any).flightOff?.(g);   // (you may have come by air)
     g.set('raidPending', false); g.set('raidRun'); g.set('raidDrove', false);
     await g.say('(You step outside. Six police cars come screaming up Orchard St.)');
     await g.say('POLICE! EVERYBODY ON THE FLOOR! We had a very anonymous call!', 'Police');
@@ -159,6 +160,7 @@ const S: Record<string, Script> = {
     g.objective('Lose the cops: take the ride you parked across the street, or run for it.');
   },
   async ambush(g) {
+    (HOOKS as any).flightOff?.(g);
     g.set('ambushPending', false);
     await g.say('Look who it is. The stoner who talks to bikers. Johnny sends his regards.', 'Johnny\'s goon');
     const r = await g.startBattle([['goon', L(g) + 1], ['goon', L(g) + 1], ['goon', L(g) + 2]], 'JOHNNY\'S AMBUSH', 50);

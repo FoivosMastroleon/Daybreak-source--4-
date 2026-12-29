@@ -56,7 +56,7 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
   if (def.dream) group.add(voidBelow(def.mood, Wt * S_T, Ht * S_T, out));
   else if (def.mood === 'forest') group.add(forestRim(Wt * S_T, Ht * S_T, (def.roads[0].y + def.roads[0].h / 2) * S_T, def.high || 0));
   
-  if (def.water || def.sewer) { const wet = []; for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) if (def.ground[y][x] === (def.sewer ? 'r' : 'X')) wet.push([x, y]); if (wet.length) group.add(water(wet, out, !!def.sewer)); }
+  if (def.water || def.sewer) { const wet = []; for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) if (def.ground[y][x] === (def.sewer ? 'r' : 'X')) wet.push([x, y]); if (wet.length) group.add(water(wet, out, Wt, Ht, !!def.sewer)); }
   if (splat && !def.indoor && !def.wild) group.add(outskirts(def, Wt * S_T, Ht * S_T, out.winMats));
   const gch = (x, y) => x < 0 || y < 0 || x >= Wt || y >= Ht ? 'X' : def.ground[y][x];
   const isWall = (x, y) => gch(x, y) === 'W';

@@ -2,6 +2,18 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.7: the sky has no borders, and menus that tell the truth
+
+- **Flying over the edge** (`flight.ts`): `skyExit` (which area lies beyond this side), `across` (the same way through as on foot, `Game.warp`), and `HOOKS.arrived`, called at the end of `loadMap`, puts him back in the air. Online the position message carries `f` (pose, moving, fast, landing), drawn from `flyN` in `r3d/index.ts`.
+- **Tracking** has one door: `Game.track` / `toggleTrack`. `trackOff` means "follow nothing, I said so"; `noStoryGuide` still means "this objective has no place on the map". A place can belong to a job (`wp.job`, `wp.giver`).
+- **`src/stories.ts`**: the 31 missions of the story and their flags, read only. The Jobs menu is built from it and from `HOOKS.jobsList`.
+- **Where people are** (`schedule.ts`): `nowOf` is the one answer for the street and for the menu, with time on the road between areas (`TRIP`). `nowLine` looks at the person himself when he is in your area. `whereabouts` in `people.ts` adds your crew and people without a plan.
+- **`gearCat` / `GEAR_CATS`** in `data.ts`: only a heading. Slots, saves and what goes over the network are unchanged.
+- **Lists that scroll**: `PauseView.list(..., bottom)`. The wheel is turned into up and down in `main.ts`.
+- **Restart** (`screen.ts`): `reopen` and `comeBack`. A browser loads the page again; the Windows program has a `restart` command from 8.7; an older program blocks page loads, so there the game saves, closes, and goes on at the same spot when it is opened again.
+- **`openWater`** in `r3d/water3d.ts`: one tileable picture of waves (slope, height, a net of light), made once, with mipmaps; the distance to the shore as a small texture; the light and the hour come from `index.ts`. Over water the blur at the bottom of the picture is weaker.
+- Tests: `fly87.py`, `who87.py` (everybody, every hour), `menu87.py`, `water87.py <tag>`, `film87.py`, `app87.py` (the restart in the real program, new and old); online `co33.py`.
+
 ## v8.6: fights that fight back, and a crew that listens
 
 - **`src/combat.ts`** holds the balance, in one place: how each type fights (`TYPE`, `OWN`), courage by level (`grit`), how much gear counts (`edge`, `armor`, `tuneFor`), health (`BODY_HP`, `BOSS_HP`), the most one blow can take (`MOST`), growth per player and per called crew member (`TOUGH`, `TOUGH_BOSS`, `CREW_ADDS`), Settings > Fights (`hardness`).

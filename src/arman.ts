@@ -40,6 +40,11 @@ function spawn(g: Game) {
 }
 const armanOf = (g: Game) => g.world.vehicles.find(v => v.tag === 'arman');
 
+/** for his card in the People menu */
+const elsePrev = HOOKS.whereElse; HOOKS.whereElse = (g: Game, key: string): string | null => {
+  if (key !== 'arman') return elsePrev ? elsePrev(g, key) : null; if (g.flag('armanGone')) return null; const v = g.save.map === 'xaravgi' ? armanOf(g) : null;
+  return v && v.ai?.wait && (v as any).at ? `Double-parked at ${(v as any).at.replace(/^The /, 'the ')}, Daybreak Square` : 'On his scooter, round and round Daybreak Square';
+};
 function tick(g: Game, dt: number) {
   if (g.save.map !== 'xaravgi' || g.cine || g.scene !== 'world') return;
   let v = armanOf(g);

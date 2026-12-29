@@ -3,7 +3,9 @@
 import { HARD, hardness } from './combat';
 import { LW, LH, input, pads, GFX } from './core';
 import { PadSetup, kindOf, readPad } from './padread';
-import { fullOn, canFull, setFull } from './screen';
+import { fullOn, canFull, setFull, canReopen } from './screen';
+import { desk } from './disk';
+import { storySteps, STORY_N } from './stories';
 import type { Game } from './game';
 import { Hi, UI_C, panel, bar, selRow, slant, cutRect, wrapW } from './ui';
 import { ink, backdrop, veil, glide, cap, foot, sign, signAt, tag, toggle, slider, heading, caption, slab } from './kit';
@@ -22,9 +24,10 @@ import { voice } from './voice';
 export type Tab = 'game' | 'map' | 'items' | 'crew' | 'jobs' | 'people' | 'respect' | 'settings' | 'controls';
 export const TABS: Tab[] = ['game', 'map', 'items', 'crew', 'jobs', 'people', 'respect', 'settings', 'controls'];
 type Act = () => Promise<'close' | void>;
-interface Row { label: string; value?: () => string; pct?: () => number; adj?: (d: number) => void; act?: Act; head?: string; off?: boolean; sign?: string; face?: () => CanvasImageSource | null }
+interface Row { label: string; value?: () => string; pct?: () => number; adj?: (d: number) => void; act?: Act; head?: string; off?: boolean; sign?: string; /** what it does, in a line at the bottom */ tip?: string; /** small print next to the heading */ sub?: string; job?: any; face?: () => CanvasImageSource | null }
 const C0 = 'rgba(243,238,226,', store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 
+const LOOKS_N: Record<string, string> = { cine: 'Cinematic', sharp: 'Sharp', cur: 'Classic' };
 export class PauseView {
   tab: Tab; focus: 'tabs' | 'body' = 'body'; busy = false; hidden = false; t = 0; tt = 0; idx: Partial<Record<Tab, number>> = {}; dir = 1; page = 0;
   map: WorldMap | null = null; inv: InvView | null = null; people: PeopleView | null = null; respect: RespectView | null = null;
@@ -52,6 +55,7 @@ export class PauseView {
     this.t += dt; this.tt += dt; const g = this.g;
     if (this.inv) this.inv.t += this.tab === 'items' ? 0 : dt;
     if (this.busy || g.ui.active || !this.res || this.hidden) return;
+    if (this.gfx !== GFX && (['tabl', 'tabr', 'start', 'up', 'down', 'b', 'map', 'inv'].some(k => input.hit(k)))) { this.send(() => this.newLook()); return; }   // a new picture style is waiting for your answer: nothing happens by itself
     if (input.hit('tabl') || input.hit('tabr')) { this.step(input.hit('tabr') ? 1 : -1, 'body'); return; }
     if (input.hit('map') && this.tab !== 'items') { if (this.tab === 'map') this.close(); else this.go('map'); return; }
     if (input.hit('inv') && this.tab !== 'items') { this.go('items'); return; }
@@ -64,7 +68,7 @@ export class PauseView {
     }
     const top = () => { this.focus = 'tabs'; sfx.play('tick'); };
     if (this.tab === 'map') { if (!this.map) { if (input.hit('b')) this.close(); else if (input.hit('up')) top(); else if (input.hit('left')) this.step(-1, 'tabs'); else if (input.hit('right')) this.step(1, 'tabs'); return; } if (input.hit('up')) { const s = this.map.sel; this.map.update(dt); if (this.map.sel === s) top(); return; } this.map.update(dt); return; }
-    if (this.tab === 'items') { const v = this.inv!; if (input.hit('up') && v.bar) { top(); return; } v.update(dt); return; }
+    if (this.tab === 'items') { const v = this.inv!; if (input.hit('up') && v.bar && !v.kinds) { top(); return; } v.update(dt); return; }
     if (this.tab === 'people') { if (input.hit('up') && this.people!.sel < 4) { top(); return; } this.people!.update(dt); return; }
     if (input.hit('b')) { this.close(); return; }
     // plain lists
@@ -98,33 +102,58 @@ export class PauseView {
       return L;
     }
     if (this.tab === 'jobs') {
-      const L: Row[] = [], st = () => { g.set('noStoryGuide', false); g.set('wp', null); g.set('activeJob', null); };
-      if (g.flag('obj')) L.push({ label: 'The story', value: () => (g.trackKey() === 'story' ? 'Tracking' : ''), act: async () => { if (g.trackKey() === 'story') g.set('noStoryGuide', true); else st(); } });
-      for (const j of (HOOKS.jobsList ? HOOKS.jobsList(g) : []) as any[]) L.push({ label: j.title, value: () => (j.state === 'done' ? 'Done' : j.state === 'active' ? (g.trackKey() === 'job:' + j.id ? 'Tracking' : 'Active') : 'New'), act: j.state === 'active' ? async () => { if (g.trackKey() === 'job:' + j.id) g.set('activeJob', null); else { g.set('wp', null); g.set('activeJob', j.id); } } : undefined });
+      // what the story needs you to do, and everything else. A finished one can still be looked up at the end
+      const L: Row[] = [], S = storySteps(g), J = (HOOKS.jobsList ? HOOKS.jobsList(g) : []) as any[], T = g.trackKey(), wp = g.flag('wp') as any, open = J.filter(j => j.state !== 'done'), fin = J.filter(j => j.state === 'done'), all = HOOKS.jobsTotal || J.length, rift = !!g.flag('gameDone') && /^A rift/.test(String(g.flag('obj') || ''));
+      const story = S.now || (S.waiting && g.flag('obj') ? { key: 'wait', title: 'Between two missions', state: 'active', line: String(g.flag('obj')) } : null);
+      if (story) L.push({ label: story.title, value: () => (T === 'story' ? 'Tracking' : S.now ? 'Active' : 'Waiting'), act: async () => { g.toggleTrack('story'); }, job: { ...story, key: 'story' } }); else L.push({ label: g.flag('gameDone') ? 'The story is finished' : 'Nothing yet', job: { title: g.flag('gameDone') ? 'The story is finished' : 'Nothing yet', state: 'none', line: g.flag('gameDone') ? 'Every mission is done. The square is yours.' : '' } });
+      L[0].head = 'Mandatory missions'; L[0].sub = `${S.now ? 1 : 0} open, ${S.done.length} of ${STORY_N} done`; const n0 = L.length;
+      if (rift) L.push({ label: 'The rift', value: () => (T === 'story' ? 'Tracking' : 'Open'), act: async () => { g.toggleTrack('story'); }, job: { title: 'The rift', key: 'story', state: 'active', line: String(g.flag('obj')) } });
+      for (const j of open) {
+        const key = 'job:' + j.id, on = j.state === 'active' ? T === key : wp?.job === j.id, pin = j.state === 'new' ? g.mapPins().find(p => p.giver === j.giver) : undefined;
+        L.push({ label: j.title, value: () => (on ? 'Tracking' : j.state === 'active' ? 'Active' : 'New'), act: j.state === 'active' ? async () => { g.toggleTrack(key); } : on ? async () => { g.toggleTrack(T); } : pin ? async () => { g.toggleTrack(pin.track!, { ...pin, label: j.title + ': ' + (pin.label.split(':')[0]), job: j.id, giver: j.giver } as any); } : undefined, job: { ...j, key, on } });
+      }
+      if (L.length === n0) L.push({ label: fin.length >= all ? 'All of them done' : 'None right now', job: { title: fin.length >= all ? 'All of them done' : 'None right now', state: 'none', line: fin.length >= all ? 'People nod at you in the street now.' : 'Talk to people. Somebody always needs something, and there is more as the story goes on.' } });
+      L[n0].head = 'Optional missions'; L[n0].sub = `${open.length} open, ${fin.length} of ${all} done`;
+      const done = (t: string, l: { title: string }[]) => l.forEach((j, i) => L.push({ label: j.title, value: () => 'Done', job: { title: j.title, state: 'done' }, ...(i ? {} : { head: t }) })); done('Finished: mandatory', S.done); done('Finished: optional', fin);
       return L;
     }
     if (this.tab === 'settings') {
-      const vol = (o: any, k: 'master' | 'vol', d: number) => { o.setVol(Math.max(0, Math.min(1, Math.round((o[k] + d * 0.1) * 10) / 10))); }, r3 = (g as any).r3d, G = ['cine', 'sharp', 'cur'], GN: any = { cine: 'Cinematic', sharp: 'Sharp', cur: 'Classic' };
+      const vol = (o: any, k: 'master' | 'vol', d: number) => { o.setVol(Math.max(0, Math.min(1, Math.round((o[k] + d * 0.1) * 10) / 10))); }, r3 = (g as any).r3d, G = ['cine', 'sharp', 'cur'], GN = LOOKS_N, W = { auto: 'Automatic', xbox: 'Xbox', keyboard: 'Keyboard' }, N = ['auto', 'xbox', 'keyboard'] as const;
       return [
-        { head: 'Sound', label: 'Music', value: () => (music.enabled ? 'On' : 'Off'), adj: () => void music.toggle() }, { label: 'Music volume', pct: () => music.master, adj: d => vol(music, 'master', d) },
-        { label: 'Your songs', value: () => (music.tracks.length ? `${music.tracks.length} song${music.tracks.length > 1 ? 's' : ''}` : 'Add songs'), act: () => g.playlistMenu() },
-        { label: 'Sound effects', value: () => (sfx.enabled ? 'On' : 'Off'), adj: () => void sfx.toggle() }, { label: 'Effects volume', pct: () => sfx.vol, adj: d => vol(sfx, 'vol', d) },
-        { label: 'Voices', value: () => (voice.on ? 'Mumbling' : 'Off'), adj: () => void voice.toggle() },
-        { head: 'Play', label: 'Steering', value: () => (g.driveMode === 'easy' ? 'Point to go' : 'Classic'), adj: () => { g.driveMode = g.driveMode === 'easy' ? 'classic' : 'easy'; store('xaravgi-drive', g.driveMode); } },
-        { label: 'Fights', value: () => ({ easy: 'Relaxed', normal: 'Normal', hard: 'Hard' })[hardness()] + (g.coop ? ' (yours)' : ''), adj: d => { const k = HARD.indexOf(hardness()); store('daybreak-fights', HARD[(k + (d || 1) + 3) % 3]); } },
-        { label: 'Objective box', value: () => (g.ui.objPin ? 'Always on' : 'Hides after 10 s'), adj: () => { g.ui.objPin = !g.ui.objPin; store('xaravgi-obj', g.ui.objPin ? 'on' : 'auto'); } },
-        { label: 'Name tags', value: () => (g.showNames ? 'On' : 'Off'), adj: () => { g.showNames = !g.showNames; store('xaravgi-names', g.showNames ? '1' : '0'); } },
-        { head: 'Picture', label: 'Depth blur', value: () => (r3?.tiltOn ? 'On' : 'Off'), adj: () => { if (r3) r3.tiltOn = !r3.tiltOn; } },
-        ...(r3?.pace ? [{ label: 'Speed readout', value: () => (r3.pace.on ? 'On' : 'Off'), adj: () => r3.pace.show(!r3.pace.on) }] : []),
-        { label: 'Dev commands', value: () => (pads.used ? 'Open' : 'Press / on the street'), act: () => HOOKS.devMenu(g) },
-        ...(canFull() ? [{ label: 'Full screen', value: () => (fullOn() ? 'On' : 'Off'), adj: () => setFull(!fullOn()), act: async () => { setFull(!fullOn()); } }] : []),
-        { label: 'Graphics', value: () => GN[this.gfx] + (this.gfx !== GFX ? ' *' : ''), adj: d => { this.gfx = G[(G.indexOf(this.gfx) + d + 3) % 3]; }, act: async () => { if (this.gfx === GFX) { this.gfx = G[(G.indexOf(GFX) + 1) % 3]; return; } const k = await g.ui.choose([`SWITCH TO ${GN[this.gfx].toUpperCase()} AND RESTART`, 'CANCEL'], { cancel: 1, title: 'Needs a quick restart. Your game is saved first.', center: true, y: 70 }); if (k === 0) { store('xaravgi-gfx', this.gfx); g.persist(); location.reload(); } else this.gfx = GFX; } },
+        { head: 'Graphics', label: 'Picture style', value: () => GN[this.gfx] + (this.gfx !== GFX ? ' *' : ''), adj: d => { this.gfx = G[(G.indexOf(this.gfx) + d + 3) % 3]; }, act: () => this.newLook(), tip: this.gfx !== GFX ? `Press ${this.ok()} to restart with the ${GN[this.gfx]} look. You are asked first.` : 'Cinematic is the full picture, Sharp is lighter, Classic is the lightest. Changing it needs a quick restart.' },
+        ...(r3 ? [{ label: 'Depth blur', value: () => (r3.tiltOn ? 'On' : 'Off'), adj: () => { r3.tiltOn = !r3.tiltOn; store('daybreak-blur', r3.tiltOn ? '1' : '0'); }, tip: 'A soft blur at the top and bottom of the picture, like a photo of a model town.' }] : []),
+        ...(canFull() ? [{ head: 'Display', label: 'Full screen', value: () => (fullOn() ? 'On' : 'Off'), adj: () => setFull(!fullOn()), act: async () => { setFull(!fullOn()); }, tip: 'Alt and Enter does the same, at any moment.' }] : []),
+        { ...(canFull() ? {} : { head: 'Display' }), label: 'Objective box', value: () => (g.ui.objPin ? 'Always on' : 'Hides after 10 s'), adj: () => { g.ui.objPin = !g.ui.objPin; store('xaravgi-obj', g.ui.objPin ? 'on' : 'auto'); }, tip: 'The line that says what you are doing. O on the keyboard, or a click of the right stick, brings it back.' },
+        { label: 'Name tags', value: () => (g.showNames ? 'On' : 'Off'), adj: () => { g.showNames = !g.showNames; store('xaravgi-names', g.showNames ? '1' : '0'); }, tip: 'Names over the heads of people you walk up to.' },
+        ...(r3?.pace ? [{ label: 'Speed readout', value: () => (r3.pace.on ? 'On' : 'Off'), adj: () => r3.pace.show(!r3.pace.on), tip: 'Pictures per second and how hard your PC is working, in the corner.' }] : []),
+        { head: 'Audio', label: 'Music', value: () => (music.enabled ? 'On' : 'Off'), adj: () => void music.toggle(), tip: music.loaded ? 'Now playing: ' + music.name : 'M on the keyboard does the same.' }, { label: 'Music volume', pct: () => music.master, adj: d => vol(music, 'master', d), tip: 'Left and right, in steps of ten.' },
+        { label: 'Your songs', value: () => (music.tracks.length ? `${music.tracks.length} song${music.tracks.length > 1 ? 's' : ''}` : 'Add songs'), act: () => g.playlistMenu(), tip: 'Play your own music files. You can also drop them on the window.' },
+        { label: 'Sound effects', value: () => (sfx.enabled ? 'On' : 'Off'), adj: () => void sfx.toggle(), tip: 'Steps, punches, cars, doors.' }, { label: 'Effects volume', pct: () => sfx.vol, adj: d => vol(sfx, 'vol', d), tip: 'Left and right, in steps of ten.' },
+        { label: 'Voices', value: () => (voice.on ? 'Mumbling' : 'Off'), adj: () => void voice.toggle(), tip: 'People mumble when they talk.' },
+        { head: 'Gameplay', label: 'Fights', value: () => ({ easy: 'Relaxed', normal: 'Normal', hard: 'Hard' })[hardness()] + (g.coop ? ' (yours)' : ''), adj: d => { const k = HARD.indexOf(hardness()); store('daybreak-fights', HARD[(k + (d || 1) + 3) % 3]); }, tip: g.coop ? 'Together, a fight is as hard as the person who starts it has set it.' : 'From your next fight on.' },
+        { label: 'Dev commands', value: () => (pads.used ? 'Open' : 'Press / on the street'), act: () => HOOKS.devMenu(g), tip: 'Fly, go to the moon, skip a mission. For trying things out.' },
+        { head: 'Controls', label: 'Steering', value: () => (g.driveMode === 'easy' ? 'Point to go' : 'Classic'), adj: () => { g.driveMode = g.driveMode === 'easy' ? 'classic' : 'easy'; store('xaravgi-drive', g.driveMode); }, tip: 'Point to go: the car drives where you push. Classic: left and right turn the wheel.' },
+        { label: 'Button names', value: () => W[pads.names], adj: d => { pads.names = N[(N.indexOf(pads.names) + d + 3) % 3]; store('daybreak-names', pads.names); }, tip: 'What the game calls the buttons on the screen. Automatic follows whatever you touched last.' },
+        { label: 'Set up a controller', value: () => 'Start', act: async () => { pads.setup = new PadSetup(); }, tip: 'For a controller whose buttons are mixed up: press them one by one.' },
+        { label: 'All the controls', value: () => 'Show', act: async () => { this.go('controls'); }, tip: 'Every button: on foot, in a car, in a fight, two players.' },
       ];
     }
     if (this.tab === 'controls') { const N = ['auto', 'xbox', 'keyboard'] as const, W = { auto: 'Automatic', xbox: 'Xbox', keyboard: 'Keyboard' }; return [{ label: 'Xbox controller' }, { label: 'Keyboard' }, { label: 'Two players' }, { label: 'Set up', act: async () => { pads.setup = new PadSetup(); } }, { label: 'Names', value: () => W[pads.names], adj: (d: number) => { pads.names = N[(N.indexOf(pads.names) + d + 3) % 3]; store('daybreak-names', pads.names); } }, { label: 'Tips' }]; }
     return [];
   }
   gfx = GFX; saved = -9;
+  /** another picture style: it only exists after a restart, and a restart only happens after a clear yes. Saved first, and back at the same spot */
+  private async newLook() {
+    const g = this.g, G = ['cine', 'sharp', 'cur'], N = LOOKS_N;
+    if (this.gfx === GFX) { const o = G.map(k => N[k].toUpperCase() + (k === GFX ? '  (NOW)' : '')), i = await g.ui.choose([...o, 'BACK'], { cancel: 3, title: 'Picture style', center: true, y: 62 }); if (i > 2 || G[i] === GFX) return; this.gfx = G[i]; }
+    const want = this.gfx, no = async (t?: string) => { this.gfx = GFX; if (t) await g.say(t); };
+    if (g.coop) { const k = await g.ask(`The ${N[want]} look needs a restart, and your friends are here. It can wait: next time you open the game it will be there.`, ['USE IT NEXT TIME', 'CANCEL'], undefined, 1); if (k === 0) { store('xaravgi-gfx', want); this.gfx = GFX; g.ui.toast('NEXT TIME: ' + N[want].toUpperCase()); } else await no(); return; }
+    const slow = !canReopen(), k = await g.ask(slow ? `The ${N[want]} look needs a restart. Your game is saved, then Daybreak closes. Open it again and you're back at this exact spot.` : `The ${N[want]} look needs a restart. Your game is saved first and you come back to this exact spot.`, [slow ? 'SAVE AND CLOSE' : 'SAVE AND RESTART', 'CANCEL'], undefined, 1); if (k !== 0) return no();
+    let was: string | null = null; try { was = localStorage.getItem('xaravgi-gfx'); localStorage.setItem('xaravgi-gfx', want); if (localStorage.getItem('xaravgi-gfx') !== want) throw 0; } catch { return no('(This browser doesn\'t let the game remember settings, so nothing was restarted.)'); }
+    const back = () => { try { if (was === null) localStorage.removeItem('xaravgi-gfx'); else localStorage.setItem('xaravgi-gfx', was!); } catch { /* */ } };
+    const r = await g.restart(); if (r === 'nosave') { back(); return no('(The game could not be saved, so nothing was restarted. You haven\'t lost anything.)'); }
+    this.gfx = GFX; await g.say(`(The restart didn't work here. Your game is saved. Close it and open it again: the ${N[want]} look will be there.)`); void desk;
+  }
 
   // ---------------------------------------------------------------- drawing
   render(hi: Hi) {
@@ -152,20 +181,30 @@ export class PauseView {
   private ok() { return pads.used ? 'A' : 'Z'; } private back() { return pads.used ? 'B' : 'X'; }
   private title(hi: Hi, t: string, sub?: string) { heading(hi, 10, 18, t, sub); }
   /** x: where the column starts, from: the number of its first row (a list can stand in two columns) */
-  private list(hi: Hi, y0: number, w: number, L: Row[], rowH = 11, big = false, x = 0, from = 0, split = false) {
+  private list(hi: Hi, y0: number, w: number, L: Row[], rowH = 11, big = false, x = 0, from = 0, split = false, bottom = 0) {
     const all = this.idx[this.tab] ?? 0, cur = split ? all - from : Math.min(all, L.length - 1), body = this.focus === 'body', Y: number[] = [], P = x + 10; let y = y0;
-    L.forEach((r, i) => { if (r.head) { if (i) y += 5; caption(hi, P, y, r.head, w - 18); y += 7.4; } Y.push(y); y += rowH; });
+    const H: number[] = []; L.forEach((r, i) => { if (r.head) { if (i) y += 5; H.push(y); y += 7.4; } else H.push(-1); Y.push(y); y += rowH; });
+    // longer than the page: it moves by whole rows, so that the chosen one, its heading and the next one are always there
+    let off = 0, i0 = 0, i1 = L.length; const end = y;
+    if (bottom && y > bottom) {
+      const topOf = (i: number) => (H[i] >= 0 ? H[i] : Y[i]), fits = (a: number, b: number) => Y[b] + rowH - topOf(a) <= bottom - y0, n = L.length, c = Math.max(0, Math.min(cur, n - 1)), nx = Math.min(n - 1, c + 1), pv = Math.max(0, c - 1); let a = Math.min(this.top[this.tab] ?? 0, n - 1);
+      if (pv < a) a = pv; while (a < c && !fits(a, nx)) a++; while (a > 0 && fits(a - 1, n - 1)) a--; this.top[this.tab] = a; let b = a; while (b + 1 < n && fits(a, b + 1)) b++; off = topOf(a) - y0; i0 = a; i1 = b + 1;
+      const h = bottom - y0, X = x + w - 2, k = h / (end - y0), at = glide('ls' + this.tab, y0 + (h - h * k) * (a / Math.max(1, a + n - 1 - b)), 18); hi.vec(q => { q.fillStyle = ink(0.1); q.fillRect(X, y0, 1.2, h); q.fillStyle = UI_C.accent; q.fillRect(X, at, 1.2, h * k); });
+    }
+    for (let i = 0; i < Y.length; i++) { Y[i] -= off; H[i] -= off; }
+    L.forEach((r, i) => { if (r.head && i >= i0 && i < i1) { caption(hi, P, H[i], r.head, w - 18 - (r.sub ? Hi.width(r.sub, 'xs', 600) + 4 : 0)); if (r.sub) hi.text(x + w - 9, H[i], r.sub, ink(0.55), 'xs', 'right', undefined, undefined, 600); } });
     if (cur >= 0 && cur < L.length) { const gy = glide(`l${this.tab}${x}`, Y[cur], 24); if (body) selRow(hi, x ? x + 3 : -60, gy, x ? w - 3 : w + 60, rowH - 1); else hi.vec(c => { c.fillStyle = ink(0.08); c.fillRect(x ? x + 3 : 0, gy, w - 6, rowH - 1); }); }
     L.forEach((r, i) => {
-      const yy = Y[i], on = i === cur && body, col = on ? UI_C.accentDk : UI_C.text, m = yy + (rowH - 1) / 2; let X = P;
+      if (i < i0 || i >= i1) return; const yy = Y[i], on = i === cur && body, col = on ? UI_C.accentDk : UI_C.text, m = yy + (rowH - 1) / 2; let X = P;
       if (r.face) { const im = r.face(), fx = X; hi.vec(c => { c.save(); slant(c, fx - 1, yy + 0.7, rowH - 0.5, rowH - 2.4, 0.2); c.fillStyle = on ? 'rgba(24,10,2,0.3)' : ink(0.1); c.fill(); c.clip(); if (im) c.drawImage(im, fx - 2, yy - 0.4, rowH + 1.5, rowH + 1.5); c.restore(); }); X += rowH + 2; }
       if (r.sign) { signAt(hi, r.sign, X + 2.6, m, 2.7, on ? UI_C.accentDk : UI_C.accent); X += 10; }
       hi.text(X, m - (big ? 4.1 : 3.2), r.label, col, big ? 'n' : 'd', 'left', undefined, (x + w) * 0.62 - (X - P) * 0.5, big ? 800 : 600);
       if (r.pct) { const v = r.pct(); slider(hi, x + w - 60, m, 36, v, on, this.tab + (from + i)); hi.text(x + w - 9, m - 2.6, `${Math.round(v * 100)}`, on ? UI_C.accentDk : ink(0.75), 's', 'right', undefined, undefined, 700); }
       else if (r.value) { const v = r.value(); if (r.adj && (v === 'On' || v === 'Off')) toggle(hi, x + w - 22, m - 2.8, v === 'On', on, this.tab + (from + i)); else { const dim = v === 'Done'; hi.text(x + w - 9, m - 3.2, r.adj && on ? `\u2039  ${v}  \u203A` : v, on ? UI_C.accentDk : v === 'Tracking' ? UI_C.accent : v === 'New' ? UI_C.cyan : dim ? ink(0.4) : ink(0.75), 'd', 'right', undefined, w * 0.5, 600); } }
     });
-    return y;
+    return Math.min(end, bottom || end);
   }
+  /** the first row that's on the page, for lists that are longer */ private top: Partial<Record<Tab, number>> = {};
   private drawGame(hi: Hi) {
     const g = this.g, s = g.save, ps = Math.floor(g.flag('playSecs') || 0), x = 118, R = RANKS[rank(g)];
     this.title(hi, 'Daybreak'); this.list(hi, 39, 106, this.rows(), 14.5, true);
@@ -196,22 +235,23 @@ export class PauseView {
     this.foot(hi, [[this.ok(), 'Orders'], [this.back(), 'Back to the street']]);
   }
   private drawJobs(hi: Hi) {
-    const g = this.g, L = this.rows(), J = (HOOKS.jobsList ? HOOKS.jobsList(g) : []) as any[], story = !!g.flag('obj'), i = Math.min(this.idx.jobs ?? 0, L.length - 1), done = J.filter(j => j.state === 'done').length, x = 132;
-    const all = HOOKS.jobsTotal || J.length; this.title(hi, 'Jobs'); hi.text(118, 20.2, `${done} of ${all} side jobs`, ink(0.6), 's', 'right', undefined, undefined, 600); hi.vec(c => { const n = Math.max(1, all), w = Math.min(7, 70 / n); for (let k = 0; k < n; k++) { slant(c, 118 - (n - k) * w, 27.4, w - 1, 2.4, 0.4); c.fillStyle = k < done ? UI_C.green : ink(0.16); c.fill(); } });
-    const max = 11, first = Math.max(0, Math.min(L.length - max, i - 5)), keep = this.idx.jobs; if (L.length > max) { this.idx.jobs = i - first; this.list(hi, 38, 122, L.slice(first, first + max), 11); this.idx.jobs = keep; if (first > 0) hi.text(118, 33, '\u25B2', UI_C.dim, 'xs', 'right'); if (first + max < L.length) hi.text(118, 38 + max * 11, '\u25BC', UI_C.dim, 'xs', 'right'); } else this.list(hi, 38, 122, L, 11);
-    if (!L.length) hi.text(10, 42, 'No jobs yet. Talk to people.', UI_C.dim, 'd', 'left', undefined, undefined, 500);
-    const j = story && i === 0 ? { title: 'The story', state: 'active', line: String(g.flag('obj')) } : J[i - (story ? 1 : 0)]; if (!j) return;
-    const st = j.state === 'done' ? ['Done', UI_C.green, 'check'] : j.state === 'active' ? [this.rows()[i]?.value?.() === 'Tracking' ? 'Tracking' : 'Active', UI_C.accent, 'goal'] : ['New', UI_C.cyan, 'alert'];
-    panel(hi, x, 20, LW - x - 10, 132, { fill: 'rgba(243,238,226,0.05)', glow: st[1] }); tag(hi, x + 6, 25, st[0], { bg: st[1], sign: st[2], fg: '#0d1206' }); const T = wrapW(j.title, LW - x - 24, 'm', 900).slice(0, 3); T.forEach((l, k) => hi.text(x + 7, 36 + k * 9, l, UI_C.text, 'm', 'left', undefined, undefined, 900));
-    const y = 36 + 9 * T.length + 4, body = j.state === 'done' ? 'Done. Nice work.' : j.state === 'active' ? j.line : `Talk to ${j.where}. A blue marker shows who has work for you.`; hi.vec(c => { c.fillStyle = ink(0.12); c.fillRect(x + 7, y - 1.4, LW - x - 24, 0.4); });
-    wrapW(body, LW - x - 24, 'd', 500).slice(0, 11).forEach((l, k) => hi.text(x + 7, y + 2.4 + k * 7.4, l, j.state === 'done' ? UI_C.dim : UI_C.text, 'd', 'left', undefined, undefined, 500));
-    this.foot(hi, [[this.ok(), 'Track or stop tracking'], [this.back(), 'Back to the street']]);
+    const L = this.rows(), i = Math.min(this.idx.jobs ?? 0, L.length - 1), x = 132; this.title(hi, 'Jobs'); this.list(hi, 34, 124, L, 10.4, false, 0, 0, false, LH - 19);
+    const j = L[i]?.job; if (!j) return; const v = L[i].value?.() || '';
+    const st = j.state === 'done' ? ['Done', UI_C.green, 'check'] : j.state === 'none' ? ['', ink(0.4), 'goal'] : v === 'New' ? ['New', UI_C.cyan, 'alert'] : [v, UI_C.accent, 'goal'];
+    panel(hi, x, 20, LW - x - 10, 132, { fill: 'rgba(243,238,226,0.05)', glow: st[1] }); if (st[0]) tag(hi, x + 6, 25, st[0], { bg: st[1], sign: st[2], fg: '#0d1206' }); if (j.state !== 'none') hi.text(LW - 16, 26.4, j.key === 'story' && j.title !== 'The rift' || L[i].value && L.findIndex(r => r.head === 'Finished: optional') > i && j.state === 'done' || j.state === 'done' && !L.some(r => r.head === 'Finished: optional') ? 'Mandatory' : 'Optional', ink(0.5), 'xs', 'right', undefined, undefined, 700);
+    const T = wrapW(j.title, LW - x - 24, 'm', 900).slice(0, 3); T.forEach((l, k) => hi.text(x + 7, 36 + k * 9, l, UI_C.text, 'm', 'left', undefined, undefined, 900));
+    const y = 36 + 9 * T.length + 4, body = j.state === 'done' ? 'Done. Nice work.' : j.state === 'new' ? `Talk to ${j.where}. Track it and the arrow takes you there.` : j.line; hi.vec(c => { c.fillStyle = ink(0.12); c.fillRect(x + 7, y - 1.4, LW - x - 24, 0.4); });
+    wrapW(body || '', LW - x - 24, 'd', 500).slice(0, 11).forEach((l, k) => hi.text(x + 7, y + 2.4 + k * 7.4, l, j.state === 'done' ? UI_C.dim : UI_C.text, 'd', 'left', undefined, undefined, 500));
+    this.foot(hi, [...(L[i].act ? [[this.ok(), v === 'Tracking' ? 'Stop tracking' : 'Track'] as [string, string]] : []), [this.back(), 'Back to the street']]);
   }
   private drawSettings(hi: Hi) {
-    const L = this.rows(), k = L.findIndex(r => r.head === 'Play'); this.title(hi, 'Settings'); const y = this.list(hi, 38, 118, L.slice(0, k), 11.6, false, 0, 0, true); this.list(hi, 38, 118, L.slice(k), 11.6, false, 119, k, true);
-    if (music.loaded) { caption(hi, 10, y + 7, 'Now playing', 100); wrapW(music.name, 90, 's', 600).slice(0, 2).forEach((l, i) => hi.text(19, y + 14.6 + i * 6.4, l, UI_C.text, 's', 'left', undefined, 90, 600)); signAt(hi, 'note', 13, y + 18, 2.6, UI_C.accent); }
-    if (this.gfx !== GFX) hi.text(10, LH - 21.5, `Press ${this.ok()} on Graphics to restart with the new look.`, UI_C.accent, 's', 'left', undefined, undefined, 600);
-    this.foot(hi, [[pads.used ? '\u2190 \u2192' : '\u2190 \u2192', 'Change'], [this.ok(), 'Open or switch'], [this.back(), 'Back to the street']]);
+    const L = this.rows(), i = Math.min(this.idx.settings ?? 0, L.length - 1), C = L.map((r, k) => ({ h: r.head, k })).filter(q => q.h) as { h: string; k: number }[], at = C.reduce((a, q, n) => (q.k <= i ? n : a), 0); this.title(hi, 'Settings');
+    // the five parts, and where you are
+    const gy = glide('setcat', 38 + at * 12, 20); hi.vec(c => { slant(c, 7, gy, 52, 10.4, 0.2); c.fillStyle = ink(0.1); c.fill(); c.fillStyle = UI_C.accent; c.fillRect(7, gy, 1.6, 10.4); });
+    C.forEach((q, n) => { signAt(hi, ({ Graphics: 'star', Display: 'pin', Audio: 'note', Gameplay: 'fist', Controls: 'person' } as Record<string, string>)[q.h] || 'star', 14.5, 43.2 + n * 12, 2.4, n === at ? UI_C.accent : ink(0.4)); hi.text(20, 40 + n * 12, q.h, n === at ? UI_C.text : ink(0.55), 'd', 'left', undefined, undefined, n === at ? 800 : 600); });
+    this.list(hi, 34, LW - 70, L, 10.6, false, 62, 0, false, LH - 33);
+    const t = L[i]?.tip; if (t) { hi.vec(c => { c.fillStyle = ink(0.1); c.fillRect(10, LH - 30, LW - 20, 0.35); }); wrapW(t, LW - 24, 's', 500).slice(0, 2).forEach((l, k) => hi.text(12, LH - 27.6 + k * 6, l, this.gfx !== GFX && i === 0 ? UI_C.accent : ink(0.72), 's', 'left', undefined, undefined, 500)); }
+    this.foot(hi, [['\u2190 \u2192', 'Change'], ...(L[i]?.act ? [[this.ok(), 'Open'] as [string, string]] : []), [this.back(), 'Back to the street']]);
   }
   private drawControls(hi: Hi) {
     const i = this.idx.controls ?? 0, P = ['On foot', 'In a car', 'In a fight', 'In menus']; this.title(hi, 'Controls'); this.list(hi, 40, 66, this.rows(), 12);

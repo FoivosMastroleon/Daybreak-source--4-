@@ -146,6 +146,17 @@ export function meet(g: Game, who: string) {
   if (p.key !== 'marmito') g.ui.toast('NEW CONTACT: ' + p.name + '  (MENU: PEOPLE)');
 }
 
+const NID: Record<string, string> = { kiosk: 'kioskman', kormaz: 'kormazPres', twins: 'andreas', soroupis: 'soroupisH', couple: 'spyros' };
+/** where somebody is at this moment: with you, in the street, on the way, at home. null = nobody knows (the story has him somewhere) */
+export function whereabouts(g: Game, p: Person): string | null {
+  if (!HOOKS.nowLine || p.key === 'marmito' || (p as any).co) return null;
+  const f = g.save.party.slice(1).find(q => p.names.includes(norm(q.name)));
+  if (f) return g.walker() === f && !g.coop ? 'Walking with you' : 'In your crew. Comes when you call';
+  if (HOOKS.whereElse) { const l = HOOKS.whereElse(g, p.key); if (l) return l; }
+  const ids = [NID[p.key] || p.key]; for (const m of Object.values(g.maps)) for (const n of m.npcs) if (!ids.includes(n.id) && n.look === p.look && p.names.includes(norm(n.name || ''))) ids.push(n.id);
+  const L = ids.map(id => HOOKS.nowLine(g, id) as string | null).filter(Boolean) as string[]; return L.find(l => !l.startsWith('At home')) || L[0] || null;
+}
+
 export class PeopleView {
   sel = 0; scroll = 0; t = 0; done: (() => void) | null = null;
   faces = new Map<string, CanvasImageSource | null>();
@@ -213,7 +224,7 @@ export class PeopleView {
     hi.text(X + 6, Y + 49.6, p.name, '#ffffff', 'm', 'left', undefined, W - 12, 900);
     hi.text(X + 6, Y + 59.6, p.role, p.color === GREEN || !p.color ? UI_C.green : p.color, 's', 'left', undefined, W - 12, 700);
     let yy = Y + 69;
-    const NID: Record<string, string> = { petarMom: 'petarMom', kiosk: 'kioskman', kormaz: 'kormazPres', twins: 'andreas', soroupis: 'soroupisH', couple: 'spyros' }, now = HOOKS.nowLine ? HOOKS.nowLine(g, NID[p.key] || p.key) : null;
+    const now = whereabouts(g, p);
     if (now) { const ls = wrapW(now, W - 26, 'xs', 700).slice(0, 2); { const y1 = yy; hi.vec(c => { cutRect(c, X + 4, y1 - 1.6, W - 8, ls.length * 6.4 + 2.4, 2); c.fillStyle = 'rgba(255,122,31,0.13)'; c.fill(); }); } hi.label(X + 6.5, yy, 'Now', UI_C.accent); ls.forEach((l, i) => hi.text(X + 20, yy + i * 6.4, l, UI_C.accent, 'xs', 'left', undefined, undefined, 700)); yy += ls.length * 6.4 + 4.4; }
     for (const t of p.traits) {
       const lines = wrapW(t, W - 16, 'xs', 600);
@@ -226,3 +237,4 @@ export class PeopleView {
 }
 
 void tag; void caption;
+(window as any).__people = { PEOPLE, whereabouts };

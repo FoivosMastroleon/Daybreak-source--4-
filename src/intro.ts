@@ -49,6 +49,11 @@ const SHOTS: Shot[] = [
   { map: 'panorama', from: [18, 21], to: [26, 20], dur: 9, cast: [{ look: 'ray', x: 24, y: 19, dir: 'down', bench: true }],
     cam: { a: [28.6, 1.7, 24.4, 24.9, 0.8, 19.4, 32], b: [25.9, 1.05, 22.0, 24.9, 0.86, 19.4, 27], key: 1.8 },
     caps: [['This winter, people started waking up empty.', 0.4], ['No dreams. No plans. They sit down somewhere, and they stay there.', 4.2]] },
+  // the shop on Pluto Street: a new sign every time you look, and a light in the back that never goes out
+  { map: 'xaravgi', from: [4, 30], to: [4, 28], dur: 10.4, clear: true, title: 'THE SHOP WITH NO NAME', sub: 'PLUTO STREET, NEXT TO THE MARKET', titleAt: 0.9, titleY: 108,
+    cast: [{ look: 'yiayia', x: 6, y: 30, dir: 'up', act: 'cough' }],
+    cam: { a: [0.4, 1.9, 8.2, -1.6, 2.3, -1.6, 47], b: [1.6, 1.5, 7.4, -1.4, 2.2, -1.6, 42], follow: true, hand: 0.8, key: 2, open: true },
+    caps: [['Flowers in the spring, crepes in the fall, phones by Christmas. The owners change. The light in the back never goes out.', 0.4], ['Everybody on the square ends up in there once. Nobody can tell you what they went in for.', 5.6]] },
   // and then he comes walking up the street
   { map: 'xaravgi', from: [33, 26], to: [33, 26], dur: 8.8, clear: true, title: 'JOHNNY IS OUT', titleAt: 5.4, titleY: 106,
     cast: [{ look: 'gioni', x: 33, y: 18, dir: 'down', walk: ['down', 13, 0] }],
@@ -70,7 +75,11 @@ const SHOTS: Shot[] = [
     cast: [{ look: 'tamaloo', x: 19, y: 18, dir: 'down', bench: 1, act: 'laugh' }, { look: 'player', x: 19, y: 18, dir: 'down', bench: -1, act: 'puff', prop: 'smoke' }],
     cam: { a: [-2.6, 0.9, 3.0, -0.45, 0.92, 0, 40], b: [0.4, 1.1, 2.9, -0.45, 0.95, 0, 40], follow: true, hand: 0.7, key: 2 },
     caps: [['They met on the 3:40 night bus. One had a lighter. The other one had everything else.', 0.4], ['That was six years ago. Nobody has checked the time since.', 4.6]] },
-  // how it all went wrong: a backpack, fifty dollars, and a man with a phone
+  // how it all went wrong: a backpack, fifty dollars, and a man with a phone. It began at that same door
+  { map: 'xaravgi', from: [4, 30], to: [4, 30], dur: 7.8, sepia: true, label: 'THREE WEEKS AGO', clear: true,
+    cast: [{ look: 'player', x: 4, y: 30, dir: 'up', act: 'think', pack: true }],
+    cam: { a: [-1.9, 1.0, 3.9, 0.1, 1.15, 0, 38], b: [1.3, 1.35, 3.2, 0.1, 1.25, 0, 35], follow: true, hand: 0.7, key: 2 },
+    caps: [['Mars went in too, once. Three weeks ago, at closing time, to pick up a backpack.', 0.4], ['He remembers the smell. Wet leaves, a whole forest of them, behind a counter with phone cases on it.', 4.0]] },
   { map: 'xaravgi', from: [17, 17], to: [17, 17], dur: 8.6, rec: true, label: 'THREE WEEKS AGO',
     cast: [{ look: 'player', x: 17, y: 13, dir: 'down', walk: ['down', 7, 0.1], pack: true }, { look: 'yiayia', x: 18, y: 17, dir: 'left', act: 'cough' }, { look: 'kid1', x: 19, y: 19, dir: 'left', act: 'point' }],
     cam: { a: [17.8, 1.35, 25.0, 18.5, 1.1, 15, 27], b: [18.3, 1.4, 24.9, 18.55, 1.0, 21.6, 34], hand: 2.2, key: 3, open: true },
@@ -127,7 +136,7 @@ async function roll(g: Game, c: Cine, shots: Shot[]) {
 
 export async function playIntro(g: Game) {
   const time0 = g.save.time;
-  g.save.time = 22.5 * 60;                       // the film is shot at night
+  g.save.time = 46.5 * 60;                       // the film is shot at night, on an evening when the shop on Pluto Street is open
   const c: Cine = { t: 0, dur: 1, from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, caps: [], sepia: 0, jail: 0, letter: 0, rain: true, next: false, skip: false };
   g.fade = 1; g.fadeTarget = 1; g.cine = c;
   try { await roll(g, c, SHOTS); } catch (e) { console.error(e); }   // whatever goes wrong in the film: the game still starts

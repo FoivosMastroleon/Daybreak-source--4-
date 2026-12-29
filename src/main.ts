@@ -38,6 +38,9 @@ import './dev';
 bindKeyboard();
 const cv = document.getElementById('screen') as HTMLCanvasElement;
 cv.addEventListener('pointerdown', () => cv.focus());
+// the mouse wheel moves through every list of the menu, like up and down
+let roll = 0, rollT = 0; addEventListener('wheel', e => { const g = (window as any).game; if (!g || !(g.pause || g.ui?.choice || (window as any).__shopOpen)) return; e.preventDefault(); if (e.timeStamp - rollT > 300) roll = 0; rollT = e.timeStamp; roll += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 200 : e.deltaY;
+  if (Math.abs(roll) < 40) return; const k = roll > 0 ? 'down' : 'up'; roll = 0; input.down(k, 'roll'); input.up(k, 'roll'); }, { passive: false });
 
 // on-screen controls (phones / tablets)
 document.querySelectorAll<HTMLElement>('[data-k]').forEach(el => {
@@ -72,7 +75,7 @@ function start() {
   // a hidden window gets no frames, but the others still need this PC: a small worker keeps the game going without drawing it
   let beat: Worker | null = null; setInterval(() => { if (game.coop && !beat) try { beat = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),40)']))); beat.onmessage = () => { if (document.hidden && game.coop && !(window as any).__pause) { game.blind = true; game.frame(performance.now()); game.blind = false; } }; } catch { /* then it pauses while hidden */ } else if (!game.coop && beat) { beat.terminate(); beat = null; } }, 1000);
   // the Windows program asks before it closes (app/main.cjs): friends get the game handed over, a one-player game may want saving
-  if (desk) { document.body.classList.add('desk'); (window as any).__save = () => game.persist(); (window as any).__leaving = async () => { if (game.coop) { game.coop.close(); await new Promise(r => setTimeout(r, 650)); return 'go'; } return game.scene === 'title' ? 'go' : game.scene !== 'world' || game.busy && !game.pause || game.cine ? 'busy' : 'ask'; }; }
+  if (desk) { document.body.classList.add('desk'); (window as any).__save = () => game.persist(); (window as any).__leaving = async () => { if ((window as any).__going) return 'go'; if (game.coop) { game.coop.close(); await new Promise(r => setTimeout(r, 650)); return 'go'; } return game.scene === 'title' ? 'go' : game.scene !== 'world' || game.busy && !game.pause || game.cine ? 'busy' : 'ask'; }; }
   if (!desk && canFull()) { addEventListener('keydown', e => { if (e.key === 'Enter' && e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) setFull(!fullOn()); } }, true); }
   addEventListener('pagehide', () => game.coop?.close(true));
   // keep progress across live page updates

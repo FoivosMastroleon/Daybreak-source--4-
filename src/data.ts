@@ -192,6 +192,11 @@ export const ITEMS: Record<string, Item> = {
 export type Slot = 'weapon' | 'outfit' | 'shoes' | 'acc' | 'eyes' | 'face' | 'skin';
 /** every slot, for the menus. A skin is only a look: it goes over whatever you're wearing, and the clothes underneath still count */
 export const SLOTS: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'EXTRA'], ['eyes', 'GLASSES'], ['face', 'FACE'], ['skin', 'SKIN']];
+// ---- what kind of thing it is, for the lists. The slot says where it's worn; this only says under which heading you find it, so saves and friends don't notice
+export type GearCat = 'weapons' | 'hoodies' | 'jackets' | 'pants' | 'shoes' | 'head' | 'face' | 'extras' | 'skins';
+export const GEAR_CATS: [GearCat, string][] = [['weapons', 'Weapons'], ['hoodies', 'Hoodies'], ['jackets', 'Jackets'], ['pants', 'Pants'], ['shoes', 'Shoes'], ['head', 'Head'], ['face', 'Face'], ['extras', 'Extras'], ['skins', 'Skins']];
+const CAT_OF: Record<string, GearCat> = { hoodie: 'hoodies', tiedye: 'hoodies', crewhood: 'hoodies', cghood: 'hoodies', /* whole sets with trousers, and the waders */ tracksuit: 'pants', velvet: 'pants', suit: 'pants', waders: 'pants', helmet: 'head', cap43: 'head', bucket: 'head', phones: 'head', crown: 'head', sailorhat: 'head' };
+export const gearCat = (id: string): GearCat => CAT_OF[id] || ({ weapon: 'weapons', outfit: 'jackets', shoes: 'shoes', acc: 'extras', eyes: 'face', face: 'face', skin: 'skins' } as Record<Slot, GearCat>)[GEAR[id]?.slot] || 'extras';
 export const UPGRADES = [60, 150, 350, 700, 1300];
 /** glasses and face things used to share the accessory slot: old saves are moved over (Game.migrate) */
 export const SLOT_OF: Record<string, Slot> = { rave: 'eyes', frankshades: 'eyes', aviators: 'eyes', bandana: 'face', balaclava: 'face', gasmask: 'face', surgical: 'face' };

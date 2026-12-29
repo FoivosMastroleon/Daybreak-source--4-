@@ -53,16 +53,39 @@ export function whereNow(g: Game, w: Who, at = g.save.time): Spot | null {
   let s = w.plan[w.plan.length - 1][1]; for (const [from, q] of w.plan) if (h >= from) s = q;
   return s === 'B' ? w.base! : s;
 }
-/** a line for the PEOPLE cards and the map */
+/** from one area to another takes a while: he has left the first one and isn't in the second one yet */
+const TRIP = 12;
+export interface Now { s: Spot | null; /** under way: where to, and where he comes from */ to?: Spot; from?: string }
+/** where this person IS, as the world has it: the same answer for the street (who stands where, who comes in through which door) and for the menu */
+export function nowOf(g: Game, w: Who, at = g.save.time): Now {
+  const s = whereNow(g, w, at); if (!s) return { s: null }; if (s === w.base && (w.cover || needed(g, w.id))) return { s };
+  for (const d of [TRIP * 0.5, TRIP]) { const q = whereNow(g, w, at - d); if (q && q.m !== s.m) return { s: null, to: s, from: q.m }; }
+  return { s };
+}
+const nm = (g: Game, m: string) => nice(g.maps[m].name), cap1 = (s: string) => s[0].toUpperCase() + s.slice(1);
+/** a line for the PEOPLE cards and the map: what's really going on. In the area you're in that's the person himself, wherever his plan says he should be */
 export function nowLine(g: Game, id: string): string | null {
-  init(g); const w = byId.get(id); if (!w || !w.def || !shown(g, w.def)) return null;
-  const s = whereNow(g, w); if (s) return `${s.why[0].toUpperCase()}${s.why.slice(1)}, ${nice(g.maps[s.m].name)}`;
-  for (let k = 1; k < 48; k++) { const q = whereNow(g, w, g.save.time + k * 30); if (q) { const h = Math.floor((g.save.time + k * 30) / 60) % 24; return `At home. Out again around ${String(h).padStart(2, '0')}:00`; } }
-  return 'At home';
+  init(g); const w = byId.get(id); if (!w || !w.def) return still(g, id); if (!shown(g, w.def)) return null;
+  const n = nowOf(g, w), cur = g.save.map, e = g.world.ents.find(q => q.id === id && (q.def === w.def || !!q.def)) as X | undefined, back = () => {
+    for (let k = 1; k < 48; k++) { const q = whereNow(g, w, g.save.time + k * 30); if (q) { const h = Math.floor((g.save.time + k * 30) / 60) % 24; return `. Out again around ${String(h).padStart(2, '0')}:00`; } } return ''; };
+  if (e && !e.hidden && !e.away) {   // he's right here
+    if (e.walk?.exit || (!n.s && e.walk)) return n.to ? `Leaving ${nm(g, cur)} for ${nm(g, n.to.m)}` : n.s && n.s.m !== cur ? `Leaving ${nm(g, cur)} for ${nm(g, n.s.m)}` : `On the way home, still in ${nm(g, cur)}`;
+    const at = e.at || (g.coop?.pics && n.s?.m === cur ? n.s : null);   // (a guest only gets the pictures of the street: where they stand, not why)
+    if (e.walk || !at) return `Walking through ${nm(g, cur)}`;
+    return Math.abs(e.x - at.x) + Math.abs(e.y - at.y) <= 6 + (at.w || 0) && at.m === cur ? `${cap1(at.why)}, ${nm(g, cur)}` : `${g.coop?.pics ? 'Walking through' : 'Somewhere in'} ${nm(g, cur)}`;
+  }
+  if (n.to) return `On the way to ${nm(g, n.to.m)}`;
+  if (n.s) return n.s.m === cur ? `On the way to ${nm(g, cur)}` : `${cap1(n.s.why)}, ${nm(g, n.s.m)}`;   // expected here, but not through the door yet
+  return 'At home' + back();
+}
+/** people without a plan of their own: always at the same spot, as long as the story keeps them there */
+function still(g: Game, id: string): string | null {
+  const here = g.world.ents.find(q => q.id === id && !q.hidden && q.def); if (here) return `In ${nm(g, g.save.map)}`;
+  for (const [m, d] of Object.entries(g.maps)) { if (m === g.save.map) continue; const n = d.npcs.find(q => q.id === id); if (n && shown(g, n)) return `In ${nm(g, m)}`; } return null;
 }
 const nice = (s: string) => s.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
 /** for map pins: where to find somebody who has work for you */
-export function findSpot(g: Game, id: string) { init(g); const w = byId.get(id); return w && w.def ? whereNow(g, w) : undefined; }
+export function findSpot(g: Game, id: string) { init(g); const w = byId.get(id); if (!w || !w.def) return undefined; const n = nowOf(g, w); return n.s || n.to || null; }
 
 // ------------------------------------------------------------------ moving about
 type X = Ent & { walk?: { path: Dir[]; i: number; tries: number; wait: number; then?: () => void; tx: number; ty: number; exit?: boolean; at?: number } | null; seat?: { b: any; k: number; up: boolean; then?: () => void; t: number; fx: number; fy: number; wait?: number } | null; away?: boolean; clone?: boolean; key?: string; wr?: number; act?: string; actT?: number; sitK?: number; sitPose?: number; sitUp?: boolean; smokeT?: number; smokeKind?: string; chatting?: boolean; pace?: number; at?: Spot | null; leaving?: boolean; goal?: any };
@@ -135,7 +158,7 @@ export function placeAll(g: Game) {
   w.ents = w.ents.filter(e => !(e as X).clone);
   for (const e of w.ents as X[]) { e.seat = null; e.walk = null; e.sitK = 0; e.away = false; e.chatting = false; e.act = undefined; e.smokeT = 0; e.wr = undefined; }
   for (const p of WHO) {
-    if (!p.def) continue; const s = whereNow(g, p); let e = w.ents.find(q => q.def === p.def || (q.id === p.id && !(q as X).clone)) as X | undefined;
+    if (!p.def) continue; const s = nowOf(g, p).s; let e = w.ents.find(q => q.def === p.def || (q.id === p.id && !(q as X).clone)) as X | undefined;
     if (!s || s.m !== m) { if (e) { e.away = true; e.hidden = true; e.key = keyOf(s); } continue; }
     if (!e) { e = makeEnt(p.id, s.x, s.y, s.d || 'down', typeof p.def.look === 'string' ? LOOKS[p.def.look] : p.def.look, p.def) as X; e.clone = true; w.ents.push(e); }
     e.pace = p.speed || 2.1; e.key = keyOf(s); e.hidden = !shown(g, p.def); if (e.hidden) { set(e, s.x, s.y); continue; }
@@ -146,26 +169,26 @@ export function placeAll(g: Game) {
 let T0 = 0, checkT = 0, chatT = 0, pedT = 0;
 function tick(g: Game, dt: number) {
   if (g.scene !== 'world' || g.cine) return; const w = g.world, p = g.player;
-  if (Math.abs(g.save.time - T0) > 45 && T0) { T0 = g.save.time; for (const e of w.ents as X[]) if (e.busy) return; placeAll(g); }   // you slept, or took the bus
-  T0 = g.save.time;
+  let held = false; if (Math.abs(g.save.time - T0) > 45 && T0) { if ((w.ents as X[]).some(e => e.busy)) held = true; else placeAll(g); }   // you slept, or took the bus (while somebody is in the middle of something it waits)
+  if (!held) T0 = g.save.time;
   // --- who has to be somewhere else?
   if ((checkT -= dt) <= 0 && !g.chase) {
     checkT = 0.5; init(g);
     for (const q of WHO) {
-      if (!q.def || !shown(g, q.def)) continue; const s = whereNow(g, q), k = keyOf(s), here = !!s && s.m === g.save.map; let e = w.ents.find(z => z.id === q.id) as X | undefined;
+      if (!q.def || !shown(g, q.def)) continue; const N = nowOf(g, q), s = N.s, k = keyOf(s), here = !!s && s.m === g.save.map; let e = w.ents.find(z => z.id === q.id) as X | undefined;
       if (!e) { if (!here) continue; e = makeEnt(q.id, s!.x, s!.y, 'down', typeof q.def.look === 'string' ? LOOKS[q.def.look] : q.def.look, q.def) as X; e.clone = true; e.away = true; e.hidden = true; e.pace = q.speed || 2.1; e.key = 'home'; w.ents.push(e); }
       if (e.key === k || e.busy || (e.walk && !e.walk.exit && e.walk.tries < 3 && !here)) { if (!(e.key !== k && !e.busy)) continue; }
       if (e.busy) continue; const from = e.key; e.key = k; e.pace = q.speed || 2.1;
       if (here) {
         const inX = !e.away && !e.hidden;
         if (!inX) {   // comes in through a door or from the end of the street
-          e.walk = null; e.seat = null; e.sitK = 0; const door = exitOf(w, { x: s!.x, y: s!.y } as Ent, from && from !== 'home' ? from.replace(/[\d,]+$/, '') : undefined);
+          e.walk = null; e.seat = null; e.sitK = 0; const door = exitOf(w, { x: s!.x, y: s!.y } as Ent, whereNow(g, q, g.save.time - TRIP * 1.5)?.m);
           const at = door && [[0, 1], [0, -1], [1, 0], [-1, 0]].map(([i, j]) => ({ x: door.x + i, y: door.y + j })).filter(z => !w.blocked(z.x, z.y, e) && !w.warpTiles.has(z.x + ',' + z.y)).map(z => ({ ...z, n: pathTo(w, z.x, z.y, s!.x, s!.y, e!)?.length ?? 999 })).sort((a, b) => a.n - b.n)[0];   // the side of the door he needs
           if (!at || (Math.abs(at.x - p.x) + Math.abs(at.y - p.y) < 2)) { if (at) { e.key = from; continue; } const z = free(w, s!.x, s!.y, e, (!!q.fixed && s === q.base) || !!q.cover); set(e, z.x, z.y); e.away = false; e.hidden = false; settle(w, e, s!); continue; }
           set(e, at.x, at.y); e.away = false; e.hidden = false;
         }
         const z = free(w, s!.x, s!.y, e, (!!q.fixed && s === q.base) || !!q.cover), sp = s!; go(w, e, z.x, z.y, () => arrive(w, e!, sp));
-      } else if (!e.away) { const door = exitOf(w, e, s ? s.m : undefined), me = e; if (door) go(w, e, door.x, door.y, () => { me.hidden = true; me.away = true; }, true); else { e.hidden = true; e.away = true; } }
+      } else if (!e.away) { const door = exitOf(w, e, s ? s.m : N.to?.m), me = e; if (door) go(w, e, door.x, door.y, () => { me.hidden = true; me.away = true; }, true); else { e.hidden = true; e.away = true; } }
     }
   }
   // --- passers-by come and go with the hour
@@ -253,4 +276,4 @@ function pedsFlow(g: Game, w: World) {
 };
 const tickPrev = HOOKS.tick;
 HOOKS.tick = (g: Game, dt = 1 / 60) => { tick(g, dt); return tickPrev ? tickPrev(g, dt) : undefined; };
-(window as any).__sched = { WHO, whereNow, placeAll, nowLine, pathTo }; void SCRIPTS;
+(window as any).__sched = { WHO, whereNow, nowOf, placeAll, nowLine, pathTo }; void SCRIPTS;

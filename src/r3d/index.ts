@@ -45,7 +45,7 @@ export function freeGroup(g: any) {
 }
 import { shadowKind, shadowLayer } from './fuse';
 import { Pace } from './pace';
-import { WATER_T } from './water3d';
+import { WATER_T, WATER_SKY, WATER_DAY } from './water3d';
 import { makeCar3D, makeBike3D } from './vehicles3d';
 import { holdProp, blanket, ground } from './stage3d';
 import { S_P, S_T, softTex, swingOf, swingAt, SWINGS } from './props';
@@ -68,7 +68,7 @@ const V4 = new THREE.Vector3();
 export class R3D {
   ok = false; canvas!: HTMLCanvasElement; renderer!: THREE.WebGLRenderer; scene = new THREE.Scene();
   cam = new THREE.PerspectiveCamera(26, LW / LH, 0.5, 500);
-  comp: any; rp!: ScenePass; envRoom: any; envSky: any; tiltOn = true; tx: any; ty: any; bloom: any;
+  comp: any; rp!: ScenePass; envRoom: any; envSky: any; tiltOn = (() => { try { return localStorage.getItem('daybreak-blur') !== '0'; } catch { return true; } })(); tx: any; ty: any; bloom: any;
   grade: any = null;
   sun = new THREE.DirectionalLight(0xffffff, 2.5); hemi = new THREE.HemisphereLight(0xc8d4ff, 0x5a4a40, 0.9);
   lampLights: THREE.PointLight[] = [];
@@ -96,9 +96,9 @@ export class R3D {
     this.comp = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(LW * 3, LH * 3, { type: THREE.HalfFloatType, depthBuffer: GFX === 'cur' }));
     this.rp = new ScenePass(s, this.cam, LW * 3, LH * 3, GFX === 'cur' ? 0 : 4, GFX === 'cur'); this.rp.ao = this.aoOn = GFX !== 'cur'; this.comp.addPass(this.rp);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(LW * 2, LH * 2), 0.2, 0.55, 1.15); { const b = this.bloom, f = b.setSize.bind(b); b.setSize = (w: number, h: number) => f(Math.max(2, w >> 1), Math.max(2, h >> 1)); } this.comp.addPass(this.bloom);
-    const tilt = (dir: THREE.Vector2) => new ShaderPass({ uniforms: { tDiffuse: { value: null }, dir: { value: dir }, focus: { value: 0.5 }, band: { value: 0.3 }, amt: { value: 0.002 } },
+    const tilt = (dir: THREE.Vector2) => new ShaderPass({ uniforms: { tDiffuse: { value: null }, dir: { value: dir }, focus: { value: 0.5 }, band: { value: 0.3 }, amt: { value: 0.002 }, soft: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 dir; uniform float focus, band, amt; varying vec2 vUv; void main(){ float k = smoothstep(band, band + 0.3, abs(vUv.y - focus)); if (k < 0.01) { gl_FragColor = texture2D(tDiffuse, vUv); return; } vec4 c = vec4(0.0); float tw = 0.0; for (int i = -5; i <= 5; i++) { float w = exp(-float(i*i) / 12.0); c += texture2D(tDiffuse, vUv + dir * float(i) * amt * k * 2.0) * w; tw += w; } gl_FragColor = c / tw; }` });
+      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 dir; uniform float focus, band, amt, soft; varying vec2 vUv; void main(){ float k = smoothstep(band, band + 0.3, abs(vUv.y - focus)); if (vUv.y < focus) k *= soft; if (k < 0.01) { gl_FragColor = texture2D(tDiffuse, vUv); return; } vec4 c = vec4(0.0); float tw = 0.0; for (int i = -5; i <= 5; i++) { float w = exp(-float(i*i) / 12.0); c += texture2D(tDiffuse, vUv + dir * float(i) * amt * k * 2.0) * w; tw += w; } gl_FragColor = c / tw; }` });
     this.tx = tilt(new THREE.Vector2(1, 0)); this.ty = tilt(new THREE.Vector2(0, 1)); this.comp.addPass(this.tx); this.comp.addPass(this.ty);
     // Kali Zoap: wobble, colour fringes, a rolling hue shift and a rainbow edge
     // trips: Kali Zoap (hue roll, rainbow edges), LSD (swirl, breathing, heavy colour), peyote (warm desert haze), cocaine (cold, sharp, heartbeat)
@@ -384,7 +384,9 @@ export class R3D {
         if (!game.form && Math.random() < dt * 9) { const an = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 0.5; this.puff(new THREE.Vector3(it.x + Math.cos(an) * r, fy + ground + 0.3 + Math.random() * 1.6, it.z + Math.sin(an) * r), new THREE.Color().setHSL(Math.random(), 0.9, 0.7).getHex(), 0.12 + Math.random() * 0.1, 0.9, new THREE.Vector3(0, 0.4, 0), true, 0.8); }   // sparkles around him so you can spot him from up high
         if (game.flyTrail && Math.random() < dt * 22) this.puff(new THREE.Vector3(it.x + (Math.random() - 0.5) * 0.4, fy + ground + 0.6 + Math.random() * 0.8, it.z + (Math.random() - 0.5) * 0.4), new THREE.Color().setHSL((performance.now() / 1200 + Math.random() * 0.2) % 1, 1, 0.6).getHex(), 0.3 + Math.random() * 0.25, 1.3, new THREE.Vector3(0, -0.3, 0), true, 0.6);
         this.playerZ = fy; this.playerEl = ground;
-      } else if (e === game.player) { it.A.fly = 0; this.playerZ = zb; this.playerEl = it.el || 0; this.shapeFx(game, it, dt, zb); }
+      } else if (e.flyN) { const f = e.flyN; it.A.fly = f[0]; it.A.flyMove = !!f[1]; it.A.flyFast = !!f[2]; it.A.flyDown = f[3]; it.A.bank = Math.max(-0.7, Math.min(0.7, wrapA(yawE - it.yaw) * 1.6)); if (it.blob) { const k = 1 / (1 + zb * 0.25); it.blob.scale.set(k, 1, k); } it.airN = 1; }   // a friend up there
+      else if (it.airN) { it.airN = 0; it.A.fly = 0; it.A.flyMove = it.A.flyFast = false; it.A.flyDown = 0; it.A.bank = 0; if (it.blob) it.blob.scale.set(1, 1, 1); }
+      else if (e === game.player) { it.A.fly = 0; this.playerZ = zb; this.playerEl = it.el || 0; this.shapeFx(game, it, dt, zb); }
     }
     // --- the ring where a jump from the roof would land: green on a roof, red where it'll hurt ---
     { const L = game.scene === 'world' && !game.cine && !game.busy && (game.player.z || 0) > 2.5 && !game.player.moving ? game.landing : null; let r = this.ring;
@@ -494,7 +496,7 @@ export class R3D {
     if (w3.shop) { const sh = game.shopC(), key = (sh.open ? 'o' : 'c') + sh.name; if (key !== w3.shop.key) { w3.shop.key = key; w3.shop.draw(sh.open, sh.name); } }
     this.rp.camera = this.cam;
     this.rp.scene = this.scene;
-    this.tx.enabled = this.ty.enabled = this.tiltOn && this.blurOk && !shot;
+    this.tx.enabled = this.ty.enabled = this.tiltOn && this.blurOk && !shot; { const wet = (game.world.def.water || game.world.def.sewer) && !shot ? 0.4 : 1, k = this.tx.uniforms.soft; k.value = this.ty.uniforms.soft.value = wet; }   // where there's water it lies at the bottom of the picture: that has to stay sharp
     { const T0 = game.tripAmts ? game.tripAmts() : { zo: 0, ls: 0, pe: 0, co: 0 }, u = this.trip.uniforms, k = Math.min(1, dt * 3); let any = 0;
       for (const key of ['zo', 'ls', 'pe', 'co', 'bt']) { if (T0[key] === undefined) T0[key] = 0; const v = u[key].value + (T0[key] - u[key].value) * k; u[key].value = v < 0.005 && T0[key] === 0 ? 0 : v; any += u[key].value; }
       this.trip.enabled = any > 0.002 && !face; u.time.value = now / 1000;
@@ -716,7 +718,7 @@ export class R3D {
   /** the light of this place at this hour (daylight.ts), handed to the lamps, the haze and the look */
   lights(game: any, w3: W3) {
     const h = game.hour, indoor = w3.indoor, t = this.target, L = indoor ? roomlight(h, w3.w > 60 && (w3 as any).mood !== 'cave', (w3 as any).mood === 'cave' ? (window as any).__psy?.beat || 0 : -1) : daylight(h), fog = this.scene.fog as THREE.Fog, o = this.rp.mOut.uniforms, g = this.grade.uniforms, md0 = (w3 as any).mood;
-    this.sun.color.copy(L.sun); this.sun.intensity = L.si; this.hemi.color.copy(L.sky); this.hemi.groundColor.copy(L.gnd); this.hemi.intensity = L.hi; this.scene.environment = indoor || md0 === 'moon' || md0 === 'dream' ? this.envRoom : this.envSky; this.scene.environmentIntensity = L.env; this.night = L.night; const dir = this.sunDir.copy(L.dir);
+    WATER_SKY.value.copy(L.haze).lerp(L.sky, 0.55); WATER_DAY.value = 1 - L.night; this.sun.color.copy(L.sun); this.sun.intensity = L.si; this.hemi.color.copy(L.sky); this.hemi.groundColor.copy(L.gnd); this.hemi.intensity = L.hi; this.scene.environment = indoor || md0 === 'moon' || md0 === 'dream' ? this.envRoom : this.envSky; this.scene.environmentIntensity = L.env; this.night = L.night; const dir = this.sunDir.copy(L.dir);
     fog.color.copy(L.haze); if (indoor) fog.color.set('#0a0a0e'); let hz = L.hz, cloud = md0 && md0 !== 'forest' ? 0 : L.cloud, ex = L.ex, glow = L.glow; o.haze.value.copy(L.haze);
     // the other worlds (and a city that's busy turning into one) have their own light
     { const md = (w3 as any).mood, mk = md === 'dream' || md === 'moon' || md === 'dwarfs' ? 1 : md === 'forest' || !this.morphK ? 0 : this.morphK * 0.92, moon = mk > 0 && (md === 'moon' || (md !== 'dream' && this.morph.kind === 'moon')), c = (x: string) => new THREE.Color(x), fog = this.scene.fog as THREE.Fog, mx = (v: number, to: number) => v + (to - v) * mk;

@@ -13,6 +13,7 @@ import { mkCanvas, R, P, doorTile, objSize, OBJ } from './gfx';
 import { buildAvenue, addStreetSigns, addTheMap, addKritis, addVending } from './maps2';
 import { music, Mood } from './audio';
 import { D, GFX } from './core';
+import { reopen, comeBack } from './screen';
 import { World, Ent, makeEnt, PERCH } from './world';
 import { Traffic } from './traffic';
 import { RespectView, RANKS, rank, cost, lose, respectTick } from './respect';
@@ -370,7 +371,7 @@ export class Game {
   objective(text: string) {
     // a new story objective takes the pin back from any side job you were tracking (re-track it in JOBS)
     if (this.flag('obj') !== text && this.flag('activeJob')) this.set('activeJob', null);
-    this.set('obj', text); this.set('noStoryGuide', false); this.ui.toast('NEW OBJECTIVE'); this.ui.objective(text);
+    this.set('obj', text); this.set('noStoryGuide', false); this.set('trackOff', false); this.ui.toast('NEW OBJECTIVE'); this.ui.objective(text);
     const m = findMission(text); if (m && this.r3d && !this.flag('mi_' + m.key)) this.pendingIntro = { m, text };
   }
   pendingIntro: { m: any; text: string } | null = null;
@@ -410,6 +411,7 @@ export class Game {
     this.placeFollower();
     if (this.drive) this.player.hidden = true;
     this.world.traffic.catchUp(5, this.player);
+    HOOKS.arrived?.(this);
     this.coop?.moved(id, x, y, dir);
   }
   dressing() { return HOOKS.dress ? HOOKS.dress(this) : []; } dressTick() { HOOKS.dressTick?.(this); }
@@ -551,6 +553,14 @@ export class Game {
     if (this.coop) { this.coop.persist(); return true; }   // it's already on every PC
     this.save.x = this.player.x; this.save.y = this.player.y; this.save.dir = this.player.dir;
     try { disk.set(SAVE_KEY, JSON.stringify(this.save)); return true; } catch { return false; }
+  }
+  /** write the game down and make sure it's really there, complete, before anybody relies on it */
+  saveSure(): boolean {
+    if (!this.persist()) return false; const s = this.readSave(); return !!s && s.time === this.save.time && s.map === this.save.map && s.money === this.save.money && s.party?.length === this.save.party.length && Object.keys(s.flags).length === Object.keys(JSON.parse(JSON.stringify(this.save.flags))).length;
+  }
+  /** a restart that comes back to exactly this moment (screen.ts, main.ts). false = it could not be saved or the game is still here after all */
+  async restart(): Promise<'nosave' | 'stuck'> {
+    if (this.coop || !this.saveSure()) return 'nosave'; const at = this.readSave()!.time; await this.fadeTo(1); await reopen(at); await this.fadeTo(0); return 'stuck';
   }
   readSave(): Save | null { try { const s = disk.get(SAVE_KEY); return s ? JSON.parse(s) : null; } catch { return null; } }
 
@@ -901,33 +911,34 @@ export class Game {
     for (const [id, m] of Object.entries(this.maps)) for (const n of m.npcs) {
       if (!givers.includes(n.id) || (n.hideIf && this.anyFlag(n.hideIf)) || (n.showIf && !this.anyFlag(n.showIf))) continue;
       const at = HOOKS.findSpot ? HOOKS.findSpot(this, n.id) : undefined, o = at ? this.outdoorOf(at.m, at.x, at.y) : this.outdoorOf(id, n.x, n.y);   // wherever they are at this hour
-      if (o) pins.push({ ...o, label: `${n.name || n.id}: new job`, sub: at === null ? HOOKS.nowLine(this, n.id) || 'Not here now.' : 'Has work for you. Talk to them.', cat: 'job' });
+      if (o) pins.push({ ...o, label: `${n.name || n.id}: new job`, giver: n.id, sub: at === null ? HOOKS.nowLine(this, n.id) || 'Not here now.' : 'Has work for you. Talk to them.', cat: 'job' });
     }
     for (const [id, m] of Object.entries(this.maps)) if (!m.indoor) for (const o of m.objs) if (o.t === 'vending') pins.push({ map: id, x: o.x, y: o.y, label: `Vending machine: ${['drinks', 'snacks', 'coffee'][o.v ?? 0]}`, sub: 'Buy something and use it on the spot to get your HP back.', cat: 'shop' });
     pins.push(...PLACES);
     for (const p of pins) if (!p.track && p.cat !== 'you') p.track = `place:${p.map},${p.x},${p.y}`;
     return pins;
   }
-  /** what the guide arrow follows: a place you picked on the map, a job, or the story */
+  /** what the guide arrow follows: a place you picked on the map, a job, the story, or nothing ('') */
   trackKey(): string {
     const wp = this.flag('wp') as { map: string; x: number; y: number } | null;
     if (wp) return `place:${wp.map},${wp.x},${wp.y}`;
+    if (this.flag('trackOff')) return '';   // you said so
     const id = this.flag('activeJob'); if (id && this.flag('job_' + id) === 'active') return 'job:' + id;
-    return this.flag('noStoryGuide') ? '' : 'story';
+    return this.flag('obj') ? 'story' : '';
   }
-  setTrack(p: Pin): string {
-    const was = this.trackKey();
-    if (p.track === was) {   // pressing it again stops tracking
-      if (p.track.startsWith('place:')) this.set('wp', null); else if (p.track.startsWith('job:')) this.set('activeJob', null); else this.set('noStoryGuide', true);
-      this.ui.toast('STOPPED TRACKING'); return this.trackKey();
-    }
-    this.set('noStoryGuide', false);
-    if (p.track!.startsWith('place:')) this.set('wp', { map: p.map, x: p.x, y: p.y, label: p.label });
-    else if (p.track!.startsWith('job:')) { this.set('wp', null); this.set('activeJob', p.track!.slice(4)); }
-    else { this.set('wp', null); this.set('activeJob', null); }
-    this.ui.toast('TRACKING: ' + p.label.replace(/^Job: /, '').toUpperCase());
-    return this.trackKey();
+  /** the one place where tracking changes: the Jobs menu, the map and the scripts all come through here. '' = follow nothing */
+  track(key: string, pin?: { map: string; x: number; y: number; label: string }) {
+    if (key.startsWith('place:') && pin) this.set('wp', { map: pin.map, x: pin.x, y: pin.y, label: pin.label, ...((pin as any).job ? { job: (pin as any).job } : {}) });
+    else { this.set('wp', null); this.set('activeJob', key.startsWith('job:') ? key.slice(4) : null); this.set('trackOff', !key); if (key) this.set('noStoryGuide', false); }
+    (this as any).__lastTarget = null; this.ui.obj = null; this.ui.objT = key ? 6 : 0;   // the old line and the old arrow go at once
   }
+  /** pressing the one you follow stops following it; anything else takes its place */
+  toggleTrack(key: string, pin?: { map: string; x: number; y: number; label: string }): string {
+    if (key !== this.trackKey()) { this.track(key, pin); this.ui.toast('TRACKING: ' + (pin?.label || (key === 'story' ? 'The story' : key.slice(4))).replace(/^Job: /, '').toUpperCase()); return this.trackKey(); }
+    if (key.startsWith('place:')) this.set('wp', null); else this.track('');
+    const k = this.trackKey(), id = k.startsWith('job:') ? k.slice(4) : ''; this.ui.toast(k ? `BACK TO: ${id ? ((HOOKS.jobsList?.(this) || []).find((j: any) => j.id === id)?.title || id).toUpperCase() : 'THE STORY'}` : 'STOPPED TRACKING'); return k;
+  }
+  setTrack(p: Pin): string { return this.toggleTrack(p.track!, p); }
   openMap(): Promise<void> { return this.openPause('map'); }
   /** your songs: play them all (in order or shuffled), pick one to repeat, add more, remove some */
   async playlistMenu() {
@@ -1089,6 +1100,7 @@ export class Game {
   /** false on claude.ai, where a page may not connect to other PCs */
   online = false;
   async titleMenu() {
+    const sv = comeBack(this.readSave()?.time); if (sv) { this.resume(this.readSave()!); this.ui.location(this.world.def.name); this.ui.toast('RESTARTED. EVERYTHING IS WHERE YOU LEFT IT'); return; }
     await this.wait(0.3);
     const has = !!this.readSave();
     const opts = [...(has ? ['CONTINUE'] : []), 'NEW GAME', ...(this.online ? ['PLAY ONLINE'] : []), ...(desk ? ['QUIT GAME'] : [])];
@@ -1159,7 +1171,9 @@ export class Game {
     music.update(dt, this.mood());
     this.ui.hideObj = this.scene !== 'world' || this.busy || !!this.pause || !!this.cine || !!this.hiding;
     const jl = HOOKS.jobLine ? HOOKS.jobLine(this) : null;
-    this.ui.objLine = HOOKS.tripLine?.(this) ? '> ' + HOOKS.tripLine(this) : jl ? 'JOB: ' + jl : this.flag('obj') ? '> ' + this.flag('obj') + (HOOKS.objNote?.(this) ? '  [' + HOOKS.objNote(this) + ']' : '') : '';
+    { const q = this.flag('wp') as any; if (q?.job && this.flag('job_' + q.job)) this.track('job:' + q.job); }   // the job behind that arrow has been taken, by you or by a friend: now it's about the job
+    const wpL = this.flag('wp') as { label: string } | null;
+    this.ui.objLine = HOOKS.tripLine?.(this) ? '> ' + HOOKS.tripLine(this) : wpL ? 'GO TO: ' + wpL.label : this.flag('trackOff') ? '' : jl ? 'JOB: ' + jl : this.flag('obj') ? '> ' + this.flag('obj') + (HOOKS.objNote?.(this) ? '  [' + HOOKS.objNote(this) + ']' : '') : '';
     this.ui.update(dt); HOOKS.dressTick?.(this); (HOOKS as any).stage?.(this, dt);
     if (this.pause) this.pause.update(dt); tickCrowd(this, dt);
     if (input.hit('obj') && this.scene === 'world' && !this.pause && !this.ui.active && !this.cine) this.ui.toggleObj();
@@ -1661,8 +1675,9 @@ export class Game {
     if (ov) { (this as any).__lastTarget = { map: this.save.map, ...ov }; return ov; }
     const job = HOOKS.jobTarget ? HOOKS.jobTarget(this) : null;
     let wp = this.flag('wp') as { map: string; x: number; y: number; label: string } | null;
+    { const q = wp as any; if (q?.giver && !((this.clock * 2 | 0) % 2)) { const at = HOOKS.findSpot?.(this, q.giver), e = this.world.ents.find(z => z.id === q.giver && !z.hidden), o = e ? { map: this.save.map, x: e.x, y: e.y } : at && at.m !== this.save.map ? this.outdoorOf(at.m, at.x, at.y) : null; if (o) Object.assign(q, o); } }   // he doesn't wait at one spot all day
     if (wp && wp.map === this.save.map && Math.abs(wp.x - this.player.x) + Math.abs(wp.y - this.player.y) <= 2) { this.set('wp', null); this.ui.toast('ARRIVED: ' + wp.label.toUpperCase()); sfx.play('select'); wp = null; }
-    const t = this.chase ? { map: this.save.map, x: this.chase.ent.x, y: this.chase.ent.y } : wp ? { map: wp.map, x: wp.x, y: wp.y } : job || (this.flag('noStoryGuide') ? null : questTarget(this));
+    const t = this.chase ? { map: this.save.map, x: this.chase.ent.x, y: this.chase.ent.y } : wp ? { map: wp.map, x: wp.x, y: wp.y } : (this.flag('trackOff') ? null : job || (this.flag('noStoryGuide') ? null : questTarget(this)));
     (this as any).__lastTarget = t; if (!t) return null;
     let hop = this.guideHop(t); if (!hop) return null;
     // a person who wanders: follow them, not the spot where they started
@@ -1674,15 +1689,17 @@ export class Game {
     const ex = ((this.world.def as any).exits || []) as { name: string; side: string; x0: number; y0: number; x1: number; y1: number; cx: number; cy: number }[];
     if (!ex.length) return;
     const px = this.drive ? this.drive.x / T - 0.5 : this.player.x, py = this.drive ? this.drive.y / T - 0.5 : this.player.y;
-    const R = this.drive ? 9 : 6;
-    for (const e of ex) {
+    const air = ((this as any).flyH || 0) > 4, R = this.drive || air ? 9 : 6, near = air ? (['L', 'R', 'T', 'B'] as const).map(s => HOOKS.skyExit?.(this, s)) : [];
+    for (const e0 of ex) {
+      if (air && !near.includes(e0)) continue;   // in the air every part of a side leads out: the sign comes along with you
+      const along = e0.side === 'L' || e0.side === 'R', e = !air ? e0 : along ? { ...e0, y0: 0, y1: this.world.h, cy: Math.max(4, Math.min(this.world.h - 5, py)) } : { ...e0, x0: 0, x1: this.world.w, cx: Math.max(4, Math.min(this.world.w - 5, px)) };
       const dx = Math.max(e.x0 - px, 0, px - e.x1), dy = Math.max(e.y0 - py, 0, py - e.y1), d = Math.hypot(dx, dy);
       if (d > R) continue;
       const a = Math.min(1, (R - d) / 2), pulse = Math.sin(this.clock * 4) * 1.2;
       const arrow = ({ L: '\u2190', R: '\u2192', T: '\u2191', B: '\u2193' } as Record<string, string>)[e.side];
       // stand the sign a couple of tiles inside the map so it's on screen
       const ix = e.side === 'L' ? 1.5 : e.side === 'R' ? this.world.w - 2.5 : e.cx, iy = e.side === 'T' ? 1.5 : e.side === 'B' ? this.world.h - 2.5 : e.cy;
-      const q = this.pj(ix * T + 8, iy * T + 8, 34);
+      const q = this.pj(ix * T + 8, iy * T + 8, air ? ((this as any).flyH || 0) * 16 : 34);
       const ox = e.side === 'L' ? -pulse : e.side === 'R' ? pulse : 0, oy = e.side === 'T' ? -pulse : e.side === 'B' ? pulse : 0;
       const label = `${arrow}  TO ${e.name}`, w = Hi.width(label, 's', 800) + 14;
       const x = Math.max(w / 2 + 3, Math.min(LW - w / 2 - 3, q.x + ox)), y = Math.max(22, Math.min(LH - 30, q.y + oy));

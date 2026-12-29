@@ -7,7 +7,7 @@ import type { MapDef } from './maps';
 import { sfx } from './sfx';
 
 type Cat = 'you' | 'story' | 'job' | 'place' | 'shop' | 'police' | 'home';
-export interface Pin { map: string; x: number; y: number; label: string; sub: string; cat: Cat; track?: string }
+export interface Pin { map: string; x: number; y: number; label: string; sub: string; cat: Cat; track?: string; giver?: string }
 interface Placed { id: string; x: number; y: number; w: number; h: number; name: string }
 
 const CAT_C: Record<Cat, string> = { you: '#4ade80', story: '#ff7a1f', job: '#ffd23d', place: '#b48cff', shop: '#4cc9f0', police: '#ff5a5f', home: '#4ade80' };
@@ -23,6 +23,7 @@ export const PLACES: Pin[] = [
   { map: 'xaravgi', x: 28, y: 15, label: 'The Smokehouse', sub: 'Johnny Brisket\'s place. The best sauce in Port Mercy and the worst people.', cat: 'story' },
   { map: 'xaravgi', x: 14, y: 4, label: 'Rib Shack', sub: 'Grill Man. Snacks that heal the crew.', cat: 'shop' },
   { map: 'xaravgi', x: 4, y: 37, label: 'Supermarket', sub: 'Snacks and supplies.', cat: 'shop' },
+  { map: 'xaravgi', x: 4, y: 29, label: 'The Shop with No Name', sub: 'Pluto St, next to the market. New owner, new sign, same light in the back. If it\'s shut, it opens again. It always does.', cat: 'place' },
   { map: 'xaravgi', x: 17, y: 45, label: 'Coffeeshop', sub: 'Cold brew, something greener under the counter, and old men arguing about baseball.', cat: 'shop' },
   { map: 'xaravgi', x: 4, y: 3, label: 'School', sub: 'Closed for the holidays.', cat: 'place' },
   { map: 'avenue', x: 43, y: 7, label: 'Police Department', sub: 'Grand Ave. The duty officer is asleep behind the glass.', cat: 'police' },

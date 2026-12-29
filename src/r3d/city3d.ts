@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { palm, fronds, bark } from './flora';
-import { clearWater } from './water3d';
+import { clearWater, openWater } from './water3d';
 import { add, sph, cyl, std, memo, glowSprite, rockGeo, live, hash, S_T, shroom } from './wild';
 
 const box = (w, h, d, r = 0.03) => memo(`cb${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${r}`, () => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)));
@@ -83,15 +83,9 @@ export function cityProp(o, g, out) {
 }
 
 // ------------------------------------------------------------------ water
-const NOI = 'float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); } float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }';
-/** the harbor and the canal (or the sludge down below): cells = the tiles that are wet */
-export function water(cells, out, sludge = false) {
+/** the harbor and the canal (or the sludge down below): cells = the tiles that are wet. What it looks like is in water3d.ts */
+export function water(cells, out, W, H, sludge = false) {
   const P = [], I = []; for (const [x, y] of cells) { const n = P.length / 3, a = x * S_T, b = y * S_T; P.push(a, 0, b, a + S_T, 0, b, a + S_T, 0, b + S_T, a, 0, b + S_T); I.push(n, n + 2, n + 1, n, n + 3, n + 2); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-  const u = { time: { value: 0 } }, m = new THREE.MeshStandardMaterial({ color: sludge ? '#4a6a26' : '#1f6a86', roughness: sludge ? 0.18 : 0.12, metalness: 0.05 });
-  m.onBeforeCompile = s => { s.uniforms.time = u.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; uniform float time; ${NOI} float wv(vec2 p){ return n(p*1.1+vec2(time*0.35,time*0.12))*0.6 + n(p*2.7-vec2(time*0.3,-time*0.22))*0.3 + n(p*6.0+time*0.5)*0.12; }`)
-      .replace('#include <color_fragment>', sludge ? `#include <color_fragment>\n float k = wv(vW.xz*0.8); diffuseColor.rgb = mix(vec3(0.03,0.055,0.012), vec3(0.13,0.19,0.045), k); float b = smoothstep(0.78,0.84,n(vW.xz*5.5+vec2(time*0.35,0.0))*0.75+n(vW.xz*11.0)*0.25); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30,0.36,0.14), b*0.6);` : `#include <color_fragment>\n float k = wv(vW.xz*0.7); diffuseColor.rgb = mix(vec3(0.015,0.10,0.16), vec3(0.10,0.36,0.44), k); diffuseColor.rgb += vec3(0.6,0.75,0.8)*smoothstep(0.74,0.86,k)*0.5;`)
-      .replace('#include <normal_fragment_maps>', `vec2 e = vec2(0.12,0.0); float a0 = wv(vW.xz); vec3 bn = normalize(vec3(a0-wv(vW.xz+e.xy), ${sludge ? '0.5' : '0.32'}, a0-wv(vW.xz+e.yx))); normal = normalize((viewMatrix * vec4(bn, 0.0)).xyz);`); };
-  const w = new THREE.Mesh(g, m); w.position.y = 0.035; w.receiveShadow = true; out.anims.push(t => { u.time.value = t; }); return w;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const m = openWater(cells, W, H, S_T, sludge);
+  const w = new THREE.Mesh(g, m); w.position.y = 0.035; w.receiveShadow = true; void out; return w;
 }

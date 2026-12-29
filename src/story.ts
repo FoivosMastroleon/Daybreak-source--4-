@@ -20,6 +20,7 @@ export const SCRIPTS: Record<string, Script> = {
     await g.say('*BZZZT* Your phone buzzes.');
     await g.say('"Mars! Champ! BYTE ME. Now. Or I make a little phone call to my friends in blue. Smiley face."', 'VINCENT (SMS)');
     await g.say('...Great. Just great. I was going to have such a productive day on this couch.', ME);
+    await g.say('(The backpack. His video. And that shop next to the market where I picked it up. One day I\'m going back in there, and I\'m going to ask what\'s behind that door.)', ME);
     if (HOOKS.controlsCard && !(window as any).__noTips) await HOOKS.controlsCard(g);   // what the buttons do (tips.ts)
     g.objective('Go to BYTE ME, across Pluto St from the square.');
     g.ui.location(g.world.def.name);
@@ -201,6 +202,11 @@ export const SCRIPTS: Record<string, Script> = {
       'HOT DOG HOUSE': 'Best hot dogs in the square! Well... second best. Johnny\'s people told me to say that.',
       'CBD STORE': 'Totally legal, everything is legal here. Why are you looking at me like that?',
     };
+    if (!g.flag('shopBack')) {   // the film showed him at this door; this is him coming back to it
+      g.set('shopBack');
+      await g.say('(You know this counter. Three weeks ago a different owner put a backpack on it and didn\'t look at you. The sign is new. The smell isn\'t: wet leaves.)');
+      if (!g.flag('gameDone')) await g.say('(There\'s a door at the back, with light under it. A shop this small shouldn\'t have a back.)');
+    }
     await g.say(lines[s.name] || 'Welcome! Welcome! ...Please buy something.', 'Owner');
     if (g.flag('laptopDelivered') && !g.flag('hasCloner')) {
       await g.say('(Behind the counter, half hidden under a pile of receipts: a card reader that definitely isn\'t for selling crepes.)');
