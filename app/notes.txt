@@ -1,3 +1,5 @@
+Settings on the title screen: sound, picture and controls before you start
+The button hint on the title screen no longer hides behind the menu
 Hit with the weapon you carry anywhere in the street: bat, machete, sledgehammer, all of them. Jump and press hit: a flying kick, outside fights too
 The swings really swing now, and so does everything else that had stopped moving: the seesaw, the spring horse, the turntables, the fountain
 Online: a friend who sits down never moves you to the other swing or the other half of the bench

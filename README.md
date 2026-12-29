@@ -2,6 +2,11 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.9.1: settings on the title screen
+
+- `titleMenu` has SETTINGS: the pause menu with only Settings and Controls (`PauseView.title0`, `tabs`). A new picture style restarts from here without saving, so the save on the PC isn't touched.
+- The title moves up when the menu has five rows; the button hint and the note about your songs sit bottom right. Test: `title90.py`.
+
 ## v8.9: online, everybody's in on it; hitting things in the street
 
 - **Where am I?** `save.map` is part of the shared save, and the host's own area overwrote it at the guests' PCs every time he travelled. `Coop.mine()` and `load()` now keep each player's own. (That's what broke the bus list and the way back.)

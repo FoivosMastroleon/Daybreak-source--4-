@@ -870,7 +870,7 @@ export class Game {
     if (k === 'CANCEL' || !k) return; if (k === 'SAVE AND EXIT' && !this.persist()) { await this.say("Couldn't save in this browser, so you're staying here."); return; }
     v.hidden = true; await this.fadeTo(1); this.toTitle = true; return 'close';
   }
-  toTitle = false;
+  toTitle = false; private titleRows = 4;
   leaveCoop() { const c = this.coop; if (!c) return; this.coop = null; c.close(); }
   /** "day 3, 14:20" */
   stamp(sv: Save) { const m = Math.floor(sv.time), h = Math.floor(m / 60) % 24; return `day ${Math.floor(m / 1440) + 1}, ${String(h).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}, ${this.maps[sv.map]?.name || ''}`; }
@@ -1107,12 +1107,13 @@ export class Game {
 
   /** false on claude.ai, where a page may not connect to other PCs */
   online = false;
-  async titleMenu() {
+  async titleMenu(at = '') {
     const sv = comeBack(this.readSave()?.time); if (sv) { this.resume(this.readSave()!); this.ui.location(this.world.def.name); this.ui.toast('RESTARTED. EVERYTHING IS WHERE YOU LEFT IT'); return; }
-    await this.wait(0.3);
+    if (!at) await this.wait(0.3);
     const has = !!this.readSave();
-    const opts = [...(has ? ['CONTINUE'] : []), 'NEW GAME', ...(this.online ? ['PLAY ONLINE'] : []), ...(desk ? ['QUIT GAME'] : [])];
-    const i = await this.ui.choose(opts, { x: 8, y: 113, big: true });
+    const opts = [...(has ? ['CONTINUE'] : []), 'NEW GAME', ...(this.online ? ['PLAY ONLINE'] : []), 'SETTINGS', ...(desk ? ['QUIT GAME'] : [])];
+    this.titleRows = opts.length; const pick = this.ui.choose(opts, { x: 8, y: LH - 3 - opts.length * 14.5, big: true }); if (this.ui.choice) this.ui.choice.idx = Math.max(0, opts.indexOf(at)); const i = await pick;
+    if (opts[i] === 'SETTINGS') { await this.openPause('settings'); if (this.scene === 'title') void this.titleMenu('SETTINGS'); return; }
     if (opts[i] === 'QUIT GAME') { desk!.quit(); void this.titleMenu(); return; }
     if (opts[i] === 'PLAY ONLINE') { this.openLobby('home'); return; }
     if (this.scene !== 'title') return; // resumed from a live update
@@ -2115,13 +2116,15 @@ export class Game {
     const vg = g.createLinearGradient(0, 0, Math.min(LW, 300), 0); vg.addColorStop(0, 'rgba(9,11,14,0.86)'); vg.addColorStop(0.55, 'rgba(9,11,14,0.35)'); vg.addColorStop(1, 'rgba(9,11,14,0.1)');
     g.fillStyle = vg; g.fillRect(0, 0, LW, LH); const lg = g.createLinearGradient(0, LH - 50, 0, LH); lg.addColorStop(0, 'rgba(9,11,14,0)'); lg.addColorStop(1, 'rgba(9,11,14,0.8)'); g.fillStyle = lg; g.fillRect(0, LH - 50, LW, 50);
     const rise = Math.min(1, this.clock * 0.8), e = 1 - Math.pow(1 - rise, 3);
-    hi.vec(c => { const y = 79.4, gr = c.createLinearGradient(14, 0, 14 + 150, 0); gr.addColorStop(0, '#ffb347'); gr.addColorStop(0.5, UI_C.accent); gr.addColorStop(1, 'rgba(232,70,40,0)'); c.fillStyle = gr; c.fillRect(0, y, 164 * e, 1.6); });
+    // the name sits as high as the menu under it needs; the button and the note about your songs are on the right, where no menu row ever comes
+    const up = Math.max(0, 14.5 * Math.max(4, this.titleRows) - (LH - 3 - 110)) + 4;
+    hi.vec(c => { const y = 79.4 - up, gr = c.createLinearGradient(14, 0, 14 + 150, 0); gr.addColorStop(0, '#ffb347'); gr.addColorStop(0.5, UI_C.accent); gr.addColorStop(1, 'rgba(232,70,40,0)'); c.fillStyle = gr; c.fillRect(0, y, 164 * e, 1.6); });
     // sparks from the barrels, drifting up past the letters
     hi.vec(c => { c.save(); c.globalCompositeOperation = 'lighter'; for (let i = 0; i < 26; i++) { const sp = 0.05 + (i * 37 % 17) / 260, ph = (this.clock * sp + (i * 61 % 100) / 100) % 1, x = ((i * 73 % 100) / 100) * LW * 0.75 + Math.sin(this.clock * 0.7 + i) * 5 + ph * 16, y = LH - ph * LH * 0.8, a = Math.sin(ph * Math.PI) * (0.35 + 0.3 * Math.sin(this.clock * 5 + i * 2)); if (a <= 0.02) continue; c.fillStyle = `rgba(255,${140 + (i % 4) * 20},60,${a * 0.8})`; c.beginPath(); c.arc(x, y, 0.35 + (i % 3) * 0.16, 0, 7); c.fill(); } c.restore(); });
-    hi.text(14, 42, 'Daybreak', UI_C.text, 'h', 'left', 'rgba(0,0,0,0.45)', undefined, 900);
-    hi.text(15, 91, 'Port Mercy, USA', UI_C.accent, 'n', 'left', undefined, undefined, 800);
-    hi.text(15, 99.5, 'From the hood, to the hood', UI_C.dim, 's', 'left', undefined, undefined, 500);
-    hints(hi, 14, LH - 13, [[pads.used ? 'A' : 'Z', 'Choose']]); if (!music.loaded) { signAt(hi, 'note', 52, LH - 9.2, 2.3, UI_C.accent); hi.text(57, LH - 11.6, 'Your own soundtrack: Menu > Settings > Your songs', ink(0.55), 'xs', 'left', undefined, LW - 70, 600); }
+    hi.text(14, 42 - up, 'Daybreak', UI_C.text, 'h', 'left', 'rgba(0,0,0,0.45)', undefined, 900);
+    hi.text(15, 91 - up, 'Port Mercy, USA', UI_C.accent, 'n', 'left', undefined, undefined, 800);
+    hi.text(15, 99.5 - up, 'From the hood, to the hood', UI_C.dim, 's', 'left', undefined, undefined, 500);
+    hints(hi, LW - 10, LH - 13, [[pads.used ? 'A' : 'Z', 'Choose']], 'right'); if (!music.loaded) { const t = 'Play your own songs: Settings > Your songs', w = Hi.width(t, 'xs', 600); signAt(hi, 'note', LW - 14 - w, LH - 19.6, 2.3, UI_C.accent); hi.text(LW - 10, LH - 22, t, ink(0.55), 'xs', 'right', undefined, undefined, 600); }
   }
 }
 
