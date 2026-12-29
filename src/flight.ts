@@ -77,7 +77,7 @@ function across(g: Game, e: Exit) {
   // as far along the side as he was here, a little way in from the edge he arrives at
   const c = (v: number, m: number) => Math.max(2, Math.min(m - 3, v)), side = w.face === 'left' || w.face === 'right', x = side ? c(w.tx + DX[w.face] * 2, to.w) : c(w.tx + off, to.w), y = side ? c(w.ty + off, to.h) : c(w.ty + DY[w.face] * 2, to.h), s = Math.max(2 * T, Math.hypot(F.vx, F.vy));
   F.push = 0; F.carry = { to: e.to, px: x * T, py: y * T, vx: DX[w.face] * s, vy: DY[w.face] * s, ang: { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[w.face as Dir], clock: g.clock };
-  void g.runScript(() => g.warp(w.to, w.tx, w.ty, w.face), 'story').finally(() => { if (F.carry) { F.carry = null; F.vx *= -0.5; F.vy *= -0.5; } });   // (a friend is in the middle of a scene: not now)
+  void g.runScript(() => g.warp(w.to, w.tx, w.ty, w.face), 'free').finally(() => { if (F.carry) { F.carry = null; F.vx *= -0.5; F.vy *= -0.5; } });
   return true;
 }
 /** called at the end of every change of map: somebody who came by air is put back where he was, in the air */

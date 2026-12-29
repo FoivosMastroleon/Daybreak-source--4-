@@ -364,7 +364,7 @@ export const SCRIPTS: Record<string, Script> = {
     await g.say(((a: string[]) => a[Math.floor(Math.random() * a.length)])(['The bus arrives "soon"... which, today, means forty minutes.', 'Forty minutes later, a bus. The driver is eating a pretzel and steering with his knee.', 'The bus comes. It is full. You get on anyway. Public transit physics.']));
     g.save.time += 40;
     await g.travelWithLoading(d.id, b.ax, b.ay, 'down');
-    if (SCRIPTS.onEnter) await SCRIPTS.onEnter(g, null as any);
+    await g.entered();
   },
   async obj_swings(g) { await g.say('The chains squeak. Every kid on the square learned to fly here.'); },
   async obj_slide(g) { await g.say('Somebody carved "RUST SAINTS 4 LIFE" into the slide.'); },

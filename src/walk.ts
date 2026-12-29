@@ -93,6 +93,11 @@ export function glide(g: Game, tx: number, ty: number, z: number, dur: number, h
   const p = g.player as any; p.fx = p.px / T; p.fy = p.py / T; p.ex = tx; p.ey = ty; p.x = Math.round(tx / T); p.y = Math.round(ty / T); p.moving = true; p.t = 0; p.speed = 1 / dur; p.steps++;
   p.zFrom = p.z || 0; p.z = z; if (h > 0) { p.jumpT = p.jumpDur = dur; p.jumpH = h; } p.resolve = () => { p.zFrom = p.z; done && done(); };
 }
+/** pushed along by his own flight (a jump kick): as far as there's room. false = something's in the way */
+export function drift(g: Game, dx: number, dy: number): boolean {
+  const p = g.player as any, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 1.6)), zz = p.z || 0, cur = zz > 0 ? 0 : inside(g, p.px + 8, p.py + 8.5);
+  for (let i = 0; i < n; i++) { if (!fits(g, p.px + dx / n, p.py + dy / n, cur) || g.world.warpTiles.has(Math.floor((p.px + 8 + dx / n) / T) + ',' + Math.floor((p.py + 8.5 + dy / n) / T))) return false; p.px += dx / n; p.py += dy / n; tileChange(g); } return true;
+}
 function tileChange(g: Game) { const p = g.player, x = Math.round(p.px / T), y = Math.round(p.py / T); if (x === p.x && y === p.y) return; p.x = p.fx = x; p.y = p.fy = y; p.steps++; g.onStep(); }
 
 export function walk(g: Game, dt: number): void {

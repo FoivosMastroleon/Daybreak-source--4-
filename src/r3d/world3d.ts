@@ -9,7 +9,7 @@ import { groundMaterial, surface } from './surfaces';
 import { outskirts } from './outskirts';
 import { water } from './city3d';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { nearer, voidBelow, islandSkirt, islandTop, forestRim } from './wild';
+import { nearer, lively, voidBelow, islandSkirt, islandTop, forestRim } from './wild';
 import { mergeStatic, mergeModel } from './merge';
 import { buildingParts, frontPiece, weather, wallNormal } from './buildings';
 import { FLAT, mkCanvas, drawBuilding, drawShutter, facadeRows, objSize, OBJ } from '../gfx';
@@ -252,7 +252,7 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
     if (o.t === 'car' || o.t === 'bike' || o.t === 'scooter') continue;
     if (!OBJ[o.t]) continue;
     const p = makeProp(o, ctx); if (!p) continue;
-    p.obj.position.y += out.el(p.obj.position.x, p.obj.position.z); if (p.sway) out.trees.push(p.sway); if (p.anim) out.anims.push(p.anim);
+    p.obj.position.y += out.el(p.obj.position.x, p.obj.position.z); if (p.sway) out.trees.push(p.sway); if (p.anim) out.anims.push(lively(p.obj, p.anim));
     group.add(p.obj); let still = splat && !p.anim && !p.sway;
     if (world.soft) { const sz = objSize(o); for (let j = 0; j < sz.h; j++) for (let i = 0; i < sz.w; i++) { const k = (o.y + j) * Wt + o.x + i; if (world.soft[k]) { out.soft.set(k, p.obj); still = false; } } }
     if (o.t === 'ladder' && splat) {   // the ladder fades with the building it's bolted to

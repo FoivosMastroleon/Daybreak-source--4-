@@ -11,22 +11,25 @@ import { turn } from './walk';
 type E = any;
 const S = { /** somebody a stage direction is about: the camera takes him in for that line */ focus: null as E, touch: null as E, last: null as E, prev: null as E, used: new Set<E>(), quiet: 0, n: 0, ground: [] as { k: string; x: number; y: number }[], later: [] as { t: number; f: () => void }[] };
 export const stage = S;
+/** the one the scene is about: me, or the friend whose scene I'm watching */
+let star: E = null;
+const hero = (g: Game): E => star || g.player;
 
 // ------------------------------------------------------------------ who
 const ALIAS: Record<string, string[]> = { johnny: ['gioni'], smiley: ['chelo'], pete: ['petar'], tank: ['tamaloo'], pinky: ['morello'], vincent: ['giorgio'], nash: ['nezoski'] };
 const clean = (s: string) => s.toLowerCase().replace(/\s*\(sms\)\s*$/, '').replace(/^the /, '').trim();
 function person(g: Game, who?: string): E {
-  if (!who) return null; const n = clean(who); if (n === 'mars' || (g.coop && n === clean(g.coop.myName))) return g.player.hidden ? null : g.player;
+  if (!who) return null; const n = clean(who); if (n === 'mars') return hero(g).hidden ? null : hero(g); if (g.coop && n === clean(g.coop.myName)) return g.player.hidden ? null : g.player;
   if (g.coop) for (const o of g.coop.others.values()) if (o.here && clean(o.name) === n) return o.b;
   const f = g.follower; if (f && clean(g.walker()?.name || '') === n) return f;
-  const p = g.player, l = (g.world.ents as E[]).filter(e => !e.hidden && e.def && (clean(e.def.name || '') === n || (ALIAS[n] || []).includes(e.def.look) || clean(e.def.name || '').split(' ').includes(n)) && Math.hypot(e.px - p.px, e.py - p.py) < 200);
+  const p = hero(g), l = (g.world.ents as E[]).filter(e => !e.hidden && e.def && (clean(e.def.name || '') === n || (ALIAS[n] || []).includes(e.def.look) || clean(e.def.name || '').split(' ').includes(n)) && Math.hypot(e.px - p.px, e.py - p.py) < 200);
   return l.sort((a, b) => Math.hypot(a.px - p.px, a.py - p.py) - Math.hypot(b.px - p.px, b.py - p.py))[0] || null;
 }
 /** the one a stage direction is about: a name in it, "you", or else whoever spoke last */
 function subject(g: Game, text: string): E {
-  const t = text.replace(/^\(/, ''); if (/^(slowly\. )?you\b/i.test(t) || /^your\b/i.test(t)) return g.player;
+  const t = text.replace(/^\(/, ''); if (/^(slowly\. )?you\b/i.test(t) || /^your\b/i.test(t)) return hero(g);
   for (const w of t.slice(0, 60).match(/\b[A-Z][a-z']+(?: [A-Z][a-z]+)?/g) || []) { if (/^(The|He|She|His|Her|It|A|An|Behind|Inside|There|From|Then|On|In|One|Two|Three)$/.test(w)) continue; const e = person(g, w) || person(g, w.split(' ')[0]); if (e) return e; }
-  return S.last && S.last !== g.player ? S.last : S.prev && S.prev !== g.player ? S.prev : null;
+  return S.last && S.last !== hero(g) ? S.last : S.prev && S.prev !== hero(g) ? S.prev : null;
 }
 /** online: everybody moves his own people. The host's PC plays the people of his street, a friend's PC his own body */
 const mine = (g: Game, e: E) => !g.coop || e === g.player || (!(g.coop as any).pics && !g.coop.bodies().includes(e));
@@ -36,8 +39,8 @@ const human = (e: E) => e && !e.look?.beast && e.look?.kind !== 'dog' && !e.hidd
 // ------------------------------------------------------------------ doing
 /** a gesture for somebody. Seated people keep their seat, and anybody walking keeps walking */
 export function act(g: Game, e: E, id: string, dur = 2, prop?: string | null) {
-  G = g; if (!human(e)) return; if (e !== g.player) S.touch = e; if (!mine(g, e)) return; S.used.add(e); if (prop !== undefined) hold(e, prop);
-  if (e === g.player && e.emote && !e.emote.stage) return; if (e.moving || e.sitK > 0 || e.climbing || (e.z || 0) > 2.4 && e.moving) return; e.emote = { id, t: 0, dur, stage: true };
+  G = g; if (!human(e)) return; if (e !== hero(g)) S.touch = e; if (!mine(g, e)) return; S.used.add(e); if (prop !== undefined) hold(e, prop);
+  if (e === hero(g) && e.emote && !e.emote.stage) return; if (e.moving || e.sitK > 0 || e.climbing || (e.z || 0) > 2.4 && e.moving) return; e.emote = { id, t: 0, dur, stage: true };
 }
 export function hold(e: E, k: string | null) { if (!human(e) || !mine(G, e)) return; S.used.add(e); e.prop = k ? { k } : null; }
 /** from his hand into the other's */
@@ -66,7 +69,7 @@ const COUNT = /\b(one|first)\b[^.]*[.,;:!]?.*\b(two|second|then)\b.*|\bi can cou
 /** a spoken line: gesture and thing for the speaker */
 function speech(g: Game, e: E, text: string, to: E) {
   const t = text.trim(), k = thing(t), q = /\?["')]*$/.test(t), loud = /!/.test(t); let id = '', prop: string | null | undefined = undefined, dur = 2.2;
-  if (OFFER.test(t) && k && k !== 'phone') { give(g, e, to || g.player, k === 'cash' ? 'cash' : k); return; }
+  if (OFFER.test(t) && k && k !== 'phone') { give(g, e, to || hero(g), k === 'cash' ? 'cash' : k); return; }
   if (/\b(ha){2,}|\bhaha|^ha!/i.test(t)) { id = 'laugh'; dur = 1.9; }
   else if (/^(shh|psst)|between (us|you and me)|nobody (knows|can know)|keep your voice|\bwhisper|don't tell/i.test(t)) { id = 'whisper'; dur = 3; }
   else if (k === 'phone' && /\b(i|he|she|they)('ll| will)? (call|text|phone)|on the phone|my phone/i.test(t)) { id = 'phone'; prop = 'phone'; dur = 3; }
@@ -86,65 +89,65 @@ function speech(g: Game, e: E, text: string, to: E) {
 }
 
 // ------------------------------------------------------------------ the moments staged by hand
-const lie = (g: Game, e: E, blanket = '') => { if (!e || !mine(g, e)) return; S.used.add(e); e.emote = null; e.prop = null; e.lie = 1; e.blanket = blanket; if (e === g.player) { e.dir = 'down'; e.faceA = undefined; } };
+const lie = (g: Game, e: E, blanket = '') => { if (!e || !mine(g, e)) return; S.used.add(e); e.emote = null; e.prop = null; e.lie = 1; e.blanket = blanket; if (e === hero(g)) { e.dir = 'down'; e.faceA = undefined; } };
 type Cue = [RegExp, (g: Game, e: E, text: string) => void];
 const CUES: Cue[] = [
-  [/blanket on you, and a bee/i, (g) => { lie(g, g.player, 'bee'); const h = person(g, 'Old Hank'); look(h, g.player); act(g, h, 'lookdown', 6); }],
-  [/unfolds a blanket with a tiger/i, (g, e) => { for (const q of [g.player as E, e || g.follower]) if (q) { act(g, q, 'sit', 60); if (mine(g, q)) q.blanket = 'tiger'; } if (e) hold(e, 'chips'); }],
+  [/blanket on you, and a bee/i, (g) => { lie(g, hero(g), 'bee'); const h = person(g, 'Old Hank'); look(h, hero(g)); act(g, h, 'lookdown', 6); }],
+  [/unfolds a blanket with a tiger/i, (g, e) => { for (const q of [hero(g) as E, e || g.follower]) if (q) { act(g, q, 'sit', 60); if (mine(g, q)) q.blanket = 'tiger'; } if (e) hold(e, 'chips'); }],
   [/works (by|over) the fire/i, (g, e) => { act(g, e, 'stir', 9, 'spoon'); }],
-  [/holds out a wooden cup/i, (g, e) => { look(e, g.player); act(g, e, 'offer', 12, 'cup'); }],
-  [/^\(A spoon\. The honey/i, (g, e) => { look(e, g.player); act(g, e, 'offer', 12, 'honey'); }],
+  [/holds out a wooden cup/i, (g, e) => { look(e, hero(g)); act(g, e, 'offer', 12, 'cup'); }],
+  [/^\(A spoon\. The honey/i, (g, e) => { look(e, hero(g)); act(g, e, 'offer', 12, 'honey'); }],
   [/lays the ten crystals on a cloth/i, (g, e) => { act(g, e, 'kneel', 14); put(e, 'cloth'); }],
   [/unscrews a pickle jar and taps/i, (g) => { act(g, person(g, 'Smiley'), 'stir', 7, 'jar'); }],
-  [/hands you a heavy kitchen towel/i, (g) => { give(g, person(g, 'Smiley'), g.player, 'towel'); }],
-  [/slide the towel behind the beer/i, (g) => { act(g, g.player, 'give', 2.2, 'towel'); S.later.push({ t: 1.6, f: () => hold(g.player, null) }); }],
-  [/choosing a very loud song/i, (g, e) => { hold(g.player, 'towel'); const b = person(g, 'Bartender'); if (b && !b.moving) { b.dir = 'up'; b.faceA = undefined; } void e; }],
-  [/opens his hand and BLOWS/i, (g, e) => { look(e, g.player); act(g, e, 'blow', 2.4); S.later.push({ t: 0.7, f: () => { act(g, g.player, 'cough', 2.6); (g as any).dust = { x: g.player.px + 8, y: g.player.py + 9, t: 1.6 }; } }); }],
+  [/hands you a heavy kitchen towel/i, (g) => { give(g, person(g, 'Smiley'), hero(g), 'towel'); }],
+  [/slide the towel behind the beer/i, (g) => { act(g, hero(g), 'give', 2.2, 'towel'); S.later.push({ t: 1.6, f: () => hold(hero(g), null) }); }],
+  [/choosing a very loud song/i, (g, e) => { hold(hero(g), 'towel'); const b = person(g, 'Bartender'); if (b && !b.moving) { b.dir = 'up'; b.faceA = undefined; } void e; }],
+  [/opens his hand and BLOWS/i, (g, e) => { look(e, hero(g)); act(g, e, 'blow', 2.4); S.later.push({ t: 0.7, f: () => { act(g, hero(g), 'cough', 2.6); (g as any).dust = { x: hero(g).px + 8, y: hero(g).py + 9, t: 1.6 }; } }); }],
   [/eats it in one bite/i, (g, e) => { act(g, e, 'eat', 2.4, 'pretzel'); }],
-  [/peels something off the back of his phone/i, (g, e) => { act(g, e, 'read', 2.2, 'phone'); S.later.push({ t: 1.6, f: () => give(g, e, g.player, 'tab') }); }],
+  [/peels something off the back of his phone/i, (g, e) => { act(g, e, 'read', 2.2, 'phone'); S.later.push({ t: 1.6, f: () => give(g, e, hero(g), 'tab') }); }],
   [/lifts his hat/i, (g, e) => act(g, e, 'salute', 3)],
-  [/bee lands on your sleeve/i, g => act(g, g.player, 'read', 3.5, 'beenote')], [/^\("BRING ME TEN/i, g => act(g, g.player, 'read', 6, 'beenote')],
-  [/small black notebook/i, (g, e) => { if (e && e !== g.player) give(g, e, g.player, 'notebook'); else act(g, g.player, 'read', 4, 'notebook'); }], [/^\("SA/i, g => act(g, g.player, 'read', 9, 'notebook')],
-  [/lunchbox with a bicycle lock/i, g => { act(g, g.player, 'kneel', 9, 'lunchbox'); }], [/^\(Inside, a jar of the Smokehouse sauce/i, g => act(g, g.player, 'read', 9, 'jar')],
+  [/bee lands on your sleeve/i, g => act(g, hero(g), 'read', 3.5, 'beenote')], [/^\("BRING ME TEN/i, g => act(g, hero(g), 'read', 6, 'beenote')],
+  [/small black notebook/i, (g, e) => { if (e && e !== hero(g)) give(g, e, hero(g), 'notebook'); else act(g, hero(g), 'read', 4, 'notebook'); }], [/^\("SA/i, g => act(g, hero(g), 'read', 9, 'notebook')],
+  [/lunchbox with a bicycle lock/i, g => { act(g, hero(g), 'kneel', 9, 'lunchbox'); }], [/^\(Inside, a jar of the Smokehouse sauce/i, g => act(g, hero(g), 'read', 9, 'jar')],
   [/^\(He opens it\. No photos/i, (g, e) => { act(g, e, 'carry', 8, 'laptop'); }],
-  [/hands you a heavy sports bag/i, (g, e) => give(g, e, g.player, 'bag')], [/^\(Inside: bundles of cash/i, g => act(g, g.player, 'lookdown', 6, 'bag')],
+  [/hands you a heavy sports bag/i, (g, e) => give(g, e, hero(g), 'bag')], [/^\(Inside: bundles of cash/i, g => act(g, hero(g), 'lookdown', 6, 'bag')],
   [/brass door handle/i, (g, e) => act(g, e, 'offer', 4, 'handle')], [/tips the whole jar into his mouth/i, (g, e) => act(g, e || person(g, 'Johnny'), 'drink', 4, 'jar')],
-  [/put the hard drive on his desk/i, g => { act(g, g.player, 'give', 2.4, 'drive'); S.later.push({ t: 1.7, f: () => act(g, g.player, 'give', 2.2, 'handle') }); S.later.push({ t: 3.6, f: () => hold(g.player, null) }); }],
-  [/handle comes off in your hand/i, g => act(g, g.player, 'lookdown', 3, 'handle')], [/takes off his cap/i, (g) => act(g, person(g, 'Smiley'), 'sad', 4)],
+  [/put the hard drive on his desk/i, g => { act(g, hero(g), 'give', 2.4, 'drive'); S.later.push({ t: 1.7, f: () => act(g, hero(g), 'give', 2.2, 'handle') }); S.later.push({ t: 3.6, f: () => hold(hero(g), null) }); }],
+  [/handle comes off in your hand/i, g => act(g, hero(g), 'lookdown', 3, 'handle')], [/takes off his cap/i, (g) => act(g, person(g, 'Smiley'), 'sad', 4)],
   [/ear on a manhole/i, (g, e) => { const w = person(g, 'Wanda') || e; if (w) act(g, w, 'kneel', 8); }], [/lying on the grass on top/i, (g) => lie(g, person(g, 'Syrup'))],
   [/kneels? by the Vespa/i, (g, e) => act(g, e, 'fix', 8, 'spoon')], [/tears open a sack with his teeth/i, (g, e) => act(g, e, 'eat', 3, 'sack')],
-  [/hold out the chain/i, g => { const n = person(g, 'Nile'); give(g, g.player, n, 'chain'); }], [/Tea from a dented kettle/i, g => act(g, g.player, 'drink', 4, 'cup')],
+  [/hold out the chain/i, g => { const n = person(g, 'Nile'); give(g, hero(g), n, 'chain'); }], [/Tea from a dented kettle/i, g => act(g, hero(g), 'drink', 4, 'cup')],
   [/spins around twice and points/i, (g, e) => act(g, e, 'point', 2.4)], [/standing on a crate, shouting/i, (g, e) => act(g, e, 'big', 4)],
-  [/One rock fell out|It's a crystal, long as a finger/i, g => act(g, g.player, 'listen', 5, 'crystal')], [/lifts? the tablecloth|sits down on the sidewalk/i, (g, e) => act(g, e, 'sit', 8)],
-  [/hugs the hood/i, () => { /* staged in story3.ts, with the car */ }], [/feather in your mouth/i, g => { lie(g, g.player); const h = person(g, 'Old Hank'); look(h, g.player); act(g, h, 'stir', 6, 'stick'); }],
-  [/lying on your back|wake up on the (floor|ground)/i, g => lie(g, g.player)],
+  [/One rock fell out|It's a crystal, long as a finger/i, g => act(g, hero(g), 'listen', 5, 'crystal')], [/lifts? the tablecloth|sits down on the sidewalk/i, (g, e) => act(g, e, 'sit', 8)],
+  [/hugs the hood/i, () => { /* staged in story3.ts, with the car */ }], [/feather in your mouth/i, g => { lie(g, hero(g)); const h = person(g, 'Old Hank'); look(h, hero(g)); act(g, h, 'stir', 6, 'stick'); }],
+  [/lying on your back|wake up on the (floor|ground)/i, g => lie(g, hero(g))],
 ];
 /** a stage direction in brackets */
 function direction(g: Game, text: string) {
-  const e = subject(g, text), t = text.toLowerCase(), you = e === g.player, k = thing(text);
-  if (/\b(hands?|gives?|passes|slides|throws|tosses) you\b/.test(t)) { const a = you ? (S.last !== g.player ? S.last : null) : e; if (a && k) give(g, a, g.player, k); else if (k) act(g, g.player, 'hold', 2.6, k); return; }
+  const e = subject(g, text), t = text.toLowerCase(), you = e === hero(g), k = thing(text);
+  if (/\b(hands?|gives?|passes|slides|throws|tosses) you\b/.test(t)) { const a = you ? (S.last !== hero(g) ? S.last : null) : e; if (a && k) give(g, a, hero(g), k); else if (k) act(g, hero(g), 'hold', 2.6, k); return; }
   if (!human(e)) return; const D: [RegExp, string, number][] = [[/\blaugh/, 'laugh', 2], [/\bnods?\b/, 'nod', 1.6], [/shakes (his|her) head/, 'no', 1.6], [/\bshrugs?\b/, 'shrug', 1.6], [/\bpoints?\b/, 'there', 2], [/whisper|lowers his voice|leans (in|over|closer)/, 'whisper', 3], [/\bkneel|crouch/, 'kneel', 4], [/looks? up\b/, 'lookup', 2.5], [/looks? (down|at (his|her|your) (shoes|feet|hands))/, 'lookdown', 2.5], [/\bwaves?\b/, 'wave', 2], [/\bcr(y|ies)\b|wipes (his|her) (eyes|nose)|sighs?\b/, 'sad', 3], [/\bcoughs?|sneez/, 'cough', 2], [/\bdrinks?\b|sips?\b|swallow/, 'drink', 2.6], [/\beats?\b|bites?\b|chew/, 'eat', 2.6], [/lights? (one|it|a|up)|smokes?\b(?!house)|exhale/, 'puff', 3], [/writes?|signs? (it|the)/, 'write', 3], [/reads?\b/, 'read', 3], [/counts?\b/, 'count', 2.6], [/clap/, 'clap', 2], [/phone (buzz|ring)/, 'read', 3]];
   const d = D.find(([r]) => r.test(t)); if (d) { act(g, e, d[1], d[2], /phone (buzz|ring)/.test(t) ? 'phone' : ['drink', 'eat', 'puff', 'read', 'write'].includes(d[1]) ? k || ({ drink: 'cup', eat: 'pretzel', puff: 'smoke', read: 'paper', write: 'paper' } as any)[d[1]] : undefined); return; }
-  if (k && you && /\b(take|pick|hold|grab|lift|find|got|open|put|carry|snatch)/.test(t)) act(g, e, USE[k] === 'carry' ? 'carry' : 'hold', 3, k); else if (k && !you && /\b(takes?|holds?|pulls?|shows?|unfolds?|opens?|puts?|lifts?)\b/.test(t)) { look(e, g.player); act(g, e, USE[k] === 'carry' ? 'carry' : 'offer', 3, k); }
+  if (k && you && /\b(take|pick|hold|grab|lift|find|got|open|put|carry|snatch)/.test(t)) act(g, e, USE[k] === 'carry' ? 'carry' : 'hold', 3, k); else if (k && !you && /\b(takes?|holds?|pulls?|shows?|unfolds?|opens?|puts?|lifts?)\b/.test(t)) { look(e, hero(g)); act(g, e, USE[k] === 'carry' ? 'carry' : 'offer', 3, k); }
 }
 
 /** every line goes through here, a friend's lines too (from = his id) */
 export function line(g: Game, text: string, who?: string, from?: string) {
   G = g; if (g.scene !== 'world' || (g.cine && !(g.cine as any).street) || g.drive || !g.r3d) return; S.quiet = 0; S.n++; S.focus = S.touch = null;
   try {
-    const me: E = from ? g.coop?.others.get(from)?.b : g.player;
+    star = from ? g.coop?.others.get(from)?.b || null : null; const me: E = star || g.player;
     if (who && /\(sms\)\s*$/i.test(who)) { if (me && !me.hidden) { act(g, me, 'read', 30, 'phone'); S.last = me; } return; }
-    const cue = CUES.find(([r]) => r.test(text)); if (cue) { const e = who ? person(g, who) : subject(g, text); cue[1](g, e, text); if (who && e) { S.prev = S.last; S.last = e; } else if (!S.last || S.last === g.player) { const o = [...S.used].find(q => q !== g.player); if (o) S.last = o; } if (!who && S.touch && S.touch !== S.last) S.focus = S.touch; return; }
+    const cue = CUES.find(([r]) => r.test(text)); if (cue) { const e = who ? person(g, who) : subject(g, text); cue[1](g, e, text); if (who && e) { S.prev = S.last; S.last = e; } else if (!S.last || S.last === hero(g)) { const o = [...S.used].find(q => q !== hero(g)); if (o) S.last = o; } if (!who && S.touch && S.touch !== S.last) S.focus = S.touch; return; }
     if (!who) { if (/^\(/.test(text)) direction(g, text); if (S.touch && S.touch !== S.last) S.focus = S.touch; return; }
     const e = person(g, who); if (!e) return; if (S.last !== e) { S.prev = S.last; S.last = e; } if (e.lie) return;
-    const to = e === g.player ? (S.prev && S.prev !== e ? S.prev : null) : me; if (to) { look(e, to); if (!to.lie) look(to, e); } if (human(e)) speech(g, e, text, to);
+    const to = e === hero(g) ? (S.prev && S.prev !== e ? S.prev : null) : me; if (to) { look(e, to); if (!to.lie) look(to, e); } if (human(e)) speech(g, e, text, to);
   } catch (x) { console.warn('stage', x); }
 }
 export function tick(g: Game, dt: number) {
   for (const e of S.used) if (e.emote?.stage) { e.emote.t += dt; if (e.emote.t >= e.emote.dur) e.emote = null; else if (e.moving) e.emote = null; }
   if (S.later.length) { for (const q of S.later) q.t -= dt; const now = S.later.filter(q => q.t <= 0); S.later = S.later.filter(q => q.t > 0); for (const q of now) q.f(); }
   const d = (g as any).dust; if (d && (d.t -= dt) <= 0) (g as any).dust = null;
-  if (!S.used.size && !S.ground.length) return; if (g.ui.active || (g.cine as any)?.street) { S.quiet = 0; return; } S.quiet += dt; if (S.quiet > (g.busy ? 1.4 : 0.25) || g.scene !== 'world') clear(g);
+  if (!S.used.size && !S.ground.length) return; if (g.ui.active || g.ui.mirror?.say || (g.cine as any)?.street) { S.quiet = 0; return; } S.quiet += dt; if (S.quiet > (g.busy || g.ui.mirror ? 1.4 : 0.25) || g.scene !== 'world') clear(g);
 }
 (HOOKS as any).line = line; (HOOKS as any).stage = tick; (HOOKS as any).act = act; (HOOKS as any).give = give; (HOOKS as any).stageOff = clear; (window as any).__stage = { S, line, act, hold, give, clear, person, CUES };
 void T; export type { Ent };

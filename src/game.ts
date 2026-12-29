@@ -4,7 +4,7 @@ import { sfx } from './sfx';
 import { walk, jump, roll, trail, unstick, carried, facing, turn, plan, inside, glide, topAt } from './walk';
 import { circleRect } from './shapes';
 import { noises } from './noises';
-import { punch, streetTick, scatter } from './punch';
+import { punch, streetTick, scatter, kick } from './punch';
 import { looseOf, resetLoose, nearChair, putDown, looseTick, CHAIR, CHAIR_HITS, tipNear, Loose } from './loose';
 import { WorldMap, PLACES, Pin } from './worldmap';
 import { isFull } from './screen';
@@ -375,7 +375,7 @@ export class Game {
     this.set('obj', text); this.set('noStoryGuide', false); this.set('trackOff', false); this.ui.toast('NEW OBJECTIVE'); this.ui.objective(text);
     const m = findMission(text); if (m && this.r3d && !this.flag('mi_' + m.key)) this.pendingIntro = { m, text };
   }
-  pendingIntro: { m: any; text: string } | null = null;
+  pendingIntro: { m: any; text: string; from?: boolean } | null = null;
   /** the host's next text message or scene, waiting until nobody is in the middle of one */
   beat: (() => Promise<void>) | null = null;
   addMoney(n: number) { this.save.money = Math.max(0, this.save.money + n); if (n) { this.ui.toast(`${n > 0 ? "+" : "-"}$${Math.abs(n)}`); sfx.play(n > 0 ? 'coin' : 'pay'); } }
@@ -615,7 +615,7 @@ export class Game {
     for (const sd of [...side, d]) if (this.world.roamOk(e.x + DX[sd], e.y + DY[sd]) && this.world.step(e, sd, 4)) { e.roam = undefined; e.wanderT = 1.5; return; }
   }
   async warp(map: string, x: number, y: number, dir: Dir) {
-    if (this.coop) { const p = this.player; if (!await this.coop.leave(map, x, y, dir)) { p.px -= DX[p.dir] * 6; p.py -= DY[p.dir] * 6; return; } if (SCRIPTS.onEnter && !this.coop.othersJob()) await SCRIPTS.onEnter(this, null as any); return; }
+    if (this.coop) { const p = this.player; if (!await this.coop.leave(map, x, y, dir)) { p.px -= DX[p.dir] * 6; p.py -= DY[p.dir] * 6; return; } await this.entered(); return; }
     await this.fadeTo(1);
     const prev = this.save.map;
     this.loadMap(map, x, y, dir);
@@ -623,6 +623,8 @@ export class Game {
     if (prev !== map) this.ui.location(this.world.def.name);
     if (SCRIPTS.onEnter) await SCRIPTS.onEnter(this, null as any);
   }
+  /** you've arrived somewhere: the story may have something waiting here. Online, going somewhere is everybody's own business, so if it wasn't a scene that brought you here the story takes its turn afterwards */
+  async entered() { if (!SCRIPTS.onEnter) return; if (this.coop && !this.coop.talking) { this.coop.enterSoon(); return; } if (this.coop?.othersJob()) return; await SCRIPTS.onEnter(this, null as any); }
   /** run this script as soon as the current one has finished */
   runLater(fn: () => Promise<void>) { this.later = fn; }
   later: (() => Promise<void>) | null = null;
@@ -1217,7 +1219,7 @@ export class Game {
     const frozen = (this.busy && !this.cine) || this.ui.active, guest = !!this.coop && this.coop.guest && (!this.cine || !!(this.cine as any).street), pics = guest && this.coop!.pics;   // (a film has a world of its own, a mission's intro happens right here) together, the world goes on while one of you talks or reads a menu
     this.world.update(dt, this.player, frozen && !this.coop, pics ? this.coop!.driven : undefined);
     if (this.cine) { cineUpdate(this, this.cine, dt, input.hit('a'), input.hit('start')); return; }
-    if (this.pendingIntro && !this.busy && !this.ui.active && this.fade === 0 && this.scene === 'world') { const pi = this.pendingIntro; this.pendingIntro = null; this.runScript(() => missionIntro(this, pi.m, pi.text)); return; }
+    if (this.pendingIntro && !this.busy && !this.ui.active && this.fade === 0 && this.scene === 'world') { const pi = this.pendingIntro; this.pendingIntro = null; if (!pi.from) this.coop?.introToo(pi.m.key, pi.text); this.runScript(() => missionIntro(this, pi.m, pi.text)); return; }
     const fo = this.follower;
     if (fo && fo.jumpT && fo.jumpT > 0) fo.jumpT = Math.max(0, fo.jumpT - dt);
     if (fo && fo.moving && !this.fclimb) { fo.t = fo.t + dt * fo.speed; if (fo.t >= 1) { (fo as any).carry = Math.min(0.05, (fo.t - 1) / fo.speed); fo.t = 1; fo.moving = false; } fo.px = (fo.fx + (fo.x - fo.fx) * fo.t) * T; fo.py = (fo.fy + (fo.y - fo.fy) * fo.t) * T; }
@@ -1264,6 +1266,7 @@ export class Game {
     if (this.bTap >= 0 && !input.isHeld('b') && !input.isHeld('run')) { if (this.clock - this.bTap < 0.22 && !((p as any).rollT > 0)) this.rollQueued = true; this.bTap = -1; }
     if (this.rollQueued) { this.rollQueued = false; this.roll(); return; }
     if (this.jumpQueued && !p.moving && !(p.jumpT && p.jumpT > 0)) { this.jumpQueued = false; this.jump(); return; }
+    if ((input.hit('x') || input.hit('a')) && kick(this)) return; if ((p as any).kickT > 0) return;   // in the air: a flying kick
     if (p.moving) return;
     this.checkPerch();
 
@@ -1296,7 +1299,7 @@ export class Game {
       });
       return true;
     }
-    { const v = p.dir, late = !!this.coop; let ok = false; void this.runScript(async () => { ok = true; await this.warp(w.to, w.tx, w.ty, w.face); }, 'story').then(() => { if (late && !ok) { p.px -= DX[v] * 6; p.py -= DY[v] * 6; } }); } return true;
+    { const v = p.dir, late = !!this.coop; let ok = false; void this.runScript(async () => { ok = true; await this.warp(w.to, w.tx, w.ty, w.face); }, 'free').then(() => { if (late && !ok) { p.px -= DX[v] * 6; p.py -= DY[v] * 6; } }); } return true;
   }
 
   /** F / LB: a jump in the direction you're heading: onto benches and cars, over hedges (hold run), from roof to roof, or down to the street */
@@ -1555,7 +1558,7 @@ export class Game {
     if (side && !(out(cb) > 0 && out(nb) <= out(cb))) {
       const tx = Math.max(0, Math.min(W.w - 1, Math.floor(v.x / T))), ty = Math.max(0, Math.min(W.h - 1, Math.floor(v.y / T)));
       const w = W.def.warps.find(w => w.dir === side && !w.cond && !this.maps[w.to]?.indoor && (side === 'left' || side === 'right' ? w.y === ty && w.x === (side === 'left' ? 0 : W.w - 1) : w.x === tx && w.y === (side === 'up' ? 0 : W.h - 1)));
-      if (w) { this.runScript(() => this.driveWarp(w), 'story'); return; }
+      if (w) { this.runScript(() => this.driveWarp(w), 'free'); return; }
       v.speed = 0; return;
     }
     let hit: { kind: string; ent?: Ent; veh?: Vehicle; car?: any } | null = null, hx: any = null, hy: any = null;
@@ -1611,7 +1614,7 @@ export class Game {
     const v = this.drive!;
     if (this.coop) {
       const sp = v.speed; v.speed = 0; if (!await this.coop.leave(w.to, w.tx, w.ty, w.face)) { const back = sp < 0 ? 14 : -14; v.x += Math.cos(v.ang) * back; v.y += Math.sin(v.ang) * back; return; }
-      if (SCRIPTS.onEnter && !this.coop?.othersJob()) await SCRIPTS.onEnter(this, null as any); return;
+      await this.entered(); return;
     }
     await this.fadeTo(1);
     this.world.vehicles = this.world.vehicles.filter(o => o !== v);
@@ -1683,7 +1686,8 @@ export class Game {
     let wp = this.flag('wp') as { map: string; x: number; y: number; label: string } | null;
     { const q = wp as any; if (q?.giver && !((this.clock * 2 | 0) % 2)) { const at = HOOKS.findSpot?.(this, q.giver), e = this.world.ents.find(z => z.id === q.giver && !z.hidden), o = e ? { map: this.save.map, x: e.x, y: e.y } : at && at.m !== this.save.map ? this.outdoorOf(at.m, at.x, at.y) : null; if (o) Object.assign(q, o); } }   // he doesn't wait at one spot all day
     if (wp && wp.map === this.save.map && Math.abs(wp.x - this.player.x) + Math.abs(wp.y - this.player.y) <= 2) { this.set('wp', null); this.ui.toast('ARRIVED: ' + wp.label.toUpperCase()); sfx.play('select'); wp = null; }
-    const t = this.chase ? { map: this.save.map, x: this.chase.ent.x, y: this.chase.ent.y } : wp ? { map: wp.map, x: wp.x, y: wp.y } : (this.flag('trackOff') ? null : job || (this.flag('noStoryGuide') ? null : questTarget(this)));
+    const pal = !this.chase && !wp && !this.flag('trackOff') ? this.coop?.palTarget() : null;   // a friend is racing, tailing or chasing somebody: that's where the arrow goes for all of us
+    const t = this.chase ? { map: this.save.map, x: this.chase.ent.x, y: this.chase.ent.y } : wp ? { map: wp.map, x: wp.x, y: wp.y } : (this.flag('trackOff') ? null : pal || job || (this.flag('noStoryGuide') ? null : questTarget(this)));
     (this as any).__lastTarget = t; if (!t) return null;
     let hop = this.guideHop(t); if (!hop) return null;
     // a person who wanders: follow them, not the spot where they started
@@ -1890,11 +1894,11 @@ export class Game {
     const pal = this.coop && !this.drive ? this.world.vehicles.find(v => v.kind === 'car' && this.coop!.driverOf(v) && overlap({ x: fx * T - 2, y: fy * T - 2, w: 20, h: 20 }, box(v))) : null;
     if (pal) { const id = this.coop!.driverOf(pal)!; return { x: pal.x, y: pal.y, h: 17, verb: `Ride with ${this.coop!.nameOf(id)}`, run: () => { if (Math.abs(pal.speed) < 35) this.ride(id); } }; }
     const veh = this.world.vehicles.find(v => !(this.coop && this.coop.driverOf(v)) && (!v.ai || v.tag === 'arman') && overlap(v.ai ? { x: fx * T - 2, y: fy * T - 2, w: 20, h: 20 } : { x: fx * T + 2, y: fy * T + 2, w: 12, h: 12 }, box(v)));
-    if (veh && !this.world.entAt(fx, fy)) return { x: veh.x, y: veh.y, h: veh.kind === 'car' ? 17 : 14, verb: 'Get in', run: () => this.runScript(() => this.tryVehicle(veh), 'story') };
+    if (veh && !this.world.entAt(fx, fy)) return { x: veh.x, y: veh.y, h: veh.kind === 'car' ? 17 : 14, verb: 'Get in', run: () => this.runScript(() => this.tryVehicle(veh), (veh as any).tag ? 'story' : 'free') };
     let e = this.world.entAt(fx, fy);
     if (!e && this.world.def.objs.some(o => (o.t === 'counter' || o.t === 'table') && fy === o.y && fx >= o.x && fx < o.x + objSize(o).w)) e = this.world.entAt(fx + DX[p.dir], fy + DY[p.dir]);
     if (e) { const ent = e; return { ...this.actOf(ent), run: () => this.runScript(() => this.talk(ent), this.turnFor(ent), ent) }; }
-    const stop = this.world.def.objs.find(o => o.t === 'busstop' && fx >= o.x && fy >= o.y && fx < o.x + objSize(o).w && fy < o.y + objSize(o).h); if (stop) { const z = objSize(stop); return { x: stop.x * T + z.w * 8, y: stop.y * T + z.h * 8, h: Math.min(26, 5 + (PERCH[stop.t] || 1) * T / 1.5), verb: VERB[stop.t] || 'Use', run: () => { this.lastObj = stop; this.runScript(() => SCRIPTS.obj_busstop(this, null as any), 'story'); } }; }
+    const stop = this.world.def.objs.find(o => o.t === 'busstop' && fx >= o.x && fy >= o.y && fx < o.x + objSize(o).w && fy < o.y + objSize(o).h); if (stop) { const z = objSize(stop); return { x: stop.x * T + z.w * 8, y: stop.y * T + z.h * 8, h: Math.min(26, 5 + (PERCH[stop.t] || 1) * T / 1.5), verb: VERB[stop.t] || 'Use', run: () => { this.lastObj = stop; this.runScript(() => SCRIPTS.obj_busstop(this, null as any), 'free'); } }; }
     const car = carInReach(this); if (car && overlap({ x: fx * T - 3, y: fy * T - 3, w: T + 6, h: T + 6 }, car)) return this.stealAct(car);   // only the car on this spot: a bus stop or a bench in front of you comes first
     const lockedMsg = this.world.def.locked?.[`${fx},${fy}`];
     if (lockedMsg) return { ...tile, h: 14, verb: 'Look', run: () => this.runScript(() => this.say(lockedMsg)) };
@@ -1956,7 +1960,7 @@ export class Game {
         let fx = cx + LW / 2, fy = cy + LH / 2;
         if (this.scene === 'brawl' && this.brawl) { const c = this.brawl.center(); fx = c.x; fy = c.y; }
         else if (this.cine) { const c = this.cine; if (c.follow) { fx = c.follow.px + 8; fy = c.follow.py + 8 - 10; } else { const k = Math.min(1, c.t / Math.max(0.01, c.dur)), e = k * k * (3 - 2 * k); fx = c.from.x + (c.to.x - c.from.x) * e + LW / 2; fy = c.from.y + (c.to.y - c.from.y) * e + LH / 2; } }
-        else if (this.scene === 'world') { fx = this.player.px + 8 + this.camLead.x; fy = this.player.py + 8 + this.camLead.y; if (this.shakeT > 0) { fx += (Math.random() - 0.5) * 3; fy += (Math.random() - 0.5) * 3; } }
+        else if (this.scene === 'world') { fx = this.player.px + 8 + this.camLead.x; fy = ((window as any).__seat?.swing ?? this.player.py) + 8 + this.camLead.y; if (this.shakeT > 0) { fx += (Math.random() - 0.5) * 3; fy += (Math.random() - 0.5) * 3; } }
         r3.render(this, fx - LW / 2, fy - LH / 2);
         this.pj = (x: number, y: number, h = 0) => r3.proj(x, y, h);
         const css = [] as string[];
@@ -1993,7 +1997,7 @@ export class Game {
       if (this.scene === 'world' && !this.cine && !this.drive && this.showNames) this.drawNames(hi);
       if (this.scene === 'world' && !this.cine && !this.drive) this.drawRoofHints(hi);
       if (this.scene === 'world' && !this.cine && !this.busy) this.drawExits(hi);
-      if (this.scene === 'world' && !this.busy) this.drawGuide(g, hi, cx, cy);
+      if (this.scene === 'world' && !this.busy && !this.coop?.watching) this.drawGuide(g, hi, cx, cy);
       if ((this.scene === 'world' || this.brawl?.free_) && !this.cine && !(this.pause && !this.pause.hidden)) this.hud(g, hi);
       if (this.scene === 'world' && this.chase) {
         const c = this.chase, w = 120;

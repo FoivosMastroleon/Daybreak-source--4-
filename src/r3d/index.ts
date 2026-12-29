@@ -48,6 +48,7 @@ import { Pace } from './pace';
 import { WATER_T, WATER_SKY, WATER_DAY } from './water3d';
 import { makeCar3D, makeBike3D } from './vehicles3d';
 import { holdProp, blanket, ground } from './stage3d';
+import { armMode } from '../punch';
 import { S_P, S_T, softTex, swingOf, swingAt, SWINGS } from './props';
 import { drawLoose, chairMesh } from './loose3d';
 import { drawDrops } from './drops3d';
@@ -368,14 +369,14 @@ export class R3D {
       const ln = e === game.player && game.leanCur ? game.leanCur : { x: 0, y: 0 };
       if (!w3.indoor && !(e.z > 0) && !e.sitK) { const nd = world.nudge(e.px + 8, e.py + 8.5), q = e as any; q.ndx = (q.ndx || 0) + (nd.x - (q.ndx || 0)) * Math.min(1, dt * 10); q.ndy = (q.ndy || 0) + (nd.y - (q.ndy || 0)) * Math.min(1, dt * 10); if (nd.x || nd.y || Math.abs(q.ndx) + Math.abs(q.ndy) > 0.05) { ln2.x = ln.x + q.ndx; ln2.y = ln.y + q.ndy; } else { ln2.x = ln.x; ln2.y = ln.y; } } else { ln2.x = ln.x; ln2.y = ln.y; }
       const fa = e.faceA !== undefined && e.faceDir === e.dir && !e.sitK ? e.faceA : null, dg = e.diag && e.moving ? e.diag : null, yawE = fa !== null ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : dg ? Math.atan2(-dg.dx, -dg.dy) : DIRYAW[e.dir];
-      this.drive(it, e.px + 8 + ln2.x, e.py + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 || e.lie ? 'down' : e.hurtT > 0 ? 'hurt' : e.punchT > 0 && !e.heldChair ? 'attack' : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + 8 + ln2.x) * S_P - it.x, (e.py + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
-      if (e.punchT > 0) { it.A.t = e.punchD - e.punchT; it.A.dur = e.punchD; it.A.combo = e.punchC || 1; } else if (e.hurtT > 0) { it.A.t = 0.35 - e.hurtT; it.A.dur = 0.35; }
+      this.drive(it, e.px + 8 + ln2.x, e.py + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 || e.lie ? 'down' : e.hurtT > 0 ? 'hurt' : e.kickT > 0 ? 'jkick' : e.punchT > 0 && !e.heldChair ? (e.armT > 0 && e.arm ? armMode(WEAPONS[e.arm]) : 'attack') : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + 8 + ln2.x) * S_P - it.x, (e.py + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
+      if (e.kickT > 0) { it.A.t = e.kickD - e.kickT; it.A.dur = e.kickD; } else if (e.punchT > 0) { it.A.t = e.punchD - e.punchT; it.A.dur = e.punchD; it.A.combo = e.punchC || 1; } else if (e.hurtT > 0) { it.A.t = 0.35 - e.hurtT; it.A.dur = 0.35; }
       if (e.yoga || e.act === 'yoga') { it.A.combo = e.yoga || 1 + Math.floor((now / 9000 + (e.x % 3)) % 3); (it.A as any).wob = e.yoga ? e.wob || 0 : 0; }
       if (e.emote && !e.moving) { it.A.t = e.emote.t; it.A.dur = e.emote.dur; if (YOGA_E[e.emote.id]) { it.A.combo = YOGA_E[e.emote.id]; (it.A as any).wob = 0; } else (it.A as any).emo = e.emote.id; }
       if (it.k.wrists) finger(it.k, !!(e.emote && !e.moving && e.emote.id === 'finger'));
       if (box) { it.A.t = box.t; it.A.dur = 0.36; it.A.combo = box.c; }
       if (roll) { it.A.t = e.rollDur - e.rollT; }
-      if (e === game.player) this.sling(it, !game.form && !game.cine && !(game.flyH > 0) ? WEAPONS[gearStats(game.save.party[0]).weapon] : null, now / 1000, dt);
+      if (e === game.player) this.sling(it, !game.form && !game.cine && !(game.flyH > 0) && !(e.armT > 0) ? WEAPONS[gearStats(game.save.party[0]).weapon] : null, now / 1000, dt);
       if (e.lie) it.A.t = 1; holdProp(it, e.prop?.k); if (e.blanket || (it as any).blan) { blanket(it, e.blanket); const b = (it as any).bee; if (b && e.blanket === 'bee') { b.position.z = -0.3 - 0.012 * Math.abs(Math.sin(now / 90)); b.position.x = 0.06 + 0.05 * Math.sin(now / 900); } }
       if (e.shakeT > 0) { const k = e.shakeT; it.k.root.position.x += Math.sin(now * 0.08) * 0.07 * k; it.k.root.position.z += Math.cos(now * 0.097) * 0.05 * k; }
       if (e === game.player && game.flyH > 0) {   // flying: up in the air, arms out, a shadow far below
@@ -386,7 +387,7 @@ export class R3D {
         this.playerZ = fy; this.playerEl = ground;
       } else if (e.flyN) { const f = e.flyN; it.A.fly = f[0]; it.A.flyMove = !!f[1]; it.A.flyFast = !!f[2]; it.A.flyDown = f[3]; it.A.bank = Math.max(-0.7, Math.min(0.7, wrapA(yawE - it.yaw) * 1.6)); if (it.blob) { const k = 1 / (1 + zb * 0.25); it.blob.scale.set(k, 1, k); } it.airN = 1; }   // a friend up there
       else if (it.airN) { it.airN = 0; it.A.fly = 0; it.A.flyMove = it.A.flyFast = false; it.A.flyDown = 0; it.A.bank = 0; if (it.blob) it.blob.scale.set(1, 1, 1); }
-      else if (e === game.player) { it.A.fly = 0; this.playerZ = zb; this.playerEl = it.el || 0; this.shapeFx(game, it, dt, zb); }
+      else if (e === game.player) { it.A.fly = 0; this.playerZ = (window as any).__seat?.swing !== undefined ? 0.2 : zb; this.playerEl = it.el || 0; this.shapeFx(game, it, dt, zb); }
     }
     // --- the ring where a jump from the roof would land: green on a roof, red where it'll hurt ---
     { const L = game.scene === 'world' && !game.cine && !game.busy && (game.player.z || 0) > 2.5 && !game.player.moving ? game.landing : null; let r = this.ring;
@@ -394,7 +395,8 @@ export class R3D {
       const m = r.material as THREE.MeshBasicMaterial; m.opacity += ((L ? 0.85 : 0) - m.opacity) * Math.min(1, dt * 12); r.visible = m.opacity > 0.03;
       if (L) { m.color.set(L.hurt ? 0xff5a4a : 0x5aff8a); const y = L.z > 0 ? L.z + 0.06 : w3.el(L.x * S_P, L.y * S_P) + 0.05, k = Math.min(1, dt * 18), far = Math.abs(r.position.y - y) > 1; r.position.x += (L.x * S_P - r.position.x) * (far ? 1 : k); r.position.z += (L.y * S_P - r.position.z) * (far ? 1 : k); r.position.y = y; r.scale.setScalar(1 + 0.08 * Math.sin(now / 160)); } }
     if (!this.fx) this.fx = new Fx(this.scene);
-    for (const e of people) { const it = this.insts.get(e); if (!it) continue; const G = e === game.player && !game.form && !game.cine ? this.glowOf(game.save.party[0]) : e === game.follower ? this.glowOf(game.walker()) : (e as any).glow || null; if (G || (it as any).halo) { this.shine(it, G, dt); this.weapon(it, 'fist', G?.w && !e.heldChair ? G.w : null, G?.wn || 0); } }
+    for (const e of people) { const it = this.insts.get(e); if (!it) continue; const G = e === game.player && !game.form && !game.cine ? this.glowOf(game.save.party[0]) : e === game.follower ? this.glowOf(game.walker()) : (e as any).glow || null; const aw = (e as any).armT > 0 && (e as any).arm && !(e as any).heldChair && !game.cine ? WEAPONS[(e as any).arm] : null, ak = aw ? aw.mesh || aw.kind : 'fist';   // out of the bag for as long as he's hitting things
+      if (G || (it as any).halo) this.shine(it, G, dt); if (G || aw || (it.weapon && it.weapon !== 'fist0')) { this.weapon(it, ak, G?.w && !e.heldChair ? G.w : null, G?.wn || 0); it.wmesh?.userData.tick?.(now / 1000, dt, this.fx); } }
     for (const e of world.ents as any[]) if (e.litT > 0 && !e.hidden) { const it = this.insts.get(e); if (it) this.fx.aura(it.x, (it.el || 0), it.z, e.lit, 26, dt); }
     game.dressTick(); ground([...((window as any).__stage?.S.ground || []), ...game.dressing()], this.scene, w3.el); if (game.dust && Math.random() < dt * 60) { const d = game.dust, x = d.x * S_P, z = d.y * S_P; this.puff(new THREE.Vector3(x + (Math.random() - 0.5) * 0.7, w3.el(x, z) + 1 + Math.random() * 0.8, z + (Math.random() - 0.5) * 0.7), [0xbfeaff, 0xffffff, 0xd8c8ff][Math.floor(Math.random() * 3)], 0.05 + Math.random() * 0.1, 1.3, new THREE.Vector3((Math.random() - 0.5) * 0.6, -0.15, (Math.random() - 0.5) * 0.6), true, 0.9); }
     this.rift(game.rift, w3, dt);
@@ -761,7 +763,7 @@ export class R3D {
     return { halfW: d * vH * aspect, north: camH / Math.tan(a0) - back, south: back - camH / Math.tan(Math.min(1.5, a1)), camH, back };
   }
   playerZ = 0; playerEl = 0; camY = 0; viewUp = 0;
-  talkK = 0; talkS = 0; talkT = 0; talkW = 2; talkP = new THREE.Vector3(); talkO: any = null; talkHold = 0;
+  talkK = 0; talkS = 0; talkT = 0; talkW = 2; talkP = new THREE.Vector3(); talkO: any = null; talkHold = 0; talkFar = false;
   camera(game: any, cx: number, cy: number, dt: number) {
     const w3 = this.w3!;
     let want = 22;
@@ -786,6 +788,7 @@ export class R3D {
     tz = mh <= north + south - m * 2 ? (mh / 2 + (north - south) / 2) : clamp(tz, north - m - 2, mh - south + m + 1);
     // up high near the edge of the map the clamp above would leave him out of the picture: he always stays in it
     if (game.scene === 'world' && !w3.indoor && !game.drive && !game.cine && this.playerZ > 0.5) { const p = game.player, x = (p.px + 8) * S_P, z = (p.py + 9) * S_P; tz = clamp(tz, z - south * 0.6, z + north * 0.28); tx = clamp(tx, x - halfW * 0.7, x + halfW * 0.7); }
+    { const v = game.coop?.watching; if (v && Math.hypot(v.px - game.player.px, v.py - game.player.py) > 130) { tx = (v.px + 8) * S_P; tz = (v.py + 9) * S_P; } }
     if (!this.target.lengthSq() || game.scene === 'title' || Math.hypot(tx - this.target.x, tz - this.target.z) > 30) this.target.set(tx, 0, tz);
     else { this.target.x += (tx - this.target.x) * Math.min(1, dt * 12); this.target.z += (tz - this.target.z) * Math.min(1, dt * 12); }
     // up on a roof: the camera rises with Marmito
@@ -795,8 +798,9 @@ export class R3D {
     this.cam.position.set(this.target.x, camH + this.camY, this.target.z + back);
     const L = new THREE.Vector3(this.target.x, this.camY, this.target.z);
     // while people talk the camera comes down to them, close enough to see hands and what they hold; the box with the words is below
-    { const st = (window as any).__stage?.S, a = game.player; let o = st?.focus && !st.focus.hidden && Math.hypot(st.focus.px - a.px, st.focus.py - a.py) < 90 ? st.focus : st?.last && st.last !== a ? st.last : st?.prev;
-      const near = (q: any) => !!q && !q.hidden && Math.hypot(q.px - a.px, q.py - a.py) < 90, can = game.scene === 'world' && !game.cine && !game.drive && !game.pause && !a.hidden && !(a.z > 2.5); let on = can && game.ui.active && near(o);
+    { const st = (window as any).__stage?.S, vw = game.coop?.watching || null, a = vw || game.player; let o = st?.focus && !st.focus.hidden && Math.hypot(st.focus.px - a.px, st.focus.py - a.py) < 90 ? st.focus : st?.last && st.last !== a ? st.last : st?.prev;
+      const near = (q: any) => !!q && !q.hidden && Math.hypot(q.px - a.px, q.py - a.py) < 90, can = game.scene === 'world' && !game.cine && !game.drive && !game.pause && !a.hidden && !(a.z > 2.5); if (vw && !near(o)) o = near(this.talkO) ? this.talkO : a; let on = can && (vw ? true : game.ui.active && near(o)); const away = !!vw && Math.hypot(vw.px - game.player.px, vw.py - game.player.py) > 130; if (away !== this.talkFar) { this.talkFar = away; this.talkK = away && on ? 1 : 0; this.talkT = 1; if (away) this.talkP.set((a.px + 8) * S_P, 0, (a.py + 9) * S_P); }   // a friend's scene at the other end of the street: a cut, not a flight across the roofs
+     
       // between two phrases nobody is speaking for a moment. The talk isn't over: the camera stays where it is, as long as the scene is still running
       if (on) { this.talkO = o; this.talkHold = 0; } else if (can && this.talkK > 0.02 && near(this.talkO) && game.fade < 0.9) { this.talkHold += dt; if (game.ui.active || (game.busy ? this.talkHold < 4 : this.talkHold < 0.45 && !a.moving)) { o = this.talkO; on = true; } }
       if (!on) this.talkO = null; if (game.fade >= 0.9) this.talkK = this.talkT = 0;
@@ -809,7 +813,7 @@ export class R3D {
 
   fades(dt: number) {
     const w3 = this.w3!, c = this.cam.position, t = this.target;
-    const p = (window as any).game?.player, px = p ? (p.px + 8) * S_P : t.x, pz = p ? (p.py + 9) * S_P : t.z;
+    const gm = (window as any).game, p = gm?.coop?.watching || gm?.player, px = p ? (p.px + 8) * S_P : t.x, pz = p ? (p.py + 9) * S_P : t.z;
     for (const b of w3.blocks) b.want = 1;
     const g0 = (window as any).game, still = !g0 || g0.scene === 'title' || !!g0.cine;   // title/films: no see-through flicker
     const who: number[][] = [[px, pz, 1 + this.playerZ + this.playerEl]]; if (g0?.brawl) for (const b of g0.brawl.bodies) if (!b.gone && b.ctl !== 'p1' && Math.abs(b.x * S_P - px) < 9 && Math.abs(b.y * S_P - pz) < 9) who.push([b.x * S_P, (b.y - 4) * S_P, 1 + w3.el(b.x * S_P, (b.y - 4) * S_P)]);   // and whoever you're fighting

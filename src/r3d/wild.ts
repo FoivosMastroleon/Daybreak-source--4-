@@ -42,7 +42,9 @@ export function shroom(p, r, h, cap, o = {}) {
 }
 /** things that move: only the ones near the camera are updated */
 export const focus = { x: 0, z: 0 };
-export const live = (g, f) => t => { if (Math.abs(g.position.x - focus.x) > 24 || Math.abs(g.position.z - focus.z) > 24) return; f(t); g.traverse(o => o.updateMatrix()); g.updateMatrixWorld(true); };
+export const live = (g, f) => { const q: any = t => { if (Math.abs(g.position.x - focus.x) > 24 || Math.abs(g.position.z - focus.z) > 24) return; f(t); g.traverse(o => o.updateMatrix()); g.updateMatrixWorld(true); }; q.live = true; return q; };
+/** the same for a prop that didn't say so itself: the street is frozen once it's built (index.ts), so whatever turns or swings has to be brought up to date */
+export const lively = (g, f) => f.live ? f : t => { f(t); if (Math.abs(g.position.x - focus.x) > 24 || Math.abs(g.position.z - focus.z) > 24) return; g.traverse(o => o.updateMatrix()); g.updateMatrixWorld(true); };
 function bees(g, n, r, y, seed = 0) { const l = []; for (let i = 0; i < n; i++) { const b = new THREE.Group(); add(b, sph(0.035, 8, 6), std('#e8b020', { r: 0.6 }), 0, 0, 0, { s: [1, 0.85, 1.5], cast: false }); add(b, sph(0.02, 6, 5), std('#2a1a10'), 0, 0, -0.045, { cast: false }); const w = add(b, sph(0.035, 6, 4), memo('beew', () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false })), 0, 0.03, 0.01, { s: [1.5, 0.12, 0.7], cast: false }); void w; g.add(b); l.push(b); }
   return t => l.forEach((b, i) => { const a = t * (1.6 + hash(i, seed) * 1.6) * (i % 2 ? 1 : -1) + i * 2.1, q = r * (0.5 + 0.6 * hash(i, seed, 2)); b.position.set(Math.cos(a) * q, y + Math.sin(t * 2.3 + i * 1.7) * 0.28, Math.sin(a * 1.17) * q); b.rotation.y = -a + (i % 2 ? Math.PI : 0); }); }
 /** a small world of its own for rough things: a tiling picture used as colour and as relief */

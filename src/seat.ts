@@ -11,7 +11,7 @@ import { turn } from './walk';
 type P = { x: number; y: number };
 /** what you can sit on: how wide it is, which way you face, how high the seat is */
 const wide = (b: any) => b.w || ({ beanbag: 1, sofa: 2, bench: 2 } as Record<string, number>)[b.t] || (window as any).objSize?.(b)?.w || 2, up = (b: any) => b.t === 'sofa' && b.v === 1, one = (b: any) => b.t === 'beanbag' || b.t === 'throne', lift = (b: any) => b.t === 'throne' ? 0.16 : b.t === 'swings' ? 0.2 : 0, deep = (b: any) => (window as any).objSize?.(b)?.h || 1;
-const S = { side: -1, sw: 0, st: 'off' as 'off' | 'walk' | 'down' | 'sit' | 'up', way: [] as P[], k: 0, bench: null as any, exit: null as null | { x: number; y: number }, map: '', roll: false, hint: false, pose: 0, poseT: 0, busy: false, heal: 0 };
+const S = { side: -1, sw: 0, st: 'off' as 'off' | 'walk' | 'down' | 'sit' | 'up', way: [] as P[], k: 0, bench: null as any, exit: null as null | { x: number; y: number }, map: '', roll: false, hint: false, pose: 0, poseT: 0, busy: false, heal: 0, /** on a swing: where it hangs when it's still (the camera looks there, or everything would swing) */ swing: undefined as number | undefined };
 export const seat = S;
 const taken = (g: Game) => !!(HOOKS as any).sitter?.(g.world, S.bench);
 const two = (g: Game) => !one(S.bench) && (!!pal(g) || taken(g) || mates(g).length > 0);
@@ -19,8 +19,9 @@ const two = (g: Game) => !one(S.bench) && (!!pal(g) || taken(g) || mates(g).leng
 const mates = (g: Game, b = S.bench): { id: string; b: any }[] => g.coop ? [...(g.coop as any).others.entries()].filter(([, o]: any) => o.here && o.b.seatAt && o.b.seatAt[0] === b.x && o.b.seatAt[1] === b.y).map(([id, o]: any) => ({ id, b: o.b })) : [];
 /** your partner takes the other half, if nobody else has it */
 const pal = (g: Game) => g.follower && !one(S.bench) && !taken(g) && !mates(g).length ? g.follower as any : null;
-/** two friends on one bench: both PCs work out the same halves (left and right by their ids), whoever sat down first */
-const half = (g: Game) => { const m = mates(g)[0]; if (m && !one(S.bench)) S.side = String((g.coop as any).s.me) < String(m.id) ? -1 : 1; else if (taken(g)) S.side = -1; };
+/** two friends on one bench (or one pair of swings): whoever sits already keeps his place, whoever comes takes the other one. Only if both sat down on the same one at the same
+ *  moment does somebody move (the one with the higher id), so both PCs always agree */
+const half = (g: Game) => { if (one(S.bench)) return; const m = mates(g)[0]; if (!m) { if (taken(g)) S.side = -1; return; } const his = m.b.seatSide; if (!his || his !== S.side) return; const me = S.st === 'sit' || S.st === 'down', him = m.b.sitK > 0; if (me === him ? String((g.coop as any).s.me) > String(m.id) : him) S.side = -his; };
 /** half a bench each when there are two of you */
 const place = (g: Game, side: number) => ({ x: S.bench.x * T + (wide(S.bench) * T) / 2 - 8 + (S.bench.t === 'swings' ? (side * S.side > 0 ? -1 : 1) * 10.2 : side * -S.side * (two(g) ? 7 : 0)), y: (S.bench.y + (deep(S.bench) - 1) / 2) * T - 1.5 });
 const face = (): Dir => up(S.bench) ? 'up' : 'down', front = () => up(S.bench) ? S.bench.y * T - 10 : (S.bench.y + deep(S.bench) - 1) * T + (S.bench.t === 'bench' || S.bench.t === 'swings' ? 6.5 : S.bench.t === 'sofa' ? 9 : 11);
@@ -29,7 +30,8 @@ const face = (): Dir => up(S.bench) ? 'up' : 'down', front = () => up(S.bench) ?
 export function sitOn(g: Game, bench: any, roll = false) {
   const p = g.player as any, w = g.world; if (S.st !== 'off' || g.drive) return;
   { const m = mates(g, bench), npc = (HOOKS as any).sitter?.(w, bench) ? 1 : 0; if (m.length && (one(bench) || m.length + npc > 1)) { g.ui.toast('TAKEN'); return; } }
-  S.side = -1; S.bench = bench; half(g); S.map = g.save.map; S.roll = roll; S.k = 0; S.hint = false; S.busy = false; S.pose = 0; S.poseT = 6;
+  // on the swings: the one you walked up to
+  S.side = -1; S.bench = bench; if (bench.t === 'swings') S.side = p.px + 8 < (bench.x + wide(bench) / 2) * T ? -1 : 1; S.st = 'walk'; half(g); S.st = 'off'; S.map = g.save.map; S.roll = roll; S.k = 0; S.hint = false; S.busy = false; S.pose = 0; S.poseT = 6;
   const bx = bench.x, by = bench.y, W = w.w;
   // walk round to the front like anybody else: along free tiles, never through the hedge or the bench
   let best: { x: number; y: number; path: Dir[] } | null = null;
@@ -50,11 +52,11 @@ const step = (e: any, q: P, d: number) => { const dx = q.x - e.px, dy = q.y - e.
 
 /** let go of the bench at once (a fight, a new map...) */
 export function seatOff(g: Game) {
-  if (S.st === 'off') return; const p = g.player as any, f = g.follower as any; S.st = 'off'; p.sitK = 0; p.z = p.zFrom = 0; if (f) f.sitK = 0;
+  if (S.st === 'off') return; const p = g.player as any, f = g.follower as any; S.st = 'off'; S.swing = undefined; p.sitK = 0; p.z = p.zFrom = 0; if (f) f.sitK = 0;
   if (g.save.map === S.map && S.exit) { p.x = S.exit.x; p.y = S.exit.y; p.px = p.x * T; p.py = p.y * T; p.fx = p.x; p.fy = p.y; p.moving = false; (g as any).placeFollower(); }
 }
 function run(g: Game, dt: number): boolean {
-  if (S.st === 'off') return false; const p = g.player as any, f = pal(g);
+  S.swing = S.st === 'sit' && S.bench?.t === 'swings' ? place(g, -1).y : undefined; if (S.st === 'off') return false; const p = g.player as any, f = pal(g);
   if (g.save.map !== S.map) { S.st = 'off'; p.sitK = 0; return false; }
   if (S.st === 'walk') {
     half(g); { const q = S.way[S.way.length - 1], a = place(g, -1); q.x += (a.x - q.x) * Math.min(1, dt * 6); }

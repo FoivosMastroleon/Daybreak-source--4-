@@ -26,7 +26,8 @@ export const tough = (e: E) => SOFT[(e.def as any)?.look] ?? 3;
 export function force(g: Game) {
   const p = g.player as any; let k = 1, blade = false;
   try { const w = WEAPONS[gearStats(g.save.party[0]).weapon] as any; if (w && w.kind !== 'fist') { blade = ['knife', 'bottle', 'gun'].includes(w.kind); k = blade ? 1.8 : 1.45; } } catch { /* bare hands */ }
-  const E = powerOf(g.save.party[0]).weapon; if (E) k *= 1 + 0.08 * E.n; if (p.heldChair) k = Math.max(k, 1.6); if ((g as any).form) k = Math.max(k, 1.8); return { k: k * (p.punchC === 3 ? 1.5 : 1), lethal: blade ? 0.75 : k > 1.2 ? 0.5 : 0.28 };
+  const E = powerOf(g.save.party[0]).weapon; if (E) k *= 1 + 0.08 * E.n; if (p.heldChair) k = Math.max(k, 1.6); if ((g as any).form) k = Math.max(k, 1.8); if (p.punchC === 4) return { k: 2, lethal: 0.06 };   // a flying kick: he's on the floor, but that's all
+  return { k: k * (p.punchC === 3 ? 1.5 : 1), lethal: blade ? 0.75 : k > 1.2 ? 0.5 : 0.28 };
 }
 
 // ------------------------------------------------------------------ the police hear about it

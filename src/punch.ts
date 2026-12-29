@@ -5,7 +5,9 @@ import type { Game } from './game';
 import type { Ent } from './world';
 import { sfx } from './sfx';
 import { PEDS, streetCrime } from './law';
-import { facing, turn } from './walk';
+import { facing, turn, drift } from './walk';
+import { input } from './core';
+import { WEAPONS, WeaponDef, gearStats } from './data';
 import { bodyDims } from './vehicles';
 import { lose } from './respect';
 import { hitCar } from './law';
@@ -19,15 +21,37 @@ const pick = <X>(a: X[]) => a[Math.floor(Math.random() * a.length)];
 const DIRS: Dir[] = ['up', 'down', 'left', 'right'];
 const kid = (e: E) => /^kid|teen/.test(String((e.def as any)?.look || '')), dog = (e: E) => (e.look as any)?.kind === 'dog';
 
+/** what he has to hit with, if it's more than his hands. (An animal has no hands, and a chair over his head comes first) */
+export function armOf(g: Game): { id: string; w: WeaponDef } | null { const p = g.player as any; if ((g as any).form || p.heldChair) return null; const id = gearStats(g.save.party[0]).weapon, w = WEAPONS[id]; return w && w.kind !== 'fist' ? { id, w } : null; }
+/** fists, or a swing (nobody of us owns anything you throw) */
+export const armMode = (w?: WeaponDef | null): 'attack' | 'swing' => !w || w.kind === 'fist' || w.kind === 'knuckles' ? 'attack' : 'swing';
+const OUT = 3.2;   // seconds it stays in his hand after the last blow
 export function punch(g: Game) {
-  const p = g.player as any; if (p.punchT > 0 || p.moving || (p.jumpT || 0) > 0 || ((g as any).flyH || 0) > 0 || p.glide) return;   // on a roof is fine, in the air is not
-  p.punchC = g.clock - (p.punchAt ?? -9) < 0.75 ? ((p.punchC || 0) % 3) + 1 : 1; p.punchAt = g.clock; p.punchT = p.punchD = p.punchC === 3 ? 0.42 : 0.32; p.punchHit = false; p.gait = '';
+  const p = g.player as any; if (p.punchT > 0 || p.kickT > 0 || p.moving || (p.jumpT || 0) > 0 || ((g as any).flyH || 0) > 0 || p.glide) return;   // on a roof is fine, in the air it's a kick
+  const A = armOf(g), base = A ? Math.max(0.3, A.w.dur * 1.2) : 0.32; p.punchC = g.clock - (p.punchAt ?? -9) < 0.45 + base ? ((p.punchC || 0) % 3) + 1 : 1; p.punchAt = g.clock; p.punchT = p.punchD = p.punchC === 3 ? base * 1.3 : base; p.punchHit = false; p.gait = '';
+  p.arm = A ? A.id : ''; p.armT = A ? p.punchD + OUT : 0;
+}
+/** in the air, the hit button is a flying kick: from a standing jump he shoots forward, from a running one he's on his way already. Whoever it meets is on the floor */
+export function kick(g: Game): boolean {
+  const p = g.player as any; if (!((p.jumpT || 0) > 0.05) || p.kickT > 0 || (g as any).form || ((g as any).flyH || 0) > 0 || p.fall || p.climbing || p.rollT > 0) return false;
+  const v = input.vec(), a = p.moving ? facing(p) : v.x || v.y ? Math.atan2(v.y, v.x) : facing(p); if (!p.moving) turn(p, a);
+  p.kickT = p.kickD = Math.max(0.34, p.jumpT + 0.05); p.kickA = a; p.kickV = p.moving ? 0 : 118; p.kickHit = false; p.punchT = 0; p.gait = ''; p.emote = null; return true;
+}
+function kicking(g: Game, dt: number) {
+  const p = g.player as any; p.kickT = Math.max(0, p.kickT - dt); const t = p.kickD - p.kickT, c = Math.cos(p.kickA), s = Math.sin(p.kickA);
+  if (Math.abs(p.kickV) > 2 && !p.moving) { if (!drift(g, c * p.kickV * dt, s * p.kickV * dt)) p.kickV = 0; p.kickV *= Math.exp(-2.2 * dt); }
+  if (p.kickHit || t < 0.05 || p.kickT < 0.03) return; const cx = p.px + 8, cy = p.py + 8.5, w = g.world; let best: E | null = null, bd = 99;
+  for (const e of w.ents as E[]) { if (e.hidden || Math.abs((e.z || 0) - (p.z || 0)) > 2.5 || (e.downT || 0) > 0) continue; const dx = e.px + 8 - cx, dy = e.py + 8.5 - cy, f = dx * c + dy * s, l = Math.abs(dx * s - dy * c), d = Math.hypot(dx, dy); if (f > -2 && f < 18 && l < 8 && d < bd) { bd = d; best = e; } }
+  if (best) { p.kickHit = true; p.punchC = 4; hitPerson(g, best, p.kickA); p.kickV *= -0.25; return; }
+  if ((p.z || 0) < 2.5 && things(g, cx + c * 10, cy + s * 10, p.kickA, cx, cy, 6)) { p.kickHit = true; p.kickV *= -0.25; }
 }
 /** once a frame, in the street and during street fights: punches landing, people reeling, running, phoning */
 export function streetTick(g: Game, dt: number) {
   const p = g.player as any, w = g.world;
   reactTick(g, dt);
-  if (p.punchT > 0) { p.punchT = Math.max(0, p.punchT - dt); if (!p.punchHit && p.punchD - p.punchT > 0.11) { p.punchHit = true; land(g); } }
+  if (p.armT > 0) { p.armT = Math.max(0, p.armT - dt); if (g.drive || p.sitK > 0 || p.climbing || (g as any).form || p.heldChair || p.prop || g.scene !== 'world' || (g as any).flyH > 0) p.armT = 0; }
+  if (p.punchT > 0) { p.punchT = Math.max(0, p.punchT - dt); const at = p.arm && p.armT > 0 && armMode(WEAPONS[p.arm]) !== 'attack' ? p.punchD * 0.42 : 0.11; if (!p.punchHit && p.punchD - p.punchT > at) { p.punchHit = true; land(g); } }
+  if (p.kickT > 0) kicking(g, dt);
   for (const e of w.ents as E[]) {
     if ((e as any).litT > 0) (e as any).litT -= dt;
     if ((e.hurtT || 0) > 0) e.hurtT = Math.max(0, e.hurtT! - dt);
@@ -45,16 +69,22 @@ export function scatter(g: Game, x: number, y: number, r = 90) { for (const e of
 /** knock over whatever loose thing stands on this tile */
 export function knockSoft(w: Game['world'], tx: number, ty: number, a: number) { const k = ty * w.w + tx; if (tx < 0 || ty < 0 || tx >= w.w || ty >= w.h || !w.soft[k] || w.knocked.has(k)) return false; for (const q of w.shapeAt[k]) if (q.soft) for (const kk of q.tiles) { w.knocked.set(kk, a); w.solid[kk] = 0; w.low[kk] = 0; w.perch[kk] = 0; } w.knocked.set(k, a); w.solid[k] = 0; w.low[k] = 0; w.perch[k] = 0; return true; }
 function land(g: Game) {
-  const p = g.player as any, w = g.world, a = facing(p), c = Math.cos(a), s = Math.sin(a), cx = p.px + 8, cy = p.py + 8.5; let best: E | null = null, bd = 99;
-  for (const e of w.ents as E[]) { if (e.hidden || Math.abs((e.z || 0) - (p.z || 0)) > 2.5 || (e.downT || 0) > 0) continue; const dx = e.px + 8 - cx, dy = e.py + 8.5 - cy, d = Math.hypot(dx, dy); if (d > 19 || (dx * c + dy * s) / (d || 1) < 0.45) continue; if (d < bd) { bd = d; best = e; } }
+  const p = g.player as any, w = g.world, a = facing(p), c = Math.cos(a), s = Math.sin(a), cx = p.px + 8, cy = p.py + 8.5; let best: E | null = null, bd = 99; const W = p.arm && p.armT > 0 ? WEAPONS[p.arm] : null;
+  const far = W ? Math.max(19, W.reach + 4) : 19;
+  for (const e of w.ents as E[]) { if (e.hidden || Math.abs((e.z || 0) - (p.z || 0)) > 2.5 || (e.downT || 0) > 0) continue; const dx = e.px + 8 - cx, dy = e.py + 8.5 - cy, d = Math.hypot(dx, dy); if (d > far || (dx * c + dy * s) / (d || 1) < 0.45) continue; if (d < bd) { bd = d; best = e; } }
   if (best) { hitPerson(g, best, a); return; }
   if ((w.def as any).dream) { const o = w.def.objs.find(o => o.t === 'glassnode' && !(o as any).gone && Math.hypot(o.x * T + 8 - cx, o.y * T + 8 - cy) < 22 && (o.x * T + 8 - cx) * c + (o.y * T + 8 - cy) * s > -4); if (o) { g.lastObj = o as any; g.runScript(() => SCRIPTS.obj_glassnode(g, null as any)); return; } }
   // chairs, cars, bins, cafe tables (down on the street)
   if ((p.z || 0) > 2.5) return;
-  const hx = cx + c * 9, hy = cy + s * 9; if (tipNear(w, hx, hy, p.heldChair ? 11 : 6, cx, cy)) { sfx.play('bump'); g.shakeT = 0.06; return; } for (const v of w.vehicles) { const { l, w: wd } = bodyDims(v), C = Math.cos(v.ang), S = Math.sin(v.ang), dx = hx - v.x, dy = hy - v.y; if (Math.abs(dx * C + dy * S) < l + 2 && Math.abs(-dx * S + dy * C) < wd + 2) { (v as any).shakeT = 0.35; sfx.play('hit'); (v as any).dents = ((v as any).dents || 0) + 1; if ((v as any).dents === 4) { g.ui.toast('CAR ALARM'); sfx.play('horn', 0.5); (v as any).shakeT = 1; streetCrime(g, 0.3); } if ((v as any).dents === 2 && (v as any).kind !== 'scooter' && !g.coop?.pics && Math.random() < 0.6) owner(g, v); return; } }
-  for (const c of w.activeCars() as any[]) if (hx > c.x - 2 && hx < c.x + c.w + 2 && hy > c.y - 2 && hy < c.y + c.h + 2) { c.shakeT = 0.35; sfx.play('hit'); if (g.coop?.pics) g.coop.carHit(c.id); else hitCar(g, c); return; }   // somebody's sitting in that one
+  const n = W ? Math.min(16, Math.max(9, W.reach - 8)) : 9; for (const k of n > 11 ? [9, n] : [n]) if (things(g, cx + c * k, cy + s * k, a, cx, cy, p.heldChair || W && W.kb > 1.5 ? 11 : 6)) return;
+}
+/** chairs, cars, bins and tables standing here get it (true = there was something) */
+function things(g: Game, hx: number, hy: number, a: number, cx: number, cy: number, r: number): boolean {
+  const w = g.world; if (tipNear(w, hx, hy, r, cx, cy)) { sfx.play('bump'); g.shakeT = 0.06; return true; } for (const v of w.vehicles) { const { l, w: wd } = bodyDims(v), C = Math.cos(v.ang), S = Math.sin(v.ang), dx = hx - v.x, dy = hy - v.y; if (Math.abs(dx * C + dy * S) < l + 2 && Math.abs(-dx * S + dy * C) < wd + 2) { (v as any).shakeT = 0.35; sfx.play('hit'); (v as any).dents = ((v as any).dents || 0) + 1; if ((v as any).dents === 4) { g.ui.toast('CAR ALARM'); sfx.play('horn', 0.5); (v as any).shakeT = 1; streetCrime(g, 0.3); } if ((v as any).dents === 2 && (v as any).kind !== 'scooter' && !g.coop?.pics && Math.random() < 0.6) owner(g, v); return true; } }
+  for (const c of w.activeCars() as any[]) if (hx > c.x - 2 && hx < c.x + c.w + 2 && hy > c.y - 2 && hy < c.y + c.h + 2) { c.shakeT = 0.35; sfx.play('hit'); if (g.coop?.pics) g.coop.carHit(c.id); else hitCar(g, c); return true; }   // somebody's sitting in that one
   const tx = Math.floor(hx / T), ty = Math.floor(hy / T), k = ty * w.w + tx;
-  if (tx >= 0 && ty >= 0 && tx < w.w && ty < w.h && w.soft[k] && !w.knocked.has(k) && w.hitShapes(hx, hy, 2)) { for (const q of w.shapeAt[k]) if (q.soft) for (const kk of q.tiles) { w.knocked.set(kk, a); w.solid[kk] = 0; w.low[kk] = 0; w.perch[kk] = 0; } w.knocked.set(k, a); w.solid[k] = 0; w.low[k] = 0; w.perch[k] = 0; sfx.play('bump'); g.shakeT = 0.08; tipNear(w, tx * T + 8, ty * T + 8, 13, cx, cy); }
+  if (tx >= 0 && ty >= 0 && tx < w.w && ty < w.h && w.soft[k] && !w.knocked.has(k) && w.hitShapes(hx, hy, 2)) { for (const q of w.shapeAt[k]) if (q.soft) for (const kk of q.tiles) { w.knocked.set(kk, a); w.solid[kk] = 0; w.low[kk] = 0; w.perch[kk] = 0; } w.knocked.set(k, a); w.solid[k] = 0; w.low[k] = 0; w.perch[k] = 0; sfx.play('bump'); g.shakeT = 0.08; tipNear(w, tx * T + 8, ty * T + 8, 13, cx, cy); return true; }
+  return false;
 }
 /** as soon as you're done with what you're doing (a moment at most, or it's off) */
 export function whenFree(g: Game, go: () => void, off: () => void, n = 0) { if (!g.busy && g.scene === 'world') go(); else if (n > 20) off(); else void g.wait(0.1).then(() => whenFree(g, go, off, n + 1)); }
@@ -80,11 +110,12 @@ export function hitPerson(g: Game, e: E, a: number) {
   if (d?.trainer && !g.flag(d.trainer.flag)) { e.hurtT = 0.3; g.runScript(async () => { await g.wait(0.35); await g.trainerEncounter(e); }, 'story', e); return; }
   if (d?.ped === undefined) { e.hurtT = 0.3; turn(e, a + Math.PI); g.ui.bark(name, pick(DODGE)); if (!(e as any).slapped) { (e as any).slapped = true; lose(g, 1, 'THAT WAS UNNECESSARY'); } return; }   // people of the story don't go down in the street
   const t = PEDS[d.ped], q = e as any, F = force(g), was = e.callT || 0; HOOKS.standUp?.(g, e); e.hits = (e.hits || 0) + 1; e.hurtT = 0.35; (e as any).roam = undefined; e.walk = null; q.mad = null; q.dmg = (q.dmg || 0) + F.k; { const E = powerOf(g.save.party[0]).weapon; if (E) { q.lit = E.k; q.litT = 1.4; } } e.callT = 0; if (was > 0 && q.bubbleT > 0) q.bubbleT = 0;   // (whoever he was calling hears a crunch)
-  if (!e.moving && p.punchC === 3) w.step(e, back, 7); e.dir = ({ up: 'down', down: 'up', left: 'right', right: 'left' } as Record<Dir, Dir>)[back];
+  if (!e.moving && (p.punchC === 3 || p.punchC === 4)) w.step(e, back, 7); e.dir = ({ up: 'down', down: 'up', left: 'right', right: 'left' } as Record<Dir, Dir>)[back];
   if (q.dmg >= tough(q)) {   // that was enough: he's down. He may not get up again
     streetCrime(g, 0.3); const n = Math.max(1, Math.round((t.cash[0] + Math.random() * (t.cash[1] - t.cash[0])) * 0.5)); g.addMoney(n); g.ui.toast(`${name.toUpperCase()} DROPPED $${n}`); e.hits = 0; q.dmg = 0; e.moving = false; scatter(g, e.px + 8, e.py + 8, 90); goDown(g, q, a + Math.PI, F.lethal); return;
   }
   scatter(g, e.px + 8, e.py + 8, 70);
+  if (p.punchC === 4) { streetCrime(g, 0.4); e.moving = false; goDown(g, q, a + Math.PI, F.lethal, 3.2); return; }   // off his feet. What he thinks about it he'll tell you when he's up again
   if (e.hits === 1) {
     streetCrime(g, 0.4); const brave = { fight: 0.95, maybe: 0.45, pay: 0.15, guilt: 0.12 }[t.rob]; e.mood = Math.random() < brave ? 'fight' : Math.random() < 0.5 ? 'cops' : 'run'; if (t.rob === 'guilt') lose(g, 2, 'SHAME ON YOU');
     if (e.mood === 'fight') { streetFight(g, e); return; }
@@ -98,4 +129,4 @@ export function hitPerson(g: Game, e: E, a: number) {
   if (Math.random() < { fight: 0.8, maybe: 0.4, pay: 0.15, guilt: 0.1 }[t.rob]) { g.ui.bark(name, 'ENOUGH!'); streetFight(g, e); return; }
   e.panic = 6; e.busy = true; if (Math.random() < 0.4) phone(g, q, e.x, e.y, 1.02, 3.4);
 }
-(window as any).__punch = { punch };
+(window as any).__punch = { punch, kick, armOf };

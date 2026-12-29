@@ -122,8 +122,8 @@ export function wrapW(text: string, maxW: number, size: Size = 'n', weight = 600
   return out;
 }
 
-interface Say { text: string; who?: string; page: number; chars: number; resolve: () => void; auto?: number }
-interface Choice { opts: string[]; idx: number; resolve: (i: number) => void; cancel: number; x?: number; y?: number; title?: string; center?: boolean; rich?: any; t?: number; big?: boolean }
+export interface Say { text: string; who?: string; page: number; chars: number; resolve: () => void; auto?: number }
+export interface Choice { opts: string[]; idx: number; resolve: (i: number) => void; cancel: number; x?: number; y?: number; title?: string; center?: boolean; rich?: any; t?: number; big?: boolean }
 
 const BOX_H = 31, LINES = 3, LINE_H = 7.6, FACE_W = 30, BOX_W = NARROW - 56;
 /** a portrait on a leaning slab; the head sticks out over the top */
@@ -152,6 +152,8 @@ export class UI {
   private pageCache: { text: string; pages: string[][]; narrow: boolean } | null = null;
 
   get active() { return !!(this.say || this.choice); }
+  /** online: the conversation a friend is in the middle of, word for word. It's only shown (it takes no buttons), and steps back for anything of my own */
+  mirror: { say: Say | null; choice: Choice | null; by: string } | null = null;
   pages(text: string, narrow = false) {
     if (this.pageCache && this.pageCache.text === text && this.pageCache.narrow === narrow) return this.pageCache.pages;
     const lines = wrapW(text, BOX_W - 17 - (narrow ? FACE_W : 0), 'd', 500);
@@ -208,7 +210,7 @@ export class UI {
     if (this.loc) { this.loc.t -= dt; if (this.loc.t <= 0) this.loc = null; }
     if (this.barkMsg) { this.barkMsg.t -= dt; if (this.barkMsg.t <= 0) this.barkMsg = null; }
     if (this.banner) { this.banner.t -= dt; if (this.banner.t <= 0) this.banner = null; }
-    this.lastWhoT -= dt;
+    this.lastWhoT -= dt; if (this.mirror?.say) this.mirror.say.chars += dt * 60; if (this.mirror?.choice) this.mirror.choice.t = (this.mirror.choice.t || 0) + dt;
     this.objTick(dt);
     if (this.choice) {
       const c = this.choice;
@@ -242,7 +244,13 @@ export class UI {
     else { voice.hush(); this.say = null; s.resolve(); }
   }
 
-  render(_g: G, hi: Hi) { frame();
+  render(g: G, hi: Hi) {
+    const m = this.mirror; if (!m || this.active || !(m.say || m.choice)) { this.draw(g, hi); return; }
+    this.say = m.say; this.choice = m.choice; try { this.draw(g, hi); } finally { this.say = this.choice = null; }
+    const t = `${m.by} ${m.choice ? 'is choosing' : 'is talking'}`, X = (LW - BOX_W) / 2, w = Hi.width(t, 'xs', 800) + 9, x = X + (m.say?.who && this.face(m.say.who) ? FACE_W + 4 : 4), y = LH - BOX_H - 11.4;
+    hi.vec(c => { c.fillStyle = UI_C.accent; c.beginPath(); c.moveTo(x + 1.6, y); c.lineTo(x + w, y); c.lineTo(x + w - 1.6, y + 6.2); c.lineTo(x, y + 6.2); c.closePath(); c.fill(); }); hi.text(x + 4.5, y + 1.1, t, UI_C.accentDk, 'xs', 'left', undefined, undefined, 800);
+  }
+  private draw(_g: G, hi: Hi) { frame();
     const hud = !!(this as any).hudOn;
     // where you are: slanted lettering bottom right, no box
     if (this.loc && !this.say && !this.choice && !(this as any).inFight && !(this as any).wheelOn) {

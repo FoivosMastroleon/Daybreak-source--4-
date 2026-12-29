@@ -23,7 +23,7 @@ const PERSONAL = new Set(['name', 'x', 'y', 'dir', 'money', 'respect', 'party', 
 /** flags that belong to a person: abilities, who they've met, what they follow on the map, their own bets, stashes and daily favours,
  *  and the hints they've already read. Everything else (story, jobs, doors, bosses, things picked up in the street) is shared. */
 const PERSONAL_FLAGS = new Set([
-  'forms', 'formLast', 'formPlus', 'formTalk', 'met', 'solo', 'crewPick', 'wp', 'activeJob', 'noStoryGuide', 'trackOff', 'playSecs',
+  'forms', 'formLast', 'formPlus', 'formTalk', 'met', 'solo', 'crewPick', 'wp', 'activeJob', 'trackOff', 'playSecs',
   'btc', 'gfStash', 'zoapStash', 'zoapDay', 'buruxiCount', 'buruxiAt', 'tribute', 'danceDay', 'taxDay', 'koinoPaid', 'coupleDay', 'bagsDay', 'swapDay',
   'fishN', 'fishDay', 'digN', 'digDay', 'derbyBest',
   'emoteTip', 'zoapHelp', 'driveTut', 'driveTut2', 'ladderHint', 'roofEdgeHint', 'capHint', 'gatherHint', 'flameHint', 'balTip', 'wadeTip', 'fights',

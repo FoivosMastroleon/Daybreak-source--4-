@@ -151,7 +151,7 @@ export function carInReach(g: Game): Car | null {
   const c = W.activeCars().find(c => overlap(front, c)) || W.activeCars().find(c => overlap(around, c));
   return c || null;
 }
-export function tryCarjack(g: Game): boolean { const c = carInReach(g); if (!c) return false; g.runScript(() => carjack(g, c), 'story'); return true; }
+export function tryCarjack(g: Game): boolean { const c = carInReach(g); if (!c) return false; g.runScript(() => carjack(g, c), 'free'); return true; }
 const ANG: Record<Dir, number> = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 // what people do when it happens to them. All of it runs where the street runs (alone: here; online: at the host's, for whichever friend did it)
 /** a driver on his feet next to his car */

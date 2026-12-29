@@ -306,5 +306,5 @@ export function drawHud(g: Game, hi: Hi) {
   healthBlunt(g, hi, 30, 16, 58);
   portrait(g, hi, 4, 8, 23, 22);
   weaponLine(g, hi, 30, 23.6);
-  const u = g.ui as any; if (!u.say && !u.choice) minimap(g, hi, 5, LH - 37, 46, 32);
+  const u = g.ui as any; if (!u.say && !u.choice && !(u.mirror && (u.mirror.say || u.mirror.choice))) minimap(g, hi, 5, LH - 37, 46, 32);
 }

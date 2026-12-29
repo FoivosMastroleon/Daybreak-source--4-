@@ -2,6 +2,17 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.9: online, everybody's in on it; hitting things in the street
+
+- **Where am I?** `save.map` is part of the shared save, and the host's own area overwrote it at the guests' PCs every time he travelled. `Coop.mine()` and `load()` now keep each player's own. (That's what broke the bus list and the way back.)
+- **Turns**: only scenes take the story's turn. Walking to another area, the bus, flying across, getting in a car and carjacking are `free`. What the story has waiting in a place (`onEnter`) goes through `Game.entered()`: online it waits until nobody else is in a scene (`Coop.enterSoon`), without telling them to hurry.
+- **Scenes for everybody**: `tellScene` sends what's in the box (line, page, answers, the one you're on) every time it changes, `ui.mirror` draws it at the others, `watching` takes their camera there while they stand still. Small talk with passers-by stays a subtitle. The mission films (`missions.ts`) are passed on too (`introToo`).
+- **Missions**: a `job_*` that becomes active is tracked by everybody (`watch`), a new objective takes everybody back to the story, and a friend's moving target (race, tail, chase) is everybody's arrow (`palTarget`). `noStoryGuide` belongs to the story, so it's shared.
+- **Street**: `punch.ts` swings the weapon you carry (reach and speed from `WEAPONS`), `kick` is the flying kick. Friends see both (`ar`, `kk` in the position message).
+- **Seats** (`seat.ts`): whoever sits keeps his place, whoever comes takes the free one; the side is in the position message.
+- **Moving props**: the street is frozen once it's built (since 8.5), so props have to say that they move. `lively()` in `r3d/wild.ts` now does it for all of them.
+- Tests: `hit89.py`, `swing89.py`; online `co35.py`.
+
 ## v8.8: the game has its own music
 
 - **The songs** are by Data Structures ("Losing Control" features Keeva), used with permission. `music/*.webm` (Opus, all at -16 LUFS, quiet openings lifted a little) go into the page as text (`build.mjs`), so the game stays one file and works offline.
