@@ -19,6 +19,7 @@ import type { Vehicle } from '../vehicles';
 import type { TCar } from '../traffic';
 import { LOOKS, ITEMS, GEAR, xpNeed } from '../data';
 import { sfx } from '../sfx';
+import { score } from '../songs';
 import { ChairSync } from './chairs';
 import { HOOKS, SCRIPTS } from '../story';
 import { Hi, UI_C, panel, wrapW } from '../ui';
@@ -33,6 +34,9 @@ import { glowCode, readGlow } from '../enchant';
 import { apply, copy, Op, Campaign, saveView } from './campaign';
 import { glog } from '../log';
 import { dropsOf, giveDrop, valid, Drop } from '../drops';
+import { SONGS } from '../songs';
+/** "the whole of Losing Control", the way score.tell() says it */
+const LOSING_WHOLE = Object.keys(SONGS).indexOf('losing') * 2 + 1;
 
 const DIRS: Dir[] = ['up', 'down', 'left', 'right'], DELAY = 0.14, LEAVE = 4;
 const r1 = (v: number) => Math.round(v * 10) / 10, r2 = (v: number) => Math.round(v * 100) / 100, wrapA = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
@@ -55,7 +59,7 @@ class Clock {
   see(t: number) { const now = secs(), o = now - t; if (o < this.off || now - this.at > 8) { this.off = o; this.at = now; } const l = o - this.off; this.late = l > this.late ? this.late + (l - this.late) * 0.4 : this.late * 0.994; const want = Math.max(DELAY, Math.min(0.45, this.late + 0.06)); this.delay += (want - this.delay) * 0.06; }
   get then() { return secs() - this.off - this.delay; }
 }
-export interface Other { id: string; name: string; b: Ent & Record<string, any>; map: string; tr: Track; clock: Clock; last: number; busy: string; here: boolean; hid?: boolean; job?: boolean }
+export interface Other { /** the song he hears: which, where in it, when he said so */ mu?: [number, number] | null; muAt?: number; id: string; name: string; b: Ent & Record<string, any>; map: string; tr: Track; clock: Clock; last: number; busy: string; here: boolean; hid?: boolean; job?: boolean }
 
 export class Coop {
   others = new Map<string, Other>(); entered = false; left = false;
@@ -328,7 +332,7 @@ export class Coop {
 
   // ---------------------------------------------------------------- positions
   private sayMe() {
-    const g = this.g, p = g.bodies[g.me] as any, b = g.scene === 'brawl' ? g.brawl?.bodies.find(q => q.ctl === 'p1') : null; if (!p) return; const zb = p.z || p.zFrom ? (p.moving ? (p.zFrom || 0) + ((p.z || 0) - (p.zFrom || 0)) * Math.min(1, p.t) : p.z || 0) : 0, d: any = { k: 'p', t: r2(this.at), m: g.cine ? '' : this.mapId(), x: r1(b ? b.x - 8 : p.px), y: r1(b ? b.y - 13 : p.py), d: DIRS.indexOf(b ? b.dir : p.dir), l: this.dress() }; if (this.host) d.T = r1(g.save.time);
+    const g = this.g, p = g.bodies[g.me] as any, b = g.scene === 'brawl' ? g.brawl?.bodies.find(q => q.ctl === 'p1') : null; if (!p) return; const zb = p.z || p.zFrom ? (p.moving ? (p.zFrom || 0) + ((p.z || 0) - (p.zFrom || 0)) * Math.min(1, p.t) : p.z || 0) : 0, d: any = { k: 'p', t: r2(this.at), m: g.cine ? '' : this.mapId(), x: r1(b ? b.x - 8 : p.px), y: r1(b ? b.y - 13 : p.py), d: DIRS.indexOf(b ? b.dir : p.dir), l: this.dress() }; if (this.host) d.T = r1(g.save.time); { const m = score.tell(); if (m) d.mu = m; }
     { const a = g as any; if (a.flyH > 0) { d.z = r2(a.flyH); d.f = [r2(a.flyPose || 0), a.flyMove ? 1 : 0, a.flyFast ? 1 : 0, r2(a.flyDown || 0)]; } else if (zb) d.z = r2(zb); } if (p.faceA !== undefined && p.faceDir === p.dir) d.a = r2(p.faceA); if (p.moving) d.v = p.gait === 'run' ? 2 : 1; if (p.jumpT > 0) d.j = [r2(p.jumpT), p.jumpDur, p.jumpH]; if (p.rollT > 0) d.r = [r2(p.rollT), p.rollDur]; if (p.punchT > 0) d.u = [r2(p.punchT), p.punchD, p.punchC]; if (p.emote) d.e = [p.emote.id, r1(p.emote.t), p.emote.dur]; { const q = (window as any).__seat, on = q && q.st !== 'off' && q.st !== 'up' && q.bench ? [q.bench.x, q.bench.y] : null; if (p.sitK > 0 || on) d.s = [r2(p.sitK || 0), p.sitPose || 0, p.sitUp ? 1 : 0, ...(on || [])]; } if (p.climbing) d.c = 1; if (p.prop) d.pr = p.prop.k; if (p.lie) d.li = 1; if (p.blanket) d.bl = p.blanket; if (p.hidden) d.h = 1; if (p.crumple > 0) d.o = r1(p.crumple); if (p.downT > 0) d.dn = r2(p.downT);
     if (b) d.b = 'fight'; else if (g.drive) d.b = 'drive'; else if (g.riding) d.b = 'ride'; else if (g.pause) d.b = 'menu'; else if (g.ui.say || g.ui.choice) d.b = 'talk'; if (g.watch || g.chase) d.w = 1; this.s.toAll(d, false);
   }
@@ -442,6 +446,8 @@ export class Coop {
   leave(map: string, x: number, y: number, dir: Dir): Promise<boolean> { return new Promise(res => { if (!this.g.maps[map]) { res(false); return; } this.waits.push(res); this.go = { map, x, y, dir, who: this.s.me }; }); }   // everybody goes his own way
   private done(ok: boolean) { const w = this.waits; this.waits = []; for (const f of w) f(ok); }
   /** somebody's story moved him to another map: everybody follows */
+  /** a friend in the same place is already listening to this: where he is in it now (null = nobody is) */
+  hears(k: number, /** only somebody I go by: the host, or whoever's before me in the list */ lead = false): number | null { let r: number | null = null; if (lead && this.host) return r; for (const o of this.others.values()) if ((!lead || o.id === this.s.hostId || o.id < this.s.me) && o.mu && o.mu[0] === k && o.map === this.mapId() && this.at - o.last < 1.5) r = Math.max(r ?? 0, o.mu[1] + this.at - (o.muAt || this.at)); return r; }
   moved(map: string, x: number, y: number, dir: Dir) {
     this.loadingMap = false;
     if (this.quiet || this.g.cine || !this.entered) return; this.leaving = null; const d = { map, x, y, dir, who: this.s.me };
@@ -467,7 +473,8 @@ export class Coop {
   private hear(from: string, d: any) {
     if (!d || typeof d !== 'object') return; const g = this.g, h = from === this.s.hostId; if (typeof d.k === 'string' && d.k[0] === 'f' && d.k.length === 2 && this.fights.hear(from, d)) return;
     switch (d.k) {
-      case 'p': { const o = this.others.get(from); if (!o) return; o.last = this.at; if (h && this.alone && typeof d.T === 'number' && Math.abs(d.T - g.save.time) > 2 && !g.cine && this.at > this.tHold) { if (d.T - g.save.time > 8) this.clockToast(d.T); g.save.time = this.tSeen = d.T; } if (d.m && d.m !== o.map) { glog(`online: ${o.name} is in ${d.m}`); if (g.riding === from && d.m !== this.mapId() && !this.go && !g.cine && g.maps[d.m]) this.go = { map: d.m, x: Math.round(d.x / T), y: Math.round(d.y / T), dir: DIRS[d.d] || 'down', who: from }; }   // a passenger goes where the car goes
+      case 'p': { const o = this.others.get(from); if (!o) return; o.last = this.at; o.mu = d.mu || null; o.muAt = this.at; if (d.mu && d.mu[0] === LOSING_WHOLE && d.m === 'mountain' && this.mapId() === 'mountain') score.moment('losing', 'mountain', 18000, d.mu[1]);   // the stone sings for everybody who's standing around
+ if (h && this.alone && typeof d.T === 'number' && Math.abs(d.T - g.save.time) > 2 && !g.cine && this.at > this.tHold) { if (d.T - g.save.time > 8) this.clockToast(d.T); g.save.time = this.tSeen = d.T; } if (d.m && d.m !== o.map) { glog(`online: ${o.name} is in ${d.m}`); if (g.riding === from && d.m !== this.mapId() && !this.go && !g.cine && g.maps[d.m]) this.go = { map: d.m, x: Math.round(d.x / T), y: Math.round(d.y / T), dir: DIRS[d.d] || 'down', who: from }; }   // a passenger goes where the car goes
         o.map = d.m; o.busy = d.b || ''; o.job = !!d.w; if (o.job && this.host && this.off.has(from)) { this.off.delete(from); this.s.send(from, { k: 'nojob' }); } o.clock.see(d.t); o.tr.push(d.t, d.x, d.y); const b = o.b; b.dir = DIRS[d.d] || 'down'; b.z = b.zFrom = d.z || 0; b.flyN = d.f; b.flying = !!d.f; if (d.a !== undefined) { b.faceA = d.a; b.faceDir = b.dir; } else b.faceA = undefined; b.gait = d.v === 2 ? 'run' : ''; b.steps = d.v || 0; if (d.j) { b.jumpT = d.j[0]; b.jumpDur = d.j[1]; b.jumpH = d.j[2]; } if (d.r) { b.rollT = d.r[0]; b.rollDur = d.r[1]; } b.downT = d.dn || 0; if (d.u) { b.punchT = d.u[0]; b.punchD = d.u[1]; b.punchC = d.u[2]; }
         b.emote = d.e ? (b.emote?.id === d.e[0] ? b.emote : { id: d.e[0], t: d.e[1], dur: d.e[2] }) : null; b.sitK = d.s ? d.s[0] : 0; b.sitPose = d.s ? d.s[1] : 0; b.sitUp = d.s ? !!d.s[2] : false; b.seatAt = d.s && d.s.length > 3 ? [d.s[3], d.s[4]] : null; b.climbing = !!d.c; b.prop = d.pr ? { k: d.pr } : null; b.lie = d.li || 0; b.blanket = d.bl || ''; b.crumple = d.o || 0; o.hid = !!d.h; if (b.lk !== d.l) { b.lk = d.l; const q = String(d.l).split('|'); b.glow = readGlow(q[8]); b.look = g.dress({ outfit: q[1], acc: q[2], shoes: q[3], eyes: q[5] || '', face: q[6] || '', skin: q[7] || '' }, +q[0] || 0, q[4]); } return; }
       case 'w': if (h && this.pics && this.entered && !g.cine) this.see(d); return;

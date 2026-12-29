@@ -32,12 +32,12 @@ class Voices {
     const c = music.ctx; if (!this.on || !sfx.enabled || !c || c.state !== 'running') return;   // (without sound the mouths still know what to do)
     // A soft mumble, like somebody talking in the next room: a rounded voice (few high notes, no buzz), three gentle vowel resonances that glide
     // into each other, lips that never quite open between the syllables of a word, a little breath, and a small wobble so it isn't a machine
-    const base = kid ? 225 + 40 * h : fem ? 172 + 38 * h : gus ? 62 : 94 + 40 * h, T = c.currentTime + 0.03, vol = 0.2 * (o.vol ?? 1) * sfx.vol, k = fem ? 1.12 : kid ? 1.22 : gus ? 0.86 : 0.96 + 0.08 * h;
+    const base = kid ? 225 + 40 * h : fem ? 172 + 38 * h : gus ? 62 : 94 + 40 * h, T = c.currentTime + 0.03, vol = 0.27 * (o.vol ?? 1) * sfx.vol, k = fem ? 1.12 : kid ? 1.22 : gus ? 0.86 : 0.96 + 0.08 * h;
     const osc = c.createOscillator(), env = c.createGain(), m = c.createGain(), lp = c.createBiquadFilter(), hum = c.createGain(), wob = c.createOscillator(), wobG = c.createGain(), end = L.t + L.d + 0.3; osc.setPeriodicWave(this.wave(c)); env.gain.value = 0; m.gain.value = vol; lp.type = 'lowpass'; lp.frequency.value = 1250 + 350 * h; lp.Q.value = 0.3;
     const F = [0, 1, 2].map(n => { const f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.Q.value = [2.2, 3.6, 5][n]; g.gain.value = [1, 0.42, 0.1][n]; osc.connect(f); f.connect(g); g.connect(env); return f; }); F[2].frequency.value = 2500 * k;
     hum.gain.value = 0.16; osc.connect(hum); hum.connect(env); wob.frequency.value = 4.3 + 1.6 * h; wobG.gain.value = base * 0.012; wob.connect(wobG); wobG.connect(osc.frequency);
     const br = c.createBufferSource(), bf = c.createBiquadFilter(), bg = c.createGain(); br.buffer = this.air(c); br.loop = true; bf.type = 'bandpass'; bf.frequency.value = 1700 * k; bf.Q.value = 0.7; bg.gain.value = 0.02; br.connect(bf); bf.connect(bg); bg.connect(env);
-    env.connect(lp); lp.connect(m); m.connect(c.destination); osc.frequency.setValueAtTime(base, T);
+    env.connect(lp); lp.connect(m); m.connect(music.bus()!); osc.frequency.setValueAtTime(base, T);
     S.forEach((s, n) => {
       const t = T + s.t, V = FORM[s.vow] || FORM.e, next = S[n + 1], gap = next ? next.t - s.t - s.d : 1, held = gap < 0.02 ? 0.42 : gap < 0.06 ? 0.2 : 0;   // inside a word the voice only dips
       osc.frequency.setTargetAtTime(base * s.f, t, 0.045); osc.frequency.setTargetAtTime(base * s.f * 0.95, t + s.d * 0.55, 0.06);

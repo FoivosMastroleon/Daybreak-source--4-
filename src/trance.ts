@@ -8,6 +8,7 @@ import { input, T, LW, LH } from './core';
 import { room } from './maps';
 import { sfx } from './sfx';
 import { psy, BEAT } from './psy';
+import { score as songs } from './songs';
 import { Hi, UI_C, slant } from './ui';
 import { ink } from './kit';
 import { at, clear, f, ME, pick, reg, wield } from './rasta';
@@ -79,8 +80,9 @@ SCRIPTS.madhippy = async g => {
   }
   if (!f(g, 'ch2Start')) { await g.say(pick(RIDDLE), HP); return; }
   if (!st) {
-    await g.say('(An old man in every color at once is holding a stone to his ear.)'); await g.say('Shh. It\'s for you.', HP); await g.say('It\'s a stone.', ME); await g.say('It SAYS it\'s a stone. ...Put your ear on it. What do you hear?', HP); psy.start(1, 0.3); await g.wait(2.2);
-    await g.say('...Is that a bass line?', ME); await g.say('One hundred and thirty-eight beats a minute. It\'s coming from inside the mountain. They\'ve got a gathering in the Echo Cave. It started in 1997 and nobody\'s found a good moment to leave.', HP);
+    songs.moment('losing', M, 700);   // from the first word, from inside the mountain; it opens up when you put your ear to the stone
+    await g.say('(An old man in every color at once is holding a stone to his ear.)'); await g.say('Shh. It\'s for you.', HP); await g.say('It\'s a stone.', ME); await g.say('It SAYS it\'s a stone. ...Put your ear on it. What do you hear?', HP); songs.open(); psy.start(1, 0.3); await g.wait(2.2);
+    await g.say('...Is that a bass line?', ME); await g.say('One hundred and forty beats a minute. It\'s coming from inside the mountain. They\'ve got a gathering in the Echo Cave. It started in 1997 and nobody\'s found a good moment to leave.', HP);
     await g.say('Leopold Finch. Chemist. They call me the Mad Hippy, but I\'m not a hippy, I own a tie. A long time ago I borrowed something from a colleague. Hoffman. Lovely man, rode a bicycle like it was falling. A sceptre. I put it somewhere safe.', HP); await g.say('Where?', ME);
     await g.say('In the cave. In the FLOOR of the cave. It only comes up when the whole room dances at the same time, and lately they\'ve all been dancing at different times. Standing next to each other! It\'s heartbreaking. It\'s like a bus stop.', HP);
     if (await g.ask('You\'ve got two feet, I counted. Go in and wake them up, and it\'s yours. I\'m too old to carry something that\'s sometimes a cactus.', ['I\'M IN', 'I DON\'T DANCE'], HP, 1) !== 0) { psy.stop(); await g.say('Everybody dances. Some people do it so slowly they call it sitting.', HP); return; }

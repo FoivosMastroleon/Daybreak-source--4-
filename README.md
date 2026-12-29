@@ -2,6 +2,17 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.8: the game has its own music
+
+- **The songs** are by Data Structures ("Losing Control" features Keeva), used with permission. `music/*.webm` (Opus, all at -16 LUFS, quiet openings lifted a little) go into the page as text (`build.mjs`), so the game stays one file and works offline.
+- **`src/songs.ts`**: `SONGS` (tempo, where each loop goes back to and from), `score.pick` (which song belongs here: cave > moon / other world > street fight > first meeting with the Mad Hippy > the mountain's mouth > near Rastaman), `Voice` (one song playing; the next time round is scheduled to the sample and the old echo rings over it), fades, dips under talk. Songs are unpacked when they may be needed soon; at most three stay in memory.
+- **A new song**: put `name.webm` in `music/`, add a line to `SONGS`, and a line to `pick`.
+- **Your own list** (`audio.ts`) steps back while a song from the game plays and goes on where it was. `choice()` = both / game / mine. The cave always plays its song, because the dance goes by it.
+- **The dance**: `psy.beat` counts along with "Losing Control" (140 beats a minute). The old sequencer is only there if the song can't be played.
+- **Online** the position message carries `mu` (song and position). Somebody who arrives starts where his friend is; two who arrive together: the guest moves over to the host's bar.
+- **One way out for all sound**: `music.bus()`, with a limiter.
+- Tests: `song88.py places | scenes | joins | grid | mix` (in real time, it listens to the output); online `co34.py`.
+
 ## v8.7: the sky has no borders, and menus that tell the truth
 
 - **Flying over the edge** (`flight.ts`): `skyExit` (which area lies beyond this side), `across` (the same way through as on foot, `Game.warp`), and `HOOKS.arrived`, called at the end of `loadMap`, puts him back in the air. Online the position message carries `f` (pose, moving, fast, landing), drawn from `flyN` in `r3d/index.ts`.
@@ -41,7 +52,7 @@ A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a w
 - **`src/arts.ts`** is the table of weapon tricks (`leaf`, `smoke`, `blot`, `bloom`): cooldown, timing, icon. A weapon has them through `arts` in `data.ts`. Buttons: LT / hold LT, or 1 / 2 (`{art1}`, `{art2}` in texts).
 - **`src/brawl.ts`**: state `cast`, clouds (`zones`), and two conditions: `hazeT` (dizzy, slow, loses HP until he drops) and `tripT` (goes for his own friends; the last one dances). Bosses feel both for a shorter time and never change sides.
 - **`src/rasta.ts`**: Rastaman, Auntie, Brad Nimbus and the job "The Long Roll". **`src/trance.ts`**: the Mad Hippy, the map `cave`, DJ Stalactite, the dance (`dance(g, round)`), the two agents and the job "Inside the Mountain".
-- **`src/psy.ts`** plays the cave's music live (Web Audio, 138 BPM, no files). Lights, dancers and arrows all read `psy.beat`; without sound it runs on the clock.
+- **`src/psy.ts`** counts the cave's beat (since 8.8 along with the song, 140 BPM). Lights, dancers and arrows all read `psy.beat`; without sound it runs on the clock.
 - **3D**: `src/r3d/arms.ts` (the blunt, the nine shapes of the sceptre), `src/r3d/cave.ts` (walls, painted floor, wheel, lasers, totems), `fx.ts` `art()`.
 - **Camera**: in a talk it stays where it is between two phrases (`talkHold` in `r3d/index.ts`).
 - **Online**: `fa` with `a: 'cast'` is a trick; rows carry dizzy / tripping / alone. A friend on a low ledge can now join a fight.
@@ -338,7 +349,7 @@ Vehicles: walk up to any parked car, scooter or motorbike and press Z to steal i
 
 Crew: Menu > CREW: FOLLOW ME / STAY BACK toggles whether your second crew member walks behind you (they still join fights; player 2 always brings Tamaloo back).
 
-Music: the game ships no music. Load your own song with the Music button under the game (or M, or Menu > MUSIC, or drag a file onto the page). It is saved in your browser and mixed automatically: loud for the title/intro and chapter cards, low under dialogue, medium while playing, a bit louder in fights. M toggles it; Menu > MUSIC sets the volume. Code: src/audio.ts.
+Music: since 8.8 the game has its own songs (see v8.8). You can also load your own songs with the Music button under the game (or M, or Menu > MUSIC, or drag a file onto the page). It is saved in your browser and mixed automatically: loud for the title/intro and chapter cards, low under dialogue, medium while playing, a bit louder in fights. M toggles it; Menu > MUSIC sets the volume. Code: src/audio.ts.
 
 Side jobs: people with a blue marker have work for you. Menu > JOBS lists them and picks which one the guide arrow follows.
 

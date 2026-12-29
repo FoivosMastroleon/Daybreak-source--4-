@@ -1,9 +1,10 @@
-// Background music: the player's own songs (the game ships no music), kept in this browser as a playlist,
+// Background music: the player's own songs (the ones that come with the game are in songs.ts), kept in this browser as a playlist,
 // and mixed automatically: loud for the intro, low under dialogue, medium while playing.
 // Play modes: all songs in order, shuffled, or one chosen song on repeat.
 export type Mood = 'intro' | 'dialogue' | 'menu' | 'fight' | 'game';
 export type PlayMode = 'all' | 'shuffle' | 'one';
-const LEVEL: Record<Mood, number> = { intro: 0.95, dialogue: 0.2, menu: 0.32, fight: 0.62, game: 0.5 };
+// (your own files are as loud as records are, the game's songs were brought to -16 LUFS: with these numbers both arrive at about the same)
+const LEVEL: Record<Mood, number> = { intro: 0.55, dialogue: 0.12, menu: 0.2, fight: 0.32, game: 0.27 };
 const PREF = 'xaravgi-music';
 
 function idb(): Promise<IDBDatabase | null> {
@@ -26,8 +27,8 @@ const nameOf = (f: File) => f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_]+/g,
 
 export class Music {
   el: HTMLAudioElement | null = null; ctx: AudioContext | null = null; gain: GainNode | null = null;
-  /** something else is playing in here (psy.ts): 0 = make room for it */
-  duck = 1; url = ''; name = ''; level = 0; enabled = true; master = 1; unlocked = false;
+  /** one of the game's own songs is playing (songs.ts): 0 = make room for it */
+  duck = 1; private held = false; url = ''; name = ''; level = 0; enabled = true; master = 1; unlocked = false;
   tracks: Track[] = []; cur = -1; mode: PlayMode = 'all'; order: number[] = [];
   constructor() {
     let want = '';
@@ -39,6 +40,12 @@ export class Music {
       if (this.tracks.length) { this.reorder(); const i = Math.max(0, this.tracks.findIndex(t => t.name === want)); this.play(i); }
     })();
   }
+  private end: AudioNode | null = null;
+  /** everything goes out through here: music, steps, punches, voices. A limiter, so that a lot at once gets fuller and not broken */
+  bus(): AudioNode | null {
+    const c = this.ctx; if (!c) return null; if (this.end) return this.end; const k = c.createDynamicsCompressor(), g = c.createGain(); k.threshold.value = -5; k.knee.value = 4; k.ratio.value = 14; k.attack.value = 0.003; k.release.value = 0.16; g.gain.value = 0.72;   // (the compressor adds that much by itself)
+    k.connect(g); g.connect(c.destination); return this.end = k;
+  }
   get loaded() { return !!this.el && this.cur >= 0; }
   private savePrefs() { try { localStorage.setItem(PREF, JSON.stringify({ enabled: this.enabled, master: this.master, name: this.name, mode: this.mode })); } catch { /* ignore */ } }
   private saveList() { idbPut('playlist', this.tracks); }
@@ -48,7 +55,7 @@ export class Music {
       this.unlocked = true;
       try {
         const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
-        if (AC) { this.ctx = new AC(); this.gain = this.ctx!.createGain(); this.gain.gain.value = 0; this.gain.connect(this.ctx!.destination); if (this.el) this.route(); }
+        if (AC) { this.ctx = new AC(); this.gain = this.ctx!.createGain(); this.gain.gain.value = 0; this.gain.connect(this.bus()!); if (this.el) this.route(); }
       } catch { this.ctx = null; }
     }
     this.ctx?.resume?.().catch(() => {});
@@ -113,7 +120,8 @@ export class Music {
     this.level += (target - this.level) * Math.min(1, dt * (target > this.level ? 1.6 : 3)); // dip fast, swell slowly
     const v = Math.max(0, Math.min(1, this.level));
     if (this.gain && (this.el as any).__routed) { this.gain.gain.value = v; this.el.volume = 1; } else this.el.volume = v;
-    if (!this.enabled && this.level < 0.01 && !this.el.paused) this.el.pause();
+    if ((!this.enabled || this.duck < 0.02) && this.level < 0.01) { if (!this.el.paused) { this.el.pause(); this.held = true; } }   // it waits where it is
+    else if (this.held && this.enabled && this.duck > 0.02 && this.unlocked) { this.held = false; this.el.play().catch(() => {}); }
   }
 }
 export const music = new Music();

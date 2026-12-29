@@ -13,6 +13,7 @@ import { mkCanvas, R, P, doorTile, objSize, OBJ } from './gfx';
 import { buildAvenue, addStreetSigns, addTheMap, addKritis, addVending } from './maps2';
 import { music, Mood } from './audio';
 import { D, GFX } from './core';
+import { score, SONGS } from './songs';
 import { reopen, comeBack } from './screen';
 import { World, Ent, makeEnt, PERCH } from './world';
 import { Traffic } from './traffic';
@@ -347,7 +348,7 @@ export class Game {
   }
 
   // ---------------- state ----------------
-  newSave() { this.save = this.freshSave(); }
+  newSave() { score.reset(); this.save = this.freshSave(); }
   freshSave(): Save {
     return { v: 1, wide: 1, name: 'MARS', map: 'home', x: 1, y: 3, dir: 'down', money: 20, respect: 0, party: [{ ...makeFighter('rookie', 5, 'MARS'), gear: { outfit: 'hoodie' } }], bag: { koulouri: 3 }, flags: { v50: true }, time: 10 * 60, wanted: 0, gearBag: {} };
   }
@@ -941,23 +942,28 @@ export class Game {
   setTrack(p: Pin): string { return this.toggleTrack(p.track!, p); }
   openMap(): Promise<void> { return this.openPause('map'); }
   /** your songs: play them all (in order or shuffled), pick one to repeat, add more, remove some */
+  /** the whole songs that come with the game, for your own list too */
+  async gameSongs() {
+    const ids = ['losing', 'nature', 'gaia'].filter(id => score.has(id)), k = await this.ui.choose([...ids.map(id => SONGS[id].title), 'ALL OF THEM', 'BACK'], { cancel: ids.length + 1, title: 'SONGS BY DATA STRUCTURES', x: 92, y: 20 }); if (k < 0 || k > ids.length) return;
+    const L: File[] = []; for (const id of k === ids.length ? ids : [ids[k]]) { const b = await score.file(id); if (b) L.push(new File([b], score.title(id) + '.webm', { type: 'audio/webm' })); } music.addFiles(L); this.ui.toast(L.length > 1 ? `${L.length} SONGS ADDED TO YOUR LIST` : 'ADDED TO YOUR LIST');
+  }
   async playlistMenu() {
     const pickMusic = (window as any).pickMusic as (dir?: boolean) => void;
     for (;;) {
       const n = music.tracks.length, M = { all: 'ALL IN ORDER', shuffle: 'SHUFFLE', one: 'ONE SONG ON REPEAT' }[music.mode];
       if (!n) {
-        const k = await this.ui.choose(['ADD SONG FILES', 'ADD A WHOLE FOLDER', 'BACK'], { cancel: 2, title: 'NO SONGS YET', x: 92, y: 20 });
-        if (k === 2 || k < 0) return;
+        const k = await this.ui.choose(['ADD SONG FILES', 'ADD A WHOLE FOLDER', 'ADD SONGS FROM THE GAME', 'BACK'], { cancel: 3, title: 'NO SONGS OF YOUR OWN YET', x: 92, y: 20 });
+        if (k === 3 || k < 0) return; if (k === 2) { await this.gameSongs(); continue; }
         pickMusic(k === 1);
         await this.say(k === 1 ? '(Pick your music folder: every song in it joins the playlist. They stay on your device and in this browser only.)' : '(Pick one or more songs: MP3, M4A, OGG, WAV or FLAC. They stay on your device and in this browser only.)');
         continue;
       }
-      const head = ['PLAY ALL IN ORDER', 'SHUFFLE ALL', 'NEXT SONG', 'ADD SONGS', 'ADD A FOLDER', 'REMOVE A SONG', 'CLEAR PLAYLIST', 'BACK'];
+      const head = ['PLAY ALL IN ORDER', 'SHUFFLE ALL', 'NEXT SONG', 'ADD SONGS', 'ADD A FOLDER', 'REMOVE A SONG', 'CLEAR PLAYLIST', 'BACK', 'ADD SONGS FROM THE GAME'];
       const list = music.tracks.map((t, j) => `${j === music.cur ? '\u266B ' : '   '}${t.name}`.slice(0, 44));
       const opts = [...head, ...list];
       const title = `${M}  ·  NOW: ${music.name}`.slice(0, 46);
       const k = await this.ui.choose(opts, { cancel: 7, title, x: 92, y: 20 });
-      if (k === 7 || k < 0) return;
+      if (k === 7 || k < 0) return; if (k === 8) { await this.gameSongs(); continue; }
       if (k === 0) { music.setMode('all', music.cur >= 0 ? music.cur : 0); this.ui.toast('PLAYING ALL SONGS'); }
       else if (k === 1) { music.setMode('shuffle'); this.ui.toast('SHUFFLE ON'); }
       else if (k === 2) { music.next(); this.ui.toast('\u266B ' + music.name.toUpperCase().slice(0, 30)); }
@@ -1092,7 +1098,7 @@ export class Game {
 
   resume(save: Save) {
     this.ui.choice = null; this.ui.say = null; this.busy = false;
-    this.save = save; this.migrate(); this.scene = 'world'; this.worlds = {};
+    score.reset(); this.save = save; this.migrate(); this.scene = 'world'; this.worlds = {};
     this.loadMap(save.map, save.x, save.y, save.dir);
     this.fade = 0; this.fadeTarget = 0;
   }
@@ -1151,7 +1157,7 @@ export class Game {
     if (this.scene === 'brawl') return 'fight';
     return 'game';
   }
-  update(dt: number) { this.asMe(() => { const c = this.coop; if (c && !c.frame(dt)) { this.clock += dt; this.ui.t += dt; music.update(dt, 'menu'); if (c.wantsInvite()) this.openLobby('invite'); return; } if (c) this.world.mates = c.host ? c.bodies() : []; this.updateMe(dt); HOOKS.tips?.(this, dt); }); }
+  update(dt: number) { this.asMe(() => { const c = this.coop; if (c && !c.frame(dt)) { this.clock += dt; this.ui.t += dt; score.update(dt, this, 'menu'); music.update(dt, 'menu'); if (c.wantsInvite()) this.openLobby('invite'); return; } if (c) this.world.mates = c.host ? c.bodies() : []; this.updateMe(dt); HOOKS.tips?.(this, dt); }); }
   /** opens the co-op window (net/lobby.ts sets this) */
   openLobby: (page: string) => void = () => {};
   async filmFor(n: number) { if (n >= 0) return HOOKS.film(this, n); await playIntro(this); if (this.coop) await this.coop.home(); }
@@ -1168,7 +1174,7 @@ export class Game {
   }
   updateInner(dt: number) {
     this.clock += dt;
-    music.update(dt, this.mood());
+    score.update(dt, this, this.mood()); music.update(dt, this.mood());
     this.ui.hideObj = this.scene !== 'world' || this.busy || !!this.pause || !!this.cine || !!this.hiding;
     const jl = HOOKS.jobLine ? HOOKS.jobLine(this) : null;
     { const q = this.flag('wp') as any; if (q?.job && this.flag('job_' + q.job)) this.track('job:' + q.job); }   // the job behind that arrow has been taken, by you or by a friend: now it's about the job

@@ -1,9 +1,9 @@
-// The music inside the mountain. The game ships no songs, so this one is played live by a small sequencer (WebAudio): a kick,
-// a rolling bass, a hat, an arpeggio and a squelch, in E, 138 beats a minute. How many of them play depends on how well the
-// cave is dancing. Everything that moves in there (lights, dancers, arrows) reads `psy.beat`.
+// The beat inside the mountain. The song is "Losing Control" (songs.ts), and this counts along with it, to the hundredth of a second. If the song
+// can't be played, a small sequencer (WebAudio) does it live: a kick, a rolling bass, a hat, an arpeggio and a squelch, in E, at the same speed. Everything that moves in there (lights, dancers, arrows) reads `psy.beat`.
 import { music } from './audio';
+import { score } from './songs';
 
-export const BPM = 138, BEAT = 60 / BPM;
+export const BPM = 140, BEAT = 60 / BPM;
 const ROOT = [0, 0, 0, 1, 0, 0, -2, 1], ARP = [0, 12, 7, 13, 0, 15, 12, 8, 0, 12, 19, 13, 7, 15, 12, 20], hz = (n: number) => 41.2 * Math.pow(2, n / 12);
 class Psy {
   on = false; /** 0 = only the kick .. 4 = everything */ layers = 0; /** 1 = in the cave, 0 = through a mountain */ near = 1; quiet = 0;
@@ -11,12 +11,14 @@ class Psy {
   private live() { const c = music.ctx; return c && c.state === 'running' ? c : null; }
   private clock() { const c = this.live(), s = c ? 'a' : 'p', t = c ? c.currentTime : performance.now() / 1000; if (s !== this.src) { const b = this.src ? this.last : 0; this.src = s; this.t0 = t - b * BEAT; this.n = Math.ceil(b * 4); } return t; }
   private last = 0;
-  get beat() { if (!this.on) return this.last; this.last = Math.max(0, (this.clock() - this.t0) / BEAT); return this.last; }
+  private off = 0; /** the sequencer is standing in for the song */ synth = false;
+  get beat() { if (!this.on) return this.last; const s = score.beat('losing'); if (s !== null) { if (this.src !== 's') { this.src = 's'; this.off = Math.ceil((this.last - s) / 4 - 0.01) * 4; } const b = s + this.off; if (b < this.last - 1) this.off += Math.ceil((this.last - b) / 4) * 4; return this.last = Math.max(this.last - 0.05, s + this.off); } this.last = Math.max(0, (this.clock() - this.t0) / BEAT); return this.last; }
   start(layers: number, near = 1) { this.layers = layers; this.near = near; if (this.on) return; this.on = true; this.src = ''; this.last = 0; this.clock(); this.timer = window.setInterval(() => this.tick(), 50); }
-  stop() { if (!this.on) return; this.on = false; clearInterval(this.timer); const c = this.live(); if (c && this.out) this.out.gain.setTargetAtTime(0, c.currentTime, 0.15); music.duck = 1; }
+  stop() { if (!this.on) return; this.on = false; clearInterval(this.timer); const c = this.live(); if (c && this.out) this.out.gain.setTargetAtTime(0, c.currentTime, 0.15); this.synth = false; }
   private tick() {
-    const c = this.live(), vol = music.enabled && !document.hidden ? music.master * (0.16 + 0.34 * this.near) * (1 - 0.6 * this.quiet) : 0; music.duck = this.on ? 1 - 0.95 * Math.min(1, this.near * 1.5) : 1; const b = this.beat; if (!c) return;
-    if (!this.out || this.c0 !== c) { this.c0 = c; this.out = c.createGain(); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.out.gain.value = 0; const k = c.createDynamicsCompressor(); this.out.connect(this.lp); this.lp.connect(k); k.connect(c.destination); this.noise = c.createBuffer(1, c.sampleRate * 0.3, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const b = this.beat, own = !score.has('losing'); this.synth = own; if (!own) { if (this.out && this.c0) this.out.gain.setTargetAtTime(0, this.c0.currentTime, 0.12); return; }
+    const c = this.live(), vol = music.enabled && !document.hidden ? music.master * (0.16 + 0.34 * this.near) * (1 - 0.6 * this.quiet) : 0; if (!c) return;
+    if (!this.out || this.c0 !== c) { this.c0 = c; this.out = c.createGain(); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.out.gain.value = 0; const k = c.createDynamicsCompressor(); this.out.connect(this.lp); this.lp.connect(k); k.connect(music.bus()!); this.noise = c.createBuffer(1, c.sampleRate * 0.3, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     this.out.gain.setTargetAtTime(vol, c.currentTime, 0.12); this.lp!.frequency.setTargetAtTime(this.near > 0.9 ? 16000 : 120 + 900 * this.near * this.near, c.currentTime, 0.12);
     if (this.n < b * 4 - 1) this.n = Math.ceil(b * 4); while (this.t0 + this.n * BEAT / 4 < c.currentTime + 0.17) { this.step(c, this.t0 + this.n * BEAT / 4, this.n); this.n++; }
   }

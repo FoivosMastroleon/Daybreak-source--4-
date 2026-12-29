@@ -1,8 +1,6 @@
-Fly from one area to the next: push against the edge of the map as a hawk or on three things at once, and you arrive in the air. Friends see you leave and see you come in
-Jobs: mandatory and optional missions are two lists now, each with its own numbers. Track and stop tracking do what they say, and a new job can be tracked too: the arrow takes you to whoever has it
-People: the menu says where somebody really is, also while they are on their way. Nile and Syrup are at the Big House when it says so
-Gear by kind: weapons, hoodies, jackets, pants, shoes, head, face, extras, skins
-Settings in five parts, with a line that explains each one. The whole list scrolls, also with the mouse wheel
-A new picture style asks first, saves your game, and brings you back to the exact spot
-New water in the harbor and the canal: clear ripples, deep in the middle, foam along the stone, the sky in it. The sewers are as filthy as ever, in much more detail
-The opening tells you about the shop with no name on Pluto Street, and why it is Mars's business
+The game has its own music now: five songs by Data Structures, one of them with Keeva
+Green Light / Red Light on the moon, Blessing of Gaia in the other world, Hello Nature around Rastaman, Electro Ball in street fights
+Losing Control when you first meet the Mad Hippy, and in the Echo Cave, where the whole dance goes by its beat
+Your own list is still yours: Settings > Audio > What plays. The game's songs and yours, only the game's, or only yours. Three of the game's songs can go on your list too
+Online: whoever comes to where you are hears the same moment of the song as you
+New balance: songs, punches, steps and voices were measured against each other, and nothing distorts when a lot happens at once

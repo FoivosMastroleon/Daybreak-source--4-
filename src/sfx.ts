@@ -18,8 +18,8 @@ class Sounds {
   bus() { const c = this.enabled ? this.ctx() : null; return c && c.state === 'running' ? { c, out: this.out! } : null; }
   private ctx() {
     const c = music.ctx; if (!c || c.state === 'closed') return null;
-    if (!this.out) { this.out = c.createGain(); this.out.connect(c.destination); }
-    this.out.gain.value = this.vol * 0.9;
+    if (!this.out) { this.out = c.createGain(); this.out.connect(music.bus()!); }
+    this.out.gain.value = this.vol * 1.5;
     return c;
   }
   /** one enveloped oscillator note */

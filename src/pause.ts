@@ -18,6 +18,7 @@ import { mannequin, wornWith } from './wearview';
 import { ARCH, GEAR, WEAPONS, Fighter, gearStats, statOf, skillPoints, xpFor, xpNeed } from './data';
 import { HOOKS } from './story';
 import { music } from './audio';
+import { choice, choose, CHOICES, score } from './songs';
 import { sfx } from './sfx';
 import { voice } from './voice';
 
@@ -127,7 +128,8 @@ export class PauseView {
         { label: 'Name tags', value: () => (g.showNames ? 'On' : 'Off'), adj: () => { g.showNames = !g.showNames; store('xaravgi-names', g.showNames ? '1' : '0'); }, tip: 'Names over the heads of people you walk up to.' },
         ...(r3?.pace ? [{ label: 'Speed readout', value: () => (r3.pace.on ? 'On' : 'Off'), adj: () => r3.pace.show(!r3.pace.on), tip: 'Pictures per second and how hard your PC is working, in the corner.' }] : []),
         { head: 'Audio', label: 'Music', value: () => (music.enabled ? 'On' : 'Off'), adj: () => void music.toggle(), tip: music.loaded ? 'Now playing: ' + music.name : 'M on the keyboard does the same.' }, { label: 'Music volume', pct: () => music.master, adj: d => vol(music, 'master', d), tip: 'Left and right, in steps of ten.' },
-        { label: 'Your songs', value: () => (music.tracks.length ? `${music.tracks.length} song${music.tracks.length > 1 ? 's' : ''}` : 'Add songs'), act: () => g.playlistMenu(), tip: 'Play your own music files. You can also drop them on the window.' },
+        { label: 'What plays', value: () => ({ both: 'The game\'s and mine', game: 'Only the game\'s', mine: 'Only mine' })[choice()], adj: d => choose(CHOICES[(CHOICES.indexOf(choice()) + (d || 1) + 3) % 3]), tip: (score.now ? `Now playing: ${score.now}. ` : '') + (choice() === 'both' ? 'Special places and street fights have their own song. Everywhere else you hear your own list.' : choice() === 'game' ? 'Only the songs that belong to a place or a fight. Your own list waits.' : 'Your own list everywhere. Only the Echo Cave keeps its song, because the dance goes by it.') },
+        { label: 'Your songs', value: () => (music.tracks.length ? `${music.tracks.length} song${music.tracks.length > 1 ? 's' : ''}` : 'Add songs'), act: () => g.playlistMenu(), tip: 'Make your own list, from files on your PC or from the songs in the game. You can also drop files on the window.' },
         { label: 'Sound effects', value: () => (sfx.enabled ? 'On' : 'Off'), adj: () => void sfx.toggle(), tip: 'Steps, punches, cars, doors.' }, { label: 'Effects volume', pct: () => sfx.vol, adj: d => vol(sfx, 'vol', d), tip: 'Left and right, in steps of ten.' },
         { label: 'Voices', value: () => (voice.on ? 'Mumbling' : 'Off'), adj: () => void voice.toggle(), tip: 'People mumble when they talk.' },
         { head: 'Gameplay', label: 'Fights', value: () => ({ easy: 'Relaxed', normal: 'Normal', hard: 'Hard' })[hardness()] + (g.coop ? ' (yours)' : ''), adj: d => { const k = HARD.indexOf(hardness()); store('daybreak-fights', HARD[(k + (d || 1) + 3) % 3]); }, tip: g.coop ? 'Together, a fight is as hard as the person who starts it has set it.' : 'From your next fight on.' },
