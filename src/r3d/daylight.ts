@@ -51,6 +51,8 @@ export function skyScene(): THREE.Scene {
 export const RIM = { value: new THREE.Color(0, 0, 0) };
 export function rimmed<T>(mat: T): T {
   const m = mat as any; if (m.transparent || m.userData.rim) return mat; m.userData.rim = 1; const f = m.onBeforeCompile;
-  m.onBeforeCompile = (sh, r) => { f?.call(m, sh, r); sh.uniforms.uRim = RIM; sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `{ float rf = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), up = (vec4(normal, 0.0) * viewMatrix).y; outgoingLight += uRim * rf * rf * rf * (0.3 + 0.7 * clamp(up + 0.35, 0.0, 1.0)) * (0.3 + diffuseColor.rgb); }\n#include <opaque_fragment>`); };
+  m.onBeforeCompile = (sh, r) => { f?.call(m, sh, r); sh.uniforms.uRim = RIM; sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `{ float rf = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), up = (vec4(normal, 0.0) * viewMatrix).y; outgoingLight += uRim * rf * rf * rf * (0.3 + 0.7 * clamp(up + 0.35, 0.0, 1.0)) * (0.3 + diffuseColor.rgb); }\n#include <opaque_fragment>`);
+    // people stand in the shade of houses, trees and awnings, but nobody's own collar throws a shadow on his neck: what is nearer than a metre doesn't count
+    sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n vDirectionalShadowCoord[0].z -= ' + (1.15 / 95).toFixed(6) + ';\n#endif'); };
   m.customProgramCacheKey = () => 'xgRim'; return mat;
 }

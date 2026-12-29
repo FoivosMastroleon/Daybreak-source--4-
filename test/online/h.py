@@ -8,7 +8,7 @@ async def boot(p, w=1300, h=960, gfx='cine'):
     b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=ARGS)
     ctx = await b.new_context(viewport={'width': w, 'height': h})
     await ctx.route('**/*', lambda r: r.continue_() if r.request.url.startswith(('file:', 'data:', 'blob:')) else r.abort())
-    await ctx.add_init_script(f"window.__noAdapt = true; window.__badtrip = false; try {{ localStorage.setItem('xaravgi-gfx', '{gfx}') }} catch (e) {{}}")
+    await ctx.add_init_script(f"window.__noAdapt=window.__keepPicture=true; window.__badtrip = false; try {{ localStorage.setItem('xaravgi-gfx', '{gfx}') }} catch (e) {{}}")
     pg = await ctx.new_page(); g = G(); g.b = b; g.pg = pg; g.errs = []; g.E = pg.evaluate
     pg.on('pageerror', lambda e: g.errs.append(str(e)[:300])); pg.on('console', lambda m: g.errs.append(m.text[:300]) if m.type in ('error', 'warning') and 'GPU stall' not in m.text and 'ERR_' not in m.text else None)
     await pg.goto('file://' + (os.environ.get('HTML') or '/home/claude/xaravgi/dist/index.html'))

@@ -1098,7 +1098,7 @@ export class Game {
   // ---------------- per-frame ----------------
   frame(now: number) {
     const dt = Math.min(0.05, (now - (this.lastTime || now)) / 1000);
-    this.lastTime = now;
+    this.lastTime = now; const began = performance.now();
     pollPads(dt);
     while (pads.events.length) {
       const ev = pads.events.shift();
@@ -1109,7 +1109,7 @@ export class Game {
     }
     this.update(dt);
     this.render();
-    input.endFrame(); input2.endFrame();
+    input.endFrame(); input2.endFrame(); (this as any).r3d?.pace?.spent(performance.now() - began);
   }
 
   /** What the music should do right now */

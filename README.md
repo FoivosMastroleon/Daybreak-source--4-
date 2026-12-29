@@ -2,6 +2,18 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.5: ready for release, pictures and speed
+
+- **`src/r3d/fuse.ts`**: a finished character (45 to 80 meshes) becomes 7 to 12 skinned meshes, one per kind of stuff; colour and roughness travel in the corners. One more mesh on `SHADOW_LAYER` does nothing but cast the shadow. Joints, lids and lips are still groups, so `anim.ts` is unchanged. `raw: 1` on a look keeps the pieces apart (the statue needs it).
+- **`src/r3d/pace.ts`**: asks the card how long a picture took (`EXT_disjoint_timer_query_webgl2`; without it, the time between pictures) and walks a ladder of six steps down and up again. Also the speed readout, and one line per area in the log.
+- **No waiting for the card**: the living avatar is read back through a pixel buffer and a fence (`fetch` / `fetched` in `r3d/index.ts`).
+- **Who is drawn**: people well outside the picture are put away (`draw()`); at most one new unseen person is built per frame; spare models are capped at 56 (`spare`).
+- **Depth materials** are split by kind of mesh (`shadowKind`), so three doesn't look up a shader at every change.
+- **`src/r3d/rooms.ts`**: panelled walls and what hangs on them (`PLAN` per room). Nothing in it is solid. Wall tiles and dressing are merged.
+- **`src/r3d/water3d.ts`** clear water; `islandSkirt` in `wild.ts` rock walls; `nearer()` keeps halos from being cut by the ground.
+- **Shade**: `rimmed()` lets people receive shadows, ignoring anything nearer than about a metre (their own collar).
+- Tests: `rev85.py <tag> [maps]` photographs every area with its cost pass by pass; `cpu85.py [prof]`, `stall85.py`, `hitch85.py`, `mem85.py` find what is slow; `pace85.py` the ladder; `face85.py` and `cast82.py` with `HTML=older.html` and `cmp.py` compare two builds; `spot85.py <tag> map,x,y,hour[,distance]`.
+
 ## v8.4: two special weapons and the Echo Cave
 
 - **`src/arts.ts`** is the table of weapon tricks (`leaf`, `smoke`, `blot`, `bloom`): cooldown, timing, icon. A weapon has them through `arts` in `data.ts`. Buttons: LT / hold LT, or 1 / 2 (`{art1}`, `{art2}` in texts).

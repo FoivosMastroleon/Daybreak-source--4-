@@ -14,7 +14,7 @@ class P:
             pg=[q for c in s.b.contexts for q in c.pages if 'Daybreak' in q.url]
             if pg: break
             await asyncio.sleep(.2)
-        s.w=W(pg[0],s.n); pg[0].on('pageerror',lambda e:(bad.append(str(e)),print('ERR',s.n,e))); await pg[0].wait_for_function('!!window.game&&!!game.player',timeout=120000); await s.w.E("window.__post=['ws://127.0.0.1:18883/mqtt'];window.__pause=true;window.__noAdapt=true;game.blind=true;window.BT=setInterval(()=>game.frame(performance.now()),33);0"); return s.w
+        s.w=W(pg[0],s.n); pg[0].on('pageerror',lambda e:(bad.append(str(e)),print('ERR',s.n,e))); await pg[0].wait_for_function('!!window.game&&!!game.player',timeout=120000); await s.w.E("window.__post=['ws://127.0.0.1:18883/mqtt'];window.__pause=true;window.__noAdapt=window.__keepPicture=true;game.blind=true;window.BT=setInterval(()=>game.frame(performance.now()),33);0"); return s.w
     def alive(s): return s.p.poll() is None
     def kill(s):
         try: os.killpg(s.p.pid,signal.SIGKILL)

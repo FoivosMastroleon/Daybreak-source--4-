@@ -4,6 +4,7 @@ import { shared, aged } from './shared';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { OBJ, objSize, mkCanvas, VEND_C } from '../gfx';
+import { clearWater } from './water3d';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const mergeGeos = (parts) => { const g = mergeGeometries(parts.map(p => p.index ? p.toNonIndexed() : p)); parts.forEach(p => p.dispose()); return g; };
 import { T, GFX } from '../core';
@@ -273,7 +274,7 @@ export function makeProp(o, ctx): PropOut | null {
     case 'tv': box(1.2, 0.5, 0.45, wood, 0, 0, -0.2, g); box(1.1, 0.65, 0.06, dark, 0, 0.52, -0.25, g); { const sc = std('#3a5a8a', { e: 0x6a8ac0, ei: 0.7 }); mesh(new THREE.PlaneGeometry(1.0, 0.56), sc, 0, 0.845, -0.215, g); out.glow.push(sc); } break;
     case 'minifountain': {
       // a little stone fountain: octagonal basin, a fluted column, a bowl, and water arcing down
-      const stone = std('#cfc6b6', { r: 0.6 }), waterM = new THREE.MeshStandardMaterial({ color: '#4ab8f0', roughness: 0.05, metalness: 0.2, emissive: 0x1a6aa0, emissiveIntensity: 0.45 });
+      const stone = std('#cfc6b6', { r: 0.6 }), waterM = clearWater('font', '#3aa8d8', 5, [0.56, 0.56]);
       cyl(0.62, 0.66, 0.38, stone, 0, 0, 0, g, 8); mesh(memo('rimG', () => new THREE.TorusGeometry(0.6, 0.06, 8, 8)), stone, 0, 0.4, 0, g, { r: [Math.PI / 2, 0, Math.PI / 8] }); cyl(0.56, 0.56, 0.01, waterM, 0, 0.385, 0, g, 24);
       cyl(0.09, 0.12, 0.85, stone, 0, 0.38, 0, g, 10); cyl(0.26, 0.1, 0.12, stone, 0, 1.18, 0, g, 16); cyl(0.235, 0.235, 0.01, waterM, 0, 1.301, 0, g, 16);
       const dropM = new THREE.MeshStandardMaterial({ color: '#c8f0ff', emissive: 0x6ac8f0, emissiveIntensity: 0.5, transparent: true, opacity: 0.85, roughness: 0.05 });

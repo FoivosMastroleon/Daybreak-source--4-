@@ -108,6 +108,7 @@ export class PauseView {
         { label: 'Objective box', value: () => (g.ui.objPin ? 'Always on' : 'Hides after 10 s'), adj: () => { g.ui.objPin = !g.ui.objPin; store('xaravgi-obj', g.ui.objPin ? 'on' : 'auto'); } },
         { label: 'Name tags', value: () => (g.showNames ? 'On' : 'Off'), adj: () => { g.showNames = !g.showNames; store('xaravgi-names', g.showNames ? '1' : '0'); } },
         { head: 'Picture', label: 'Depth blur', value: () => (r3?.tiltOn ? 'On' : 'Off'), adj: () => { if (r3) r3.tiltOn = !r3.tiltOn; } },
+        ...(r3?.pace ? [{ label: 'Speed readout', value: () => (r3.pace.on ? 'On' : 'Off'), adj: () => r3.pace.show(!r3.pace.on) }] : []),
         { label: 'Dev commands', value: () => (pads.used ? 'Open' : 'Press / on the street'), act: () => HOOKS.devMenu(g) },
         ...(canFull() ? [{ label: 'Full screen', value: () => (fullOn() ? 'On' : 'Off'), adj: () => setFull(!fullOn()), act: async () => { setFull(!fullOn()); } }] : []),
         { label: 'Graphics', value: () => GN[this.gfx] + (this.gfx !== GFX ? ' *' : ''), adj: d => { this.gfx = G[(G.indexOf(this.gfx) + d + 3) % 3]; }, act: async () => { if (this.gfx === GFX) { this.gfx = G[(G.indexOf(GFX) + 1) % 3]; return; } const k = await g.ui.choose([`SWITCH TO ${GN[this.gfx].toUpperCase()} AND RESTART`, 'CANCEL'], { cancel: 1, title: 'Needs a quick restart. Your game is saved first.', center: true, y: 70 }); if (k === 0) { store('xaravgi-gfx', this.gfx); g.persist(); location.reload(); } else this.gfx = GFX; } },

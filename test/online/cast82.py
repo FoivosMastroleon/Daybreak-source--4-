@@ -8,7 +8,7 @@ POSES=[('idle',{}),('walk',{'mode':'walk','phase':1.1}),('run',{'mode':'run','ph
 async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=ARGS); c=await b.new_context(viewport={'width':900,'height':660}); await c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(('file:','data:','blob:')) else r.abort())
-        await c.add_init_script("window.__noAdapt=true"); pg=await c.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)[:200]))
+        await c.add_init_script("window.__noAdapt=window.__keepPicture=true"); pg=await c.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)[:200]))
         await pg.goto('file://'+os.environ.get('HTML','/home/claude/xaravgi/dist/index.html')); await pg.wait_for_function('!!window.game && !!game.player',timeout=90000); await pg.evaluate('window.__pause=true;0')
         L=ids or await pg.evaluate("Object.keys(LOOKS).filter(k=>1)")
         if not ids: print(len(L),' '.join(L))

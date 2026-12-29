@@ -24,8 +24,8 @@ function build(w: World): Loose[] {
   const L: Loose[] = [];
   for (const o of w.def.objs as any[]) {
     if (o.hide) continue; const sz = objSize(o), cx = (o.x + sz.w / 2) * T, cy = (o.y + sz.h / 2) * T;
-    if (o.t === 'cafetable' || o.t === 'terrace') for (const s of [-1, 1]) L.push(chair(cx + s * 6.4, cy, (s > 0 ? -Math.PI / 2 : Math.PI / 2) + s * 0.12, o.t === 'terrace' ? '#3f7aa8' : '#8a5a32', o.t === 'terrace'));
-    else if (o.t === 'table') for (const s of [-1, 1]) L.push(chair(cx + s * (sz.w * T / 2 + 3.5), cy + 1, s > 0 ? -Math.PI / 2 : Math.PI / 2, '#7a4a28'));
+    if (o.t === 'cafetable' || o.t === 'terrace') for (const s of [-1, 1]) L.push(chair(cx + s * 6.4, cy, (s > 0 ? -Math.PI / 2 : Math.PI / 2) + s * 0.12, o.t === 'terrace' ? '#3f7aa8' : '#5c3820', o.t === 'terrace'));
+    else if (o.t === 'table') for (const s of [-1, 1]) L.push(chair(cx + s * (sz.w * T / 2 + 3.5), cy + 1, s > 0 ? -Math.PI / 2 : Math.PI / 2, '#5c3820'));
   }
   return L;
 }

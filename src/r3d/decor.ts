@@ -77,7 +77,7 @@ export function buildDecor(world: any, el?: (x: number, z: number) => number): T
     crate: new Batch(new THREE.BoxGeometry(0.45, 0.32, 0.38), M('#b8925a', { r: 0.85 })),
     box: new Batch(new THREE.BoxGeometry(0.5, 0.4, 0.45), M('#c8a878', { r: 0.95 })),
     can: new Batch(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 8), M('#ffffff', { r: 0.3, m: 0.7 }), false),
-    paper: new Batch(new THREE.IcosahedronGeometry(0.07, 0), M('#f2f0ea', { r: 0.95 }), false),
+    paper: new Batch((() => { const g = new THREE.IcosahedronGeometry(0.055, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) * 60, y = p.getY(i) * 60, z = p.getZ(i) * 60, k = 0.74 + 0.3 * Math.abs(Math.sin(x * 1.7 + z) * Math.cos(y * 2.1 - x)) + 0.12 * Math.sin(z * 3.1 + y); p.setXYZ(i, p.getX(i) * k * 1.15, p.getY(i) * k * 0.75, p.getZ(i) * k); } g.computeVertexNormals(); return g; })(), M('#ffffff', { r: 0.98, flatShading: true }), false),   // crumpled, creased, walked on
     butt: new Batch(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 4), M('#f0e0c8'), false),
     leaf: new Batch(fallen(), new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide }), false),
     stoneA: new Batch(stone(0), M('#ffffff', { r: 0.9 })), stoneB: new Batch(stone(1.7), M('#ffffff', { r: 0.9 })), stoneC: new Batch(stone(3.9), M('#ffffff', { r: 0.9 })), peb: new Batch(stone(0.6, 0), M('#ffffff', { r: 0.9 }), false),
@@ -156,7 +156,7 @@ export function buildDecor(world: any, el?: (x: number, z: number) => number): T
         const r = H(x, y, 40);
         if (r < (wild ? 0.012 : 0.055)) { const n = 1 + Math.floor(H(x, y, 41) * 3); for (let k = 0; k < n; k++) { const lx = (x + H(x, y, 42 + k)) * S_T, lz = (y + H(x, y, 50 + k)) * S_T, w = H(x, y, 60 + k);
           if (w < 0.35) B.can.add(lx, 0.035, lz, { rz: Math.PI / 2, ry: w * 20, c: ['#b8443c', '#4a74b0', '#d8d8d4', '#4a8a5c', '#d0a848'][Math.floor(w * 100) % 5] });
-          else if (w < 0.7) B.paper.add(lx, 0.05, lz, { s: [1, 0.6, 1.2], ry: w * 9 });
+          else if (w < 0.55) B.paper.add(lx, 0.028, lz, { s: [1, 0.8, 1.2], ry: w * 90, c: ['#b9b2a2', '#c9c3b6', '#a89f8c', '#c2ae90'][Math.floor(w * 100) % 4] });
           else for (let q = 0; q < 3; q++) B.butt.add(lx + q * 0.07, 0.008, lz + (q % 2) * 0.05, { rz: Math.PI / 2, ry: q + w * 7 }); } }
         else if (r < 0.14 && t !== '.' && t !== ',' && t !== 'd' && t !== 'r') B.stain.add((x + 0.5) * S_T, 0.015, (y + 0.5) * S_T, { rx: -Math.PI / 2, s: 0.6 + H(x, y, 43) });
       }

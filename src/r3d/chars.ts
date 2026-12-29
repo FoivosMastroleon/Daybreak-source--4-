@@ -8,6 +8,7 @@ import { rimmed } from './daylight';
 import { makeBeast, BEAST } from './beasts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { fuse } from './fuse';
 
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const _memo = new Map(); const memo = (k, f) => _memo.has(k) ? _memo.get(k) : (_memo.set(k, shared(f())), _memo.get(k));
@@ -29,8 +30,8 @@ const _over = {}; const skinOver = freckles => _over[freckles] || (_over[freckle
 const skinTex = (base, freckles) => memo('skin' + base + freckles, () => tex(512, 256, (g, w, h) => { g.fillStyle = base; g.fillRect(0, 0, w, h); g.drawImage(skinOver(!!freckles), 0, 0); }));
 const tint = (c, k) => new THREE.Color(c).multiplyScalar(k);
 /** skin: soft, never wet, and warm in the shade instead of grey */
-const skinMat = (c, o = {}) => { const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: skinTex(c, !!o.freckles), roughness: 0.6, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color('#ff9a84') }); m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { float lit = dot(reflectedLight.directDiffuse, vec3(0.4)); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.13, 0.035, 0.015) * exp(-lit * 7.0); }'); }; m.userData.skin = 1; return m; };
-const cloth = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: o.r ?? 0.9, sheen: 0.45, sheenRoughness: 0.75, sheenColor: tint(c, 1.35), normalMap: fabricNormal, normalScale: new THREE.Vector2(0.3, 0.3), map: o.map || null });
+const skinMat = (c, o = {}) => { const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: skinTex(c, !!o.freckles), roughness: 0.6, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color('#ff9a84') }); m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { float lit = dot(reflectedLight.directDiffuse, vec3(0.4)); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.13, 0.035, 0.015) * exp(-lit * 7.0); }'); }; m.userData = { skin: 1, base: '#' + new THREE.Color(c).getHexString(), skinShader: m.onBeforeCompile }; return m; };
+const cloth = (c, o = {}) => fabric(new THREE.MeshPhysicalMaterial({ color: c, roughness: o.r ?? 0.9, sheen: 0.45, sheenRoughness: 0.75, sheenColor: tint(c, 1.35), normalMap: fabricNormal, normalScale: new THREE.Vector2(0.3, 0.3), map: o.map || null })), fabric = m => { m.userData.cloth = 1; return m; };
 const plastic = (c, r = 0.45) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
 /** hair: locks of fine strands running from the crown, soft light and dark, the same all the way round */
 const hairTex = () => memo('hairStrands', () => tex(512, 128, (g, w, h) => {
@@ -665,12 +666,18 @@ export function makeChar(L) {
   if (L.gnome) { const gm = M(cloth(L.gnome)); add(hg, memo('gnomeHat', () => { const g = new THREE.LatheGeometry([[1.16, 0.32], [1.2, 0.4], [1.14, 0.5], [1.0, 0.8], [0.72, 1.35], [0.42, 1.95], [0.18, 2.4], [0, 2.52]].map(p => new THREE.Vector2(...p)), 36), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = Math.max(0, p.getY(i) - 1) / 1.5; p.setZ(i, p.getZ(i) + k * k * 0.62); p.setY(i, p.getY(i) - k * k * 0.28); } g.computeVertexNormals(); return g; }), gm, 0, 0.02, 0.05, { r: [-0.12, 0, 0] }); add(hg, memo('gnomeBand', () => new THREE.TorusGeometry(1.185, 0.07, 12, 56).rotateX(Math.PI / 2)), M(plastic('#3a2616', 0.6)), 0, 0.43, 0.05, { r: [-0.12, 0, 0] }); }
   if (L.tusks) for (const s of [-1, 1]) add(hg, memo('tusk', () => { const g = new THREE.ConeGeometry(0.085, 0.42, 12); return g; }), M(plastic('#f4ead0', 0.4)), s * 0.3, -0.46, -0.98, { r: [-0.22, 0, -s * 0.16] });
   root.scale.setScalar(0.9 * (L.scale || 1));
-  { const S = new THREE.Skeleton(bones.map(b => b[0]), bones.map(b => new THREE.Matrix4().makeTranslation(b[1], b[2], b[3]))); for (const m of skel) m.bind(S, new THREE.Matrix4()); root.userData.skeleton = S; }
+  const B0 = bones.map(b => b[0]), inv = bones.map(b => new THREE.Matrix4().makeTranslation(b[1], b[2], b[3])); { const S = new THREE.Skeleton(B0, inv); for (const m of skel) m.bind(S, new THREE.Matrix4()); root.userData.skeleton = S; }
   // only the big shapes cast shadows (eyes, lids, brows and fingers would just cost draw calls)
   root.updateMatrixWorld(true);
   const tmp = new THREE.Vector3();
   root.traverse(o => { if (o.isMesh) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); o.getWorldScale(tmp); o.castShadow = o.isSkinnedMesh && o.parent !== spine ? true : o.geometry.boundingSphere.radius * Math.max(tmp.x, tmp.y, tmp.z) > 0.07; } });
-  return { root, body, pelvis, spine, hips, knees, ankles, shoulders, elbows, wrists, neck, head, lids, blinkA: tilt + 1.05, mats, H, kind: 'human', hand: wrists[1], talk: { open, line } };
+  let coat = mats;
+  if (!L.raw) {   // sixty pieces become a handful (fuse.ts). The mittens get a group of their own: pointing squeezes them
+    for (const w of wrists) { const c = w.children[0]; if (!c?.isMesh) continue; const g = new THREE.Group(), m = c.material; w.remove(c); g.add(c); g.material = m; w.add(g); w.children.unshift(w.children.pop()); lids.push(g); }
+    const mitts = lids.splice(2), f = fuse(root, mats, { bones: B0, inv, keep: [body, pelvis, spine, neck, head, ...hips, ...knees, ...ankles, ...shoulders, ...elbows, ...wrists, ...lids, ...mitts, open, line], hide: [open, line], tall: H * (L.scale || 1) });
+    if (f) { root.userData.skeleton.dispose(); root.userData.skeleton = f.skeleton; coat = f.mats; if (!coat.includes(skin)) coat.push(skin); }
+  }
+  return { root, body, pelvis, spine, hips, knees, ankles, shoulders, elbows, wrists, neck, head, lids, blinkA: tilt + 1.05, mats: coat, H, kind: 'human', hand: wrists[1], talk: { open, line } };
 }
 
 // ---------- dogs (Paris the chihuahua, street dogs) ----------
@@ -704,5 +711,6 @@ function makeDog(L) {
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const hip = new THREE.Group(); hip.position.set(x * 0.066 * s, 0.3 * s, z * 0.13 * s); body.add(hip); add(hip, dm('leg' + z, () => limb(z > 0 ? 0.058 : 0.047, 0.026, 0.245)), fur, 0, 0, 0, { s: S3 }); add(hip, ball(), fur, 0, -0.266 * s, -0.012 * s, { s: [0.034 * s, 0.026 * s, 0.045 * s] }); legs.push(hip); }
   const tail = new THREE.Group(); tail.position.set(0, 0.37 * s, 0.215 * s); body.add(tail);
   add(tail, dm('tail', () => stroke([[0, 0, -0.03], [0, 0.05, 0.03], [0, 0.12, 0.055], [0, 0.18, 0.04]], u => 0.025 * (1 - 0.45 * u), { n: 18, m: 12 })), fur, 0, 0, 0, { s: S3 });
+  if (!L.raw) { const f = fuse(root, mats, { bones: [], inv: [], keep: null, tall: 0.5 * s }); if (f) { root.userData.skeleton = f.skeleton; mats.splice(0, mats.length, ...f.mats); } }
   return { root, body, spine, neck, head, legs, tail, mats, kind: 'dog', H: s };
 }

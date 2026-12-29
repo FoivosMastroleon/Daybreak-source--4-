@@ -8,11 +8,13 @@ import { buildGrass } from './flora';
 import { groundMaterial, surface } from './surfaces';
 import { outskirts } from './outskirts';
 import { water } from './city3d';
-import { voidBelow, islandSkirt, islandTop, forestRim } from './wild';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { nearer, voidBelow, islandSkirt, islandTop, forestRim } from './wild';
 import { mergeStatic, mergeModel } from './merge';
 import { buildingParts, frontPiece, weather, wallNormal } from './buildings';
 import { FLAT, mkCanvas, drawBuilding, drawShutter, facadeRows, objSize, OBJ } from '../gfx';
 import { caveWalls, caveFloor } from './cave';
+import { wallPaint, dressRoom } from './rooms';
 import { makeProp, S_T, S_P, std, canvasTex, softTex, lootModel } from './props';
 import { buildDecor } from './decor';
 import { buildSignals } from './signals';
@@ -24,7 +26,7 @@ export interface Block { g: THREE.Group; rect: { x0: number; x1: number; z0: num
 export interface W3 {
   group: THREE.Group; blocks: Block[]; lamps: THREE.Vector3[]; glow: THREE.Material[]; winMats: THREE.Material[];
   shop?: { b: any; mat: THREE.MeshStandardMaterial; key: string; draw: (open: boolean, name: string) => void };
-  indoor: boolean; w: number; h: number; pools: THREE.Mesh[];
+  dayMats?: [any, number][]; indoor: boolean; w: number; h: number; pools: THREE.Mesh[];
   soft: Map<number, THREE.Object3D>; knocked: Set<number>;
   /** ground height at a world position (raised pavements) */
   el: (x: number, z: number) => number; trees: THREE.Object3D[]; anims: ((t: number) => void)[]; loot: { id: string; g: THREE.Object3D; def: any; cur: string | null; setItem: (item: string | null) => void }[];
@@ -112,7 +114,7 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
   // ---- walls ('W' tiles): back walls full height, front walls cut away low so you can see in ----
   {
     const wallC = def.wall || '#e8dcc0';
-    const wallTex = canvasTex(64, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, new THREE.Color(wallC).multiplyScalar(1.04).getStyle()); gr.addColorStop(1, new THREE.Color(wallC).multiplyScalar(0.86).getStyle()); g.fillStyle = gr; g.fillRect(0, 0, w, h); for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.04})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } g.fillStyle = 'rgba(60,40,30,0.55)'; g.fillRect(0, h - 10, w, 10); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(0, h - 11, w, 1); });
+    const wallTex = wallPaint(wallC, def.id === 'gyros' || def.id === 'market');
     const wm = new THREE.MeshStandardMaterial({ map: def.wallpaper === 'stoner' ? stonerPaper() : def.wallpaper === 'studio' ? studioFoam() : wallTex, roughness: 0.85 }), topM = std('#3a3430', { r: 0.9 });
     if (def.wallpaper === 'stoner' || def.wallpaper === 'studio') {
       // an LED strip along the top of the back wall
@@ -120,20 +122,22 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
       let y0 = -1; for (let y = 0; y < Ht && y0 < 0; y++) if (!isWall(0, y)) y0 = y;
       if (y0 > 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(Wt * S_T, 0.04, 0.04), led); m.position.set(Wt * S_T / 2, 3.05, y0 * S_T + 0.03); group.add(m); }
     }
-    const geoCache = new Map(); if (def.mood === 'cave') group.add(caveWalls(isWall, Wt, Ht, out));
+    if (def.indoor && def.mood !== 'cave') dressRoom(def, group, out);
+    const wallG = new Map(), geoCache = new Map(); if (def.mood === 'cave') group.add(caveWalls(isWall, Wt, Ht, out));
     for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) {
       if (!isWall(x, y) || def.mood === 'cave') continue;
       const floorAbove = !isWall(x, y - 1) && gch(x, y - 1) !== 'X' && y > 0;
       const h = def.indoor ? (floorAbove ? 0.35 : 3.2) : 1.4;
       const key = h; let geo = geoCache.get(key); if (!geo) { geo = new THREE.BoxGeometry(S_T, h, S_T); geoCache.set(key, geo); }
-      const m = new THREE.Mesh(geo, [wm, wm, topM, topM, wm, wm]); m.position.set((x + 0.5) * S_T, h / 2 + out.el((x + 0.5) * S_T, (y + 0.5) * S_T), (y + 0.5) * S_T); m.castShadow = !def.indoor; m.receiveShadow = true; group.add(m);
+      { const X = (x + 0.5) * S_T, Z = (y + 0.5) * S_T, q = geo.clone().translate(X, h / 2 + out.el(X, Z), Z), sd = q.clone(), tp = q; const ix = q.index.array; sd.setIndex([...ix.slice(0, 12), ...ix.slice(24, 36)]); tp.setIndex([...ix.slice(12, 24)]); sd.clearGroups(); tp.clearGroups(); const k = Math.floor(x / 14) + ',' + Math.floor(y / 14); if (!wallG.has(k)) wallG.set(k, [[], []]); wallG.get(k)[0].push(sd); wallG.get(k)[1].push(tp); }
     }
+    for (const [sides, tops] of wallG.values()) [[sides, wm], [tops, topM]].forEach(([l, mt]) => { const m = new THREE.Mesh(mergeGeometries(l), mt); m.castShadow = !def.indoor; m.receiveShadow = true; group.add(m); for (const g of l) g.dispose(); });
   }
   // ---- rooftop stashes, with a glow so you can spot them (what's there changes day by day: setItem) ----
   const GLOW = { coke: 0xffffff, lsd: 0xffc030, peyote: 0x9aff6a, kalizoap: 0xb04aff, tiedye: 0xff4ad0, crewhood: 0xff3a3a, balaclava: 0x60c0ff, gasmask: 0x8aff8a, rave: 0x20c0ff, cola: 0xff6a6a, freddo: 0xffc080 };
   for (const l of def.loot || []) {
     const g = new THREE.Group(); g.position.set((l.x + 0.5) * S_T, l.h, (l.y + 0.5) * S_T); g.visible = false; group.add(g);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); halo.position.y = 0.35; halo.scale.set(1.3, 1.3, 1); g.add(halo);
+    const halo = new THREE.Sprite(nearer(new THREE.SpriteMaterial({ map: softTex, color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }))); halo.position.y = 0.35; halo.scale.set(1.3, 1.3, 1); g.add(halo);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 3.2, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); beam.position.y = 1.6; g.add(beam);
     const ent = { id: l.id, def: l, g, cur: null as string | null, model: null as THREE.Object3D | null,
       setItem(item: string | null) {

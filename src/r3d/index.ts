@@ -35,12 +35,17 @@ const WEAPON_PARTS: Record<string, () => [any, number, number, number, number, s
   taser: () => [[new THREE.BoxGeometry(0.12, 0.09, 0.12), 0, 0, -0.03, 0, '#1a1c22', 0.7, 0.1], [cyl_(0.008, 0.008, 0.07), 0.03, 0, -0.11, H_, '#7ad8ff', 0.2, 0.6], [cyl_(0.008, 0.008, 0.07), -0.03, 0, -0.11, H_, '#7ad8ff', 0.2, 0.6]],
 };
 const TEX_KEYS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap', 'displacementMap'];
+/** a character that won't be drawn again: his buffers go back. The shaders stay, the next one needs the same */
+export function freeModel(g: any) { g.userData?.skeleton?.dispose(); g.traverse((o: any) => { if (o.geometry && !SHARED.has(o.geometry)) o.geometry.dispose(); }); }
 /** everything a map built goes back: buffers, textures, shader programs */
 export function freeGroup(g: any) {
   const geos = new Set<any>(), mats = new Set<any>(), texs = new Set<any>();
   g.userData?.skeleton?.dispose(); g.traverse((o: any) => { if (o.geometry) geos.add(o.geometry); if (o.isInstancedMesh && o.dispose) { try { o.dispose(); } catch { /* */ } } for (const m of [].concat(o.material || [])) { if (!m) continue; mats.add(m); for (const k of TEX_KEYS) if ((m as any)[k]) texs.add((m as any)[k]); } });
   const own = (x: any) => !SHARED.has(x); for (const x of geos) if (own(x)) x.dispose(); for (const x of texs) if (own(x)) x.dispose(); for (const x of mats) if (own(x)) x.dispose();
 }
+import { shadowKind, shadowLayer } from './fuse';
+import { Pace } from './pace';
+import { WATER_T } from './water3d';
 import { makeCar3D, makeBike3D } from './vehicles3d';
 import { holdProp, blanket, ground } from './stage3d';
 import { S_P, S_T, softTex, swingOf, swingAt, SWINGS } from './props';
@@ -76,9 +81,9 @@ export class R3D {
       host.parentElement!.insertBefore(stage, host); stage.appendChild(host);
       this.canvas = document.createElement('canvas'); this.canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;border-radius:2px;box-shadow:none;pointer-events:none';
       stage.insertBefore(this.canvas, host); host.style.position = 'relative';
-      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, preserveDrawingBuffer: !!(window as any).__keepPicture, powerPreference: 'high-performance' });
       softShadows(GFX === 'cine' ? 8 : GFX === 'hd' ? 5 : 4, GFX === 'cine' ? 16 : GFX === 'hd' ? 11 : 6);
-      this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;   // once a frame, when the street is drawn (ScenePass), not again for every portrait
+      this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false; shadowLayer(this.renderer);   // once a frame, when the street is drawn (ScenePass), not again for every portrait
       this.renderer.toneMapping = THREE.NoToneMapping; this.renderer.outputColorSpace = THREE.SRGBColorSpace;   // LookPass turns light into colour
     } catch (e) { console.warn('3D unavailable, using 2D', e); this.ok = false; return; }
     const s = this.scene;
@@ -89,7 +94,7 @@ export class R3D {
     s.fog = new THREE.Fog(0x1a1824, 60, 140);
     // one chain (post.ts): the scene with its shading, bloom at half size, the soft top and bottom of the picture, trips, the look
     this.comp = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(LW * 3, LH * 3, { type: THREE.HalfFloatType, depthBuffer: GFX === 'cur' }));
-    this.rp = new ScenePass(s, this.cam, LW * 3, LH * 3, GFX === 'cur' ? 0 : 4, GFX === 'cur'); this.rp.ao = GFX !== 'cur'; this.comp.addPass(this.rp);
+    this.rp = new ScenePass(s, this.cam, LW * 3, LH * 3, GFX === 'cur' ? 0 : 4, GFX === 'cur'); this.rp.ao = this.aoOn = GFX !== 'cur'; this.comp.addPass(this.rp);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(LW * 2, LH * 2), 0.2, 0.55, 1.15); { const b = this.bloom, f = b.setSize.bind(b); b.setSize = (w: number, h: number) => f(Math.max(2, w >> 1), Math.max(2, h >> 1)); } this.comp.addPass(this.bloom);
     const tilt = (dir: THREE.Vector2) => new ShaderPass({ uniforms: { tDiffuse: { value: null }, dir: { value: dir }, focus: { value: 0.5 }, band: { value: 0.3 }, amt: { value: 0.002 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -185,19 +190,11 @@ export class R3D {
     this.trip.enabled = false; this.comp.addPass(this.trip);
     this.comp.addPass(this.grade = new ShaderPass(lookPass()));
     addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat) { this.tiltOn = !this.tiltOn; (window as any).game?.ui?.toast(this.tiltOn ? 'DEPTH BLUR ON' : 'DEPTH BLUR OFF'); } });
-    this.ok = true;
+    this.pace = new Pace(this, this.renderer, this.sun.shadow.mapSize.x); this.ok = true;
   }
 
   // ---------------- size ----------------
-  quality = 1; slowT = 0; ema = 1 / 60;
-  /** drop the internal resolution (and then the depth blur) if frames take too long */
-  adapt(dt: number) {
-    this.ema += (dt - this.ema) * 0.05;
-    if (this.ema > 1 / 38) this.slowT += dt; else this.slowT = Math.max(0, this.slowT - dt * 0.5);
-    if (this.slowT > 2.5 && this.sun.shadow.mapSize.x > 1536 && !(window as any).__noAdapt) { this.sun.shadow.mapSize.set(1536, 1536); this.sun.shadow.map?.dispose(); (this.sun.shadow as any).map = null; this.slowT = 0; return; }   // a slow machine gets smaller shadow maps first (the soft edges hide it)
-    if (this.slowT > 2.5 && this.rp.ao && this.quality < 0.8 && !(window as any).__noAdapt) { this.rp.ao = false; this.slowT = 0; return; }
-    if (this.slowT > 2.5 && this.quality > 0.7 && !(window as any).__noAdapt) { this.quality = Math.max(0.7, this.quality - 0.15); this.slowT = 0; if (this.quality < 0.75) this.tiltOn = false; }
-  }
+  quality = 1; aoOn = true; blurOk = true; calls = 0; pace!: Pace; private lastR = 0;
   size(w: number, h: number) {
     const s = Math.min(1, (GFX === 'cur' ? 1700 : 2600) / w) * this.quality; const W = Math.round(w * s), H = Math.round(h * s);
     if (this.canvas.width !== W || this.canvas.height !== H) { this.renderer.setPixelRatio(1); this.renderer.setSize(W, H, false); this.comp.setSize(W, H); this.tx.uniforms.amt.value = 2.4 / W; this.ty.uniforms.amt.value = 2.4 / H; }
@@ -216,10 +213,10 @@ export class R3D {
       if (this.worlds.size > 4) { const [old, ow] = this.worlds.entries().next().value; this.worlds.delete(old); freeGroup(ow.group); }
     }
     this.w3 = w3; this.curWorld = world; this.scene.add(w3.group);
-    if (!w3.group.userData.frozen) { w3.group.updateMatrixWorld(true); w3.group.traverse((o: any) => { o.matrixAutoUpdate = false; }); w3.group.userData.frozen = true; }
+    if (!w3.group.userData.frozen) { w3.group.updateMatrixWorld(true); w3.group.traverse((o: any) => { o.matrixAutoUpdate = false; if (o.isMesh) shadowKind(o); }); w3.group.userData.frozen = true; }
     for (const v of this.vinsts.values()) { this.scene.remove(v.g); freeGroup(v.g); } this.vinsts.clear();
   }
-  statue(pose = -1, mat?: any) { const k = makeChar({ ...CAST3D.marmito, cap: null, hairStyle: 'curly', hair: '#ece8df', skin: '#ece8df', top: { kind: 'tee', color: '#ece8df' }, pants: '#ece8df', shoe: '#ece8df', sole: '#ece8df', beard: '#ece8df', freckles: false, iris: '#d8d4cc' }); const sm = mat || new THREE.MeshStandardMaterial({ color: 0xece8df, roughness: 0.35 }); k.root.traverse((o: any) => { if (o.isMesh) o.material = sm; });
+  statue(pose = -1, mat?: any) { const k = makeChar({ ...CAST3D.marmito, raw: 1, cap: null, hairStyle: 'curly', hair: '#ece8df', skin: '#ece8df', top: { kind: 'tee', color: '#ece8df' }, pants: '#ece8df', shoe: '#ece8df', sole: '#ece8df', beard: '#ece8df', freckles: false, iris: '#d8d4cc' }); const sm = mat || new THREE.MeshStandardMaterial({ color: 0xece8df, roughness: 0.35 }); k.root.traverse((o: any) => { if (o.isMesh) o.material = sm; });
     if (pose === 1) { k.shoulders[1].rotation.x = -1.2; k.shoulders[0].rotation.x = 1.3; k.elbows[0].rotation.x = 0.8; k.hips[0].rotation.x = 0.9; k.knees[0].rotation.x = -1.0; k.hips[1].rotation.x = -0.4; k.spine.rotation.x = 0.15; }
     else if (pose === 2) { k.shoulders[1].rotation.x = 1.9; k.elbows[1].rotation.x = 2.4; k.shoulders[1].rotation.z = 0.35; k.neck.rotation.x = 0.35; k.spine.rotation.x = 0.25; k.shoulders[0].rotation.x = 0.5; k.elbows[0].rotation.x = 1.2; }
     else { k.shoulders[1].rotation.x = 2.6; k.shoulders[0].rotation.z = -0.3; }
@@ -232,6 +229,7 @@ export class R3D {
     if (!it) {
       const key = id + '|' + (look.skin + look.shirt + look.hair + look.style + (look.jacket || '') + (look.kind || '') + (look.beast || '') + (look.gearKey || ''));
       const free = this.pool.get(key);
+      if (free && free.length) this.spare--;
       it = free && free.length ? free.pop()! : { k: makeChar(lookToCast(look, id)), A: newAnim(), look, x: NaN, z: NaN, yaw: 0, seen: 0, key };
       it.look = look; it.x = NaN; this.scene.add(it.k.root); this.insts.set(owner, it);
       if (!it.blob) it.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); it.blob.renderOrder = 1; this.scene.add(it.blob);
@@ -239,8 +237,12 @@ export class R3D {
     it.seen = this.frameNo; it.k.root.visible = true;
     return it;
   }
-  release(owner: any, it: Inst) { { const q = it as any; if (q.halo) { this.scene.remove(q.halo); q.halo.material.dispose(); q.halo = undefined; } if (it.weapon && it.weapon !== 'fist0') this.weapon(it, 'fist'); if (q.slung) { q.slung.g.parent?.remove(q.slung.g); q.slung = null; } if (q.sway) { q.sway = 0; it.k.root.rotation.z = it.k.root.rotation.x = 0; } } it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); const l = this.pool.get(it.key) || []; if (l.length < 4) l.push(it); else freeGroup(it.k.root); this.pool.set(it.key, l); this.setFade(it, 1); this.setFlash(it, 0); }
-  setFlash(it: Inst, f: number) { for (const m of it.k.mats) if (m.emissive) { m.emissive.setRGB(f, f, f); m.emissiveIntensity = 1; } }
+  release(owner: any, it: Inst) { { const q = it as any; if (q.halo) { this.scene.remove(q.halo); q.halo.material.dispose(); q.halo = undefined; } if (it.weapon && it.weapon !== 'fist0') this.weapon(it, 'fist'); if (q.slung) { q.slung.g.parent?.remove(q.slung.g); q.slung = null; } if (q.sway) { q.sway = 0; it.k.root.rotation.z = it.k.root.rotation.x = 0; } } it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); this.setFade(it, 1); this.setFlash(it, 0);
+    const l = this.pool.get(it.key) || []; this.pool.delete(it.key); this.pool.set(it.key, l); if (l.length < 4) { l.push(it); this.spare++; } else freeModel(it.k.root);
+    while (this.spare > 56) { const [k, q] = this.pool.entries().next().value!; const o = q.shift(); if (o) { freeModel(o.k.root); this.spare--; } if (!q.length) this.pool.delete(k); }   // whoever hasn't been seen for longest gives his memory back
+  }
+  spare = 0;
+  setFlash(it: Inst, f: number) { for (const m of it.k.mats) if (m.emissive) { const u = m.userData; if (!u.glow0) u.glow0 = [m.emissive.clone(), m.emissiveIntensity]; if (f > 0) { m.emissive.copy(u.glow0[0]).multiplyScalar(u.glow0[1]).addScalar(f); m.emissiveIntensity = 1; } else { m.emissive.copy(u.glow0[0]); m.emissiveIntensity = u.glow0[1]; } } }   // eyes and gold keep their own shine after a hit
   setFade(it: Inst, a: number) { const tr = a < 0.99; if (!tr && !it.fadeMats) return; for (const m of it.k.mats) { if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } m.opacity = a; } it.fadeMats = tr; }
   /** place + animate one person. pos in game pixels (feet), yaw target, mode */
   drive(it: Inst, px: number, py: number, yaw: number, dt: number, mode?: string, jump = -1, jumpH = 0, base = 0) {
@@ -327,9 +329,13 @@ export class R3D {
 
   // ---------------- per frame ----------------
   render(game: any, cx: number, cy: number) {
-    if (!this.ok) return;
+    if (!this.ok) return; const P = this.pace, t = performance.now(), I = this.renderer.info; if (P.box) { I.autoReset = false; I.reset(); } P.begin();
+    try { this.draw(game, cx, cy); } finally { P.end(); if (P.box) { this.calls = I.render.calls; I.autoReset = true; } }
+    if (this.frameNo > 30 && this.lastR) P.update((t - this.lastR) / 1000, game.save?.map || ''); this.lastR = t;
+  }
+  private draw(game: any, cx: number, cy: number) {
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
-    FILM.on = !!game.cine; this.frameNo++; if (this.frameNo > 30) this.adapt(dt); this.shotTick();
+    FILM.on = !!game.cine; this.frameNo++; this.shotTick();
     const world = game.world; this.setWorld(world);
     const w3 = this.w3!;
     this.size(game.cv.width, game.cv.height);
@@ -340,7 +346,13 @@ export class R3D {
     const showPlayer = game.scene === 'world' && !game.player.hidden;
     const people = world.ents.filter((e: any) => !e.hidden).concat(extras.filter((e: any) => !e.hidden));
     if (showPlayer) people.push(game.player);
+    // nobody is drawn (or moved, bone by bone) who is well out of the picture; and when a street fills up, the ones you can't see yet wait their turn
+    const ext = this.extents(this.dist), all = !!game.cine || !!shot; let fresh = 0;
     for (const e of people) {
+      if (e !== game.player && !all) {
+        const have = this.insts.has(e), m = have ? 8 : 5, dx = Math.abs(e.px * S_P - this.target.x), dz = e.py * S_P - this.target.z; if (dx > ext.halfW * 1.2 + m || dz < -ext.north - m - 2 || dz > ext.south + m) continue;
+        if (!have && this.frameNo > 3 && (dx > ext.halfW * 1.15 + 1 || dz < -ext.north - 1 || dz > ext.south + 1) && ++fresh > 1) continue;
+      }
       const it = this.charFor(e, e.look, e.id), ln2 = { x: 0, y: 0 };
       const j = e.jumpT > 0 ? 1 - e.jumpT / e.jumpDur : -1;
       const busyTalk = false; void busyTalk;
@@ -482,7 +494,7 @@ export class R3D {
     if (w3.shop) { const sh = game.shopC(), key = (sh.open ? 'o' : 'c') + sh.name; if (key !== w3.shop.key) { w3.shop.key = key; w3.shop.draw(sh.open, sh.name); } }
     this.rp.camera = this.cam;
     this.rp.scene = this.scene;
-    this.tx.enabled = this.ty.enabled = this.tiltOn && !shot;
+    this.tx.enabled = this.ty.enabled = this.tiltOn && this.blurOk && !shot;
     { const T0 = game.tripAmts ? game.tripAmts() : { zo: 0, ls: 0, pe: 0, co: 0 }, u = this.trip.uniforms, k = Math.min(1, dt * 3); let any = 0;
       for (const key of ['zo', 'ls', 'pe', 'co', 'bt']) { if (T0[key] === undefined) T0[key] = 0; const v = u[key].value + (T0[key] - u[key].value) * k; u[key].value = v < 0.005 && T0[key] === 0 ? 0 : v; any += u[key].value; }
       this.trip.enabled = any > 0.002 && !face; u.time.value = now / 1000;
@@ -537,6 +549,18 @@ export class R3D {
     ['giorgio', 'gioni', 'morello', 'giorgaras'].forEach((id, i) => { const f = this.faceCanvas(L[id], 'lsd_' + id, 256, 1.1); if (f) g.drawImage(f, (i % 2) * 256, Math.floor(i / 2) * 256, 256, 256); });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.faceAtlas = t;
   }
+  /** bring a small render back as pixels. The card copies it when it gets there and we look again next frame: waiting for it would hold up the whole game */
+  private back: { pbo: WebGLBuffer; sync: WebGLSync; w: number; h: number; done: (b: Uint8Array) => void; n: number }[] = [];
+  private fetch(rt: THREE.WebGLRenderTarget, w: number, h: number, done: (b: Uint8Array) => void) {
+    const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext, was = r.getRenderTarget(), pbo = gl.createBuffer()!; r.setRenderTarget(rt); r.setRenderTarget(null);   // leaving a target settles its smooth edges
+    const fb = (r.properties.get(rt) as any).__webglFramebuffer; r.state.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!; gl.flush(); r.state.bindFramebuffer(gl.FRAMEBUFFER, null); r.setRenderTarget(was); this.back.push({ pbo, sync, w, h, done, n: 0 });
+  }
+  private fetched() {
+    const q = this.back[0]; if (!q) return; const gl = this.renderer.getContext() as WebGL2RenderingContext, s = gl.clientWaitSync(q.sync, 0, 0); if (s === gl.TIMEOUT_EXPIRED && ++q.n < 600) return;
+    this.back.shift(); gl.deleteSync(q.sync); const b = new Uint8Array(q.w * q.h * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, q.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, b); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(q.pbo); q.done(b);
+  }
+
   // ---------------- small pictures of one character in many poses (the live avatar, the emote wheel): one per frame, so nothing stutters ----------------
   shotQ: any[] = []; shotC = new Map<string, HTMLCanvasElement[]>(); shotRT: THREE.WebGLRenderTarget | null = null;
   lookKey(look: any) { return (look.skin || '') + look.shirt + look.hair + look.style + (look.kind || '') + (look.beast || '') + (look.gearKey || ''); }
@@ -546,16 +570,17 @@ export class R3D {
     const out: HTMLCanvasElement[] = []; this.shotC.set(key, out); this.shotQ.push({ key, look, n, W, H, pose, out, i: 0 }); return out;
   }
   shotTick() {
-    const j = this.shotQ[0]; if (!j || !this.ok) return;
+    if (!this.ok) return; this.fetched(); const j = this.shotQ[0]; if (!j || this.back.length > 2) return;
     if (!this.fscene) this.faceCanvas(j.look, 'warm');
     const s = this.fscene!, r = this.renderer, W = j.W, H = j.H;
     if (!j.k) { j.k = makeChar(lookToCast(j.look, 'player')); j.A = newAnim(2); j.cam = new THREE.PerspectiveCamera(24, W / H, 0.05, 30); return; }
     if (!this.shotRT || this.shotRT.width !== W || this.shotRT.height !== H) { this.shotRT?.dispose(); this.shotRT = new THREE.WebGLRenderTarget(W, H, { samples: 4 }); this.shotRT.texture.colorSpace = THREE.SRGBColorSpace; }
-    const k = j.k, head = new THREE.Vector3(); s.add(k.root); j.pose(j.i, k, j.A, j.cam, head); j.cam.updateProjectionMatrix();
+    const k = j.k, look0 = j.i === j.n - 1 ? k.root : null, head = new THREE.Vector3(); s.add(k.root); j.pose(j.i, k, j.A, j.cam, head); j.cam.updateProjectionMatrix();
     const pt = r.getRenderTarget(), pc = new THREE.Color(); r.getClearColor(pc); const pa = r.getClearAlpha(), tm = r.toneMapping;
-    r.setRenderTarget(this.shotRT); r.setClearColor(0x000000, 0); r.clear(); r.render(s, j.cam); const b = new Uint8Array(W * H * 4); r.readRenderTargetPixels(this.shotRT, 0, 0, W, H, b); r.setRenderTarget(pt); r.setClearColor(pc, pa); r.toneMapping = tm; s.remove(k.root);
-    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
-    gradePortrait(im.data); g.putImageData(im, 0, 0); j.out.push(c); if (++j.i >= j.n) { this.shotQ.shift(); j.k = null; }
+    r.setRenderTarget(this.shotRT); r.setClearColor(0x000000, 0); r.clear(); r.render(s, j.cam); const last = ++j.i >= j.n; if (last) { this.shotQ.shift(); j.k = null; }
+    this.fetch(this.shotRT, W, H, b => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+    gradePortrait(im.data); g.putImageData(im, 0, 0); j.out.push(c); if (last && look0) freeModel(look0); });
+    r.setRenderTarget(pt); r.setClearColor(pc, pa); r.toneMapping = tm; s.remove(k.root);
   }
   emoteShots(look: any, ids: string[]) {
     return this.shots('emo|' + this.lookKey(look), look, ids.length, 200, 200, (i, k, A, cam) => {
@@ -602,10 +627,8 @@ export class R3D {
     this.fcam.updateProjectionMatrix();
     const r = this.renderer, prevT = r.getRenderTarget(), prevC = new THREE.Color(); r.getClearColor(prevC); const prevA = r.getClearAlpha(), prevTM = r.toneMapping;
     r.setRenderTarget(this.faceRT); r.setClearColor(0x000000, 0); r.clear(); { const q = RIM.value.clone(); RIM.value.set(0.3, 0.34, 0.42); r.render(s, this.fcam); RIM.value.copy(q); }
-    const buf = new Uint8Array(N * N * 4); r.readRenderTargetPixels(this.faceRT, 0, 0, N, N, buf);
-    r.setRenderTarget(prevT); r.setClearColor(prevC, prevA); r.toneMapping = prevTM;
-    s.remove(k.root);
-    const big = document.createElement('canvas'); big.width = big.height = N; const g = big.getContext('2d')!, img = g.createImageData(N, N);
+    const paint = (buf: Uint8Array) => {
+    if (this.faces.has(key)) return this.faces.get(key)!; const big = document.createElement('canvas'); big.width = big.height = N; const g = big.getContext('2d')!, img = g.createImageData(N, N);
     for (let y = 0; y < N; y++) img.data.set(buf.subarray((N - 1 - y) * N * 4, (N - y) * N * 4), y * N * 4);
     gradePortrait(img.data);
     g.putImageData(img, 0, 0);
@@ -613,6 +636,10 @@ export class R3D {
     if (SS > 1) { c = document.createElement('canvas'); c.width = c.height = OUT; const g2 = c.getContext('2d')!; g2.imageSmoothingEnabled = true; (g2 as any).imageSmoothingQuality = 'high'; g2.drawImage(big, 0, 0, OUT, OUT); }
     this.faces.set(key, c);
     return c;
+    };
+    const buf = new Uint8Array(N * N * 4); r.readRenderTargetPixels(this.faceRT, 0, 0, N, N, buf); const made = paint(buf);
+    r.setRenderTarget(prevT); r.setClearColor(prevC, prevA); r.toneMapping = prevTM; s.remove(k.root); freeModel(k.root);
+    return made;
   }
   pscene: THREE.Scene | null = null; pcam = new THREE.PerspectiveCamera(28, LW / LH, 0.1, 50); pchars = new Map<string, any>(); pbg = new Map<string, THREE.Texture>();
   portrait(shot: any, c: any, dt: number) {
@@ -700,7 +727,7 @@ export class R3D {
     { const film = !!game.cine?.shot3d, far = this.cam.position.y / Math.max(0.3, -this.cam.getWorldDirection(V4).y);   // haze begins behind what you look at, however high you fly
       if (!film) { fog.near = Math.max(60, far * 1.5); fog.far = fog.near + 80; } o.hz.value.set(far + 1, film ? 0.028 : 0.075, Math.min(0.75, hz * (film ? 2.2 : Math.min(1, 26 / far) ** 2)), 0); } if (game.cine?.shot3d) o.hz.value.x = 8; o.cloud.value = game.cine?.shot3d ? 0 : cloud; o.time.value = performance.now() / 1000;
     g.ex.value = ex * (GFX === 'cur' && !indoor ? 0.84 : 1); g.night.value = n; g.glow.value.set(0.16, 0.075, 0.025, L.side > 0 ? 1 : 0); g.glow.value.x *= glow; g.glow.value.y *= glow; g.glow.value.z *= glow;
-    for (const m of w3.winMats) (m as any).emissiveIntensity = n * 1.25;
+    for (const m of w3.winMats) (m as any).emissiveIntensity = n * 1.25; if (w3.dayMats) for (const [m, k] of w3.dayMats) if (m.isMeshBasicMaterial) m.opacity = k * (1 - n) ** 2; else m.emissiveIntensity = k * (0.06 + 0.94 * (1 - n)); WATER_T.value = performance.now() / 1000 % 3600;
     for (const m of w3.glow) if ((m as any).emissive) (m as any).emissiveIntensity = Math.max((m as any).userData?.base ?? 0.4, 0.35 + n * 1.7);
     for (const p of w3.pools) (p.material as any).opacity = n * 0.5;
     // nearest street lamps become real lights at night
