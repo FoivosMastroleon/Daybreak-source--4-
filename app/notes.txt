@@ -1,8 +1,7 @@
-New light, shadows and colours in the whole game. Same map, same places, same controls
-Sunlight that changes through the day: low and golden in the morning and evening, bright at noon, moonlight and street lamps at night
-Soft shadows: sharp at your feet, softer further away. No more pixelated edges
-People, benches, cars, trees and walls sit on the ground, with real shade where things meet
-Rooms have a lamp and shadows of their own. The sewers, the moon, the Dreamwood and the dwarf island keep their moods
-Greener grass and trees, cleaner colours, a little haze in the distance and slow cloud shadows
-Smoother leaf edges
-Runs lighter: about a third of the drawing work of 8.0 on the square
+Everybody in town looks better, and everybody is still the same person: same faces, same clothes, same colours
+Arms and legs bend in one piece. No more gaps at shoulders, elbows, knees and wrists
+Clothes move with the body: shirts and jackets lift when you run or sit, an apron lies on the lap, legs don't cut through anything
+Clean hair, beards, caps and hoods, softer skin, cloth with a real weave
+Shoelaces, necklaces, hat bands and collars sit where they should
+Walking turns smoothly into running, people lean into turns, shift their weight when they stand, and blink properly
+New bodies for all the dogs, same dogs

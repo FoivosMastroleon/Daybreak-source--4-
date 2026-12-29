@@ -2,6 +2,17 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.2: characters, second pass
+
+Same designs, proportions, colours and expressions; only how they are built and move (`src/r3d/chars.ts`, `anim.ts`). No gameplay changes.
+
+- **Limbs** (`tube`): an arm or a leg is one skinned mesh over three bones (upper, halfway, lower), so joints bend instead of sliding apart. One skeleton per person (`root.userData.skeleton`); `half` sets the bone in the middle, no animation code needs to know about it.
+- **Clothes** (`drape`, `flap`): everything that hangs over the hips is skinned to the spine and to two flaps per leg, the front one follows a leg forward only, the back one backward only. `add()` does it by itself for anything on the spine that reaches low enough.
+- **Hair, beards, hats**: `capShell` for things with one lower edge (rows of points end exactly on it), `shell` for the rest (points near the edge are moved onto it). `fall` makes long hair one piece. `weld` removes shading seams, `table` keeps curves fast.
+- **Materials**: one weave size on every garment (`weave` writes `uv1` in metres), skin with a warm shade, one hair strand texture.
+- **Animation**: `gait` blends walk and run, `LAG` lets head and forearms trail (never in a fight), a lean into turns, smooth blinks. `FILM.on` keeps people looking into the picture in films.
+- Tests: `cast82.py <tag> face|body|back|big|head|poses [ids or w:outfit=...]` photographs the cast (HTML=other build to compare), `mk82.py` times building a person.
+
 ## v8.1: light, shadows, colour
 
 Only `src/r3d` changed: no layout, collisions, camera or gameplay (`same80.py` gives the same fingerprint as 8.0).

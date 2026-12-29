@@ -14,7 +14,7 @@ import { LOOKS } from '../data';
 import { Morph, focus } from './wild';
 import { windTick } from './flora';
 import { makeChar, lookToCast, setLookRefs, CAST3D } from './chars';
-import { animate, newAnim } from './anim';
+import { animate, newAnim, FILM } from './anim';
 import { YOGA_E, finger } from './emo';
 import { buildWorld3D, W3 } from './world3d';
 import { Fx, GLOW, haloTex } from './fx';
@@ -37,7 +37,7 @@ const TEX_KEYS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessM
 /** everything a map built goes back: buffers, textures, shader programs */
 export function freeGroup(g: any) {
   const geos = new Set<any>(), mats = new Set<any>(), texs = new Set<any>();
-  g.traverse((o: any) => { if (o.geometry) geos.add(o.geometry); if (o.isInstancedMesh && o.dispose) { try { o.dispose(); } catch { /* */ } } for (const m of [].concat(o.material || [])) { if (!m) continue; mats.add(m); for (const k of TEX_KEYS) if ((m as any)[k]) texs.add((m as any)[k]); } });
+  g.userData?.skeleton?.dispose(); g.traverse((o: any) => { if (o.geometry) geos.add(o.geometry); if (o.isInstancedMesh && o.dispose) { try { o.dispose(); } catch { /* */ } } for (const m of [].concat(o.material || [])) { if (!m) continue; mats.add(m); for (const k of TEX_KEYS) if ((m as any)[k]) texs.add((m as any)[k]); } });
   const own = (x: any) => !SHARED.has(x); for (const x of geos) if (own(x)) x.dispose(); for (const x of texs) if (own(x)) x.dispose(); for (const x of mats) if (own(x)) x.dispose();
 }
 import { makeCar3D, makeBike3D } from './vehicles3d';
@@ -328,7 +328,7 @@ export class R3D {
   render(game: any, cx: number, cy: number) {
     if (!this.ok) return;
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
-    this.frameNo++; if (this.frameNo > 30) this.adapt(dt); this.shotTick();
+    FILM.on = !!game.cine; this.frameNo++; if (this.frameNo > 30) this.adapt(dt); this.shotTick();
     const world = game.world; this.setWorld(world);
     const w3 = this.w3!;
     this.size(game.cv.width, game.cv.height);
@@ -516,10 +516,10 @@ export class R3D {
   // ---------------- face portraits for dialogue boxes ----------------
   faces = new Map<string, HTMLCanvasElement>(); faceRT: THREE.WebGLRenderTarget | null = null; fscene: THREE.Scene | null = null; fcam = new THREE.PerspectiveCamera(24, 1, 0.05, 20);
   /** test picture of one character, head to toe or just the face */
-  still(look: any, id: string, kind: string, yaw = -0.35, pose: any = null, raw = false): any {
+  still(look: any, id: string, kind: string, yaw = -0.35, pose: any = null, raw = false, big = 1): any {
     this.faceCanvas(look, id + 'x'); const s = this.fscene!, k = makeChar(lookToCast(look, id)), A = newAnim(2); s.add(k.root); k.root.rotation.y = yaw; if (pose) Object.assign(A, pose); for (let i = 0; i < (pose ? 30 : 4); i++) { if (pose?.t !== undefined) A.t = pose.t; animate(k, A, 1 / 30); } if (!pose) for (const l of k.lids || []) l.rotation.x = 0; k.root.updateMatrixWorld(true);
     const h = new THREE.Vector3(); k.head.getWorldPosition(h); const cam = new THREE.PerspectiveCamera(24, kind === 'face' ? 1 : 0.56, 0.05, 30); if (kind === 'face') { cam.position.set(h.x, h.y + 0.05, h.z - 1.75); cam.lookAt(h.x, h.y - 0.05, h.z); } else { cam.position.set(0, 1.2, -4.6); cam.lookAt(0, 0.84, 0); }
-    const r = this.renderer, W = kind === 'face' ? 380 : 300, H = kind === 'face' ? 380 : 536, rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace; const pc = new THREE.Color(); r.getClearColor(pc); const pa = r.getClearAlpha(); r.setRenderTarget(rt); r.setClearColor(raw ? 0x000000 : 0x4a5060, raw ? 0 : 1); r.clear(); r.render(s, cam); const b = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, b); r.setRenderTarget(null); r.setClearColor(pc, pa); s.remove(k.root); rt.dispose();
+    const r = this.renderer, W = (kind === 'face' ? 380 : 300) * big, H = (kind === 'face' ? 380 : 536) * big, rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace; const pc = new THREE.Color(); r.getClearColor(pc); const pa = r.getClearAlpha(); r.setRenderTarget(rt); r.setClearColor(raw ? 0x000000 : 0x4a5060, raw ? 0 : 1); r.clear(); r.render(s, cam); const b = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, b); r.setRenderTarget(null); r.setClearColor(pc, pa); s.remove(k.root); rt.dispose();
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); gradePortrait(im.data); g.putImageData(im, 0, 0); return raw ? c : c.toDataURL('image/jpeg', 0.92);
   }
   /** a 160px head-and-shoulders render of a character (transparent background), cached */

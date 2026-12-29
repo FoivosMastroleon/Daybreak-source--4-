@@ -28,6 +28,9 @@ export interface AnimState {
 export function newAnim(seed = Math.random() * 100): AnimState { return { mode: 'idle', phase: 0, t: 0, dur: 1, combo: 1, jump: -1, speed: 0, time: seed, seed }; }
 
 const J = ['bodyY', 'bodyX', 'pelvisY', 'spineX', 'spineY', 'spineZ', 'hipX0', 'hipX1', 'hipZ0', 'hipZ1', 'knee0', 'knee1', 'ankle0', 'ankle1', 'shX0', 'shX1', 'shZ0', 'shZ1', 'el0', 'el1', 'neckX', 'neckY', 'lie', 'pitch', 'roll'];
+/** joints that trail behind the rest when nothing is urgent (never in a fight) */
+const LAG: Record<string, number> = { neckX: 11, neckY: 8, spineZ: 9, el0: 17, el1: 17, shZ0: 14, shZ1: 14 };
+export const FILM = { on: false };
 const cur = new WeakMap<any, Record<string, number>>();
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ease = (u: number) => u * u * (3 - 2 * u);
@@ -44,23 +47,25 @@ export function animate(k: any, A: AnimState, dt: number) {
   T.spineX = -0.02 + 0.012 * br; T.shZ0 = -0.07 - 0.01 * br; T.shZ1 = 0.07 + 0.01 * br; T.el0 = T.el1 = 0.18; T.knee0 = T.knee1 = -0.04; T.ankle0 = T.ankle1 = 0.03;
   T.neckY = 0.3 * Math.sin(tm * 0.37 + A.seed) * Math.max(0, Math.sin(tm * 0.11 + A.seed * 3)); T.neckX = 0.03 * br;
   T.pelvisY = 0.03 * Math.sin(tm * 0.5 + A.seed);
-  const m = A.mode;
+  { const w = Math.sin(tm * 0.43 + A.seed * 2); T.spineZ = 0.018 * w; T.spineY = 0.03 * Math.sin(tm * 0.31 + A.seed); T.shX0 = 0.03 * br + 0.02 * w; T.shX1 = 0.03 * br - 0.02 * w; T.el0 = 0.18 + 0.05 * w; T.el1 = 0.18 - 0.05 * w; }   // nobody stands like a post
+  const m = A.mode; if (FILM.on) T.neckY *= 0.3;   // on film nobody looks out of the picture
   // ---- gaits ----
   if (m === 'walk' || m === 'run') {
-    const run = m === 'run' ? 1 : 0, p = A.phase;
+    k.gait = (k.gait ?? (m === 'run' ? 1 : 0)) + ((m === 'run' ? 1 : 0) - (k.gait ?? 0)) * Math.min(1, dt * 9); const run = k.gait, p = A.phase;   // walking turns into running, it doesn't switch
     const hipA = 0.55 + 0.35 * run, kneeA = 1.0 + 0.7 * run, shA = 0.55 + 0.4 * run;
     for (const i of [0, 1]) {
       const q = p + i * Math.PI, s = Math.sin(q), c = Math.cos(q);
       T['hipX' + i] = hipA * s + 0.08;
       T['knee' + i] = -(0.15 + kneeA * Math.max(0, c) * (0.6 + 0.4 * Math.max(0, s + 0.3)));
-      T['ankle' + i] = 0.35 * Math.max(0, -c) - 0.2 * Math.max(0, c);
+      T['ankle' + i] = 0.35 * Math.max(0, -c) - 0.2 * Math.max(0, c) + 0.16 * Math.max(0, Math.sin(q - 0.5)) * Math.max(0, -c) - (0.18 + 0.14 * run) * Math.max(0, -s) * Math.max(0, c + 0.4);   // heel first, off the toes
       const j = 1 - i;
       T['shX' + j] = -shA * s; T['el' + j] = 0.9 + 0.6 * run + 0.25 * Math.max(0, -s);
     }
     T.shZ0 = -0.12; T.shZ1 = 0.12;
     T.bodyY = (0.035 + 0.035 * run) * Math.abs(Math.cos(p)) - 0.03 * run;
     T.spineX = -0.1 - 0.16 * run; T.pelvisY = (0.14 + 0.06 * run) * Math.sin(p); T.spineY = -(0.2 + 0.06 * run) * Math.sin(p);
-    T.neckX = 0.08 + 0.12 * run; T.neckY = 0.08 * Math.sin(p);
+    T.neckX = 0.08 + 0.12 * run + 0.025 * Math.cos(2 * p); T.neckY = 0.12 * Math.sin(p);
+    T.spineZ = (0.045 - 0.015 * run) * Math.cos(p); T.shZ0 -= 0.05 * run * (0.5 + 0.5 * Math.sin(p)); T.shZ1 += 0.05 * run * (0.5 - 0.5 * Math.sin(p));   // weight over the leg he stands on; the head stays level
   }
   // ---- fight guard (also the base for fight actions) ----
   const guard = () => { const b = Math.sin(tm * 7) * 0.025; T.shX0 = T.shX1 = 0.55; T.el0 = T.el1 = 2.0; T.shZ0 = -0.22; T.shZ1 = 0.22; T.knee0 = T.knee1 = -0.32; T.hipX0 = T.hipX1 = 0.16; T.ankle0 = T.ankle1 = 0.16; T.spineX = -0.1; T.spineY = 0.25; T.bodyY = -0.05 + b; T.neckX = 0.1; T.neckY = -0.2; T.hipX0 += 0.18; T.hipX1 -= 0.05; };
@@ -153,6 +158,7 @@ export function animate(k: any, A: AnimState, dt: number) {
     if (P === 3) Object.assign(S, { spineX: 0.2, neckX: -0.12, shX1: -0.1, shZ1: 1.15, el1: 0.35, hipX0: 1.62, hipZ0: -0.34, knee0: -1.2, hipX1: 1.35, knee1: -1.2 });   // the same, other arm
     if (P === 4) Object.assign(S, { hipX0: 1.32, hipX1: 1.32, knee0: -0.12, knee1: -0.12, spineX: 0.28, neckX: -0.18, shX0: 0.05, shX1: 0.05, shZ0: -0.5, shZ1: 0.5, el0: 0.4, el1: 0.4, bodyY: -0.42 });   // down the slide, legs out in front
     if (P === 2) Object.assign(S, { spineX: -0.5, neckX: 0.3 + 0.05 * sw, shX0: 0.95, shX1: 0.95, el0: 1.0, el1: 1.0, shZ0: 0.05, shZ1: -0.05, hipZ0: -0.24, hipZ1: 0.24, neckY: 0.12 * sw });   // elbows on the knees
+    if (FILM.on) S.neckY *= 0.25;
     for (const q in S) T[q] = T[q] + (S[q] - T[q]) * e;
     T.spineX -= 0.62 * mid; T.neckX += 0.35 * mid; T.hipX0 += 0.3 * mid; T.hipX1 += 0.3 * mid;
     if (A.swing !== undefined) {   // on a swing: hands on the chains, legs out on the way forward and under on the way back
@@ -197,7 +203,7 @@ export function animate(k: any, A: AnimState, dt: number) {
   let C = cur.get(k); if (!C) { C = { ...T }; cur.set(k, C); }
   const fast = m === 'emote' || m === 'jkick' || m === 'grab' || m === 'knee' || m === 'held' || m === 'thrown' || m === 'floor' || m === 'dodge' || m === 'walk' || m === 'run' || m === 'attack' || m === 'swing' || m === 'throw' || m === 'special' || m === 'hurt' || A.jump >= 0;
   const a = 1 - Math.exp(-dt * (fast ? 26 : 10));
-  const slow = 1 - Math.exp(-dt * 6); for (const j of J) C[j] += (T[j] - C[j]) * (j === 'lie' ? 1 : j === 'pitch' || j === 'roll' ? slow : A.fly > 0 ? Math.min(a, 1 - Math.exp(-dt * 8)) : a);
+  const slow = 1 - Math.exp(-dt * 6), loose = (m === 'walk' || m === 'run' || m === 'idle') && A.jump < 0 && !A.climb && !(A.fly > 0); for (const j of J) C[j] += (T[j] - C[j]) * (j === 'lie' ? 1 : j === 'pitch' || j === 'roll' ? slow : loose && LAG[j] ? 1 - Math.exp(-dt * LAG[j]) : A.fly > 0 ? Math.min(a, 1 - Math.exp(-dt * 8)) : a);
   // ---- apply ----
   k.body.position.y = C.bodyY; k.body.rotation.x = C.bodyX;
   k.pelvis.rotation.y = C.pelvisY;
@@ -211,7 +217,8 @@ export function animate(k: any, A: AnimState, dt: number) {
   }
   k.neck.rotation.set(C.neckX, C.neckY, 0);
   k.body.rotation.x = C.lie ? C.lie : C.bodyX; if (C.lie) k.body.position.y = C.bodyY + 0.12 * Math.sin(C.lie);
-  k.body.position.z = 0; k.body.position.x = 0; k.body.rotation.z = C.roll;
+  { const y = k.root.rotation.y; let d = y - (k.ly ?? y); d = Math.atan2(Math.sin(d), Math.cos(d)); k.ly = y; const w = (m === 'walk' || m === 'run') && A.jump < 0 && dt > 0 ? Math.max(-1, Math.min(1, d / dt * 0.11)) * (m === 'run' ? 0.13 : 0.05) : 0; k.lean = (k.lean || 0) + (w - (k.lean || 0)) * Math.min(1, dt * 7); }
+  k.body.position.z = 0; k.body.position.x = 0; k.body.rotation.z = C.roll + (k.lean || 0);
   if (Math.abs(C.pitch) > 0.001 && !C.lie) { const h = 0.5 * (k.H || 1), th = C.pitch; k.body.rotation.x = th; k.body.position.y = C.bodyY + h - h * Math.cos(th); k.body.position.z = -h * Math.sin(th); }   // tip about the hips, not the feet
   if (A.swing !== undefined && A.sitK > 0.5) { const th = A.swing, h = 0.46; k.body.rotation.x = th; k.body.position.y = C.bodyY + h - h * Math.cos(th); k.body.position.z = -h * Math.sin(th); }   // he hangs in line with the chains
   if (m === 'dodge') {   // the ball turns about its own middle, low over the ground
@@ -219,7 +226,7 @@ export function animate(k: any, A: AnimState, dt: number) {
     k.body.rotation.x = th; k.body.position.y = C.bodyY * (1 - ball) + h - h * Math.cos(th) + low; k.body.position.z = -h * Math.sin(th);
   }
   // blink
-  const bl = ((tm + A.seed * 7) % 4.2) < 0.13 ? 1 : 0;
+  const bt = (tm + A.seed * 7) % 4.2, bl = bt < 0.17 ? Math.sin(Math.PI * bt / 0.17) ** 0.6 : 0;
   for (const l of k.lids) l.rotation.x = -bl * (k.blinkA || 1);
 if (k.talk) { const o = k.mo = lips(k, A, dt), up = k.mup = o > (k.mup ? 0.1 : 0.17); k.talk.open.visible = up; k.talk.line.visible = !up; if (up) k.talk.open.scale.set(0.86 - 0.1 * o, 0.2 + 0.52 * o, 0.9); }
 }
@@ -227,11 +234,12 @@ if (k.talk) { const o = k.mo = lips(k, A, dt), up = k.mup = o > (k.mup ? 0.1 : 0
 function animateDog(k: any, A: AnimState, dt: number) {
   const tm = A.time, moving = A.mode === 'walk' || A.mode === 'run';
   const p = A.phase * 1.4;
-  k.legs.forEach((l: any, i: number) => { l.rotation.x = moving ? 0.6 * Math.sin(p + (i === 0 || i === 3 ? 0 : Math.PI)) : 0; });
-  k.body.position.y = moving ? 0.02 * Math.abs(Math.sin(p)) : 0;
-  k.tail.rotation.z = Math.sin(tm * (moving ? 18 : 9)) * 0.6;
-  k.neck.rotation.y = moving ? 0 : 0.35 * Math.sin(tm * 0.8 + A.seed);
-  k.neck.rotation.x = moving ? 0.1 : 0.05 * Math.sin(tm * 2);
+  k.g = (k.g || 0) + ((moving ? 1 : 0) - (k.g || 0)) * Math.min(1, dt * 9); const g = k.g;   // sets off and stops softly
+  k.legs.forEach((l: any, i: number) => { l.rotation.x = g * 0.6 * Math.sin(p + (i === 0 || i === 3 ? 0 : Math.PI)); });
+  k.body.position.y = g * 0.02 * Math.abs(Math.sin(p)) + (1 - g) * 0.004 * Math.sin(tm * 3.2); if (k.spine) { k.spine.rotation.y = g * 0.05 * Math.sin(p); k.spine.rotation.x = g * 0.03 * Math.cos(2 * p); }
+  k.tail.rotation.z = Math.sin(tm * 9 + g * Math.sin(tm * 9)) * (0.6 - 0.15 * g);
+  k.neck.rotation.y = (1 - g) * 0.35 * Math.sin(tm * 0.8 + A.seed); k.neck.rotation.z = (1 - g) * 0.16 * Math.max(0, Math.sin(tm * 0.47 + A.seed * 2)) ** 3;
+  k.neck.rotation.x = g * (0.1 + 0.05 * Math.cos(2 * p)) + (1 - g) * 0.05 * Math.sin(tm * 2);
   if (A.jump >= 0) k.body.position.y += 0;
   void dt;
 }
