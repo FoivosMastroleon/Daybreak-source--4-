@@ -10,7 +10,7 @@ export interface Look {
   style: 'short' | 'long' | 'bald' | 'cap' | 'buzz' | 'curly';
   shirt: string; pants: string; shoes: string;
   jacket?: string; cap?: string; glasses?: boolean; chain?: boolean;
-  beard?: boolean; mustache?: boolean; fat?: boolean; apron?: string; hood?: string; beanie?: boolean; shades?: string; chi?: boolean;
+  beard?: boolean; mustache?: boolean; fat?: boolean; apron?: string; hood?: string; beanie?: boolean; shades?: string; chi?: boolean; /** anything the 3D figure has that the words above can't say (r3d/chars.ts) */ x3?: any;
 }
 
 export const SW = 20, SH = 24;

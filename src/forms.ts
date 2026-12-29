@@ -150,7 +150,7 @@ const hudPrev = HOOKS.hud;
 HOOKS.hud = (g: Game, hi: Hi) => {
   hudPrev?.(g, hi); if (!known(g).length || g.cine || g.scene === 'title' || closed(g) || g.drive) return; const m = maxE(g); if (!S.id && S.e >= m - 0.5 && g.scene !== 'brawl') return;
   const f = S.id ? FORMS[S.id] : null, y = LHB(g), w = 66, t = f ? `${f.name} ${Math.ceil(S.e)}s` : S.e >= m - 0.5 ? `{shape}: ${FORMS[g.flag('formLast') || known(g)[0]]?.name || 'SHAPE'}` : `SPIRIT ${Math.round(S.e / m * 100)}%`;
-  pill(hi, 6, y, w, 8, 'rgba(18,20,32,0.78)'); hi.vec(c => { c.fillStyle = f ? f.color : '#8f98b8'; c.beginPath(); c.roundRect(7, y + 1, Math.max(5, (w - 2) * S.e / m), 6, 3); c.fill(); }); hi.text(6 + w / 2, y + 1.4, t, S.e / m > 0.45 ? '#12141e' : UI_C.text, 'xs', 'center', undefined, w - 4, 800);
+  hi.vec(c => { const k = Math.max(0, Math.min(1, S.e / m)), P = (a: number) => { c.beginPath(); c.moveTo(7.6, y); c.lineTo(6 + (w + 1.6) * a, y); c.lineTo(6 + (w + 1.6) * a - 1.6, y + 8); c.lineTo(6, y + 8); c.closePath(); c.fill(); }; c.fillStyle = 'rgba(12,14,17,0.82)'; P(1); c.fillStyle = f ? f.color : '#8f98a4'; P(Math.max(0.06, k)); c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(7.6, y + 0.5, Math.max(1, (w - 2) * k), 0.5); }); hi.text(6 + w / 2, y + 1.4, t, S.e / m > 0.45 ? '#12100c' : UI_C.text, 'xs', 'center', undefined, w - 4, 800);
 };
 let hudY = 39; const LHB = (g: Game) => { void g; return hudY; };
 /** the main HUD tells us where the next free line under the health is */

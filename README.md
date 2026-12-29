@@ -2,6 +2,29 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.4: two special weapons and the Echo Cave
+
+- **`src/arts.ts`** is the table of weapon tricks (`leaf`, `smoke`, `blot`, `bloom`): cooldown, timing, icon. A weapon has them through `arts` in `data.ts`. Buttons: LT / hold LT, or 1 / 2 (`{art1}`, `{art2}` in texts).
+- **`src/brawl.ts`**: state `cast`, clouds (`zones`), and two conditions: `hazeT` (dizzy, slow, loses HP until he drops) and `tripT` (goes for his own friends; the last one dances). Bosses feel both for a shorter time and never change sides.
+- **`src/rasta.ts`**: Rastaman, Auntie, Brad Nimbus and the job "The Long Roll". **`src/trance.ts`**: the Mad Hippy, the map `cave`, DJ Stalactite, the dance (`dance(g, round)`), the two agents and the job "Inside the Mountain".
+- **`src/psy.ts`** plays the cave's music live (Web Audio, 138 BPM, no files). Lights, dancers and arrows all read `psy.beat`; without sound it runs on the clock.
+- **3D**: `src/r3d/arms.ts` (the blunt, the nine shapes of the sceptre), `src/r3d/cave.ts` (walls, painted floor, wheel, lasers, totems), `fx.ts` `art()`.
+- **Camera**: in a talk it stays where it is between two phrases (`talkHold` in `r3d/index.ts`).
+- **Online**: `fa` with `a: 'cast'` is a trick; rows carry dizzy / tripping / alone. A friend on a low ledge can now join a fight.
+- Dev words: `blunt`, `sceptre`, `rasta`, `hippy`, `cave`.
+- Tests: `play84.py` plays both jobs from the first word to the last (wrong answers, lost fights, leaving the dance), `co30.py` the same things with a friend, `arts84.py` what the tricks do, `cam84.py` the camera, `quest84.py`, `arms84.py`, `cave84.py`, `menu84.py` pictures.
+
+## v8.3: the interface
+
+Same menus, options, keys and rules; only how they look and move. Nothing in here writes to the save.
+
+- **`src/kit.ts`** is the shared set of parts, and every screen is made of it: `backdrop` (dark ink, the city, slow light), `foot` / `hints` / `cap` (the buttons: round and coloured with a controller, keycaps with a keyboard), `sign` (the small icons), `tag`, `toggle`, `slider`, `heading`, `caption`, `slab`.
+- **Movement**: `glide(key, to)` slides a value to its target, `since(key)` runs 0..1 when something appears, `veil` fades a page in. They count pictures (`frame()`), so a slow computer never restarts an entrance.
+- **Settings** stands in two columns (it used to run over the footer). It is still one list for the keys.
+- **HUD**: running money, sun or moon, level line, framed minimap; enemy marks, boss and crew bars with the last hit shown (`bar(..., key)`).
+- **Lobby** and the small page boxes: only CSS in `src/index.html`.
+- Tests: `ui83.py <tag> [names]` photographs every screen, `tt83.py` the title, `ww83.py` a wide window, keyboard names, kiosk and lobby, `xx83.py` the rare ones. `menus83.py <out> [n]` presses the same keys in every menu and writes down what happened; run it with `HTML=older.html` too and compare the two files.
+
 ## v8.2: characters, second pass
 
 Same designs, proportions, colours and expressions; only how they are built and move (`src/r3d/chars.ts`, `anim.ts`). No gameplay changes.

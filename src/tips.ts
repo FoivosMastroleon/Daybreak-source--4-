@@ -81,7 +81,7 @@ HOOKS.overlay = (g: Game, hi: Hi) => {
   if (c) { hi.cmds.length = 0; hi.vec(q => { q.fillStyle = `rgba(10,12,14,${0.96 * Math.min(1, c.t * 5)})`; q.fillRect(0, 0, LW, LH); }); hi.narrow(() => c.pv.card(hi, c.kb)); return; }
   if (!on || g.pause || g.cine || g.ui.active || (g as any).loading || g.fade > 0.3 || g.scene === 'title') return;
   const L = line(on.tip.text), k = Math.max(0, Math.min(1, on.t * 4, (on.dur - on.t) * 4)), e = 1 - Math.pow(1 - k, 3), w = 116, h = 13.5 + L.length * 6.3, x = 6 - (1 - e) * (w + 8), y = g.scene === 'brawl' ? 40 : 46;
-  hi.vec(q => { q.globalAlpha = Math.min(1, k * 1.2); cutRect(q, x, y, w, h, 4); q.fillStyle = 'rgba(12,14,17,0.9)'; q.fill(); q.fillStyle = '#64b9c6'; q.fillRect(x, y, 1.5, h); });
+  hi.vec(q => { q.globalAlpha = Math.min(1, k * 1.2); cutRect(q, x, y, w, h, 4); const gr = q.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, 'rgba(24,29,35,0.94)'); gr.addColorStop(1, 'rgba(11,13,16,0.94)'); q.fillStyle = gr; q.fill(); q.fillStyle = 'rgba(243,238,226,0.16)'; q.fillRect(x, y, w - 4, 0.35); q.fillStyle = '#64b9c6'; q.fillRect(x, y, 1.5, h); });
   hi.text(x + 6.5, y + 3, on.tip.title, UI_C.cyan, 'n', 'left', undefined, w - 12, 800); L.forEach((t, i) => hi.text(x + 6.5, y + 11 + i * 6.3, t, UI_C.text, 's', 'left', undefined, undefined, 600));
 };
 (window as any).__tips = { TIPS, seenTips, get on() { return on; }, reset: () => { on = null; rest = 0; look = 0; }, set walked(v: number) { walked = v; }, set fights(v: number) { fights = v; }, controlsCard };

@@ -1,7 +1,8 @@
 // PEOPLE (MENU: PEOPLE): the cast as cards. People you've met show their face, role and a few lines about them;
 // the rest are face-down "?" cards. Meeting someone = they talk to you (dialogue, a fight intro, a text).
-import { LW, LH, input } from './core';
-import { Hi, UI_C, pill, wrapW, cutRect } from './ui';
+import { LW, LH, input, pads } from './core';
+import { Hi, UI_C, panel, wrapW, cutRect } from './ui';
+import { ink, backdrop, glide, since, slab, foot, tag, caption } from './kit';
 import { LOOKS } from './data';
 import type { Game } from './game';
 import { sfx } from './sfx';
@@ -175,70 +176,53 @@ export class PeopleView {
     const row = Math.floor(this.sel / C); if (row < this.scroll) this.scroll = row; if (row > this.scroll + 2) this.scroll = row - 2;
   }
   render(hi: Hi) {
-    const g = this.g, C = 4, cw = 29, ch = 39, gx = 7, gy = 24, gap = 3;
-    const met = this.L.filter(p => hasMet(g, p)).length;
-    hi.vec(c => { const gr = c.createLinearGradient(0, 0, 0, LH); gr.addColorStop(0, '#101317'); gr.addColorStop(1, '#0d1013'); c.fillStyle = gr; c.fillRect(0, 0, LW, LH); });
-    hi.text(8, 15.6, `Met ${met} of ${this.L.length}`, UI_C.dim, 'xs', 'left', undefined, undefined, 700);
-    // the grid of cards
-    for (let i = this.scroll * C; i < Math.min(this.L.length, (this.scroll + 3) * C); i++) {
-      const p = this.L[i], r = Math.floor(i / C) - this.scroll, x = gx + (i % C) * (cw + gap), y = gy + r * (ch + gap) - (i === this.sel ? 1.5 : 0), on = i === this.sel, known = hasMet(g, p);
-      const img = known ? this.face(p) : null;
+    const g = this.g, C = 4, cw = 29.4, ch = 38.6, gx = 8, gy = 27, gap = 2.8, N = this.L.length, met = this.L.filter(p => hasMet(g, p)).length;
+    if (!g.pause) backdrop(hi);
+    hi.text(8, 16.8, `${met} of ${N} met`, ink(0.62), 's', 'left', undefined, undefined, 700); hi.vec(c => { c.fillStyle = ink(0.12); c.fillRect(54, 19.4, 78, 1.4); c.fillStyle = UI_C.accent; c.fillRect(54, 19.4, 78 * met / Math.max(1, N), 1.4); });
+    // the wall of faces
+    for (let i = this.scroll * C; i < Math.min(N, (this.scroll + 3) * C); i++) {
+      const p = this.L[i], r = Math.floor(i / C) - this.scroll, on = i === this.sel, up = glide('pc' + i, on ? 1 : 0, 18), x = gx + (i % C) * (cw + gap), y = gy + r * (ch + gap) - up * 1.4, known = hasMet(g, p), img = known ? this.face(p) : null;
       hi.vec(c => {
-        const s = c.getTransform().a;
-        c.save(); c.shadowColor = on ? 'rgba(255,122,31,0.5)' : 'rgba(0,0,0,0.5)'; c.shadowBlur = (on ? 6 : 3) * s;
-        cutRect(c, x, y, cw, ch, 4);
-        if (known) { const gr = c.createLinearGradient(0, y, 0, y + ch); gr.addColorStop(0, p.color); gr.addColorStop(1, '#141622'); c.fillStyle = gr; } else c.fillStyle = '#1b1e2c';
-        c.fill(); c.restore();
-        c.save(); c.beginPath(); c.rect(x + 1.5, y + 1.5, cw - 3, ch - 11.5); c.clip();
-        if (known) { c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x, y, cw, ch); if (img) c.drawImage(img, x + 2 - 2, y + 2 - 1, cw, cw); else { c.fillStyle = 'rgba(255,255,255,0.8)'; c.font = `800 ${12}px PM Sign, Arial`; c.textAlign = 'center'; c.fillText(p.name[0], x + cw / 2, y + 18); } }
-        else {
-          const gr = c.createLinearGradient(x, y, x + cw, y + ch); gr.addColorStop(0, '#262a3c'); gr.addColorStop(1, '#171a26'); c.fillStyle = gr; c.fillRect(x, y, cw, ch);
-          c.strokeStyle = 'rgba(255,255,255,0.05)'; c.lineWidth = 1; for (let k = -ch; k < cw; k += 5) { c.beginPath(); c.moveTo(x + k, y); c.lineTo(x + k + ch, y + ch); c.stroke(); }
-        }
-        c.restore();
-        c.lineWidth = on ? 1.1 : 0.5; c.strokeStyle = on ? UI_C.accent : known ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.1)'; cutRect(c, x, y, cw, ch, 4); c.stroke();
+        const s = c.getTransform().a; if (up > 0.02) { c.save(); c.shadowColor = `rgba(255,122,31,${0.6 * up})`; c.shadowBlur = 6 * s; cutRect(c, x, y, cw, ch, 4); c.fillStyle = '#171b20'; c.fill(); c.restore(); }
+        if (known) { slab(c, x, y, cw, ch, p.color); c.save(); cutRect(c, x, y, cw, ch, 4); c.clip(); if (img) c.drawImage(img, x - 1 - up * 0.8, y + 0.6 - up * 0.8, cw + 2 + up * 1.6, cw + 2 + up * 1.6); else { c.fillStyle = ink(0.8); c.font = '800 12px PM Sign, Arial'; c.textAlign = 'center'; c.fillText(p.name[0], x + cw / 2, y + 20); } const q = c.createLinearGradient(0, y + ch - 16, 0, y + ch - 6); q.addColorStop(0, 'rgba(10,12,15,0)'); q.addColorStop(1, 'rgba(10,12,15,0.92)'); c.fillStyle = q; c.fillRect(x, y + ch - 16, cw, 16); c.fillStyle = p.color; c.fillRect(x, y + ch - 0.9, cw - 3.6, 0.9); c.restore(); }
+        else { cutRect(c, x, y, cw, ch, 4); c.fillStyle = ink(0.04); c.fill(); c.save(); c.clip(); c.fillStyle = ink(0.075); c.beginPath(); c.arc(x + cw / 2, y + 15, 7.4, 0, 7); c.fill(); c.beginPath(); c.ellipse(x + cw / 2, y + 36, 12.4, 12.6, 0, 0, 7); c.fill(); c.restore(); }
+        cutRect(c, x, y, cw, ch, 4); c.lineWidth = 0.4 + 0.7 * up; c.strokeStyle = up > 0.5 ? UI_C.accent : ink(known ? 0.2 : 0.09); c.stroke();
       });
-      if (!known) hi.text(x + cw / 2, y + 7, '?', 'rgba(255,255,255,0.55)', 't', 'center', undefined, undefined, 900);
+      if (!known) hi.text(x + cw / 2, y + 10, '?', ink(0.4), 'b', 'center', undefined, undefined, 900);
       const nm = known ? (p.name.length > 11 ? (/^(MR|KYR|DJ|YIAYIA|PROFESSOR) /.test(p.name) ? p.name.split(' ').pop()! : p.name.split(/[ &]/)[0]) : p.name) : '???';
-      hi.text(x + cw / 2, y + ch - 8.4, nm, known ? '#ffffff' : 'rgba(255,255,255,0.4)', 'xs', 'center', undefined, cw - 2, 800);
+      hi.text(x + cw / 2, y + ch - 7.6, nm, known ? '#ffffff' : ink(0.3), 'xs', 'center', undefined, cw - 4, 800);
     }
-    // scroll hint
-    const rows = Math.ceil(this.L.length / C);
-    if (rows > 3) { const h = 3 * (ch + gap) - gap, bh = h * 3 / rows, by = gy + h * this.scroll / rows; hi.vec(c => { c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(gx + C * (cw + gap) - 1, gy, 1.2, h); c.fillStyle = UI_C.accent; c.fillRect(gx + C * (cw + gap) - 1, by, 1.2, bh); }); }
-    // the big card for the selected person
-    const p = this.L[this.sel], known = hasMet(g, p), X = 136, Y = 18, W = 97, H = 150;
+    const rows = Math.ceil(N / C);
+    if (rows > 3) { const h = 3 * (ch + gap) - gap, bh = h * 3 / rows, by = glide('pcs', gy + h * this.scroll / rows, 18); hi.vec(c => { c.fillStyle = ink(0.1); c.fillRect(gx + C * (cw + gap) - 0.6, gy, 1.2, h); c.fillStyle = UI_C.accent; c.fillRect(gx + C * (cw + gap) - 0.6, by, 1.2, bh); }); }
+    foot(hi, [['\u2190 \u2192 \u2191 \u2193', 'Look around'], [pads.used ? 'B' : 'X', 'Back to the street']]);
+    // the file on the one you picked
+    const p = this.L[this.sel], known = hasMet(g, p), X = 142, Y = 17, W = LW - 142 - 8, H = 144, k0 = since('pf' + p.key, 0.2);
+    panel(hi, X, Y, W, H, { fill: 'rgba(243,238,226,0.05)' });
     hi.vec(c => {
-      const s = c.getTransform().a;
-      c.save(); c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 8 * s; cutRect(c, X, Y, W, H, 7);
-      const gr = c.createLinearGradient(0, Y, 0, Y + H); gr.addColorStop(0, known ? p.color : '#2a2e40'); gr.addColorStop(0.42, '#181b28'); gr.addColorStop(1, '#12141e'); c.fillStyle = gr; c.fill(); c.restore();
-      c.lineWidth = 0.6; c.strokeStyle = 'rgba(255,255,255,0.18)'; cutRect(c, X, Y, W, H, 7); c.stroke();
-      // portrait frame
-      const px = X + W / 2 - 22, py = Y + 6;
-      c.save(); c.beginPath(); c.rect(px, py, 44, 44); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fill(); c.clip();
-      const img = known ? this.face(p) : null;
-      if (img) c.drawImage(img, px - 4, py - 2, 52, 52);
-      c.restore();
-      c.lineWidth = 1; c.strokeStyle = known ? UI_C.accent : 'rgba(255,255,255,0.2)'; c.beginPath(); c.rect(px, py, 44, 44); c.stroke();
+      c.save(); cutRect(c, X, Y, W, H, 4); c.clip(); const gr = c.createLinearGradient(0, Y, 0, Y + 58); gr.addColorStop(0, known ? p.color : '#39414b'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = 0.5; c.fillStyle = gr; c.fillRect(X, Y, W, 58); c.globalAlpha = 1;
+      const img = known ? this.face(p) : null; if (img) { const z = 54; c.save(); c.beginPath(); c.rect(X, Y, W, 47); c.clip(); c.globalAlpha = 0.35 + 0.65 * k0; c.drawImage(img, X + W / 2 - z / 2, Y + 1.5 + (1 - k0) * 3, z, z); c.restore(); }
+      else { c.fillStyle = ink(0.1); c.beginPath(); c.arc(X + W / 2, Y + 22, 11, 0, 7); c.fill(); c.beginPath(); c.ellipse(X + W / 2, Y + 53, 18, 17, 0, 0, 7); c.fill(); }
+      c.fillStyle = 'rgba(12,15,19,0.94)'; c.beginPath(); c.moveTo(X, Y + 47); c.lineTo(X + W, Y + 44.4); c.lineTo(X + W, Y + H); c.lineTo(X, Y + H); c.closePath(); c.fill(); c.fillStyle = known ? p.color : ink(0.25); c.beginPath(); c.moveTo(X, Y + 46.4); c.lineTo(X + W, Y + 43.8); c.lineTo(X + W, Y + 44.8); c.lineTo(X, Y + 47.4); c.closePath(); c.fill(); c.restore();
     });
     if (!known) {
-      hi.text(X + W / 2, Y + 15, '?', 'rgba(255,255,255,0.5)', 't', 'center', undefined, undefined, 900);
-      hi.text(X + W / 2, Y + 56, '???', UI_C.text, 'n', 'center', undefined, undefined, 800);
-      wrapW('You haven\'t met this person yet. Keep playing: in this neighborhood, everybody finds you eventually.', W - 14, 's').forEach((l, i) => hi.text(X + W / 2, Y + 70 + i * 8, l, UI_C.dim, 's', 'center', undefined, undefined, 600));
+      hi.text(X + W / 2, Y + 14, '?', ink(0.5), 't', 'center', undefined, undefined, 900);
+      hi.text(X + W / 2, Y + 51, 'Not met yet', UI_C.text, 'm', 'center', undefined, undefined, 900);
+      wrapW('You haven\'t met this person yet. Keep playing: in this neighborhood, everybody finds you eventually.', W - 14, 's').forEach((l, i) => hi.text(X + W / 2, Y + 65 + i * 7.4, l, ink(0.6), 's', 'center', undefined, undefined, 600));
       return;
     }
-    hi.text(X + W / 2, Y + 54, p.name, '#ffffff', p.name.length > 14 ? 's' : 'n', 'center', undefined, W - 6, 800);
-    const role = p.role, rw = Math.min(W - 8, Hi.width(role, 'xs', 800) + 8);
-    pill(hi, X + W / 2 - rw / 2, Y + 63, rw, 8, p.color);
-    hi.text(X + W / 2, Y + 64.5, role, '#0e1018', 'xs', 'center', undefined, W - 10, 800);
-    let yy = Y + 76;
+    hi.text(X + 6, Y + 49.6, p.name, '#ffffff', 'm', 'left', undefined, W - 12, 900);
+    hi.text(X + 6, Y + 59.6, p.role, p.color === GREEN || !p.color ? UI_C.green : p.color, 's', 'left', undefined, W - 12, 700);
+    let yy = Y + 69;
     const NID: Record<string, string> = { petarMom: 'petarMom', kiosk: 'kioskman', kormaz: 'kormazPres', twins: 'andreas', soroupis: 'soroupisH', couple: 'spyros' }, now = HOOKS.nowLine ? HOOKS.nowLine(g, NID[p.key] || p.key) : null;
-    if (now) { const ls = wrapW(now, W - 26, 'xs', 700).slice(0, 2); pill(hi, X + 5, yy - 1.5, 13, 7, UI_C.accent); hi.text(X + 11.5, yy, 'NOW', '#14161f', 'xs', 'center', undefined, undefined, 900); ls.forEach((l, i) => hi.text(X + 21, yy + i * 6.4, l, UI_C.accent, 'xs', 'left', undefined, undefined, 700)); yy += ls.length * 6.4 + 4; }
+    if (now) { const ls = wrapW(now, W - 26, 'xs', 700).slice(0, 2); { const y1 = yy; hi.vec(c => { cutRect(c, X + 4, y1 - 1.6, W - 8, ls.length * 6.4 + 2.4, 2); c.fillStyle = 'rgba(255,122,31,0.13)'; c.fill(); }); } hi.label(X + 6.5, yy, 'Now', UI_C.accent); ls.forEach((l, i) => hi.text(X + 20, yy + i * 6.4, l, UI_C.accent, 'xs', 'left', undefined, undefined, 700)); yy += ls.length * 6.4 + 4.4; }
     for (const t of p.traits) {
       const lines = wrapW(t, W - 16, 'xs', 600);
       if (yy + lines.length * 6.6 > Y + H - 3) break;
-      const by = yy; hi.vec(c => { c.fillStyle = p.color; c.beginPath(); c.arc(X + 7, by + 2.6, 1.1, 0, Math.PI * 2); c.fill(); });
-      lines.forEach((l, i) => hi.text(X + 10, yy + i * 6.6, l, 'rgba(235,238,248,0.92)', 'xs', 'left', undefined, undefined, 600));
+      const by = yy; hi.vec(c => { c.fillStyle = p.color; c.fillRect(X + 6, by + 1.9, 1.5, 1.5); });
+      lines.forEach((l, i) => hi.text(X + 10, yy + i * 6.6, l, ink(0.88), 'xs', 'left', undefined, undefined, 600));
       yy += lines.length * 6.6 + 3;
     }
   }
 }
+
+void tag; void caption;

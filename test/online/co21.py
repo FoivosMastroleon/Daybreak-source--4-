@@ -58,7 +58,7 @@ async def f(b):
     r=await A.E("game.brawl.bodies.filter(o=>o.side==='foe'&&!o.gone).map(o=>o.state+':'+o.f.hp).join()"); ok('a knee and a throw',('thrown' in r or 'floor' in r),r)
     await asyncio.sleep(2)
     # a thug grabs Bob; Bob mashes free
-    await A.E("(()=>{const q=game.brawl.bodies.find(q=>q.ctl==='net'),f=game.brawl.bodies.find(o=>o.side==='foe'&&!o.gone&&o.state==='idle')||game.brawl.bodies.find(o=>o.side==='foe'&&!o.gone);f.state='idle';f.x=q.rx-6;f.y=q.ry;f.dir='right';game.brawl.grab(f);0})()"); await asyncio.sleep(.35)
+    await A.E("(()=>{const q=game.brawl.bodies.find(q=>q.ctl==='net'),f=game.brawl.bodies.find(o=>o.side==='foe'&&!o.gone&&o.state==='idle')||game.brawl.bodies.find(o=>o.side==='foe'&&!o.gone);f.state='idle';f.x=q.rx-6;f.y=q.ry;f.dir='right';game.brawl.grab(f);0})()"); await B.until("game.brawl.bodies.find(q=>q.ctl==='p1').state==='held'",2)
     r=await B.E("game.brawl.bodies.find(q=>q.ctl==='p1').state"); ok('Bob is held on his screen',r=='held',r)
     await B.E("(async()=>{for(let k=0;k<7;k++){__input.down('x');await new Promise(r=>setTimeout(r,70));__input.up('x');await new Promise(r=>setTimeout(r,70))}0})()"); await asyncio.sleep(1.2)
     r=await A.E("game.brawl.bodies.find(q=>q.ctl==='net').state"); ok('and breaks free',r!='held',r)

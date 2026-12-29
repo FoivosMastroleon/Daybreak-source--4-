@@ -1,7 +1,8 @@
 // The city map (START > MAP, or Tab / N): every outdoor area laid out by its real street connections,
 // drawn from the actual tiles and buildings, with pins for places, people with jobs, you and your targets.
 import { LW, LH, input, pads } from './core';
-import { Hi, UI_C, panel, pill } from './ui';
+import { Hi, UI_C, panel, cutRect } from './ui';
+import { ink, foot, sign, tag, glide, since } from './kit';
 import type { MapDef } from './maps';
 import { sfx } from './sfx';
 
@@ -39,6 +40,8 @@ export const PLACES: Pin[] = [
   { map: 'kritisSt', x: 17, y: 6, label: 'Frank\'s House', sub: 'Creek St. Frank, Paris the chihuahua, and money that arrives half.', cat: 'place' },
   { map: 'forest', x: 23, y: 5, label: 'Old Hank\'s Hut', sub: 'Pinewood Ridge. Forty hives and one beekeeper. Take the bus.', cat: 'place' },
   { map: 'mountain', x: 27, y: 18, label: 'The Treehouse', sub: 'Mount Mercy. Juniper\'s house, garden and dance floor. Take the bus.', cat: 'place' },
+  { map: 'mountain', x: 41, y: 33, label: 'The Echo Cave', sub: 'Mount Mercy. A crack in the mountain that hums in E. Gary is on the door.', cat: 'place' },
+  { map: 'harbor', x: 10, y: 12, label: 'Rastaman\'s Corner', sub: 'Mercy Harbor beach. One botanist, one plant, no clock.', cat: 'place' },
   { map: 'kritisSt', x: 13, y: 15, label: 'Laundry', sub: 'Closed. Every machine is spinning anyway.', cat: 'place' },
 ];
 
@@ -190,9 +193,12 @@ export class WorldMap {
     hi.vec(g => {
       g.fillStyle = '#0d1013'; g.fillRect(0, 0, LW, LH);
       g.save(); g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
-      g.fillStyle = '#141824'; g.fillRect(vx, vy, vw, vh);
+      g.fillStyle = '#12161b'; g.fillRect(vx, vy, vw, vh);
       g.imageSmoothingEnabled = true; (g as any).imageSmoothingQuality = 'high';
       g.drawImage(atlas, ox - PAD * tile, oy - PAD * tile, (W + 2 * PAD) * tile, (H + 2 * PAD) * tile);
+      // the edges fall into the dark, so the sheet belongs to the menu
+      const ax = Math.max(vx, ox - PAD * tile), bx = Math.min(vx + vw, ox + (W + PAD) * tile);
+      for (const [x0, y0, x1, y1] of [[ax, 0, ax + 26, 0], [bx, 0, bx - 26, 0], [0, vy, 0, vy + 12], [0, vy + vh, 0, vy + vh - 18]]) { const e = g.createLinearGradient(x0, y0, x1, y1); const wall = x0 !== x1 && ax > vx; e.addColorStop(0, wall ? '#12161b' : 'rgba(9,11,14,0.8)'); e.addColorStop(1, wall ? 'rgba(18,22,27,0)' : 'rgba(9,11,14,0)'); g.fillStyle = e; g.fillRect(vx, vy, vw, vh); }
       g.restore();
     });
     // the ways between areas: an arrow in each gate (both ways)
@@ -207,7 +213,7 @@ export class WorldMap {
     for (const p of this.placed) {
       const cx = ox + (p.x - this.minX + p.w / 2) * tile, cy = oy + (p.y - this.minY + p.h / 2) * tile;
       if (cx < vx || cx > vx + vw || cy < vy || cy > vy + vh) continue;
-      hi.text(cx, cy - 3, p.name, 'rgba(255,255,255,0.82)', this.zoom ? 'n' : 's', 'center', 'rgba(0,0,0,0.85)', p.w * tile, 800);
+      hi.text(cx, cy - 3, p.name, ink(0.86), this.zoom ? 'n' : 's', 'center', 'rgba(0,0,0,0.85)', p.w * tile, 800);
     }
     // pins
     const pulse = 0.5 + 0.5 * Math.sin(this.t * 6);
@@ -228,7 +234,7 @@ export class WorldMap {
       });
       if (this.zoom && !on && p.cat !== 'you') {
         const w = Math.min(60, p.label.length * 2.4 + 2), b = { x: x - w / 2, y: y + 0.5, w, h: 5.5 };
-        if (!boxes.some(o => o.x < b.x + b.w && b.x < o.x + o.w && o.y < b.y + b.h && b.y < o.y + o.h)) { boxes.push(b); hi.text(x, y + 1, p.label, 'rgba(255,255,255,0.88)', 'xs', 'center', 'rgba(0,0,0,0.9)', 60, 700); }
+        if (!boxes.some(o => o.x < b.x + b.w && b.x < o.x + o.w && o.y < b.y + b.h && b.y < o.y + o.h)) { boxes.push(b); hi.text(x, y + 1, p.label, ink(0.9), 'xs', 'center', 'rgba(0,0,0,0.9)', 60, 700); }
       }
       if (p.cat === 'you') hi.text(x, y - r * 3.2 - 5, 'YOU', c, 'xs', 'center', 'rgba(0,0,0,0.9)', 30, 800);
       if (p.track && p.track === this.tracked) {
@@ -236,29 +242,19 @@ export class WorldMap {
         hi.text(x, y - r * 3.2 - 5, 'TRACKING', '#ff7a1f', 'xs', 'center', 'rgba(0,0,0,0.9)', 40, 800);
       }
     }
-    // header
-    const legend: [Cat, string][] = [['you', 'You'], ['story', 'Story'], ['job', 'Job'], ['place', 'Place'], ['shop', 'Shop'], ['police', 'Police']];
-    let lx = LW - 6;
-    for (let i = legend.length - 1; i >= 0; i--) {
-      const [c, t] = legend[i], w = Hi.width(t, 'xs', 700) + 9; lx -= w;
-      const dx = lx; hi.vec(g => { g.fillStyle = CAT_C[c]; g.beginPath(); g.arc(dx + 2.5, LH - 5.2, 1.8, 0, Math.PI * 2); g.fill(); });
-      hi.text(lx + 5.5, LH - 7.4, t, UI_C.dim, 'xs', 'left', undefined, undefined, 700);
-    }
-    { const t = 'Way out', X = lx - Hi.width(t, 'xs', 700) - 9; hi.vec(g => { g.fillStyle = EXIT_C; g.fillRect(X + 0.4, LH - 6.6, 4, 2.8); }); hi.text(X + 5.5, LH - 7.4, t, UI_C.dim, 'xs', 'left', undefined, undefined, 700); }
-    // info panel for the selected pin
-    const p = this.pins[this.sel];
+    // what the colours mean, over the corner of the sheet
+    const legend: [string, string][] = [[CAT_C.you, 'You'], [CAT_C.story, 'Story'], [CAT_C.job, 'Job'], [CAT_C.place, 'Place'], [CAT_C.shop, 'Shop'], [CAT_C.police, 'Police'], [EXIT_C, 'Way out']];
+    let lx = 6; const ly = vy + 3; { const w = legend.reduce((a, q) => a + Hi.width(q[1], 'xs', 700) + 11, 0) + 3; hi.vec(g => { cutRect(g, 4, ly, w, 8, 2); g.fillStyle = 'rgba(10,12,15,0.8)'; g.fill(); }); }
+    for (const [c, t] of legend) { const dx = lx, way = t === 'Way out'; hi.vec(g => { g.fillStyle = c; if (way) g.fillRect(dx + 1.2, ly + 2.7, 3.6, 2.6); else { g.beginPath(); g.arc(dx + 3.2, ly + 4, 1.7, 0, Math.PI * 2); g.fill(); } }); hi.text(lx + 6.4, ly + 1.4, t, ink(0.8), 'xs', 'left', undefined, undefined, 700); lx += Hi.width(t, 'xs', 700) + 11; }
+    // the place you're pointing at
+    const p = this.pins[this.sel], A = pads.used ? 'A' : 'Z';
     if (p) {
-      const py = LH - 32;
-      panel(hi, 0, py, LW, 22, { fill: 'rgba(243,238,226,0.06)' });
-      pill(hi, 11, py + 4, 4.5, 4.5, CAT_C[p.cat]);
-      hi.text(19, py + 3, p.label, UI_C.text, 'n', 'left', undefined, LW - 90, 800);
-      const area = this.maps[p.map]?.name || '';
-      const on = !!p.track && p.track === this.tracked;
-      const tag = !p.track ? '' : on ? `TRACKING · ${pads.used ? 'A' : 'Z'} STOPS` : `${pads.used ? 'A' : 'Z'}: TRACK`;
-      if (tag) { const tw = tag.length * 2.9 + 8; pill(hi, LW - 12 - tw, py + 3.4, tw, 7, on ? '#ff7a1f' : 'rgba(255,122,31,0.18)'); hi.text(LW - 12 - tw / 2, py + 4.6, tag, on ? '#180a02' : '#ff7a1f', 'xs', 'center', undefined, undefined, 800); }
-      hi.text(LW - 16 - (tag ? tag.length * 2.9 + 8 : -4), py + 4, area, UI_C.dim, 'xs', 'right', undefined, 70, 700);
-      hi.text(11, py + 12.5, p.sub, UI_C.dim, 's', 'left', undefined, LW - 24, 500);
+      const py = LH - 33, col = CAT_C[p.cat], area = this.maps[p.map]?.name || '', on = !!p.track && p.track === this.tracked, k = since('pin' + p.label + p.map, 0.18), x = 11 + (1 - k) * 4;
+      hi.vec(g => { g.fillStyle = '#0f1318'; g.fillRect(0, py, LW, 20); g.fillStyle = ink(0.1); g.fillRect(0, py, LW, 0.35); g.fillStyle = col; g.fillRect(0, py, 1.6, 20); g.globalAlpha = 0.18; g.beginPath(); g.arc(x + 4, py + 10, 6, 0, 7); g.fill(); g.globalAlpha = 1; sign(g, p.cat === 'you' ? 'person' : p.cat === 'story' ? 'goal' : p.cat === 'job' ? 'alert' : p.cat === 'shop' ? 'bag' : p.cat === 'police' ? 'star' : 'pin', x + 4, py + 10, 3.2, col); });
+      hi.text(x + 14, py + 2.2, p.label, UI_C.text, 'n', 'left', undefined, LW - 100, 800); hi.text(x + 14, py + 11.6, p.sub, ink(0.62), 's', 'left', undefined, LW - 100, 500);
+      hi.text(LW - 9, py + 11.8, area, ink(0.5), 'xs', 'right', undefined, 80, 700); if (on) tag(hi, LW - 8, py + 3, 'Tracking', { align: 'right', sign: 'goal', h: 7 }); else if (p.track) tag(hi, LW - 8, py + 3, 'Can be tracked', { align: 'right', h: 7, bg: 'rgba(255,122,31,0.16)', fg: UI_C.accent });
+      foot(hi, [['\u2190 \u2192', 'Next place'], ...(p.track ? [[A, on ? 'Stop tracking' : 'Track'] as [string, string]] : []), [pads.used ? 'X' : 'C', this.zoom ? 'Whole city' : 'Closer'], [pads.used ? 'B' : 'X', 'Close']]);
     }
-    hi.text(8, LH - 7.4, pads.used ? 'Stick: pins  ·  A: track  ·  X: zoom  ·  B: close' : 'Arrows: pins  ·  Z: track  ·  C: zoom  ·  X: close', 'rgba(243,238,226,0.5)', 'xs', 'left', undefined, undefined, 600);
+    void glide; void panel;
   }
 }

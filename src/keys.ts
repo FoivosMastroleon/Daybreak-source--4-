@@ -5,7 +5,7 @@ import { pads } from './core';
 /** [Xbox controller, keyboard] */
 export const NAMES: Record<string, [string, string]> = {
   move: ['the left stick', 'the arrows'], jump: ['A', 'F'], run: ['B', 'X'], hit: ['X', 'C'], use: ['Y', 'Y'], ok: ['A', 'Z'], back: ['B', 'X'], menu: ['Start', 'Enter'], map: ['Select', 'Tab'],
-  items: ['LB', 'I'], shape: ['RT', 'T'], goal: ['Click the right stick', 'O'], emote: ['hold Select', 'hold Tab'], EMOTE: ['HOLD SELECT', 'HOLD TAB'], grab: ['RB', 'G'], lock: ['Click the right stick', 'R'], crew: ['Y', 'V'],
+  items: ['LB', 'I'], shape: ['RT', 'T'], goal: ['Click the right stick', 'O'], emote: ['hold Select', 'hold Tab'], EMOTE: ['HOLD SELECT', 'HOLD TAB'], grab: ['RB', 'G'], lock: ['Click the right stick', 'R'], crew: ['Y', 'V'], art1: ['LT', '1'], art2: ['hold LT', '2'],
   brake: ['B', 'X'], horn: ['X', 'C'], drop: ['Y', 'V'], light: ['B', 'X'], music: ['Menu > Settings', 'M'] };
 export const key = (k: string) => NAMES[k] ? NAMES[k][pads.used ? 0 : 1] : k;
 /** puts the names in */

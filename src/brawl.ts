@@ -9,11 +9,13 @@ import { charSprite, Look } from './sprites';
 import { powerOf, EL, El, Power } from './enchant';
 import { ARCH, LOOKS, ITEMS, WEAPONS, WeaponDef, Fighter, statOf, gearStats, effectiveness, makeFighter, healOf, hitK, skill } from './data';
 import type { World, Ent } from './world';
+import { ARTS, TRIP, HAZE, WHOA, artIcon } from './arts';
 import { nearChair, putDown, tipNear, shove, CHAIR, CHAIR_HITS, Loose } from './loose';
 import { Hi, UI_C, panel, bar, pill, rrect, yBubble } from './ui';
+import { ink, hints, capW, cap, signAt, sign, tag, since } from './kit';
 
 type Ctl = 'p1' | 'p2' | 'ai' | 'net';   // net = a friend, moved by his own PC (net/fight.ts)
-type State = 'idle' | 'walk' | 'attack' | 'hurt' | 'down' | 'dodge' | 'special' | 'windup' | 'aim' | 'enter' | 'jkick' | 'grab' | 'held' | 'thrown' | 'floor';
+type State = 'idle' | 'walk' | 'attack' | 'hurt' | 'down' | 'dodge' | 'special' | 'windup' | 'aim' | 'enter' | 'jkick' | 'grab' | 'held' | 'thrown' | 'floor' | 'cast';
 export interface Body {
   id: number; side: 'ally' | 'foe'; f: Fighter; look: Look; name: string; arch: string;
   x: number; y: number; vx: number; vy: number; dir: Dir;
@@ -25,6 +27,8 @@ export interface Body {
   reviveT: number; gone: boolean; aimX: number; aimY: number; tx: number; ty: number; ent?: Ent; think: number; jumpT?: number;
 }
 interface Proj { x: number; y: number; vx: number; vy: number; dmg: number; kb: number; side: 'ally' | 'foe'; kind: string; life: number; from: Body }
+/** a cloud of smoke that hangs in the street */
+interface Zone { x: number; y: number; vx: number; vy: number; r: number; t: number; by: Body; seen: Set<number> }
 interface Floater { x: number; y: number; text: string; color: string; t: number }
 /** a roll starts with a push and runs out into a step: its speed over the time it takes (1 on average) */
 export const rollSpeed = (u: number) => 1.38 - 0.76 * Math.max(0, Math.min(1, u));
@@ -35,7 +39,7 @@ let nextId = 1;
 
 const ANCH = [0, 2, -2, 3.9, -3.9].flatMap(y => [0, 2, -2, 3.9, -3.9].map(x => [x, y])).sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
 export class Brawl {
-  bodies: Body[] = []; proj: Proj[] = []; floaters: Floater[] = [];
+  bodies: Body[] = []; proj: Proj[] = []; zones: Zone[] = []; floaters: Floater[] = [];
   queue: Fighter[] = []; t = 0; shake = 0; endT = -1; outcome: 'win' | 'lose' | 'run' | null = null;
   /** out in the open: the area moves with you, life goes on around it, and you can get away */
   free_ = false; farT = 0; onGlass: ((n: number) => void) | null = null;
@@ -319,6 +323,7 @@ export class Brawl {
     const lv = hitK(aL) * (2.1 * def.f.level + 10) / (2.1 * dL + 10) * (att.side === 'ally' ? 1 + 0.04 * skill(att.f, 'power') : 1), atkS = att.atk * (1.1 * aL + 5) / (1.1 * att.f.level + 5), defS = def.def * (1.1 * dL + 5) / (1.1 * def.f.level + 5);
     let dmg = Math.max(1, Math.round(base * lv * (atkS / (atkS + defS)) * 2 * mult * (crit ? 1.5 : 1) * (0.85 + Math.random() * 0.3)));
     if ((def as any).open > 0) dmg = Math.round(dmg * 1.9);
+    if ((att as any).tripT > 0) dmg = Math.max(1, Math.round(dmg * (this.heavy(att) ? 0.55 : 1.5)));   // on the blotters a boss hits air, and a friend hits a friend properly
     if (this.heavy(att)) dmg = Math.max(1, Math.round(dmg * 0.72));   // a boss has the health of three: he doesn't need the fists of three
     def.f.hp = Math.max(0, def.f.hp - dmg); if (PA.weapon) this.touched(att, def, dmg);
     if (def.f.hp <= 0 && def.side === 'ally' && PD.again && !(def as any).rose) { (def as any).rose = true; def.f.hp = Math.max(1, Math.round(def.max * 0.35)); def.inv = 1.2; this.ring(def.x, def.y, 'dream', 34); this.floaters.push({ x: def.x, y: def.y - 32, text: 'NOT TODAY', color: EL.dream.color, t: 1.2 }); }
@@ -361,8 +366,60 @@ export class Brawl {
     const q = b as any; if (q.waveT > 0) q.waveT -= dt; if (q.litT > 0) q.litT -= dt; if (q.slowT > 0) q.slowT -= dt;
     if (q.pw.regen && b.f.hp > 0 && b.state !== 'down' && b.f.hp < b.max) { q.reg = (q.reg || 0) + b.max * q.pw.regen * dt; if (q.reg >= 1) { const n = Math.floor(q.reg); q.reg -= n; b.f.hp = Math.min(b.max, b.f.hp + n); } }
     if (q.burnT > 0 && b.f.hp > 0 && b.state !== 'down') { q.burnT -= dt; q.burnA = (q.burnA || 0) + dt; if (q.burnA > 0.85) { q.burnA = 0; const d = Math.max(1, Math.round(q.burnD)); b.f.hp = Math.max(1, b.f.hp - d); q.lit = 'star'; q.litT = 0.5; this.floaters.push({ x: b.x + 4, y: b.y - 20, text: String(d), color: EL.star.color, t: 0.6 }); if (b.f.hp <= 1 && b.side === 'foe') { b.inv = 0; this.damage(q.burnBy || b, b, 4, 0.3, b.x, b.y + 4); } } }
+    if (q.artCd) { q.artCd[0] = Math.max(0, q.artCd[0] - dt); q.artCd[1] = Math.max(0, q.artCd[1] - dt); }
+    if (q.tripT > 0) { q.tripT -= dt; if (q.tripT <= 0) { q.alone = false; if (b.state !== 'down' && b.f.hp > 0) { b.cd = Math.max(b.cd, 0.7); this.floaters.push({ x: b.x, y: b.y - 30, text: '...WHAT?', color: '#ffffff', t: 0.7 }); } } }
+    if (q.hazeT > 0 && b.f.hp > 0 && b.state !== 'down') {   // the smoke: a little less of him every moment, and the street won't stay level
+      q.hazeT -= dt; q.slowT = Math.max(q.slowT || 0, 0.2); q.hazeA = (q.hazeA || 0) + dt;
+      if (q.hazeA > 0.6) { q.hazeA = 0; const big = this.heavy(b), d = Math.max(1, Math.round(b.max * (big ? 0.011 : 0.032))); b.f.hp = Math.max(1, b.f.hp - d); this.floaters.push({ x: b.x + 4, y: b.y - 20, text: String(d), color: ARTS.smoke.color, t: 0.6 }, { x: b.x, y: b.y, text: '\u200bhaze8', color: '', t: 0.4 }); if (!big && b.ctl === 'ai' && Math.random() < 0.5 && !(q.stopT > 0)) { q.stopT = 0.5; q.stopK = 'haze'; } if (b.f.hp <= 1 && b.side === 'foe') { b.inv = 0; this.damage(q.hazeBy || b, b, 4, 0.3, b.x, b.y + 4); } }
+    }
     if (q.stopT > 0 && b.state !== 'down') { q.stopT -= dt; if (['held', 'thrown', 'floor', 'hurt'].includes(b.state) || b.ctl !== 'ai') return false; b.state = 'hurt'; b.t = 0.05; b.dur = 0.3; b.vx *= 0.8; b.vy *= 0.8; q.lit = q.stopK; q.litT = 0.2; if (q.stopT <= 0) { b.state = 'idle'; b.cd = 0.5; } return true; }
     return false;
+  }
+  // ---------- special weapons (arts.ts) ----------
+  /** the trick of what he's holding: i = 0 the quick one, 1 the big one. false = it isn't ready */
+  art(b: Body, i: number): boolean {
+    const id = b.weapon.arts?.[i], q = b as any; if (!id) return false; const A = ARTS[id]; q.artCd = q.artCd || [0, 0];
+    if (q.artCd[i] > 0 && b.ctl !== 'net') { if (b.ctl === 'p1') sfx.play('bump'); return false; }
+    q.artCd[i] = A.cd * (b.effects.has('meter') ? 0.75 : 1); q.artDone = false; b.state = 'cast'; b.t = 0; b.dur = A.cast; b.combo = i + 1; b.comboT = 0; b.inv = Math.max(b.inv, 0.15); b.vx = b.vy = 0; q.mx = q.my = 0; sfx.play(id === 'leaf' || id === 'blot' ? 'swing' : 'whisper'); return true;
+  }
+  private casting(b: Body, dt: number) {
+    const q = b as any, id = b.weapon.arts?.[b.combo - 1], A = id ? ARTS[id] : null;
+    if (A && !q.artDone && b.t >= A.at) { q.artDone = true; if (!(this as any).mirror) this.release(b, A.id); }
+    if (b.t >= b.dur) { b.state = 'idle'; b.combo = 0; b.cd = Math.max(b.cd, b.ctl === 'ai' ? 0.5 : 0.1); } this.physics(b, dt);
+  }
+  private release(b: Body, id: string) {
+    const [fx, fy] = this.look(b), a = Math.atan2(fy, fx), k = this.k3 < 1 ? 1 : 1.3;
+    if (id === 'leaf' || id === 'blot') {
+      const n = id === 'leaf' ? 7 : 5, wide = id === 'leaf' ? 1.0 : 0.8; for (let i = 0; i < n; i++) { const g = a + (i / (n - 1) - 0.5) * wide, sp = (id === 'leaf' ? 185 : 160) * (0.86 + 0.28 * Math.random()); this.proj.push({ x: b.x + Math.cos(g) * 7, y: b.y - 8 + Math.sin(g) * 7, vx: Math.cos(g) * sp, vy: Math.sin(g) * sp, dmg: b.weapon.dmg * (id === 'leaf' ? 0.62 : 0.34), kb: id === 'leaf' ? 0.7 : 0.3, side: b.side, kind: id, life: 0.36 * k, from: b }); }
+      sfx.play('swing', 0.7); return;
+    }
+    if (id === 'smoke') {
+      let d = 26; while (d > 6 && !this.clearLine(b.x, b.y, b.x + fx * d, b.y + fy * d)) d -= 5; const r = 27 * k, z: Zone = { x: b.x + fx * d, y: b.y + fy * d, vx: fx * 5, vy: fy * 5, r, t: 3.4, by: b, seen: new Set() }; this.zones.push(z);
+      this.floaters.push({ x: z.x, y: z.y, text: `\u200bsmoke${Math.round(r)}`, color: '', t: 0.45 }); this.shake = Math.max(this.shake, 0.06); sfx.play('whisper'); return;
+    }
+    const R = 44 * k; this.floaters.push({ x: b.x, y: b.y, text: `\u200bbloom${Math.round(R)}`, color: '', t: 0.45 }); this.shake = Math.max(this.shake, 0.22); sfx.play('start', 0.7);
+    for (const o of this.bodies) {
+      if (o.side === b.side || o.gone || o.state === 'down' || Math.hypot(o.x - b.x, o.y - b.y) > R) continue; o.inv = 0; this.damage(b, o, b.weapon.dmg * 0.9, 1.9, b.x, b.y); if (o.f.hp <= 0) continue;
+      const z = o as any, u = Math.random(); if (this.heavy(o)) { this.trip(o); continue; }
+      if (u < 0.45) this.trip(o); else if (u < 0.75) { z.stopT = 2; z.stopK = 'dream'; this.floaters.push({ x: o.x, y: o.y - 32, text: 'ZZZ', color: '#ff7ae0', t: 1 }); } else { z.stopT = 1.5; z.stopK = 'moon'; this.floaters.push({ x: o.x, y: o.y - 32, text: 'A STATUE', color: '#7ad0ff', t: 1 }); }
+    }
+  }
+  /** a blotter: for a few seconds he doesn't know who he came with. He goes for his own friends, or dances if he's the last one */
+  trip(o: Body) {
+    const q = o as any; if (o.ctl !== 'ai' || o.f.hp <= 0) return; const fresh = !(q.tripT > 0); q.tripT = Math.max(q.tripT || 0, TRIP[this.heavy(o) ? 1 : 0]); if (this.heavy(o)) q.slowT = Math.max(q.slowT || 0, TRIP[1]);
+    if (fresh) { if (o.state === 'windup' || o.state === 'aim') { o.state = 'idle'; } o.cd = Math.max(o.cd, 0.35); this.floaters.push({ x: o.x, y: o.y - 32, text: WHOA[Math.floor(Math.random() * WHOA.length)], color: '#ff9af0', t: 1 }); }
+  }
+  haze(o: Body, by: Body) { const q = o as any; if (o.f.hp <= 0) return; if (!(q.hazeT > 0)) { q.hazeA = 0.35; this.floaters.push({ x: o.x, y: o.y - 32, text: 'DIZZY', color: ARTS.smoke.color, t: 0.9 }); } q.hazeT = Math.max(q.hazeT || 0, HAZE[this.heavy(o) ? 1 : 0]); q.hazeBy = by; }
+  private smoke(dt: number) {
+    for (const z of this.zones) { z.t -= dt; z.x += z.vx * dt; z.y += z.vy * dt; const k = Math.min(1, z.t / 0.6); for (const o of this.bodies) if (o.side !== z.by.side && !o.gone && o.state !== 'down' && Math.hypot(o.x - z.x, o.y - z.y) < z.r * k) this.haze(o, z.by); }
+    if (this.zones.length) this.zones = this.zones.filter(z => z.t > 0);
+  }
+  /** what somebody on the blotters does instead of thinking */
+  private tripping(b: Body, dt: number) {
+    const q = b as any; let tg: Body | null = null, bd = 1e9; if (b.ai === 'melee') for (const o of this.alive(b.side)) if (o !== b && o.state !== 'held') { const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < bd) { bd = d; tg = o; } }
+    q.alone = !tg; if (!tg) { b.state = 'idle'; this.go(b, 0, 0, dt); q.ang = undefined; b.dir = (['down', 'left', 'up', 'right'] as Dir[])[Math.floor(b.anim * 1.2) % 4]; return; }
+    this.faceTo(b, tg.x, tg.y); if (bd < this.rch(b) + 1.5) { if (b.cd <= 0) { this.startAttack(b); b.cd = 0.75; } else { b.state = 'idle'; this.go(b, 0, 0, dt); } return; }
+    const st = this.steer(b, tg.x, tg.y), sp = T * (bd > 34 ? 5 : 3.8) * this.pace(b); this.go(b, st.x * sp, st.y * sp, dt); b.state = 'walk'; q.fast = bd > 34;
   }
   throwProj(b: Body, tx: number, ty: number) {
     const kind = b.weapon.proj || 'card';
@@ -419,6 +476,7 @@ export class Brawl {
         if (b.t >= 0.55) b.state = 'idle';
         continue;
       }
+      if (b.state === 'cast') { this.casting(b, dt); continue; }
       if (b.state === 'dodge') {
         const q = b as any, k = rollSpeed(b.t / 0.42); if (q.dvx !== undefined && b.vx) { this.move(b, q.dvx * k * dt, q.dvy * k * dt); } else this.move(b, b.vx * dt, b.vy * dt);
         if (b.t >= 0.42) { b.state = 'idle'; b.vx = b.vy = 0; }
@@ -454,7 +512,7 @@ export class Brawl {
       this.physics(b, dt);
     }
     for (const b of this.bodies) if (b.ctl === 'net' && !b.gone && b.rx !== undefined && !['hurt', 'down', 'enter', 'held', 'thrown', 'floor'].includes(b.state)) { const k = Math.min(1, dt * 20); b.x += (b.rx - b.x) * k; b.y += (b.ry! - b.y) * k; }   // where he says he is
-    this.updateProj(dt);
+    this.updateProj(dt); this.smoke(dt);
     // keep bodies from stacking
     for (const a of this.bodies) for (const b of this.bodies) {
       if (a === b || a.gone || b.gone || a.state === 'down' || b.state === 'down' || a.state === 'held' || b.state === 'held' || a.state === 'thrown' || b.state === 'thrown') continue;
@@ -485,7 +543,7 @@ export class Brawl {
     const swing = b.weapon.kind === 'club' || b.weapon.kind === 'chain' || b.weapon.kind === 'bottle' || b.weapon.kind === 'chair', chair = b.weapon.kind === 'chair'; let landed = 0;
     const maxF = r + (t3 ? 0.5 : 5), maxL = (t3 ? 5.5 : 10) * (swing ? 1.35 : 1);
     for (const o of this.bodies) {
-      if (o.side === b.side || b.hit.has(o.id) || o.gone || o.state === 'down') continue;
+      if ((b as any).tripT > 0 && !this.heavy(b) ? o.side !== b.side || o === b : o.side === b.side) continue; if (b.hit.has(o.id) || o.gone || o.state === 'down') continue;
       const dx = o.x - b.x, dy = o.y - b.y, fwd = dx * fx + dy * fy, lat = Math.abs(dx * fy - dy * fx);
       // somebody close on the diagonal counts too: otherwise two people standing still can miss each other forever
       // 2D sprites are chunky, so the flat fallback keeps its original, more generous box
@@ -509,6 +567,10 @@ export class Brawl {
     if ((b.jumpT || 0) > 0.06 && (inp.hit('a') || inp.hit('x'))) { { const lk = (b as any).lock as Body | null; this.jumpKick(b, lk ? { x: lk.x - b.x, y: lk.y - b.y } : v.x || v.y ? v : { x: DX[b.dir], y: DY[b.dir] }); } return; }   // in the air, a punch becomes a flying kick
     if (inp.hit('grab') || inp.hit('emote')) { if (v.x || v.y) this.faceVec(b, v); this.grab(b); return; }
     if (inp.hit('a') || early) { this.aimAt(b, v); this.startAttack(b); return; }
+    if (b.weapon.arts) {   // the left trigger: a tap for the first trick, holding it for the second. A keyboard has a key for each
+      let n = inp.hit('art1') ? 0 : inp.hit('art2') ? 1 : -1; if (inp.hit('art')) q0.ltT = 0; else if (q0.ltT >= 0) q0.ltT += dt; if (q0.ltT >= 0) { if (q0.ltT > 0.26) { n = 1; q0.ltT = -1; } else if (!inp.isHeld('art')) { n = 0; q0.ltT = -1; } }
+      if (n >= 0) { this.aimAt(b, v); b.vx = b.vy = 0; if (this.art(b, n)) return; }
+    } else if (inp.hit('art1') || inp.hit('art2') || inp.hit('art')) sfx.play('bump');
     if (inp.hit('jump') && !(b.jumpT && b.jumpT > 0)) { b.jumpT = 0.5; b.inv = Math.max(b.inv, 0.42); sfx.play('jump'); }
     if (earlyB && b.cd <= 0) {
       const d = (v.x || v.y) ? v : { x: DX[b.dir], y: DY[b.dir] }; const n = Math.hypot(d.x, d.y) || 1;
@@ -670,12 +732,14 @@ export class Brawl {
     this.floaters.push({ x, y: y - 28, text: r.f.name + '!', color: '#ffd23a', t: 1.1 }); this.calledT = 1.6; sfx.play('select');
   }
   aiThink(b: Body, dt: number, tokens: number): number {
+    if ((b as any).tripT > 0 && !this.heavy(b)) { this.tripping(b, dt); return tokens; }
     const enemySide = b.side === 'foe' ? 'ally' : 'foe';
     const tg = this.nearest(b, enemySide);
     if (!tg) { b.state = 'idle'; return tokens; }
     const dx = tg.x - b.x, dy = tg.y - b.y, d = Math.hypot(dx, dy) || 1;
     const far = d > 46, sp = T * (far ? (b.side === 'ally' ? 5.2 : 4.7) : b.side === 'ally' ? 3.9 : 3.3) * this.pace(b); (b as any).fast = far;
     b.think -= dt;
+    if (b.weapon.arts && d < 40 * (this.k3 < 1 ? 1 : 1.3) && b.cd <= 0 && Math.random() < dt * 1.6) { this.faceTo(b, tg.x, tg.y); if (this.art(b, Math.random() < 0.35 ? 1 : 0)) return tokens; }   // a crew member who carries one knows how it works
     // the tough ones grab a chair when one is close
     if (b.side === 'foe' && b.ai === 'melee' && !(b as any).chair && !this.heavy(b) && b.state !== 'windup' && Math.random() < dt * 4 && ARCH[b.arch].type !== 'BRAINS' && this.pickChair(b)) return tokens;
     if (b.ai === 'melee') {
@@ -723,8 +787,9 @@ export class Brawl {
       if (p.x < this.bx0 || p.x > this.bx1 || p.y < this.by0 || p.y > this.by1) p.life = 0;
       for (const o of this.bodies) {
         if (o.side === p.side || o.gone || o.state === 'down' || p.life <= 0) continue;
-        if (Math.abs(o.x - p.x) < (this.k3 < 1 ? 4.5 : 7) && Math.abs((o.y - 8) - p.y) < (this.k3 < 1 ? 7 : 10)) {
-          this.damage(p.from, o, p.dmg, p.kb, p.x - p.vx * 0.05, p.y - p.vy * 0.05);
+        const wide = p.kind === 'leaf' || p.kind === 'blot' ? 1.7 : 1; if (Math.abs(o.x - p.x) < (this.k3 < 1 ? 4.5 : 7) * wide && Math.abs((o.y - 8) - p.y) < (this.k3 < 1 ? 7 : 10) * (wide > 1 ? 1.25 : 1)) {
+          if (wide > 1 && (p as any).was?.has(o.id)) continue; if (wide > 1) for (const q of this.proj) if (q.from === p.from && q.kind === p.kind) ((q as any).was = (q as any).was || new Set()).add(o.id);   // one leaf a person: the others go on to the next
+          this.damage(p.from, o, p.dmg, p.kb, p.x - p.vx * 0.05, p.y - p.vy * 0.05); if (p.kind === 'leaf') { (o as any).slowT = Math.max((o as any).slowT || 0, 1.6); this.floaters.push({ x: o.x, y: o.y, text: '\u200bleaf10', color: '', t: 0.3 }); } else if (p.kind === 'blot') { this.trip(o); this.floaters.push({ x: o.x, y: o.y, text: '\u200bblot10', color: '', t: 0.3 }); }
           if (p.kind !== 'spray') p.life = 0;
         }
       }
@@ -748,6 +813,7 @@ export class Brawl {
       if (p.kind === 'bullet') { R(g, x - 1, y, 3, 1, '#fff27a'); P(g, x, y - 1, '#ffffff'); }
       else if (p.kind === 'card') { R(g, x - 1, y - 2, 3, 4, '#ffffff'); P(g, x, y - 1, '#e02828'); }
       else if (p.kind === 'keyboard') { R(g, x - 3, y - 1, 7, 3, '#2a2d36'); R(g, x - 2, y, 5, 1, '#9aa0a8'); }
+      else if (p.kind === 'leaf' || p.kind === 'blot') { if (!this.pj) artIcon(g, p.kind, x, y, 3, p.kind === 'leaf' ? '#5ab03a' : '#ff7ae0'); }   // in 3D they're real (r3d/fx.ts)
       else { g.fillStyle = 'rgba(224,64,154,0.55)'; g.fillRect(x - 3, y - 3, 6, 6); P(g, x + 2, y - 4, '#ff7ad0'); }
     }
   }
@@ -764,6 +830,7 @@ export class Brawl {
       if (p.kind === 'bullet') { R(g, x - 1, y, 3, 1, '#fff27a'); P(g, x, y - 1, '#ffffff'); }
       else if (p.kind === 'card') { R(g, x - 1, y - 2, 3, 4, '#ffffff'); P(g, x, y - 1, '#e02828'); }
       else if (p.kind === 'keyboard') { R(g, x - 3, y - 1, 7, 3, '#2a2d36'); R(g, x - 2, y, 5, 1, '#9aa0a8'); }
+      else if (p.kind === 'leaf' || p.kind === 'blot') { if (!this.pj) artIcon(g, p.kind, x, y, 3, p.kind === 'leaf' ? '#5ab03a' : '#ff7ae0'); }   // in 3D they're real (r3d/fx.ts)
       else { g.fillStyle = 'rgba(224,64,154,0.55)'; g.fillRect(x - 3, y - 3, 6, 6); P(g, x + 2, y - 4, '#ff7ad0'); }
     }
     for (const b of this.bodies) {
@@ -771,6 +838,9 @@ export class Brawl {
       const top = pj(b.x, b.y - 4, 26), x = top.x, y = top.y + 26;
       if (b.state === 'down') { if (b.side === 'ally') { const q = pj(b.x, b.y - 4, 8); R(g, q.x - 8, q.y - 4, 16, 3, '#202020'); R(g, q.x - 7, q.y - 3, Math.round(14 * b.reviveT / 1.6), 1, '#7aff7a'); } continue; }
       if (this.bodies.some(q => (q as any).lock === b && (q.ctl === 'p1' || q.ctl === 'p2'))) { const s = 1 + 0.12 * Math.sin(time * 8), f = pj(b.x, b.y - 4, 0); g.strokeStyle = '#ffd23a'; g.lineWidth = 0.9; g.beginPath(); g.ellipse(f.x, f.y, 7.5 * s, 3.4 * s, 0, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#ffd23a'; g.beginPath(); g.moveTo(x - 2.2, y - 36); g.lineTo(x + 2.2, y - 36); g.lineTo(x, y - 33); g.closePath(); g.fill(); }   // locked on
+      if ((b as any).hazeT > 0 || (b as any).tripT > 0) {   // stars going round his head
+        const trip = (b as any).tripT > 0; for (let i = 0; i < 5; i++) { const a = time * (trip ? 5 : 3.2) + i * 1.2566, X = x + Math.cos(a) * 6.4, Y = y - 27 + Math.sin(a) * 1.9, r = 1.05 + 0.35 * Math.sin(a); g.fillStyle = trip ? `hsl(${(time * 160 + i * 72) % 360},95%,66%)` : i % 2 ? '#e4f4cc' : '#a8d078'; g.beginPath(); if (trip) for (let k = 0; k < 10; k++) { const w = k * 0.628 + a, q = k % 2 ? r * 0.45 : r * 1.25; g.lineTo(X + Math.cos(w) * q, Y + Math.sin(w) * q); } else g.arc(X, Y, r * 0.8, 0, 7); g.closePath(); g.fill(); }
+      }
       if (b.state === 'windup' || b.state === 'aim') { g.fillStyle = '#ff3a2a'; rrect(g, x - 0.9, y - 35, 1.8, 4.4, 0.9); g.fill(); g.beginPath(); g.arc(x, y - 29.4, 0.95, 0, Math.PI * 2); g.fill(); }
       if (b.side === 'foe' || b.ctl === 'ai' || b.ctl === 'net') {
         const w = 16, pct = b.f.hp / b.max;
@@ -851,40 +921,42 @@ export class Brawl {
     for (const f of this.floaters) { if (f.text[0] === '\u200b') continue; const q = this.pj ? this.pj(f.x, f.y + 18, 24) : { x: f.x - cx, y: f.y - cy }; hi.text(q.x, q.y, f.text, f.color, 's', 'center', 'rgba(0,0,0,0.7)', undefined, 800); }
     if (this.pj) for (const b of this.bodies) if (b.ctl === 'net' && !b.gone) { const q = this.pj(b.x, b.y - 4, 26), w = Hi.width(b.name, 's', 800) + 7; pill(hi, q.x - w / 2, q.y - 12, w, 7.6, UI_C.accent); hi.text(q.x, q.y - 10.8, b.name, UI_C.accentDk, 's', 'center', undefined, undefined, 800); }   // friends have a name
     const allies = this.bodies.filter(b => b.side === 'ally' && !b.gone);
-    if (this.free_) { const me = allies.find(b => b.ctl === 'p1'); if (me && me.meter > 2) { const full = me.meter >= 100; bar(hi, 47, 34.2, 40, 2.2, me.meter / 100, full && Math.floor(this.t * 6) % 2 ? '#ffffff' : UI_C.accent); if (full) hi.label(89, 33.4, 'C!', UI_C.accent); } }   // the walking HUD stays; just the special underneath
+    if (this.free_) { const me = allies.find(b => b.ctl === 'p1'); if (me && me.meter > 2) { const full = me.meter >= 100; bar(hi, 47, 34.2, 40, 2.2, me.meter / 100, full && Math.floor(this.t * 6) % 2 ? '#ffffff' : UI_C.accent); if (full) cap(hi, 89.5, 31.6, pads.used ? 'X' : 'C'); } }   // the walking HUD stays; just the special underneath
     allies.sort((a, b) => (a.ctl === 'p1' ? 0 : a.ctl === 'ai' ? 2 : 1) - (b.ctl === 'p1' ? 0 : b.ctl === 'ai' ? 2 : 1)).slice(0, 2).forEach((b, i) => { if (this.free_ && b.ctl !== 'p2') return;
       const w = 84, x = i === 0 ? 4 : LW - w - 4, y = 4;
-      const tag = b.ctl === 'p1' ? UI_C.cyan : b.ctl === 'p2' ? UI_C.pink : 'rgba(220,224,236,0.7)';
-      panel(hi, x, y, w, 23, { r: 7 });
-      pill(hi, x + 5, y + 4, b.ctl === 'ai' || b.ctl === 'net' ? 18 : 12, 6.5, tag);
-      hi.label(x + 5 + (b.ctl === 'ai' || b.ctl === 'net' ? 9 : 6), y + 4.9, b.ctl === 'ai' ? 'crew' : b.ctl === 'net' ? 'ally' : b.ctl, '#0c0e18', 'center');
-      hi.text(x + (b.ctl === 'ai' || b.ctl === 'net' ? 26 : 20), y + 4, b.name, UI_C.text, 's', 'left', undefined, w - 28, 800);
+      const col = b.ctl === 'p1' ? UI_C.cyan : b.ctl === 'p2' ? UI_C.pink : '#d4d0c6', nm = b.ctl === 'ai' ? 'Crew' : b.ctl === 'net' ? 'Ally' : b.ctl.toUpperCase();
+      panel(hi, x, y, w, 23, { glow: col }); const tw = tag(hi, x + 5, y + 3.4, nm, { bg: col, fg: '#0e1114', h: 6.8 });
+      hi.text(x + 7.5 + tw, y + 3.4, b.name, UI_C.text, 's', 'left', undefined, w - tw - 32, 800); hi.text(x + w - 5, y + 4, String(Math.max(0, Math.ceil(b.f.hp))), ink(0.7), 'xs', 'right', undefined, undefined, 700);
       const pct = Math.max(0, b.f.hp / b.max);
-      bar(hi, x + 5, y + 13, w - 10, 3.6, pct, pct > 0.5 ? UI_C.green : pct > 0.2 ? '#facc15' : UI_C.red);
-      bar(hi, x + 5, y + 18.4, w - 10, 1.8, b.meter / 100, b.meter >= 100 && Math.floor(this.t * 6) % 2 ? '#ffffff' : UI_C.accent);
+      bar(hi, x + 5, y + 12.6, w - 10, 3.4, pct, pct > 0.5 ? UI_C.green : pct > 0.2 ? UI_C.gold : UI_C.red, undefined, 'al' + b.name + i);
+      bar(hi, x + 5, y + 18.4, w - 10, 1.6, b.meter / 100, b.meter >= 100 && Math.floor(this.t * 6) % 2 ? '#ffffff' : UI_C.accent);
     });
     const boss = this.bodies.find(b => b.side === 'foe' && !b.gone && (ARCH[b.arch].boss || 0) >= 2);
     if (boss) {
-      const pct = Math.max(0, boss.f.hp / boss.max), w = LW - 60, x = 30, y = LH - 20;
-      panel(hi, x, y, w, 15, { r: 7 });
-      hi.label(x + 7, y + 3, 'Boss', UI_C.red); { const n = (this.bag.moonglass || 0) + (this.bag.dreamglass || 0); if ((boss as any).open > 0) hi.label(x + w - 7, y + 3, 'guard broken', '#8affff', 'right'); else if (n) hi.label(x + w - 7, y + 3, `I: crystal (${n})`, '#8affff', 'right'); } hi.text(x + 26, y + 2.2, boss.name, UI_C.text, 's', 'left', undefined, w - 34, 800);
-      bar(hi, x + 7, y + 10, w - 14, 2.6, pct, UI_C.red);
+      const pct = Math.max(0, boss.f.hp / boss.max), w = Math.min(230, LW - 60), k = since('boss' + boss.name, 0.4), x = (LW - w) / 2, y = LH - 20 + (1 - k) * 12;
+      panel(hi, x, y, w, 15, { glow: UI_C.red }); signAt(hi, 'crown', x + 9.4, y + 5, 3, UI_C.red); { const n = (this.bag.moonglass || 0) + (this.bag.dreamglass || 0); if ((boss as any).open > 0) hi.label(x + w - 7, y + 3, 'guard broken', '#8affff', 'right'); else if (n) hi.label(x + w - 7, y + 3, `I: crystal (${n})`, '#8affff', 'right'); } hi.text(x + 16, y + 1.9, boss.name, UI_C.text, 'd', 'left', undefined, w - 76, 900);
+      bar(hi, x + 7, y + 10, w - 14, 2.6, pct, UI_C.red, undefined, 'boss' + boss.name);
     }
+    // the two tricks of a special weapon: right edge, with the button, and a shade that drains while it gets ready again
+    { const me = allies.find(b => b.ctl === 'p1'), L = me?.weapon.arts; if (me && L && this.endT < 0) L.forEach((id, i) => { const A = ARTS[id], cd = ((me as any).artCd || [0, 0])[i], k = Math.max(0, Math.min(1, cd / A.cd)), x = LW - 19, y = LH - 74 + i * 17, ready = k <= 0, pop = Math.max(0, 1 - (this.t - ((me as any)['rdy' + i] ?? -9)) * 3); if (ready && (me as any)['was' + i]) (me as any)['rdy' + i] = this.t; (me as any)['was' + i] = !ready;
+      hi.vec(c => { c.save(); c.beginPath(); c.moveTo(x + 2.6, y); c.lineTo(x + 15, y); c.lineTo(x + 12.4, y + 14); c.lineTo(x, y + 14); c.closePath(); c.fillStyle = 'rgba(12,14,17,0.86)'; c.fill(); c.clip(); if (ready) { c.fillStyle = A.color; c.globalAlpha = 0.2 + 0.5 * pop; c.fillRect(x, y, 16, 14); c.globalAlpha = 1; } artIcon(c, id, x + 7.6, y + 7, 4.3 + pop, ready ? A.color : ink(0.4)); if (!ready) { c.fillStyle = 'rgba(8,10,12,0.66)'; c.fillRect(x, y + 14 * (1 - k), 16, 14 * k); } c.restore(); c.fillStyle = ready ? A.color : ink(0.25); c.beginPath(); c.moveTo(x, y + 14); c.lineTo(x + 12.4, y + 14); c.lineTo(x + 12.6, y + 13); c.lineTo(x + 0.2, y + 13); c.closePath(); c.fill(); });
+      const lb = pads.used ? 'LT' : String(i + 1), w = capW(lb); cap(hi, x - w - 1.6, y + 3, lb); if (pads.used && i) hi.text(x - w - 3, y + 4.4, 'Hold', ink(0.7), 'xs', 'right', 'rgba(0,0,0,0.8)', undefined, 700); if (!ready) hi.text(x + 7.5, y + 4, String(Math.ceil(cd)), UI_C.text, 'd', 'center', 'rgba(0,0,0,0.8)', undefined, 900); }); }
     const left = this.alive('foe').length + this.queue.length;
-    if (left) { pill(hi, LW / 2 - 24, 5, 48, 10, 'rgba(12,14,17,0.8)'); hi.label(LW / 2, 7.6, `Enemies ${left}`, '#ffb4a8', 'center'); }
+    // the enemies: a skull, how many are left, and a mark for each (hollow = down)
+    if (left) { const most = (this as any).most = Math.max((this as any).most || 0, left), pn = Math.min(12, most), w = Math.max(38, 27 + pn * 4.2), x = LW / 2 - w / 2; hi.vec(c => { c.beginPath(); c.moveTo(x + 3, 4); c.lineTo(x + w, 4); c.lineTo(x + w - 3, 14.6); c.lineTo(x, 14.6); c.closePath(); c.fillStyle = 'rgba(12,14,17,0.82)'; c.fill(); sign(c, 'skull', x + 10, 9.3, 3.4, '#ff8a76'); const px = x + 24; for (let i = 0; i < pn; i++) { c.beginPath(); const X = px + i * 4.2; c.moveTo(X + 1, 7); c.lineTo(X + 3.2, 7); c.lineTo(X + 2.2, 11.6); c.lineTo(X, 11.6); c.closePath(); c.fillStyle = i < left ? UI_C.red : ink(0.16); c.fill(); } }); hi.text(x + 19, 5.4, String(left), UI_C.text, 'd', 'center', undefined, undefined, 900); }
     const big = (text: string, col: string, a: number, sub?: string) => {
       hi.vec(gg => {
         const gr = gg.createLinearGradient(0, 0, LW, 0);
-        gr.addColorStop(0, 'rgba(8,10,20,0)'); gr.addColorStop(0.25, `rgba(8,10,20,${0.7 * a})`); gr.addColorStop(0.75, `rgba(8,10,20,${0.7 * a})`); gr.addColorStop(1, 'rgba(8,10,20,0)');
-        gg.fillStyle = gr; gg.fillRect(0, LH / 2 - 18, LW, sub ? 38 : 30);
+        gr.addColorStop(0, 'rgba(9,11,14,0)'); gr.addColorStop(0.25, `rgba(9,11,14,${0.82 * a})`); gr.addColorStop(0.75, `rgba(9,11,14,${0.82 * a})`); gr.addColorStop(1, 'rgba(9,11,14,0)');
+        gg.fillStyle = gr; const h = sub ? 38 : 30; gg.fillRect(0, LH / 2 - 18, LW, h); gg.globalAlpha = a; const l = gg.createLinearGradient(0, 0, LW, 0); l.addColorStop(0.2, 'rgba(0,0,0,0)'); l.addColorStop(0.5, col); l.addColorStop(0.8, 'rgba(0,0,0,0)'); gg.fillStyle = l; gg.fillRect(0, LH / 2 - 18, LW, 0.7); gg.fillRect(0, LH / 2 - 18.7 + h, LW, 0.7);
       });
       hi.text(LW / 2, LH / 2 - 13, text, col, 'b', 'center', 'rgba(0,0,0,0.6)', undefined, 900, 0.08);
       if (sub) hi.text(LW / 2, LH / 2 + 4, sub, UI_C.dim, 's', 'center', undefined, LW - 24, 600);
     };
     if (this.banner > 0 && !this.free_) big('FIGHT!', UI_C.accent, Math.min(1, this.banner * 3), this.showHelp ? (pads.used ? 'X punch  ·  B dodge  ·  A jump, then X: flying kick  ·  RB grab' : 'C punch  ·  X dodge  ·  F jump, then C: flying kick  ·  G grab') + ((this.bag.moonglass || 0) + (this.bag.dreamglass || 0) > 0 ? '  ·  I crystal' : '') : undefined);
-    if (this.free_ && this.t < 7 && this.showHelp) { pill(hi, LW / 2 - 92, LH - 16, 184, 10, 'rgba(12,14,17,0.85)'); hi.label(LW / 2, LH - 13.4, pads.used ? 'X punch  ·  B dodge  ·  A jump, X in the air: kick  ·  RB grab' : 'C punch  ·  X dodge  ·  F jump, C in the air: kick  ·  G grab', '#e8eaf4', 'center'); }
-    if (this.reserve && this.endT < 0 && this.alive('foe').length) { const t = (pads.used ? '' : 'V  ') + 'CALL ' + this.reserve.f.name, w = Hi.width(t, 'xs', 800) + 15.5, x = LW - w - 6, y = LH - 38; if (pads.used) yBubble(hi, x, y, w, t); else { pill(hi, x, y + 1, w, 9, 'rgba(12,14,17,0.84)'); hi.label(x + w / 2, y + 3.4, t, '#ffd23a', 'center'); } }
-    if (this.farT > 0.3) { pill(hi, LW / 2 - 30, 18, 60, 10, 'rgba(12,14,17,0.8)'); hi.label(LW / 2, 20.6, 'Losing them...', '#8affb0', 'center'); }
+    if (this.free_ && this.t < 7 && this.showHelp) { const P = pads.used, mx = LW < 330 ? (LW + 50) / 2 : LW / 2, L: [string, string][] = [[P ? 'X' : 'C', 'Punch'], [P ? 'B' : 'X', 'Dodge'], [P ? 'A' : 'F', 'Jump'], [P ? 'A X' : 'F C', 'Flying kick'], [P ? 'RB' : 'G', 'Grab']], w = L.reduce((a, [k, t]) => a + k.split(' ').reduce((q, z) => q + capW(z) + 1.4, 0) + Hi.width(t, 's', 600) + 10, 2); hi.vec(c => { c.fillStyle = 'rgba(12,14,17,0.82)'; c.beginPath(); c.moveTo(mx - w / 2 + 3, LH - 16.5); c.lineTo(mx + w / 2, LH - 16.5); c.lineTo(mx + w / 2 - 3, LH - 4); c.lineTo(mx - w / 2, LH - 4); c.closePath(); c.fill(); }); hints(hi, mx, LH - 14.2, L, 'center', ink(0.86)); }
+    if (this.reserve && this.endT < 0 && this.alive('foe').length) { const t = (pads.used ? '' : 'V  ') + 'CALL ' + this.reserve.f.name, w = Hi.width(t, 'xs', 800) + 15.5, x = LW - w - 6, y = LH - 38; if (pads.used) yBubble(hi, x, y, w, t); else { const n = 'Call ' + this.reserve.f.name, W = Hi.width(n, 's', 800) + 21, X = LW - W - 5; hi.vec(c => { c.fillStyle = 'rgba(12,14,17,0.84)'; c.beginPath(); c.moveTo(X + 2.5, y); c.lineTo(X + W, y); c.lineTo(X + W, y + 11); c.lineTo(X, y + 11); c.closePath(); c.fill(); }); cap(hi, X + 5, y + 1.7, 'V'); hi.text(X + 16, y + 2.5, n, UI_C.gold, 's', 'left', undefined, undefined, 800); } }
+    if (this.farT > 0.3) tag(hi, LW / 2, 18, 'Losing them...', { align: 'center', bg: 'rgba(12,14,17,0.84)', fg: UI_C.green, h: 9 });
     if (this.endT >= 0 && this.outcome !== 'run' && !(this.free_ && this.outcome === 'win')) big(this.outcome === 'win' ? 'K.O.!' : 'KNOCKED OUT', this.outcome === 'win' ? UI_C.accent : UI_C.red, 1);
   }
 }

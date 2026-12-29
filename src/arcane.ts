@@ -43,7 +43,7 @@ export async function enchantMenu(g: Game, who: string) {
     }
   } finally { V = null; list = null; }
 }
-const gem = (c: any, x: number, y: number, s: number, col: string) => { c.fillStyle = col; c.beginPath(); c.moveTo(x, y - s); c.lineTo(x + s * 0.7, y - s * 0.1); c.lineTo(x, y + s); c.lineTo(x - s * 0.7, y - s * 0.1); c.closePath(); c.fill(); c.fillStyle = 'rgba(255,255,255,0.45)'; c.beginPath(); c.moveTo(x, y - s); c.lineTo(x - s * 0.7, y - s * 0.1); c.lineTo(x - s * 0.1, y - s * 0.1); c.closePath(); c.fill(); };
+const gem = (c: any, x: number, y: number, s: number, col: string) => { c.fillStyle = col; c.beginPath(); c.moveTo(x, y - s); c.lineTo(x + s * 0.7, y - s * 0.1); c.lineTo(x, y + s); c.lineTo(x - s * 0.7, y - s * 0.1); c.closePath(); c.fill(); c.fillStyle = 'rgba(243,238,226,0.5)'; c.beginPath(); c.moveTo(x, y - s); c.lineTo(x - s * 0.7, y - s * 0.1); c.lineTo(x - s * 0.1, y - s * 0.1); c.closePath(); c.fill(); };
 const ovP = HOOKS.overlay;
 HOOKS.overlay = (g: Game, hi: Hi) => {
   ovP?.(g, hi); const ch = (g.ui as any).choice; if (!ch || (!V && !list)) return; const w = 108, x = Math.min(LW - w - 6, 80); let y = 24;
@@ -52,9 +52,9 @@ HOOKS.overlay = (g: Game, hi: Hi) => {
   const v = V!, o = v.opt[ch.idx]; if (!o) return; const now = enchOf(v.f, v.id), A = now ? lines(v.slot, now.k, now.n) : [], B = lines(v.slot, o.k, o.n), c = cost(o.k, o.n), ok = can(g, c), hgt = 42 + B.length * 7 + (A.length ? 9 + A.length * 6.5 : 0);
   panel(hi, x, y, w, hgt, { r: 6 }); hi.vec(q => { q.fillStyle = EL[o.k].color; q.fillRect(x, y + 5, 1.6, hgt - 10); }); hi.text(x + 7, y + 4, `${EL[o.k].name} ${ROMAN[o.n]}`, EL[o.k].color, 'm', 'left', undefined, undefined, 900);
   B.forEach((t, i) => hi.text(x + 7, y + 16 + i * 7, t, UI_C.text, 'xs', 'left', undefined, w - 14, 700)); let q = y + 19 + B.length * 7;
-  if (A.length) { hi.text(x + 7, q, 'NOW', 'rgba(255,255,255,0.35)', 'xs', 'left', undefined, undefined, 800); A.forEach((t, i) => hi.text(x + 7, q + 7 + i * 6.5, t, 'rgba(255,255,255,0.45)', 'xs', 'left', undefined, w - 14, 600)); q += 9 + A.length * 6.5; }
+  if (A.length) { hi.text(x + 7, q, 'NOW', 'rgba(243,238,226,0.42)', 'xs', 'left', undefined, undefined, 800); A.forEach((t, i) => hi.text(x + 7, q + 7 + i * 6.5, t, 'rgba(243,238,226,0.5)', 'xs', 'left', undefined, w - 14, 600)); q += 9 + A.length * 6.5; }
   const Q = q; let X = x + 9; for (const k of MATS) { const n = c.m[EL[k].mat]; if (!n) continue; const X0 = X; hi.vec(s => gem(s, X0, Q + 4.6, 3.4, EL[k].color)); hi.text(X + 5, q + 2, String(n), bag(g, EL[k].mat) >= n ? UI_C.text : '#ff6a5a', 's', 'left', undefined, undefined, 800); X += 21; } hi.text(x + w - 7, q + 2, `$${c.$}`, g.save.money >= c.$ ? UI_C.green : '#ff6a5a', 's', 'right', undefined, undefined, 800);
-  hi.text(x + 7, q + 12, ok ? 'You have what it takes.' : 'Not enough yet.', ok ? UI_C.green : 'rgba(255,255,255,0.4)', 'xs', 'left', undefined, undefined, 700);
+  hi.text(x + 7, q + 12, ok ? 'You have what it takes.' : 'Not enough yet.', ok ? UI_C.green : 'rgba(243,238,226,0.45)', 'xs', 'left', undefined, undefined, 700);
 };
 (window as any).__ench = { powerOf, lines, enchantMenu, cost };
 

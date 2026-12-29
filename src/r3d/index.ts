@@ -10,7 +10,7 @@ import { ScenePass, lookPass, lookPixels, softShadows } from './post';
 import { daylight, roomlight, skyScene, RIM, C } from './daylight';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LW, LH, T, GFX } from '../core';
-import { LOOKS } from '../data';
+import { LOOKS, WEAPONS, gearStats } from '../data';
 import { Morph, focus } from './wild';
 import { windTick } from './flora';
 import { makeChar, lookToCast, setLookRefs, CAST3D } from './chars';
@@ -19,6 +19,7 @@ import { YOGA_E, finger } from './emo';
 import { buildWorld3D, W3 } from './world3d';
 import { Fx, GLOW, haloTex } from './fx';
 import { powerOf } from '../enchant';
+import { ARMS } from './arms';
 import { FilmSky } from './filmsky';
 import { voice } from '../voice';
 import { SHARED } from './shared';
@@ -54,7 +55,7 @@ const DIRYAW = { down: Math.PI, up: 0, left: Math.PI / 2, right: -Math.PI / 2 };
 const wrapA = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-interface Inst { el?: number; blob?: THREE.Mesh; k: any; A: any; look: any; x: number; z: number; yaw: number; seen: number; key: string; weapon?: string; wmesh?: THREE.Object3D; fadeMats?: boolean }
+interface Inst { el?: number; blob?: THREE.Mesh; k: any; A: any; look: any; x: number; z: number; yaw: number; seen: number; key: string; weapon?: string; wmesh?: THREE.Object3D; sway?: number; slung?: any; fadeMats?: boolean }
 
 const NOTHING = () => { };
 const gradePortrait = (d: Uint8ClampedArray) => lookPixels(d, 1.0);   // portraits get what the world gets on screen (post.ts)
@@ -238,7 +239,7 @@ export class R3D {
     it.seen = this.frameNo; it.k.root.visible = true;
     return it;
   }
-  release(owner: any, it: Inst) { { const q = it as any; if (q.halo) { this.scene.remove(q.halo); q.halo.material.dispose(); q.halo = undefined; } if (it.weapon && it.weapon !== 'fist0') this.weapon(it, 'fist'); } it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); const l = this.pool.get(it.key) || []; if (l.length < 4) l.push(it); else freeGroup(it.k.root); this.pool.set(it.key, l); this.setFade(it, 1); this.setFlash(it, 0); }
+  release(owner: any, it: Inst) { { const q = it as any; if (q.halo) { this.scene.remove(q.halo); q.halo.material.dispose(); q.halo = undefined; } if (it.weapon && it.weapon !== 'fist0') this.weapon(it, 'fist'); if (q.slung) { q.slung.g.parent?.remove(q.slung.g); q.slung = null; } if (q.sway) { q.sway = 0; it.k.root.rotation.z = it.k.root.rotation.x = 0; } } it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); const l = this.pool.get(it.key) || []; if (l.length < 4) l.push(it); else freeGroup(it.k.root); this.pool.set(it.key, l); this.setFade(it, 1); this.setFlash(it, 0); }
   setFlash(it: Inst, f: number) { for (const m of it.k.mats) if (m.emissive) { m.emissive.setRGB(f, f, f); m.emissiveIntensity = 1; } }
   setFade(it: Inst, a: number) { const tr = a < 0.99; if (!tr && !it.fadeMats) return; for (const m of it.k.mats) { if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } m.opacity = a; } it.fadeMats = tr; }
   /** place + animate one person. pos in game pixels (feet), yaw target, mode */
@@ -362,6 +363,7 @@ export class R3D {
       if (it.k.wrists) finger(it.k, !!(e.emote && !e.moving && e.emote.id === 'finger'));
       if (box) { it.A.t = box.t; it.A.dur = 0.36; it.A.combo = box.c; }
       if (roll) { it.A.t = e.rollDur - e.rollT; }
+      if (e === game.player) this.sling(it, !game.form && !game.cine && !(game.flyH > 0) ? WEAPONS[gearStats(game.save.party[0]).weapon] : null, now / 1000, dt);
       if (e.lie) it.A.t = 1; holdProp(it, e.prop?.k); if (e.blanket || (it as any).blan) { blanket(it, e.blanket); const b = (it as any).bee; if (b && e.blanket === 'bee') { b.position.z = -0.3 - 0.012 * Math.abs(Math.sin(now / 90)); b.position.x = 0.06 + 0.05 * Math.sin(now / 900); } }
       if (e.shakeT > 0) { const k = e.shakeT; it.k.root.position.x += Math.sin(now * 0.08) * 0.07 * k; it.k.root.position.z += Math.cos(now * 0.097) * 0.05 * k; }
       if (e === game.player && game.flyH > 0) {   // flying: up in the air, arms out, a shadow far below
@@ -382,6 +384,7 @@ export class R3D {
     for (const e of world.ents as any[]) if (e.litT > 0 && !e.hidden) { const it = this.insts.get(e); if (it) this.fx.aura(it.x, (it.el || 0), it.z, e.lit, 26, dt); }
     game.dressTick(); ground([...((window as any).__stage?.S.ground || []), ...game.dressing()], this.scene, w3.el); if (game.dust && Math.random() < dt * 60) { const d = game.dust, x = d.x * S_P, z = d.y * S_P; this.puff(new THREE.Vector3(x + (Math.random() - 0.5) * 0.7, w3.el(x, z) + 1 + Math.random() * 0.8, z + (Math.random() - 0.5) * 0.7), [0xbfeaff, 0xffffff, 0xd8c8ff][Math.floor(Math.random() * 3)], 0.05 + Math.random() * 0.1, 1.3, new THREE.Vector3((Math.random() - 0.5) * 0.6, -0.15, (Math.random() - 0.5) * 0.6), true, 0.9); }
     this.rift(game.rift, w3, dt);
+    if (this.fx) this.fx.flyers(game.brawl ? game.brawl.proj : [], (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }), now / 1000);
     if (game.brawl) this.fx.rings(game.brawl.floaters, (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }));
     { if (!this.fx) this.fx = new Fx(this.scene); if (this.frameNo > 5 && !game.pause && dt > 0) for (const e of people) { const it: any = this.insts.get(e); if (!it || it.k.kind === 'dog' || e.climbing || e.sitK > 0 || e.flying) continue; const me = e === game.player, v = this.seen(it, dt), z0 = e.z || 0; this.fx.person(e, { x: it.x, y: (it.el || 0) + z0, z: it.z, jump: e.jumpT > 0 && e.jumpH > 0 ? 1 - e.jumpT / e.jumpDur : -1, h: e.jumpH || 0, phase: it.A.phase, color: this.kick(world, e.px + 8, e.py + 9), indoor: !!w3.indoor, me: me && !game.cine, from: me ? null : { x: (game.player.px + 8) * S_P, z: (game.player.py + 9) * S_P }, ...v }); } }
     for (const s of SWINGS) { const a = swingAt(s.x, s.y, s.side); if (a === null && Math.abs(s.pv.rotation.x) < 0.004) continue; s.pv.rotation.x += ((a === null ? 0 : -a) - s.pv.rotation.x) * Math.min(1, dt * (a !== null ? 40 : 2)); s.pv.updateMatrix(); s.pv.updateMatrixWorld(true); }
@@ -396,18 +399,21 @@ export class R3D {
         case 'attack': mode = wk === 'fist' || wk === 'knuckles' ? 'attack' : wk === 'throw' ? 'throw' : wk === 'gun' ? 'aim' : 'swing'; break;   // (a chair is swung too)
         case 'hurt': mode = 'hurt'; break; case 'down': mode = 'down'; break; case 'dodge': mode = 'dodge'; break;
         case 'special': mode = 'special'; break; case 'windup': mode = 'windup'; break; case 'aim': mode = 'aim'; break;
+        case 'cast': { const id = b.weapon?.arts?.[(b.combo || 1) - 1]; mode = id === 'smoke' || id === 'bloom' ? 'emote' : 'throw'; (it.A as any).emo = id === 'smoke' ? 'blow' : 'cheer'; if (id === 'bloom') t += 0.35; break; }
         case 'jkick': mode = 'jkick'; break; case 'held': mode = 'held'; break; case 'thrown': mode = 'thrown'; break; case 'floor': mode = 'floor'; break;
         case 'grab': mode = (b as any).held ? ((b as any).kneeT > 0.12 ? 'knee' : 'grab') : (b as any).threw && b.t < 0.32 ? 'throw' : 'grab'; break;
       }
+      if ((b as any).tripT > 0 && (b as any).alone && b.state === 'idle') { mode = 'emote'; (it.A as any).emo = 'twostep'; t = b.anim; }
       const A = it.A; if (A.mode !== mode) { A.mode = mode; A.t = 0; }
       A.t = t; A.dur = dur; A.combo = b.combo || 1;
       const pos = { x: b.x + ((b as any).ox || 0), y: b.y - 4 + ((b as any).oy || 0) };
       const fa = (b as any).ang, lay = (b as any).lay, yaw = b.state === 'down' && lay !== undefined ? Math.atan2(-Math.cos(lay), -Math.sin(lay)) : fa !== undefined && Math.cos(fa) * ({ left: -1, right: 1 }[b.dir] || 0) + Math.sin(fa) * ({ up: -1, down: 1 }[b.dir] || 0) > 0.45 ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : DIRYAW[b.dir]; if (b.state === 'walk' && (b as any).fast) mode = 'run';
       this.drive(it, pos.x, pos.y, yaw, dt, mode, b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, b.state === 'thrown' ? 0.8 : 1.1, b.state === 'held' ? 0.22 : 0);
       it.A.t = t; it.A.dur = dur;
+      { const q: any = b, sick = q.hazeT > 0 && !['down', 'floor', 'thrown'].includes(b.state) ? 1 : 0; it.sway = (it.sway || 0) + (sick - (it.sway || 0)) * Math.min(1, dt * 5); if (it.sway > 0.01) { it.k.root.rotation.z = it.sway * 0.17 * Math.sin(now / 260 + b.id); it.k.root.rotation.x = it.sway * 0.1 * Math.sin(now / 340 + b.id * 2); } else if (it.sway) { it.sway = 0; it.k.root.rotation.z = it.k.root.rotation.x = 0; } if (q.tripT > 0 && this.fx) this.fx.aura(it.x, it.el || 0, it.z, 'trip', 20, dt); }
       this.setFlash(it, b.flash > 0.05 ? 0.42 : 0);
       this.setFade(it, b.state === 'down' && b.side === 'foe' ? Math.max(0, 1 - Math.max(0, b.t - 0.6) / 0.5) : 1);
-      { const pg = (b as any).pw?.glow; this.weapon(it, b.weapon?.mesh || wk, wk === 'chair' ? null : pg?.w, pg?.wn || 0); if (!b.gone && pg) this.shine(it, b.state === 'down' && b.side === 'foe' ? null : pg, dt); if ((b as any).litT > 0) this.fx.aura(it.x, (it as any).el || 0, it.z, (b as any).lit, 26, dt); if ((b as any).stopT > 0 && (b as any).stopK === 'moon') this.setFlash(it, 0.5); }
+      { const pg = (b as any).pw?.glow; this.weapon(it, b.weapon?.mesh || wk, wk === 'chair' ? null : pg?.w, pg?.wn || 0); it.wmesh?.userData.tick?.(now / 1000, dt, this.fx); if (!b.gone && pg) this.shine(it, b.state === 'down' && b.side === 'foe' ? null : pg, dt); if ((b as any).litT > 0) this.fx.aura(it.x, (it as any).el || 0, it.z, (b as any).lit, 26, dt); if ((b as any).stopT > 0 && (b as any).stopK === 'moon') this.setFlash(it, 0.5); }
       if (!game.pause) { const q: any = it; this.fx.body(b, { x: it.x, y: q.el || 0, z: it.z, jump: b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, mode, color: this.kick(world, b.x, b.y), me: b.ctl === 'p1', phase: it.A.phase, ...this.seen(it, dt) }); }
     }
     drawLoose(this, game, dt); drawDrops(this, game, dt);
@@ -591,7 +597,7 @@ export class R3D {
     if (k.lids) for (const l of k.lids) l.rotation.x = 0;
     k.root.updateMatrixWorld(true);
     const head = new THREE.Vector3(); k.head.getWorldPosition(head);
-    const dog = k.kind === 'dog';
+    const dog = k.kind === 'dog'; if (look.x3?.cap?.tam) { wide *= 1.2; drop -= 0.07; }   // room for the hat
     this.fcam.position.set(head.x - 0.18, head.y + (dog ? 0.15 : 0.05) - drop, head.z - (dog ? 1.0 * (k.fs || 1) : 1.55) * wide); this.fcam.lookAt(head.x + 0.02, head.y - (dog ? 0.04 : 0.13) - drop, head.z);
     this.fcam.updateProjectionMatrix();
     const r = this.renderer, prevT = r.getRenderTarget(), prevC = new THREE.Color(); r.getClearColor(prevC); const prevA = r.getClearAlpha(), prevTM = r.toneMapping;
@@ -660,6 +666,7 @@ export class R3D {
     const m = (c: string, o: any = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.5, metalness: o.m ?? 0 });
     let g: THREE.Object3D | null = null;
     if (kind === 'club') { g = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.8, 8), m('#8a5a32', { r: 0.7 })); g.position.set(0, -0.08, -0.38); g.rotation.x = Math.PI / 2; }
+    else if ((ARMS as any)[kind]) g = (ARMS as any)[kind]();
     else if (WEAPON_PARTS[kind]) { g = new THREE.Group(); for (const [geo, x, y, z, rx, c, r, mt] of WEAPON_PARTS[kind]()) { const q = new THREE.Mesh(geo, m(c, { r, m: mt })); q.position.set(x, y, z); q.rotation.x = rx; g.add(q); } g.position.set(0, -0.08, 0); }
     else if (kind === 'chain') { g = new THREE.Mesh(new THREE.TorusKnotGeometry(0.08, 0.015, 40, 6, 2, 9), m('#9aa0a8', { m: 1, r: 0.3 })); g.position.set(0, -0.15, -0.1); g.scale.set(1, 3, 1); }
     else if (kind === 'knife') { g = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.25), m('#dfe6ee', { m: 1, r: 0.2 })); g.position.set(0, -0.07, -0.16); }
@@ -668,15 +675,20 @@ export class R3D {
     else if (kind === 'chair') { g = chairMesh('#8a5a32', false, 0.75); g.position.set(0, -0.12, -0.12); g.rotation.set(-Math.PI / 2, 0, Math.PI); }
     else if (kind === 'knuckles') { g = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 6, 12), m('#f2c94c', { m: 1, r: 0.3 })); g.position.set(0, -0.07, -0.03); }
     if (el) {   // enchanted: the metal itself glows, and there's light round it
-      const c = GLOW[el], G0 = new THREE.Group(); if (g) { g.traverse((q: any) => { if (q.isMesh) { q.material = q.material.clone(); if (q.material.emissive) { q.material.emissive.setHex(c); q.material.emissiveIntensity = 0.35 + 0.13 * n; } } }); G0.add(g); }
-      const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: c, transparent: true, depthWrite: false, opacity: 0.34 + 0.045 * Math.min(8, n) })), long = ['club', 'chain', 'bat', 'golf', 'hammer', 'machete', 'nunchaku', 'knife', 'pan'].includes(kind); h.position.set(0, -0.08, long ? -0.34 : -0.02); h.scale.setScalar((long ? 0.95 : 0.5) + 0.035 * n); h.renderOrder = 5; G0.add(h); g = G0;
+      const c = GLOW[el], G0 = new THREE.Group(); if (g) { G0.userData.tick = g.userData.tick; g.traverse((q: any) => { if (q.isMesh && !g!.userData.tick) { q.material = q.material.clone(); if (q.material.emissive) { q.material.emissive.setHex(c); q.material.emissiveIntensity = 0.35 + 0.13 * n; } } }); G0.add(g); }
+      const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: c, transparent: true, depthWrite: false, opacity: 0.34 + 0.045 * Math.min(8, n) })), long = ['club', 'chain', 'bat', 'golf', 'hammer', 'machete', 'nunchaku', 'knife', 'pan', 'blunt', 'sceptre'].includes(kind); h.position.set(0, -0.08, long ? -0.34 : -0.02); h.scale.setScalar((long ? 0.95 : 0.5) + 0.035 * n); h.renderOrder = 5; G0.add(h); g = G0;
     }
     if (g && it.k.hand) { it.k.hand.add(g); it.wmesh = g; }
   }
 
+  /** the two special weapons are too big for a pocket: in the street they hang across his back */
+  private sling(it: any, w: any, t: number, dt: number) {
+    const kind = w?.arts && (ARMS as any)[w.mesh] ? w.mesh : null; if ((it.slung?.kind || null) !== kind) { it.slung?.g.parent?.remove(it.slung.g); it.slung = null; if (kind && it.k.spine) { const g = (ARMS as any)[kind](); g.scale.setScalar(1.12); g.position.set(0, -0.4, 0); g.rotation.set(Math.PI / 2, 0, 0); const h = new THREE.Group(); h.add(g); h.rotation.z = -0.55; h.position.set(0, 0.2, kind === 'blunt' ? 0.27 : 0.3); it.k.spine.add(h); it.slung = { kind, g: h, w: g }; } }
+    if (it.slung) it.slung.w.userData.tick(t, dt, this.scene && this.fx);
+  }
   /** the light of this place at this hour (daylight.ts), handed to the lamps, the haze and the look */
   lights(game: any, w3: W3) {
-    const h = game.hour, indoor = w3.indoor, t = this.target, L = indoor ? roomlight(h, w3.w > 60) : daylight(h), fog = this.scene.fog as THREE.Fog, o = this.rp.mOut.uniforms, g = this.grade.uniforms, md0 = (w3 as any).mood;
+    const h = game.hour, indoor = w3.indoor, t = this.target, L = indoor ? roomlight(h, w3.w > 60 && (w3 as any).mood !== 'cave', (w3 as any).mood === 'cave' ? (window as any).__psy?.beat || 0 : -1) : daylight(h), fog = this.scene.fog as THREE.Fog, o = this.rp.mOut.uniforms, g = this.grade.uniforms, md0 = (w3 as any).mood;
     this.sun.color.copy(L.sun); this.sun.intensity = L.si; this.hemi.color.copy(L.sky); this.hemi.groundColor.copy(L.gnd); this.hemi.intensity = L.hi; this.scene.environment = indoor || md0 === 'moon' || md0 === 'dream' ? this.envRoom : this.envSky; this.scene.environmentIntensity = L.env; this.night = L.night; const dir = this.sunDir.copy(L.dir);
     fog.color.copy(L.haze); if (indoor) fog.color.set('#0a0a0e'); let hz = L.hz, cloud = md0 && md0 !== 'forest' ? 0 : L.cloud, ex = L.ex, glow = L.glow; o.haze.value.copy(L.haze);
     // the other worlds (and a city that's busy turning into one) have their own light
@@ -720,7 +732,7 @@ export class R3D {
     return { halfW: d * vH * aspect, north: camH / Math.tan(a0) - back, south: back - camH / Math.tan(Math.min(1.5, a1)), camH, back };
   }
   playerZ = 0; playerEl = 0; camY = 0; viewUp = 0;
-  talkK = 0; talkS = 0; talkT = 0; talkW = 2; talkP = new THREE.Vector3();
+  talkK = 0; talkS = 0; talkT = 0; talkW = 2; talkP = new THREE.Vector3(); talkO: any = null; talkHold = 0;
   camera(game: any, cx: number, cy: number, dt: number) {
     const w3 = this.w3!;
     let want = 22;
@@ -754,8 +766,12 @@ export class R3D {
     this.cam.position.set(this.target.x, camH + this.camY, this.target.z + back);
     const L = new THREE.Vector3(this.target.x, this.camY, this.target.z);
     // while people talk the camera comes down to them, close enough to see hands and what they hold; the box with the words is below
-    { const st = (window as any).__stage?.S, a = game.player, o = st?.focus && !st.focus.hidden && Math.hypot(st.focus.px - a.px, st.focus.py - a.py) < 90 ? st.focus : st?.last && st.last !== a ? st.last : st?.prev, on = game.scene === 'world' && !game.cine && !game.drive && !game.pause && game.ui.active && !a.hidden && !(a.z > 2.5) && !!o && !o.hidden && Math.hypot(o.px - a.px, o.py - a.py) < 90;
-      this.talkT = on ? this.talkT + dt : 0; const to = on && this.talkT > 0.25 ? 1 : 0; this.talkK += (to - this.talkK) * Math.min(1, dt * (to ? 2.6 : 4)); if (this.talkK < 0.004) this.talkK = 0;
+    { const st = (window as any).__stage?.S, a = game.player; let o = st?.focus && !st.focus.hidden && Math.hypot(st.focus.px - a.px, st.focus.py - a.py) < 90 ? st.focus : st?.last && st.last !== a ? st.last : st?.prev;
+      const near = (q: any) => !!q && !q.hidden && Math.hypot(q.px - a.px, q.py - a.py) < 90, can = game.scene === 'world' && !game.cine && !game.drive && !game.pause && !a.hidden && !(a.z > 2.5); let on = can && game.ui.active && near(o);
+      // between two phrases nobody is speaking for a moment. The talk isn't over: the camera stays where it is, as long as the scene is still running
+      if (on) { this.talkO = o; this.talkHold = 0; } else if (can && this.talkK > 0.02 && near(this.talkO) && game.fade < 0.9) { this.talkHold += dt; if (game.ui.active || (game.busy ? this.talkHold < 4 : this.talkHold < 0.45 && !a.moving)) { o = this.talkO; on = true; } }
+      if (!on) this.talkO = null; if (game.fade >= 0.9) this.talkK = this.talkT = 0;
+      this.talkT = on ? this.talkT + dt : 0; const to = on && (this.talkT > 0.25 || this.talkK > 0.02) ? 1 : 0; this.talkK += (to - this.talkK) * Math.min(1, dt * (to ? 2.6 : 4)); if (this.talkK < 0.004) this.talkK = 0;
       if (on) { const x = ((a.px + o.px) / 2 + 8) * S_P, z = ((a.py + o.py) / 2 + 9) * S_P, w = Math.hypot(a.px - o.px, a.py - o.py) * S_P, y = w3.indoor ? 0 : w3.el(x, z), k = this.talkK < 0.02 ? 1 : Math.min(1, dt * 3); this.talkP.lerp(V4.set(x, y, z), k); this.talkW += (w - this.talkW) * k; const vert = w > 0.2 ? Math.abs(a.py - o.py) / Math.hypot(a.px - o.px, a.py - o.py) : 0; this.talkS += (vert * 3.1 - this.talkS) * k; }
       if (this.talkK > 0) { const e = this.talkK * this.talkK * (3 - 2 * this.talkK), p = this.talkP, D = 1 + Math.min(1.2, this.talkW * 0.12); this.cam.position.lerp(V4.set(p.x + this.talkS * D, p.y + 4.7 * D, p.z + 6.9 * D), e); L.lerp(V4.set(p.x, p.y + 0.5, p.z + 0.1), e); } }
     this.cam.lookAt(L);

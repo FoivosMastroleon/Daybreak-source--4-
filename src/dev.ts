@@ -12,6 +12,8 @@ import { inside } from './walk';
 import { playIntro } from './intro';
 import { HOOKS } from './story';
 import { sfx } from './sfx';
+import { wield, at as whereIs } from './rasta';
+import { keyed } from './keys';
 
 type Run = (g: Game, a: string[]) => string | void;
 interface Cmd { k: string; also?: string[]; how: string; group: string; run: Run }
@@ -45,6 +47,11 @@ export const CMDS: Cmd[] = [
   { k: 'rift', how: 'a rift opens next to you', group: 'TROUBLE', run: g => { if (g.world.def.indoor) return 'NOT IN HERE'; later(g, () => (window as any).__rift.here(g)); } },
   { k: 'gear', how: 'one of everything to wear and swing', group: 'STUFF', run: g => { const b = g.save.gearBag || (g.save.gearBag = {}); for (const k in GEAR) b[k] = Math.max(1, b[k] || 0); return 'EVERYTHING. LOOK IN CREW > CHANGE GEAR'; } },
   { k: 'bag', how: 'three of every item', group: 'STUFF', run: g => { for (const k in ITEMS) g.save.bag[k] = Math.max(3, g.save.bag[k] || 0); return 'A FULL BAG'; } },
+  { k: 'blunt', how: 'the Giant Blunt, in your hand', group: 'STUFF', run: g => { const b = g.save.gearBag || (g.save.gearBag = {}); b.bigblunt = Math.max(1, b.bigblunt || 0); wield(g, 'bigblunt'); return 'IN A FIGHT: ' + keyed('{art1} LEAVES, {art2} SMOKE'); } },
+  { k: 'sceptre', also: ['scepter'], how: 'Hoffman\'s Sceptre, in your hand', group: 'STUFF', run: g => { const b = g.save.gearBag || (g.save.gearBag = {}); b.sceptre = Math.max(1, b.sceptre || 0); wield(g, 'sceptre'); return 'IN A FIGHT: ' + keyed('{art1} BLOTTERS, {art2} KALEIDOSCOPE'); } },
+  { k: 'rasta', how: 'to Rastaman\'s beach', group: 'WORLDS', run: g => { if (g.drive) g.exitVehicle(); g.set('ch2Start'); const q = whereIs(g, 'harbor', 'rastaman')!; later(g, () => g.warp('harbor', q.x, q.y + 2, 'up')); } },
+  { k: 'hippy', how: 'to the Mad Hippy\'s campfire', group: 'WORLDS', run: g => { if (g.drive) g.exitVehicle(); g.set('ch2Start'); later(g, () => g.warp('mountain', 40, 43, 'up')); } },
+  { k: 'cave', also: ['trance'], how: 'straight into the Echo Cave', group: 'WORLDS', run: g => { if (g.drive) g.exitVehicle(); g.set('ch2Start'); if (!g.flag('job_trance')) g.set('job_trance', 'active'); g.set('trPass'); g.set('trIn'); later(g, () => g.warp('cave', 13, 18, 'up')); } },
   { k: 'car', how: 'a car, and you in it', group: 'STUFF', run: ride({ kind: 'car', color: '#c8302a' }) },
   { k: 'sport', how: 'a fast one', group: 'STUFF', run: ride({ kind: 'car', color: '#f2c230', sport: true }) },
   { k: 'bike', how: 'a motorbike', group: 'STUFF', run: ride({ kind: 'bike', color: '#1a1a22', sport: true }) },

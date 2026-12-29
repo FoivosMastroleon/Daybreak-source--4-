@@ -12,6 +12,7 @@ import { voidBelow, islandSkirt, islandTop, forestRim } from './wild';
 import { mergeStatic, mergeModel } from './merge';
 import { buildingParts, frontPiece, weather, wallNormal } from './buildings';
 import { FLAT, mkCanvas, drawBuilding, drawShutter, facadeRows, objSize, OBJ } from '../gfx';
+import { caveWalls, caveFloor } from './cave';
 import { makeProp, S_T, S_P, std, canvasTex, softTex, lootModel } from './props';
 import { buildDecor } from './decor';
 import { buildSignals } from './signals';
@@ -43,7 +44,7 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
   const gt = texFrom(world.ground || world.base); gt.generateMipmaps = true; gt.minFilter = THREE.LinearMipmapLinearFilter;
   const splat = GFX !== 'cur', gm = splat ? groundMaterial(def, Wt, Ht, gt) : null; if (gm && def.sewer) gm.color.set('#8c8a6c');
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(Wt * S_T, Ht * S_T), gm || new THREE.MeshStandardMaterial({ map: gt, roughness: 0.92 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(Wt * S_T / 2, 0, Ht * S_T / 2); ground.receiveShadow = true; if (!def.dream) group.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(Wt * S_T / 2, 0, Ht * S_T / 2); ground.receiveShadow = true; if (def.mood === 'cave') group.add(caveFloor(def, Wt, Ht, out)); else if (!def.dream) group.add(ground);
   // past the edge of the map the ground simply carries on: the same surfaces, the edge tiles stretched outwards (no black hole)
   const cont = !!gm && !def.indoor && !def.dream && def.mood !== 'forest' && !def.sewer, og = new THREE.PlaneGeometry(Wt * S_T + 400, Ht * S_T + 400);
   if (cont) { const P = og.attributes.position, U = og.attributes.uv; for (let i = 0; i < P.count; i++) { const X = P.getX(i) + Wt * S_T / 2, Z = -P.getY(i) + Ht * S_T / 2; U.setXY(i, X / (Wt * S_T), 1 - Z / (Ht * S_T)); } }
@@ -119,9 +120,9 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
       let y0 = -1; for (let y = 0; y < Ht && y0 < 0; y++) if (!isWall(0, y)) y0 = y;
       if (y0 > 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(Wt * S_T, 0.04, 0.04), led); m.position.set(Wt * S_T / 2, 3.05, y0 * S_T + 0.03); group.add(m); }
     }
-    const geoCache = new Map();
+    const geoCache = new Map(); if (def.mood === 'cave') group.add(caveWalls(isWall, Wt, Ht, out));
     for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) {
-      if (!isWall(x, y)) continue;
+      if (!isWall(x, y) || def.mood === 'cave') continue;
       const floorAbove = !isWall(x, y - 1) && gch(x, y - 1) !== 'X' && y > 0;
       const h = def.indoor ? (floorAbove ? 0.35 : 3.2) : 1.4;
       const key = h; let geo = geoCache.get(key); if (!geo) { geo = new THREE.BoxGeometry(S_T, h, S_T); geoCache.set(key, geo); }

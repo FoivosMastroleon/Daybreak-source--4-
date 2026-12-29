@@ -1,7 +1,8 @@
 // RESPECT: what the street thinks of you. Six ranks, and each one gives you something for good (as long as you keep it).
 // You earn it by winning fights, doing jobs and favours; you lose it by losing fights, getting arrested and robbing the weak.
-import { LW, LH, input } from './core';
-import { Hi, UI_C, pill, wrapW, panel } from './ui';
+import { LW, LH, input, pads } from './core';
+import { Hi, UI_C, panel, bar, wrapW } from './ui';
+import { ink, backdrop, heading, foot, sign, signAt, tag } from './kit';
 import { sfx } from './sfx';
 import type { Game } from './game';
 import { hasFx } from './data';
@@ -40,22 +41,21 @@ export class RespectView {
   update(dt: number) { this.t += dt; if (this.done && this.t > 0.15 && (input.hit('a') || input.hit('b') || input.hit('start'))) { const d = this.done; this.done = null; d(); } }
   render(hi: Hi) {
     const g = this.g, r = g.save.respect || 0, k = rank(g), R = RANKS[k], N = RANKS[k + 1];
-    hi.vec(c => { const gr = c.createLinearGradient(0, 0, 0, LH); gr.addColorStop(0, '#0d1013'); gr.addColorStop(1, '#0d1013'); c.fillStyle = gr; c.fillRect(0, 0, LW, LH); });
-    // where you are
-    pill(hi, 8, 18, Hi.width(R.name, 's', 900) + 12, 11, R.color); hi.text(14, 20.4, R.name, '#10121a', 's', 'left', undefined, undefined, 900);
-    hi.text(LW - 8, 20, N ? `${r} / ${N.at}` : `${r}`, UI_C.text, 's', 'right', undefined, undefined, 800);
-    const f = N ? (r - R.at) / (N.at - R.at) : 1; hi.vec(c => { c.fillStyle = 'rgba(255,255,255,0.1)'; c.beginPath(); c.rect(8, 32, LW - 16, 3); c.fill(); c.fillStyle = N ? N.color : R.color; c.beginPath(); c.roundRect(8, 32, Math.max(4, (LW - 16) * f * Math.min(1, this.t * 2.5)), 3, 0); c.fill(); });
+    if (!g.pause) backdrop(hi); const cs = (t: string) => t[0] + t.slice(1).toLowerCase();
+    // where you are, and how far the next name is
+    heading(hi, 10, 18, 'Respect'); signAt(hi, 'crown', LW - 14, 23.4, 4.2, R.color); hi.text(LW - 22, 17.6, cs(R.name), R.color, 'm', 'right', undefined, undefined, 900); hi.text(LW - 22, 27.4, N ? `${r} of ${N.at} for ${cs(N.name)}` : `${r}, the top`, ink(0.6), 'xs', 'right', undefined, undefined, 600);
+    const f = N ? (r - R.at) / (N.at - R.at) : 1; bar(hi, 10, 34, LW - 20, 2.2, Math.max(0, Math.min(1, f * Math.min(1, this.t * 2.5))), N ? N.color : R.color);
     // the ladder
-    let Y = 41; RANKS.slice(1).forEach((q, i) => {
-      const y = Y; // (drawn later: keep this row's own position)
-      const on = k >= i + 1, nx = k === i, ls = wrapW(q.perk, LW - 96, 'xs', 600), h = Math.max(15, 7 + ls.length * 6.4);
-      panel(hi, 8, y, LW - 16, h, { r: 4, fill: on ? 'rgba(255,255,255,0.09)' : nx ? 'rgba(255,122,31,0.08)' : 'rgba(255,255,255,0.03)' });
-      hi.vec(c => { c.fillStyle = q.color; c.globalAlpha = on ? 1 : 0.35; c.beginPath(); c.rect(8, y, 1.4, h); c.fill(); c.globalAlpha = 1; });
-      hi.text(14, y + 3, q.name, on ? q.color : 'rgba(255,255,255,0.5)', 'xs', 'left', undefined, undefined, 900); hi.text(14, y + 9, on ? 'YOURS' : `at ${q.at}`, on ? '#4ade80' : 'rgba(255,255,255,0.35)', 'xs', 'left', undefined, undefined, 700);
-      ls.forEach((l, j) => hi.text(82, y + 3.4 + j * 6.4, l, on ? 'rgba(240,242,250,0.95)' : 'rgba(240,242,250,0.45)', 'xs', 'left', undefined, undefined, 600)); Y += h + 2.5;
+    let Y = 39.6; RANKS.slice(1).forEach((q, i) => {
+      const y = Y, on = k >= i + 1, nx = k === i, ls = wrapW(q.perk, LW - 110, 's', 500), h = Math.max(16, 4.6 + ls.length * 6.6), a = Math.max(0, Math.min(1, this.t * 5 - i * 0.35)), x = 10 + (1 - a) * 6;
+      panel(hi, x, y, LW - 20, h, { fill: on ? ink(0.075) : nx ? 'rgba(255,122,31,0.1)' : ink(0.03), glow: on ? q.color : nx ? UI_C.accent : ink(0.14) });
+      hi.vec(c => { if (on) { c.globalAlpha = 0.16; c.fillStyle = q.color; c.beginPath(); c.arc(x + 11, y + h / 2, 5.4, 0, 7); c.fill(); c.globalAlpha = 1; } sign(c, on ? 'crown' : 'lock', x + 11, y + h / 2, on ? 3.4 : 2.9, on ? q.color : nx ? UI_C.accent : ink(0.3)); });
+      hi.text(x + 20, y + h / 2 - 6.6, cs(q.name), on ? UI_C.text : nx ? UI_C.text : ink(0.5), 'd', 'left', undefined, undefined, 800); hi.text(x + 20, y + h / 2 + 0.9, on ? 'Yours' : `At ${q.at}`, on ? q.color : nx ? UI_C.accent : ink(0.36), 'xs', 'left', undefined, undefined, 700);
+      ls.forEach((l, j) => hi.text(90, y + h / 2 - ls.length * 3.3 + 0.2 + j * 6.6, l, on ? UI_C.text : ink(nx ? 0.75 : 0.45), 's', 'left', undefined, undefined, 500)); Y += h + 1.8;
     });
-    hi.text(8, LH - 15, '+  win fights (+1, rivals +3), jobs, favors, a Stogie on a bench', '#4ade80', 'xs', 'left', undefined, undefined, 700);
-    hi.text(8, LH - 8, '−  lose a fight (-2), get arrested (-5), rob an old man (-3)', '#ff7a6a', 'xs', 'left', undefined, undefined, 700);
+    const wy = LH - 22.4; tag(hi, 10, wy, 'Goes up', { bg: 'rgba(169,210,92,0.17)', fg: UI_C.green, h: 7 }); hi.text(46, wy + 0.6, 'fights +1, rivals +3, jobs, favors, a Stogie on a bench', ink(0.7), 'xs', 'left', undefined, undefined, 600);
+    tag(hi, 10, wy - 8.2, 'Goes down', { bg: 'rgba(224,82,62,0.2)', fg: '#ff8a76', h: 7 }); hi.text(46, wy - 7.6, 'losing a fight -2, getting arrested -5, robbing an old man -3', ink(0.7), 'xs', 'left', undefined, undefined, 600);
+    foot(hi, [[pads.used ? 'B' : 'X', 'Back to the street']]);
   }
 }
 void sfx;

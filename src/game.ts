@@ -19,6 +19,7 @@ import { RespectView, RANKS, rank, cost, lose, respectTick } from './respect';
 import { buildXaravgi, buildInteriors, buildPanorama, buildKormaz, buildPetarSt, buildPetarHome, MapDef, NpcDef } from './maps';
 import { LOOKS, ARCH, ITEMS, MOVES, GEAR, WEAPONS, Fighter, Slot, makeFighter, statOf, xpFor, xpNeed, healOf, SKILLS, SKILL_MAX, SLOTS, UPGRADES, SkillId, skill, skillPoints, gearStats, SLOT_OF } from './data';
 import { UI, Hi, yBubble, UI_C, panel, pill, bar, starShape, rrect, wrapW, fontOf } from './ui';
+import { ink, backdrop, glide as slideTo, hints, signAt, tag } from './kit';
 import { PauseView, Tab } from './pause';
 import { update as emotes, tickCrowd, render as emoteWheel } from './emotes';
 import { Brawl } from './brawl';
@@ -60,7 +61,7 @@ const BAD_NAMES = ['It Wears A Face', 'The Thing Under Grand Avenue', 'Not Your 
 const LSD_NAMES = ['Lizard King', 'The Melting Man', 'Captain Bourbon', 'Mr. Pigeon', 'Your Third Uncle', 'Sentient Brisket', 'Ancient Spirit', 'Cyber Grandma', 'Bob From Before', 'The Moon\'s Cousin', 'Santa (Off Duty)', 'Tax Inspector', 'A Very Tall Cat', 'Lincoln Jr.'];
 
 interface Act { x: number; y: number; h: number; verb: string; run: () => void }
-const VERB: Record<string, string> = { bench: 'Sit', sofa: 'Sit', beanbag: 'Sit', throne: 'Sit', manhole: 'Climb', treehouse: 'Climb', container: 'Open', dumpster: 'Search', scrap: 'Search', beehive: 'Listen', wildhive: 'Take', amanita: 'Pick', kingcap: 'Pick', glassnode: 'Take', fishspot: 'Fish', vending: 'Buy', kiosk: 'Buy', busstop: 'Ride', telescope: 'Look', shelter: 'Look', mascot: 'Look', lighthouse: 'Look', lander: 'Look', moonqueen: 'Talk', pigeonking: 'Talk', forge: 'Forge', valve: 'Turn', cage: 'Play', dwarfhut: 'Knock', yogamat: 'Yoga', campfire: 'Warm up', prayerflags: 'Look', swings: 'Swing', slide: 'Slide', pizza: 'Eat', tv: 'Watch', pc: 'Look', laptop: 'Look', minecart: 'Look', traincar: 'Look', outflow: 'Look', sewergate: 'Look', bong: 'Smoke', bed: 'Sleep', stash: 'Look', weed: 'Look', lavalamp: 'Look', alebarrel: 'Drink', ctable: 'Look', fortunebox: 'Play', ballot: 'Vote', brazier: 'Look', sunstone: 'Pose', decks: 'Play', backdoor: 'Open' };
+const VERB: Record<string, string> = { bench: 'Sit', sofa: 'Sit', beanbag: 'Sit', throne: 'Sit', manhole: 'Climb', treehouse: 'Climb', container: 'Open', dumpster: 'Search', scrap: 'Search', beehive: 'Listen', wildhive: 'Take', amanita: 'Pick', kingcap: 'Pick', glassnode: 'Take', fishspot: 'Fish', vending: 'Buy', kiosk: 'Buy', busstop: 'Ride', telescope: 'Look', shelter: 'Look', mascot: 'Look', lighthouse: 'Look', lander: 'Look', moonqueen: 'Talk', pigeonking: 'Talk', forge: 'Forge', valve: 'Turn', cage: 'Play', dwarfhut: 'Knock', yogamat: 'Yoga', campfire: 'Warm up', prayerflags: 'Look', swings: 'Swing', slide: 'Slide', pizza: 'Eat', tv: 'Watch', pc: 'Look', laptop: 'Look', minecart: 'Look', traincar: 'Look', outflow: 'Look', sewergate: 'Look', bong: 'Smoke', bed: 'Sleep', stash: 'Look', weed: 'Look', lavalamp: 'Look', alebarrel: 'Drink', ctable: 'Look', fortunebox: 'Play', ballot: 'Vote', brazier: 'Look', sunstone: 'Pose', cavemouth: 'Go in', goldleaf: 'Take', auntie: 'Look', totem: 'Look', pedestal: 'Look', mandala: 'Look', decks: 'Play', backdoor: 'Open' };
 /** people and things that only do business with one person: online, others can be in a scene meanwhile */
 const FREE = new Set(['kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander', 'sofa', 'beanbag', 'throne', 'pizza', 'yogamat', 'decks', 'kiosk', 'pc']);
 export class Game {
@@ -128,7 +129,7 @@ export class Game {
     const t = L.t, a = L.a;
     hi.vec(g => {
       g.save(); g.globalAlpha = a;
-      const bg = g.createRadialGradient(LW / 2, LH / 2, 10, LW / 2, LH / 2, LW * 0.75); bg.addColorStop(0, '#231a30'); bg.addColorStop(1, '#07060c'); g.fillStyle = bg; g.fillRect(0, 0, LW, LH);
+      const bg = g.createRadialGradient(LW / 2, LH / 2, 10, LW / 2, LH / 2, LW * 0.75); bg.addColorStop(0, '#22201f'); bg.addColorStop(0.55, '#12151a'); bg.addColorStop(1, '#080a0c'); g.fillStyle = bg; g.fillRect(0, 0, LW, LH);
       // the blunt: a long brown cone, lying at an angle, ember at the right end
       const cx = LW / 2 - 6, cy = LH / 2 + 4, ang = -0.32, len = 74;
       g.save(); g.translate(cx, cy); g.rotate(ang);
@@ -276,7 +277,7 @@ export class Game {
   /** 0..1 strength of each trip (eased in and out), for the post effect */
   tripAmts() {
     const r = (t: number, max: number) => t > 0 ? Math.min(1, (max - t) / 4, t / 6) : 0;
-    return { zo: r(this.zoapT, this.zoapMax), co: r(this.drugT.coke, this.drugMax.coke), ls: Math.max(r(this.drugT.lsd, this.drugMax.lsd), (this as any).warpK || 0, (this.world?.def as any)?.mood === 'dream' ? 0.16 : 0, (window as any).__morph?.t > 0 && (window as any).__morph.kind === 'dream' ? 0.22 : 0), pe: r(this.drugT.pey, this.drugMax.pey), bt: (this as any).badK || 0 };   // (other worlds add their own touch below)
+    return { zo: r(this.zoapT, this.zoapMax), co: r(this.drugT.coke, this.drugMax.coke), ls: Math.max(r(this.drugT.lsd, this.drugMax.lsd), (this as any).warpK || 0, (this.world?.def as any)?.mood === 'dream' ? 0.16 : (this.world?.def as any)?.mood === 'cave' ? 0.05 + 0.03 * ((window as any).__psy?.layers || 0) : 0, (window as any).__morph?.t > 0 && (window as any).__morph.kind === 'dream' ? 0.22 : 0), pe: r(this.drugT.pey, this.drugMax.pey), bt: (this as any).badK || 0 };   // (other worlds add their own touch below)
   }
   /** Kali Zoap: seconds of superpowers left (colours, speed, super jump, heavy hits) */
   zoapT = 0; zoapMax = 90;
@@ -1072,7 +1073,7 @@ export class Game {
     await this.wait(0.3);
     const has = !!this.readSave();
     const opts = [...(has ? ['CONTINUE'] : []), 'NEW GAME', ...(this.online ? ['PLAY ONLINE'] : []), ...(desk ? ['QUIT GAME'] : [])];
-    const i = await this.ui.choose(opts, { x: 8, y: 113 });
+    const i = await this.ui.choose(opts, { x: 8, y: 113, big: true });
     if (opts[i] === 'QUIT GAME') { desk!.quit(); void this.titleMenu(); return; }
     if (opts[i] === 'PLAY ONLINE') { this.openLobby('home'); return; }
     if (this.scene !== 'title') return; // resumed from a live update
@@ -1954,15 +1955,13 @@ export class Game {
       if ((this.scene === 'world' || this.brawl?.free_) && !this.cine && !(this.pause && !this.pause.hidden)) this.hud(g, hi);
       if (this.scene === 'world' && this.chase) {
         const c = this.chase, w = 120;
-        panel(hi, LW / 2 - w / 2, 28, w, 17, { r: 8 });
-        hi.label(LW / 2, 31, `Catch him!  ${Math.ceil(c.t)}s`, c.t < 5 ? UI_C.red : UI_C.accent, 'center', 's');
-        bar(hi, LW / 2 - w / 2 + 8, 39, w - 16, 2.4, c.t / c.max, c.t < 5 ? UI_C.red : UI_C.accent);
+        const col = c.t < 5 ? UI_C.red : UI_C.accent, x = LW / 2 - w / 2; panel(hi, x, 28, w, 16, { glow: col }); signAt(hi, 'clock', x + 10, 36, 3.4, col);
+        hi.text(x + 18, 30.6, 'Catch him!', UI_C.text, 'd', 'left', undefined, undefined, 800); hi.text(x + w - 8, 30.6, `${Math.ceil(c.t)}s`, col, 'd', 'right', undefined, undefined, 800); bar(hi, x + 18, 39.2, w - 26, 1.8, c.t / c.max, col);
       }
       if (this.scene === 'world' && this.watch && !this.chase) {
         const wt = this.watch, w = 132, pct = wt.bar ? wt.bar() : wt.max > 0 ? wt.t / wt.max : 1, low = wt.max > 0 && wt.t < 8;
-        panel(hi, LW / 2 - w / 2, 28, w, 17, { r: 8 });
-        hi.label(LW / 2, 31, wt.max > 0 ? `${wt.label}  ${Math.ceil(wt.t)}s` : wt.label, low ? UI_C.red : UI_C.accent, 'center', 's');
-        bar(hi, LW / 2 - w / 2 + 8, 39, w - 16, 2.4, pct, low ? UI_C.red : UI_C.cyan);
+        const col = low ? UI_C.red : UI_C.cyan, x = LW / 2 - w / 2; panel(hi, x, 28, w, 16, { glow: col }); signAt(hi, wt.max > 0 ? 'clock' : 'goal', x + 10, 36, 3.2, col);
+        hi.text(x + 18, 30.6, wt.label, UI_C.text, 'd', 'left', undefined, w - (wt.max > 0 ? 44 : 26), 800); if (wt.max > 0) hi.text(x + w - 8, 30.6, `${Math.ceil(wt.t)}s`, col, 'd', 'right', undefined, undefined, 800); bar(hi, x + 18, 39.2, w - 26, 1.8, pct, col);
       }
       if (this.scene === 'world' && this.wheels && !this.busy) {
         const kmh = Math.round(Math.abs(this.wheels.speed) * 0.55), slow = Math.abs(this.wheels.speed) < 35;
@@ -1970,7 +1969,7 @@ export class Game {
         hi.text(LW - 5, LH - 10.4, 'km/h', 'rgba(243,238,226,0.7)', 'xs', 'right', sh, undefined, 700); hi.text(LW - 7 - uw, LH - 14, String(kmh), UI_C.text, 'm', 'right', sh, undefined, 900);
         if (slow) yBubble(hi, LW - 40, LH - 27, 36, 'Get out', 0.92);
       }
-      if (this.scene === 'world' && pads.p2 !== null) { pill(hi, LW / 2 - 13, 5, 26, 9, 'rgba(255,107,203,0.9)'); hi.label(LW / 2, 7.3, 'P2 on', '#2a0a20', 'center'); }
+      if (this.scene === 'world' && pads.p2 !== null) tag(hi, LW / 2, 5, 'P2 on', { align: 'center', bg: UI_C.pink, fg: '#2a0a20', sign: 'person' });
       if (this.scene === 'title') this.titleOverlay(g, hi);
     }
     // overlay layer: fades + UI always sit above world text
@@ -1979,7 +1978,7 @@ export class Game {
     if (this.fade > 0) { o.fillStyle = `rgba(0,0,0,${this.fade})`; o.fillRect(0, 0, LW, LH); }
     if (this.fade >= 0.99 || this.flash > 0 || (this.pause && !this.pause.hidden)) hi.cmds = [];
     if (this.scene === 'brawl' && !this.brawl?.free_) this.ui.toasts = [];
-    const quietHud = !!this.pause && !this.pause.hidden; (this.ui as any).hudOn = this.scene === 'world' && !this.cine && !quietHud; (this.ui as any).speedOn = !!this.wheels; (this.ui as any).inFight = this.scene === 'brawl'; (this.ui as any).toastY = this.wanted >= 1 ? 31 : 24;
+    const quietHud = !!this.pause && !this.pause.hidden; (this.ui as any).hudOn = this.scene === 'world' && !this.cine && !quietHud; (this.ui as any).wheelOn = !!(window as any).__emo?.W.on; (this.ui as any).speedOn = !!this.wheels; (this.ui as any).inFight = this.scene === 'brawl'; (this.ui as any).toastY = this.wanted >= 1 ? 31 : 24;
     if (!this.cine && !quietHud && this.scene === 'world') emoteWheel(this, this.hiUI);
     if (this.coop) { if (this.coop.stopped) this.coop.waiting(this.hiUI, LW, LH); else if (!quietHud) this.coop.hud(this.hiUI, LW, LH); }
     if (this.pause) this.pause.render(this.hiUI);
@@ -1989,9 +1988,9 @@ export class Game {
     if (HOOKS.overlay) HOOKS.overlay(this, this.hiUI);
     if (pads.setup) this.drawPadSetup(this.hiUI, pads.setup);
     if (this.hiding && !this.busy) {
-      const hy = LH - 26; panel(this.hiUI, LW / 2 - 70, hy, 140, 18, { r: 9 });
-      this.hiUI.text(LW / 2, hy + 3.2, 'HIDING IN THE DUMPSTER', UI_C.text, 's', 'center', undefined, undefined, 800);
-      this.hiUI.text(LW / 2, hy + 10.5, 'Stars fade faster in here.  {use}: climb out', UI_C.dim, 'xs', 'center', undefined, undefined, 600);
+      const hy = LH - 27, W = 156, X = (LW < 330 ? (LW + 50) / 2 : LW / 2) - W / 2; panel(this.hiUI, X, hy, W, 19, { glow: UI_C.green }); signAt(this.hiUI, 'lock', X + 12, hy + 9.5, 4, UI_C.green);
+      this.hiUI.text(X + 22, hy + 2.6, 'Hiding in the dumpster', UI_C.text, 'd', 'left', undefined, undefined, 800);
+      this.hiUI.text(X + 22, hy + 11, 'Stars fade faster in here.  {use}: climb out', UI_C.dim, 'xs', 'left', undefined, undefined, 600);
     }
     // upscale + crisp text passes
     const d = this.dg; d.imageSmoothingEnabled = this.s % D !== 0; (d as any).imageSmoothingQuality = 'high';
@@ -2041,27 +2040,27 @@ export class Game {
     { let y0 = this.speedT > 0 ? 43.5 : 34.5;
       const hue = (this.clock * 120) % 360;
       const pills: [string, number, string, string][] = [['OTHER WORLD', HOOKS.tripLeft ? HOOKS.tripLeft(this) : 0, `hsla(${hue},80%,62%,0.92)`, '#140a1e'], ['THE CITY CHANGED', (window as any).__morph?.t || 0, `hsla(${(hue + 120) % 360},80%,62%,0.92)`, '#140a1e'], ['DWARF ALE', (this as any).aleT || 0, 'rgba(224,150,50,0.94)', '#1a0e04'], ['FLAME', (this as any).flameT || 0, 'rgba(255,120,40,0.95)', '#1a0804'], ['CALI ZOAP', this.zoapT, `hsla(${hue},85%,55%,0.92)`, '#140a1e'], ['COCAINE', this.drugT.coke, 'rgba(240,244,255,0.92)', '#101420'], ['STOGIE: SLOW', (this as any).buruxiT || 0, 'rgba(120,170,90,0.94)', '#0c1408'], ['COMEDOWN', this.drugT.crash, 'rgba(90,96,110,0.92)', '#e8e8f0'], (this as any).badK > 0.3 ? ['BAD TRIP', this.drugT.lsd, `rgba(${150 + Math.round(60 * Math.abs(Math.sin(this.clock * 2.7)))},8,16,0.94)`, '#ffd8d8'] : ['LSD', this.drugT.lsd, `hsla(${(hue * 2) % 360},95%,60%,0.92)`, '#140a1e'], ['PEYOTE', this.drugT.pey, 'rgba(210,140,60,0.92)', '#1e1008'], ['STOGIE', (this as any).buruxiT || 0, 'rgba(96,176,64,0.92)', '#0a1a06']];
-      for (const [n, t, bg, fg] of pills) if (t > 0) { const q = `${n} ${Math.ceil(t)}s`, w = Hi.width(q, 'xs', 800) + 9; pill(hi, 4, y0, w, 7, bg); hi.text(4 + w / 2, y0 + 1.2, q, fg, 'xs', 'center', undefined, undefined, 800); y0 += 8.5; }
+      for (const [n, t, bg, fg] of pills) if (t > 0) { tag(hi, 4, y0, `${n}  ${Math.ceil(t)}s`, { bg, fg, h: 7 }); y0 += 8.5; }
       const wp = this.flag('wp') as { label: string } | null; HOOKS.formHudY?.(y0 + (wp ? 10 : 0));
-      if (wp) { const t = '\u25C6 ' + wp.label, tw = Math.min(110, Hi.width(t, 'xs', 800) + 10); pill(hi, 4, y0, tw, 7, UI_C.accent); hi.text(4 + tw / 2, y0 + 1.2, t, UI_C.accentDk, 'xs', 'center', undefined, tw - 6, 800); } }
-    if (this.speedT > 0) { pill(hi, 4, 34.5, 32, 7, 'rgba(54,196,106,0.9)'); hi.text(20, 35.7, `FAST ${Math.ceil(this.speedT)}s`, '#0a1a10', 'xs', 'center', undefined, undefined, 800); }
+      if (wp) { let t = wp.label; while (t.length > 6 && Hi.width(t, 'xs', 800) > 92) t = t.slice(0, -2); tag(hi, 4, y0, t === wp.label ? t : t.trim() + '..', { h: 7, sign: 'goal' }); } }
+    if (this.speedT > 0) tag(hi, 4, 34.5, `Fast  ${Math.ceil(this.speedT)}s`, { h: 7, bg: 'rgba(84,204,120,0.94)', fg: '#0a1a10', sign: 'bolt' });
     const stars = Math.floor(this.wanted);
     if (stars > 0) {
-      const flash = !this.law.evading || Math.floor(this.clock * 4) % 2 === 0, out = this.law.evading && this.law.outside(this), tag = this.hiding ? 'HIDING' : this.world.def.indoor ? 'LYING LOW' : out ? 'GETTING AWAY' : this.law.evading ? 'THEY\'RE SEARCHING' : 'THEY SEE YOU', part = this.wanted - stars, sx = LW - 8 - 4 * 7.6;
+      const flash = !this.law.evading || Math.floor(this.clock * 4) % 2 === 0, out = this.law.evading && this.law.outside(this), said = this.hiding ? 'HIDING' : this.world.def.indoor ? 'LYING LOW' : out ? 'GETTING AWAY' : this.law.evading ? 'THEY\'RE SEARCHING' : 'THEY SEE YOU', part = this.wanted - stars, sx = LW - 8 - 4 * 7.6;
       hi.vec(gg => { gg.shadowColor = 'rgba(0,0,0,0.6)'; gg.shadowBlur = 2 * gg.getTransform().a; for (let i = 0; i < 5; i++) { starShape(gg, sx + i * 7.6, 23.6, 3.5); gg.fillStyle = i < stars ? (flash ? '#ffffff' : UI_C.accent) : 'rgba(12,14,17,0.55)'; gg.fill(); } });
       if (this.law.evading || this.world.def.indoor) hi.vec(gg => { const w = 5 * 7.6 - 0.6, x = sx - 3.5; gg.fillStyle = 'rgba(12,14,17,0.6)'; gg.fillRect(x, 28.4, w, 1.5); gg.fillStyle = out || this.hiding ? UI_C.green : UI_C.accent; gg.fillRect(x, 28.4, w * Math.max(0.02, part), 1.5); });   // how long until the next star goes out
-      hi.text(sx - 6, 21.2, tag, this.law.evading || this.hiding ? UI_C.green : '#ff8a7a', 'xs', 'right', 'rgba(0,0,0,0.8)', undefined, 800);
+      hi.text(sx - 6, 21.2, said, this.law.evading || this.hiding ? UI_C.green : '#ff8a7a', 'xs', 'right', 'rgba(0,0,0,0.8)', undefined, 800);
     }
     if (HOOKS.hud) HOOKS.hud(this, hi);
   }
 
   private drawPadSetup(hi: Hi, s: NonNullable<typeof pads.setup>) {
-    const x = LW / 2, [k, where] = s.step || ['', '']; hi.vec(c => { c.fillStyle = '#080a0c'; c.fillRect(0, 0, LW, LH); });
+    const x = LW / 2, [k, where] = s.step || ['', '']; backdrop(hi);
     hi.text(x, 26, 'Set up the controller', UI_C.text, 'b', 'center', undefined, undefined, 900);
     if (s.over) { hi.text(x, 78, s.over, UI_C.text, 'n', 'center', undefined, LW - 30, 700); hi.text(x, 96, 'Press any key or button', UI_C.dim, 's', 'center', undefined, undefined, 600); return; }
     const n = ({ SELECT: 'Select', START: 'Start', LS: 'Left stick', RS: 'Right stick', up: 'Up', down: 'Down', left: 'Left', right: 'Right' } as Record<string, string>)[k] || k;
     hi.text(x, 56, 'Press', UI_C.dim, 'n', 'center', undefined, undefined, 600); hi.text(x, 65, n, UI_C.accent, 't', 'center', undefined, undefined, 900); hi.text(x, 91, where, UI_C.text, 'n', 'center', undefined, undefined, 600);
-    hi.vec(c => { c.fillStyle = 'rgba(243,238,226,0.16)'; c.fillRect(x - 60, 112, 120, 2.4); c.fillStyle = UI_C.accent; c.fillRect(x - 60, 112, 120 * s.i / s.count, 2.4); });
+    bar(hi, x - 60, 112, 120, 2.4, slideTo('padset', s.i / s.count, 10), UI_C.accent);
     hi.text(x, 122, `${s.i + 1} of ${s.count}`, UI_C.dim, 's', 'center', undefined, undefined, 600); hi.text(x, LH - 22, s.pad === null ? 'On the keyboard: Esc stops' : 'It has no such button? Wait a few seconds, or press Space. Esc stops', UI_C.dim, 's', 'center', undefined, LW - 20, 600);
   }
 
@@ -2071,10 +2070,12 @@ export class Game {
     g.fillStyle = vg; g.fillRect(0, 0, LW, LH); const lg = g.createLinearGradient(0, LH - 50, 0, LH); lg.addColorStop(0, 'rgba(9,11,14,0)'); lg.addColorStop(1, 'rgba(9,11,14,0.8)'); g.fillStyle = lg; g.fillRect(0, LH - 50, LW, 50);
     const rise = Math.min(1, this.clock * 0.8), e = 1 - Math.pow(1 - rise, 3);
     hi.vec(c => { const y = 79.4, gr = c.createLinearGradient(14, 0, 14 + 150, 0); gr.addColorStop(0, '#ffb347'); gr.addColorStop(0.5, UI_C.accent); gr.addColorStop(1, 'rgba(232,70,40,0)'); c.fillStyle = gr; c.fillRect(0, y, 164 * e, 1.6); });
+    // sparks from the barrels, drifting up past the letters
+    hi.vec(c => { c.save(); c.globalCompositeOperation = 'lighter'; for (let i = 0; i < 26; i++) { const sp = 0.05 + (i * 37 % 17) / 260, ph = (this.clock * sp + (i * 61 % 100) / 100) % 1, x = ((i * 73 % 100) / 100) * LW * 0.75 + Math.sin(this.clock * 0.7 + i) * 5 + ph * 16, y = LH - ph * LH * 0.8, a = Math.sin(ph * Math.PI) * (0.35 + 0.3 * Math.sin(this.clock * 5 + i * 2)); if (a <= 0.02) continue; c.fillStyle = `rgba(255,${140 + (i % 4) * 20},60,${a * 0.8})`; c.beginPath(); c.arc(x, y, 0.35 + (i % 3) * 0.16, 0, 7); c.fill(); } c.restore(); });
     hi.text(14, 42, 'Daybreak', UI_C.text, 'h', 'left', 'rgba(0,0,0,0.45)', undefined, 900);
     hi.text(15, 91, 'Port Mercy, USA', UI_C.accent, 'n', 'left', undefined, undefined, 800);
     hi.text(15, 99.5, 'From the hood, to the hood', UI_C.dim, 's', 'left', undefined, undefined, 500);
-    hi.text(14, LH - 12, `{ok}: choose${music.loaded ? '' : '    \u266B Your own soundtrack: Menu > Settings > Your songs'}`, UI_C.dim, 'xs', 'left', undefined, LW - 28, 600);
+    hints(hi, 14, LH - 13, [[pads.used ? 'A' : 'Z', 'Choose']]); if (!music.loaded) { signAt(hi, 'note', 52, LH - 9.2, 2.3, UI_C.accent); hi.text(57, LH - 11.6, 'Your own soundtrack: Menu > Settings > Your songs', ink(0.55), 'xs', 'left', undefined, LW - 70, 600); }
   }
 }
 

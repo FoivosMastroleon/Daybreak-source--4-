@@ -6,6 +6,7 @@ import { voice } from './voice';
 import { sfx } from './sfx';
 import { LW, LH, NARROW, setWide, input } from './core';
 import { keyed } from './keys';
+import { frame, ink, glide, since, now, sign, cap, tag } from './kit';
 
 type G = CanvasRenderingContext2D;
 const FALL = ', "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -17,7 +18,7 @@ export const fontOf = (weight: number, px: number) => weight >= 900 ? `italic 80
 export const UI_C = {
   panel: 'rgba(12,14,17,0.88)', panelHi: 'rgba(17,20,24,0.96)', border: 'rgba(243,238,226,0.16)',
   text: '#f3eee2', dim: 'rgba(243,238,226,0.6)', accent: '#ff7a1f', accentDk: '#180a02',
-  cyan: '#64b9c6', pink: '#e8699e', red: '#ea4335', green: '#a9d25c',
+  cyan: '#64b9c6', pink: '#e8699e', red: '#ea4335', green: '#a9d25c', gold: '#f2bd4a', bg: '#0c0f13',
 };
 /** how far the corner of a panel is cut */
 const CUT = 4;
@@ -32,7 +33,7 @@ const measureCtx = (() => { try { return document.createElement('canvas').getCon
 export class Hi {
   cmds: (TextCmd | VecCmd)[] = []; private ox = 0;
   /** screens laid out for a picture 240 wide (the menus): drawn in the middle of a wider one */
-  narrow(f: () => void) { const w = LW, o = (w - NARROW) / 2; if (o <= 0) { f(); return; } this.ox += o; setWide(NARROW); try { f(); } finally { setWide(w); this.ox -= o; } }
+  narrow(f: () => void, dx = 0) { const w = LW, o = Math.max(0, (w - NARROW) / 2) + dx; if (o === 0) { f(); return; } this.ox += o; setWide(NARROW); try { f(); } finally { setWide(w); this.ox -= o; } }
   text(x: number, y: number, text: string, color = UI_C.text, size: Size = 'n', align: TextCmd['align'] = 'left', shadow?: string, maxW?: number, weight = 600, spacing = 0) {
     text = keyed(text); this.cmds.push({ k: 't', x: x + this.ox, y, text, color, size, align, shadow, maxW, weight, spacing });
   }
@@ -82,21 +83,25 @@ export function cutRect(g: G, x: number, y: number, w: number, h: number, c = CU
 export function slant(g: G, x: number, y: number, w: number, h: number, k = 0.3) {
   const d = Math.min(h * k, w * 0.3); g.beginPath(); g.moveTo(x + d, y); g.lineTo(x + w, y); g.lineTo(x + w - d, y + h); g.lineTo(x, y + h); g.closePath();
 }
-/** Flat ink panel with one cut corner */
+/** Ink panel with one cut corner: a touch lighter at the top, one hairline of light along the edge, a soft shadow under it */
 export function panel(hi: Hi, x: number, y: number, w: number, h: number, o: { r?: number; fill?: string; border?: string; glow?: string; shadow?: boolean } = {}) {
   hi.vec(g => {
-    cutRect(g, x, y, w, h); g.fillStyle = o.fill || UI_C.panel; g.fill();
-    g.fillStyle = o.border || UI_C.border; g.fillRect(x, y, w, Math.max(0.35, 1 / g.getTransform().a));   // one hairline along the top, no box around it
+    const s = g.getTransform().a, c = o.r === 0 ? 0 : CUT; if (o.shadow !== false && !o.fill) { g.save(); g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 5 * s; g.shadowOffsetY = 1.2 * s; cutRect(g, x, y, w, h, c); g.fillStyle = UI_C.panel; g.fill(); g.restore(); }
+    else { cutRect(g, x, y, w, h, c); g.fillStyle = o.fill || UI_C.panel; g.fill(); }
+    const gr = g.createLinearGradient(0, y, 0, y + Math.min(h, 40)); gr.addColorStop(0, 'rgba(243,238,226,0.055)'); gr.addColorStop(1, 'rgba(243,238,226,0)'); cutRect(g, x, y, w, h, c); g.fillStyle = gr; g.fill();
+    g.fillStyle = o.border || UI_C.border; g.fillRect(x, y, w, Math.max(0.35, 1 / s));
     if (o.glow) { g.fillStyle = o.glow; g.fillRect(x, y, 1.2, h); }
   });
 }
 export function pill(hi: Hi, x: number, y: number, w: number, h: number, fill: string) {
   hi.vec(g => { slant(g, x, y, w, h); g.fillStyle = fill; g.fill(); });
 }
-/** Progress bar: a plain strip */
-export function bar(hi: Hi, x: number, y: number, w: number, h: number, pct: number, col: string, bg = 'rgba(243,238,226,0.16)') {
-  hi.vec(g => { g.fillStyle = bg; g.fillRect(x, y, w, h); const fw = Math.max(0, Math.min(1, pct)) * w; if (fw > 0.2) { g.fillStyle = col; g.fillRect(x, y, fw, h); } });
+/** Progress bar: a strip with a lit edge; what was just lost stays pale for a moment (key = whose bar it is) */
+export function bar(hi: Hi, x: number, y: number, w: number, h: number, pct: number, col: string, bg = 'rgba(243,238,226,0.16)', key = '') {
+  pct = Math.max(0, Math.min(1, pct || 0)); const k = key ? glide('bar' + key, pct, pct < (GLB[key] ?? pct) ? 5 : 14) : pct; if (key) GLB[key] = pct;
+  hi.vec(g => { g.fillStyle = bg; g.fillRect(x, y, w, h); if (key && k > pct + 0.004) { g.fillStyle = 'rgba(255,244,230,0.75)'; g.fillRect(x, y, w * k, h); } const fw = Math.min(k, pct) * w; if (fw > 0.2) { g.fillStyle = col; g.fillRect(x, y, fw, h); if (h > 1.4) { g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x, y, fw, h * 0.32); } } });
 }
+const GLB: Record<string, number> = {};
 export function starShape(g: G, cx: number, cy: number, r: number) {
   g.beginPath();
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r * 0.45 : r; g.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad); }
@@ -118,20 +123,22 @@ export function wrapW(text: string, maxW: number, size: Size = 'n', weight = 600
 }
 
 interface Say { text: string; who?: string; page: number; chars: number; resolve: () => void; auto?: number }
-interface Choice { opts: string[]; idx: number; resolve: (i: number) => void; cancel: number; x?: number; y?: number; title?: string; center?: boolean; rich?: any; t?: number }
+interface Choice { opts: string[]; idx: number; resolve: (i: number) => void; cancel: number; x?: number; y?: number; title?: string; center?: boolean; rich?: any; t?: number; big?: boolean }
 
 const BOX_H = 31, LINES = 3, LINE_H = 7.6, FACE_W = 30, BOX_W = NARROW - 56;
 /** a portrait on a leaning slab; the head sticks out over the top */
 function drawFace(hi: Hi, img: CanvasImageSource, x: number, y: number, w: number, h: number, pop = 5) {
   hi.vec(g => {
     const d = 3; g.beginPath(); g.moveTo(x + d, y); g.lineTo(x + w, y); g.lineTo(x + w - d, y + h); g.lineTo(x, y + h); g.closePath();
-    const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#3a424c'); gr.addColorStop(1, '#191d22'); g.fillStyle = gr; g.fill();
+    const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#414a55'); gr.addColorStop(1, '#171b20'); g.fillStyle = gr; g.fill(); const sg = g.createRadialGradient(x + w / 2, y + h, 1, x + w / 2, y + h, h); sg.addColorStop(0, 'rgba(255,122,31,0.28)'); sg.addColorStop(1, 'rgba(255,122,31,0)'); g.fillStyle = sg; g.fill();
     g.save(); g.beginPath(); g.moveTo(x - 2, y - pop); g.lineTo(x + w + 2, y - pop); g.lineTo(x + w + 0.2, y); g.lineTo(x + w - d, y + h); g.lineTo(x, y + h); g.lineTo(x + d - 0.2, y); g.closePath(); g.clip();
     const s = Math.max(w, h + pop) * 1.12; g.drawImage(img, x + w / 2 - s / 2, y + h - s * 0.97, s, s); g.restore();
     g.fillStyle = UI_C.accent; g.beginPath(); g.moveTo(x + 0.2, y + h - 1.1); g.lineTo(x + w - d + 0.33, y + h - 1.1); g.lineTo(x + w - d, y + h); g.lineTo(x, y + h); g.closePath(); g.fill();
   });
 }
 
+/** the sign and colour of a piece of news */
+const TOAST = (t: string): [string, string] => /RESPECT|RANK/.test(t) ? ['crown', t.includes('-') && /-\d/.test(t) ? UI_C.red : UI_C.gold] : /\$|MONEY/.test(t) ? ['cash', UI_C.green] : /WANTED|STAR|POLICE|ARREST/.test(t) ? ['star', UI_C.red] : /CONTACT|JOIN|CREW/.test(t) ? ['person', UI_C.cyan] : /SAVED|DONE|FULL|UNLOCK/.test(t) ? ['check', UI_C.green] : /^\+|GOT|FOUND|YOU HAVE|TOOK/.test(t) ? ['bag', UI_C.accent] : /^(NO|NOT|CAN'T|TOO|NOBODY)\b/.test(t) ? ['alert', UI_C.gold] : ['goal', UI_C.accent];
 /** seconds the objective stays up when it changes, and when you ask for it */
 export const OBJ_T = 10;
 export class UI {
@@ -160,9 +167,9 @@ export class UI {
     if (who) { this.lastWho = who; this.lastWhoT = 30; }
     return new Promise(res => { this.say = { text, who, page: 0, chars: 0, resolve: res, auto }; });
   }
-  choose(opts: string[], o: { cancel?: number; x?: number; y?: number; title?: string; center?: boolean; rich?: any } = {}): Promise<number> {
+  choose(opts: string[], o: { cancel?: number; x?: number; y?: number; title?: string; center?: boolean; rich?: any; big?: boolean } = {}): Promise<number> {
     opts = opts.map(keyed); if (o.title) o.title = keyed(o.title);
-    return new Promise(res => { this.choice = { opts, idx: 0, resolve: res, cancel: o.cancel ?? -1, x: o.x, y: o.y, title: o.title, center: o.center, rich: o.rich, t: 0 }; });
+    return new Promise(res => { this.choice = { opts, idx: 0, resolve: res, cancel: o.cancel ?? -1, x: o.x, y: o.y, title: o.title, center: o.center, rich: o.rich, t: 0, big: o.big }; });
   }
   async ask(text: string, opts: string[], who?: string, cancel = -1): Promise<number> {
     text = keyed(text); opts = opts.map(keyed);
@@ -235,29 +242,32 @@ export class UI {
     else { voice.hush(); this.say = null; s.resolve(); }
   }
 
-  render(_g: G, hi: Hi) {
+  render(_g: G, hi: Hi) { frame();
     const hud = !!(this as any).hudOn;
     // where you are: slanted lettering bottom right, no box
-    if (this.loc && !this.say && !this.choice && !(this as any).inFight) {
-      const k = Math.max(0, Math.min(1, (2.8 - this.loc.t) * 4, this.loc.t * 3)), e = 1 - Math.pow(1 - k, 3), y = LH - 24 - ((this as any).speedOn ? 14 : 0), sh = `rgba(0,0,0,${0.75 * k})`;
+    if (this.loc && !this.say && !this.choice && !(this as any).inFight && !(this as any).wheelOn) {
+      const k = Math.max(0, Math.min(1, (2.8 - this.loc.t) * 4, this.loc.t * 3)), e = 1 - Math.pow(1 - k, 3), y = LH - 24 - ((this as any).speedOn ? 14 : 0) - (this.objK > 0.05 && !this.hideObj && LW < 330 ? 24 : 0), sh = `rgba(0,0,0,${0.75 * k})`;
       hi.text(LW - 6 + (1 - e) * 14, y, this.loc.text, `rgba(243,238,226,${k})`, 'b', 'right', sh, LW * 0.62, 900);
       hi.vec(g => { const w = Math.min(LW * 0.62, Hi.width(this.loc?.text || '', 'b', 900)) * e; g.globalAlpha = k; g.fillStyle = UI_C.accent; g.fillRect(LW - 6 - w, y + 14.2, w, 0.9); });
     }
     if (this.banner) {
       const b = this.banner, a = Math.max(0, Math.min(1, (4 - b.t) * 3, b.t * 3)), e = 1 - Math.pow(1 - a, 3);
       hi.vec(g => { g.fillStyle = `rgba(12,14,17,${0.9 * a})`; g.beginPath(); g.moveTo(0, 58); g.lineTo(LW, 50); g.lineTo(LW, 100); g.lineTo(0, 108); g.closePath(); g.fill(); g.fillStyle = UI_C.accent; g.globalAlpha = a; g.beginPath(); g.moveTo(0, 108); g.lineTo(LW * e, 108 - 8 * e); g.lineTo(LW * e, 109.4 - 8 * e); g.lineTo(0, 109.4); g.closePath(); g.fill(); });
-      if (a > 0.3) { hi.label(LW / 2, 62, b.title, UI_C.accent, 'center', 's'); hi.text(LW / 2, 71, b.sub, UI_C.text, 't', 'center', undefined, LW - 24, 900); }
+      if (a > 0.3) { hi.label(LW / 2, 62, b.title, UI_C.accent, 'center', 's'); { const w = Hi.width(b.title.toUpperCase(), 's', 800, 0.08) / 2 + 5; hi.vec(g => { g.globalAlpha = a; g.fillStyle = UI_C.accent; for (const q of [-1, 1]) g.fillRect(LW / 2 + (q > 0 ? w : -w - 16 * e), 64.4, 16 * e, 0.6); }); } hi.text(LW / 2, 71, b.sub, UI_C.text, 't', 'center', undefined, LW - 24, 900); }
     }
     // the objective: small, bottom centre, there for ten seconds
-    if (this.objK > 0.02 && !this.say && !this.choice && !this.hideObj && (this.objLine || this.obj)) {
+    if (this.objK > 0.02 && !this.say && !this.choice && !this.hideObj && !(this as any).wheelOn && (this.objLine || this.obj)) {
       const raw = keyed(this.objLine || this.obj?.text || '').replace(/^>\s*/, ''), job = /^JOB: /.test(raw), text = raw.replace(/^JOB: /, ''), k = this.objK, e = 1 - Math.pow(1 - Math.min(1, k * 1.05), 3);
       let lines = wrapW(text, 96, 's', 600); if (lines.length > 3) lines = [lines[0], lines[1], lines[2].replace(/\s*\S*$/, '') + '…'];
       const head = this.objNew ? (job ? 'New job step' : 'New objective') : job ? 'Job' : 'Objective';
-      const w = Math.max(46, Math.min(106, Math.max(Hi.width(head.toUpperCase(), 'xs', 800, 0.08) + 14, ...lines.map(l => Hi.width(l, 's', 600))) + 9)), h = 9.5 + lines.length * 6.2, x = (hud ? LW / 2 + 1 : LW / 2) - w / 2, y = LH - 4 - h + (1 - e) * 5;
-      const A = Math.min(1, k * 1.1);
-      hi.vec(g => { g.globalAlpha = A; cutRect(g, x, y, w, h, 3); g.fillStyle = 'rgba(12,14,17,0.8)'; g.fill(); g.fillStyle = UI_C.accent; g.fillRect(x, y, 1.1, h); if (this.objT > 0 && !this.objPin) { g.fillStyle = 'rgba(255,122,31,0.55)'; g.fillRect(x + 1.1, y + h - 0.6, (w - 4.2) * Math.min(1, this.objT / OBJ_T), 0.6); } });
-      hi.text(x + 5, y + 2, head.toUpperCase(), `rgba(255,122,31,${A})`, 'xs', 'left', undefined, undefined, 800, 0.08);
-      lines.forEach((l, i) => hi.text(x + 5, y + 7.6 + i * 6.2, l, `rgba(243,238,226,${A})`, 's', 'left', undefined, undefined, 600));
+      const cnt = text.match(/(\d+) ?\/ ?(\d+)/), part = cnt ? Math.min(1, +cnt[1] / Math.max(1, +cnt[2])) : -1;
+      const w = Math.max(50, Math.min(112, Math.max(Hi.width(head.toUpperCase(), 'xs', 800, 0.08) + 20, ...lines.map(l => Hi.width(l, 's', 600))) + 15)), h = 10 + lines.length * 6.2 + (part >= 0 ? 3 : 0), x = (hud ? LW / 2 + 1 : LW / 2) - w / 2, y = LH - 4 - h + (1 - e) * 6;
+      const A = Math.min(1, k * 1.1), fresh = this.objNew ? 0.5 + 0.5 * Math.sin(this.t * 5) : 0;
+      hi.vec(g => { g.globalAlpha = A; const s = g.getTransform().a; g.save(); g.shadowColor = 'rgba(0,0,0,0.4)'; g.shadowBlur = 4 * s; cutRect(g, x, y, w, h, 3.4); g.fillStyle = 'rgba(12,15,19,0.84)'; g.fill(); g.restore(); g.fillStyle = 'rgba(243,238,226,0.14)'; g.fillRect(x, y, w, 0.35); g.fillStyle = UI_C.accent; g.fillRect(x, y, 1.1, h); sign(g, 'goal', x + 6.4, y + 4.9, 2.1 + fresh * 0.5, UI_C.accent);
+        if (part >= 0) { g.fillStyle = 'rgba(243,238,226,0.16)'; g.fillRect(x + 11.5, y + h - 3.6, w - 17, 1.2); g.fillStyle = UI_C.green; g.fillRect(x + 11.5, y + h - 3.6, (w - 17) * part, 1.2); }
+        if (this.objT > 0 && !this.objPin) { g.fillStyle = 'rgba(255,122,31,0.5)'; g.fillRect(x + 1.1, y + h - 0.5, (w - 4.6) * Math.min(1, this.objT / OBJ_T), 0.5); } });
+      hi.text(x + 11.5, y + 2.4, head.toUpperCase(), `rgba(255,146,66,${A})`, 'xs', 'left', undefined, undefined, 800, 0.08);
+      lines.forEach((l, i) => hi.text(x + 11.5, y + 8 + i * 6.2, l, `rgba(243,238,226,${A})`, 's', 'left', undefined, undefined, 600));
     }
     if (this.barkMsg && !this.say && !this.choice) {
       const b = this.barkMsg, a = Math.min(1, (4 - b.t) * 6, b.t * 3), up = this.objK > 0.05 && !this.hideObj ? 30 : (this as any).inFight ? 14 : 0;
@@ -268,19 +278,18 @@ export class UI {
     }
     let ty = (this as any).toastY ?? 22;
     for (const t of this.toasts) {
-      const w = Math.min(LW - 60, Hi.width(t.text, 's', 800) + 9), k = Math.max(0, Math.min(1, (2.6 - t.t) * 6, t.t * 4)), e = 1 - Math.pow(1 - k, 3);
-      const x = LW - w * e, y0 = ty;
-      hi.vec(g => { g.globalAlpha = k; g.fillStyle = 'rgba(12,14,17,0.82)'; g.beginPath(); g.moveTo(x + 2.4, y0); g.lineTo(LW, y0); g.lineTo(LW, y0 + 8.6); g.lineTo(x, y0 + 8.6); g.closePath(); g.fill(); g.fillStyle = UI_C.accent; g.beginPath(); g.moveTo(x + 2.4, y0); g.lineTo(x + 3.6, y0); g.lineTo(x + 1.2, y0 + 8.6); g.lineTo(x, y0 + 8.6); g.closePath(); g.fill(); });
-      hi.text(x + 5.4, ty + 1.6, t.text, `rgba(243,238,226,${k})`, 's', 'left', undefined, w - 7, 800);
-      ty += 10;
+      const [sg, sc] = TOAST(t.text), w = Math.min(LW - 60, Hi.width(t.text, 's', 800) + 17), k = Math.max(0, Math.min(1, (2.6 - t.t) * 6, t.t * 4)), e = 1 - Math.pow(1 - k, 3), x = LW - w * e, y0 = ty;
+      hi.vec(g => { g.globalAlpha = k; g.fillStyle = 'rgba(12,15,19,0.86)'; g.beginPath(); g.moveTo(x + 2.6, y0); g.lineTo(LW, y0); g.lineTo(LW, y0 + 9); g.lineTo(x, y0 + 9); g.closePath(); g.fill(); g.fillStyle = 'rgba(243,238,226,0.14)'; g.fillRect(x + 2.6, y0, w, 0.35); g.fillStyle = sc; g.beginPath(); g.moveTo(x + 2.6, y0); g.lineTo(x + 3.9, y0); g.lineTo(x + 1.3, y0 + 9); g.lineTo(x, y0 + 9); g.closePath(); g.fill(); sign(g, sg, x + 8.6, y0 + 4.5, 2.2, sc); });
+      hi.text(x + 13.4, ty + 1.8, t.text, `rgba(243,238,226,${k})`, 's', 'left', undefined, w - 15, 800);
+      ty += 10.4;
     }
     if (this.say) {
       const s = this.say;
       const face = s.who ? this.face(s.who) : null, fx = face ? FACE_W : 0;
       const pages = this.pages(s.text, !!face);
       const page = pages[Math.min(s.page, pages.length - 1)];
-      const y = LH - BOX_H - 5, X = (LW - BOX_W) / 2;
-      panel(hi, X, y, BOX_W, BOX_H);
+      const pop = since('say' + (s.who || ''), 0.2), y = LH - BOX_H - 5 + (1 - pop) * 7, X = (LW - BOX_W) / 2;
+      panel(hi, X, y, BOX_W, BOX_H, { shadow: true });
       if (face) drawFace(hi, face, X - 3, y - 2, FACE_W + 1, BOX_H + 2, 7);
       if (s.who) hi.text(X + 7 + fx, y + 2.4, s.who.toUpperCase(), UI_C.accent, 's', 'left', undefined, BOX_W - fx - 14, 800, 0.05);
       let left = Math.floor(s.chars);
@@ -291,8 +300,7 @@ export class UI {
       });
       const total = page.join('').length + 1;
       if (s.chars >= total && s.auto === undefined) {
-        const bob = Math.sin(this.t * 6) * 0.5, ex = X + BOX_W - 9;
-        hi.vec(g => { g.fillStyle = UI_C.accent; g.beginPath(); g.moveTo(ex, y + BOX_H - 6.6 + bob); g.lineTo(ex + 4, y + BOX_H - 6.6 + bob); g.lineTo(ex + 2, y + BOX_H - 4 + bob); g.closePath(); g.fill(); });
+        const bob = Math.sin(this.t * 6) * 0.5; cap(hi, X + BOX_W - 13, y + BOX_H - 9.6 + bob, keyed('{ok}'), { a: 0.95 });
       }
     }
     if (this.choice) {
@@ -304,15 +312,20 @@ export class UI {
       const first = n > rows ? Math.max(0, Math.min(n - rows, c.idx - Math.floor(rows / 2))) : 0;
       const w = Math.min(LW - 8, Math.max(44, Math.ceil(longest) + 17)), h = rows * rowH + 5 + (c.title ? 9 : 0);
       const x = c.center ? (LW - w) / 2 : c.x ?? (LW + BOX_W) / 2 - w, y = c.y ?? Math.max(4, LH - BOX_H - 8 - h);
-      panel(hi, x, y, w, h, { fill: UI_C.panelHi });
-      let yy = y + 2.6;
+      if (c.big) {   // the title screen: big lettering straight on the picture
+        const H = 14.5, gy = glide('big', c.idx * H, 22), long = Math.max(...c.opts.map(o => Hi.width(o, 'm', 900))); selRow(hi, 0, y + gy, Math.max(96, x + long + 22), H - 1.6);
+        c.opts.forEach((o, i) => { const sel = i === c.idx, k = since('big' + i, 0.25 + i * 0.09); hi.text(x + 6 + (sel ? 2.5 : 0) - (1 - k) * 16, y + i * H + 2.5, o, sel ? UI_C.accentDk : ink(0.86 * k), 'm', 'left', sel ? undefined : `rgba(0,0,0,${0.5 * k})`, undefined, 900); }); return;
+      }
+      const pop = since('ch' + (c.title || '') + c.opts.length + c.opts[0], 0.16), gy = glide('chs' + c.opts.length + c.opts[0], (c.idx - first) * rowH, 26);
+      panel(hi, x, y + (1 - pop) * 4, w, h, { shadow: true, border: 'rgba(255,146,66,0.55)' }); hi.vec(g => { cutRect(g, x, y + (1 - pop) * 4, w, h); g.fillStyle = 'rgba(12,15,19,0.6)'; g.fill(); });
+      let yy = y + 2.6 + (1 - pop) * 4;
       if (c.title) { hi.label(x + 7, yy + 1.4, c.title); yy += 9; }
       if (first > 0) hi.text(x + w - 5, yy - 1, '\u25B2', UI_C.dim, 'xs', 'right');
       if (first + rows < n) hi.text(x + w - 5, yy + rows * rowH - 6, '\u25BC', UI_C.dim, 'xs', 'right');
+      selRow(hi, x, yy + gy, w - 2, rowH);
       c.opts.forEach((o, i) => {
         if (i < first || i >= first + rows) return;
         const sel = i === c.idx, ry = yy + (i - first) * rowH;
-        if (sel) selRow(hi, x, ry, w - 2, rowH);
         if (c.center) hi.text(x + w / 2, ry + 1.7, o, sel ? UI_C.accentDk : UI_C.text, 'd', 'center', undefined, w - 14, sel ? 700 : 500);
         else hi.text(x + 7, ry + 1.7, o, sel ? UI_C.accentDk : UI_C.text, 'd', 'left', undefined, w - 13, sel ? 700 : 500);
       });
@@ -321,9 +334,12 @@ export class UI {
 }
 /** draws the lists with pictures (shopview.ts puts it here) */
 export const RICH: { draw: null | ((hi: Hi, r: any, idx: number, opts: string[], t: number, x?: number, y?: number) => void) } = { draw: null };
-/** the selected row of any list: an orange strip that runs off the left edge and leans on the right */
+/** the selected row of any list: an orange strip that leans on the right, a little light running along it */
 export function selRow(hi: Hi, x: number, y: number, w: number, h: number, col = UI_C.accent) {
-  hi.vec(g => { g.fillStyle = col; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w - h * 0.3, y + h); g.lineTo(x, y + h); g.closePath(); g.fill(); });
+  hi.vec(g => {
+    const path = () => { g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w - h * 0.3, y + h); g.lineTo(x, y + h); g.closePath(); }; path(); if (col === UI_C.accent) { const gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, '#ff9142'); gr.addColorStop(0.55, '#ff7a1f'); gr.addColorStop(1, '#f2660c'); g.fillStyle = gr; } else g.fillStyle = col; g.fill();
+    g.save(); path(); g.clip(); const t = (now() * 0.32) % 1.9, sx = x - 24 + (w + 48) * t, sg = g.createLinearGradient(sx - 12, 0, sx + 12, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.2)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sg; g.fillRect(sx - 12, y, 24, h); g.fillStyle = 'rgba(255,255,255,0.3)'; g.fillRect(x, y, w, 0.35); g.restore();
+  });
 }
 
 /** the Xbox Y button with a word next to it */
@@ -335,3 +351,5 @@ export function yBubble(hi: Hi, x: number, y: number, w: number, text: string, k
   });
   if (text) hi.text(x + 11.5, y + 3.1, text, `rgba(255,255,255,${Math.min(1, k)})`, 'xs', 'left', undefined, undefined, 800);
 }
+
+void tag; void ink;

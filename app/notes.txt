@@ -1,7 +1,8 @@
-Everybody in town looks better, and everybody is still the same person: same faces, same clothes, same colours
-Arms and legs bend in one piece. No more gaps at shoulders, elbows, knees and wrists
-Clothes move with the body: shirts and jackets lift when you run or sit, an apron lies on the lap, legs don't cut through anything
-Clean hair, beards, caps and hoods, softer skin, cloth with a real weave
-Shoelaces, necklaces, hat bands and collars sit where they should
-Walking turns smoothly into running, people lean into turns, shift their weight when they stand, and blink properly
-New bodies for all the dogs, same dogs
+New weapon: the Giant Blunt. Hits like a bat, throws leaves that slow people down, and blows smoke that makes them dizzy and costs them health
+How to get it: Rastaman, on the beach at Mercy Harbor, next to a very large plant
+New weapon: Hoffman's Sceptre. Turns into something else every two seconds, throws blotters that make enemies fight each other, and opens a kaleidoscope
+How to get it: the Mad Hippy, at a campfire on Mount Mercy. He knows about a trance party inside the mountain
+The Echo Cave: a new place with a DJ, a dance floor and a dancing game
+Special tricks: LT and hold LT on a controller, 1 and 2 on a keyboard
+The camera no longer zooms out and in again between two phrases of a talk
+Online: you can now join a friend's fight when you are standing on a bench or a ledge

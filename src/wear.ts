@@ -19,7 +19,7 @@ HOOKS.overlay = (g: Game, hi: Hi) => {
   const y = 113, fx = d.effect ? EFFECTS[d.effect] : null; panel(hi, x, y, w, 57, { r: 6 }); hi.text(x + 6, y + 4, d.name, UI_C.text, 's', 'left', undefined, w - 12, 800);
   (['ATK', 'DEF', 'SPD'] as const).forEach((k, i) => { const n = b[k] - a[k], X = x + 6 + i * 26; hi.text(X, y + 13, k, UI_C.dim, 'xs', 'left', undefined, undefined, 800); hi.text(X, y + 18.5, String(b[k]), UI_C.text, 'xs', 'left', undefined, undefined, 800); if (n) hi.text(X + 10, y + 18.5, (n > 0 ? '+' : '') + n, n > 0 ? UI_C.green : '#ff6a5a', 'xs', 'left', undefined, undefined, 800); });
   if (fx) { hi.text(x + 6, y + 27, fx[0], UI_C.accent, 'xs', 'left', undefined, undefined, 800); hi.text(x + 6, y + 32.5, fx[1], UI_C.dim, 'xs', 'left', undefined, w - 12, 600); }
-  const s = setLine(g, id); if (s) hi.text(x + 6, y + 48, 'SET: ' + s, 'rgba(255,255,255,0.45)', 'xs', 'left', undefined, w - 12, 700);
+  const s = setLine(g, id); if (s) hi.text(x + 6, y + 48, 'SET: ' + s, 'rgba(243,238,226,0.5)', 'xs', 'left', undefined, w - 12, 700);
 };
 
 // ------------------------------------------------------------------ what it does

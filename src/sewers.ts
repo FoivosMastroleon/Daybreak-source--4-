@@ -143,7 +143,7 @@ const ovPrev = HOOKS.overlay;
 HOOKS.overlay = (g: Game, hi: Hi) => {
   ovPrev?.(g, hi); if (!N.on || g.pause || g.ui.active) return; const w = 132, x = LW / 2 - w / 2, h = N.bar ? 36 : 24, y = LH - 8 - h, H = w / 2 - 12, cx = LW / 2; panel(hi, x, y, w, h, { r: 8 });
   hi.text(cx, y + 5, N.label, UI_C.text, 'xs', 'center', undefined, undefined, 800);
-  if (N.bar) hi.vec(c => { c.fillStyle = 'rgba(255,255,255,0.1)'; c.beginPath(); c.roundRect(x + 8, y + 14, w - 16, 8, 4); c.fill(); c.fillStyle = 'rgba(90,230,140,0.7)'; c.beginPath(); c.roundRect(cx + (N.c - N.z) * H, y + 14, N.z * 2 * H, 8, 4); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(cx + N.x * H - 1.2, y + 11, 2.4, 14, 1.2); c.fill(); });
+  if (N.bar) hi.vec(c => { c.fillStyle = 'rgba(255,255,255,0.1)'; c.beginPath(); c.rect(x + 8, y + 14, w - 16, 8); c.fill(); c.fillStyle = 'rgba(169,210,92,0.8)'; c.beginPath(); c.rect(cx + (N.c - N.z) * H, y + 14, N.z * 2 * H, 8); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.rect(cx + N.x * H - 1, y + 11, 2, 14); c.fill(); });
   hi.text(cx, y + h - 9, (N.bar ? btnA() + ': NOW     ' : '') + btnB() + ': LEAVE', UI_C.dim, 'xs', 'center', undefined, undefined, 800);
 };
 const today = (g: Game, k: string) => f(g, k) === g.day, P = (id: string, name: string, l: string[]) => { SCRIPTS['ct_' + id] = async g => { await g.say(pick(l), name); }; };

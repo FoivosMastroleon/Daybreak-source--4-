@@ -5,6 +5,8 @@ import { PadSetup, kindOf, readPad } from './padread';
 import { fullOn, canFull, setFull } from './screen';
 import type { Game } from './game';
 import { Hi, UI_C, panel, bar, selRow, slant, cutRect, wrapW } from './ui';
+import { ink, backdrop, veil, glide, cap, foot, sign, signAt, tag, toggle, slider, heading, caption, slab } from './kit';
+import { drawIcon, gearIcon, gearColor } from './inventory';
 import { WorldMap } from './worldmap';
 import { InvView } from './inventory';
 import { PeopleView } from './people';
@@ -19,7 +21,7 @@ import { voice } from './voice';
 export type Tab = 'game' | 'map' | 'items' | 'crew' | 'jobs' | 'people' | 'respect' | 'settings' | 'controls';
 export const TABS: Tab[] = ['game', 'map', 'items', 'crew', 'jobs', 'people', 'respect', 'settings', 'controls'];
 type Act = () => Promise<'close' | void>;
-interface Row { label: string; value?: () => string; pct?: () => number; adj?: (d: number) => void; act?: Act; head?: string; off?: boolean }
+interface Row { label: string; value?: () => string; pct?: () => number; adj?: (d: number) => void; act?: Act; head?: string; off?: boolean; sign?: string; face?: () => CanvasImageSource | null }
 const C0 = 'rgba(243,238,226,', store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 
 export class PauseView {
@@ -79,9 +81,9 @@ export class PauseView {
     const g = this.g;
     if (this.tab === 'game') {
       const up = ((g as any).flyH || 0) > 0;
-      if (g.coop) { const m = g.coop.s.missing().map(f => f.name); return [{ label: 'Resume', act: async () => 'close' }, ...(m.length ? [{ label: 'Invite ' + m.join(' or '), act: async () => { g.openLobby('invite'); return 'close' as const; } }] : []), { label: 'Exit to main menu', act: () => g.exitTitle(this) }]; }   // together, it saves by itself
-      return [{ label: 'Resume', act: async () => 'close' }, { label: 'Save game', act: async () => { if (up) { await g.say('(You can\'t save up here. The sky doesn\'t have a desk.)'); return; } const ok = g.persist(); this.saved = ok ? this.t : -9; if (!ok) await g.say("Couldn't save in this browser."); else sfx.play('success'); } },
-        { label: 'Load last save', act: () => g.loadLast(this) }, { label: 'Exit to main menu', act: () => g.exitTitle(this, up) }];
+      if (g.coop) { const m = g.coop.s.missing().map(f => f.name); return [{ label: 'Resume', sign: 'play', act: async () => 'close' }, ...(m.length ? [{ label: 'Invite ' + m.join(' or '), sign: 'crew', act: async () => { g.openLobby('invite'); return 'close' as const; } }] : []), { label: 'Exit to main menu', sign: 'exit', act: () => g.exitTitle(this) }]; }   // together, it saves by itself
+      return [{ label: 'Resume', sign: 'play', act: async () => 'close' }, { label: 'Save game', sign: 'save', act: async () => { if (up) { await g.say('(You can\'t save up here. The sky doesn\'t have a desk.)'); return; } const ok = g.persist(); this.saved = ok ? this.t : -9; if (!ok) await g.say("Couldn't save in this browser."); else sfx.play('success'); } },
+        { label: 'Load last save', sign: 'load', act: () => g.loadLast(this) }, { label: 'Exit to main menu', sign: 'exit', act: () => g.exitTitle(this, up) }];
     }
     if (this.tab === 'crew') {
       const p = g.save.party, L: Row[] = p.map((f, i) => ({ label: f.name, value: () => `Lv ${f.level}`, act: async () => { const o = ['CHANGE GEAR', ...(i > 0 ? ['PUT IN FRONT'] : []), 'BACK'], k = o[await g.ui.choose(o, { cancel: o.length - 1, title: f.name, x: 96, y: 40 })]; if (k === 'CHANGE GEAR') await g.equipMenu(f); else if (k === 'PUT IN FRONT') { p.splice(i, 1); p.unshift(f); this.idx.crew = 0; g.placeFollower(); await g.say(`${f.name} now leads the crew.`); } } }));
@@ -119,10 +121,10 @@ export class PauseView {
   // ---------------------------------------------------------------- drawing
   render(hi: Hi) {
     if (this.hidden) return; const g = this.g;
-    hi.vec(c => { c.fillStyle = this.tab === 'map' || this.tab === 'items' || this.tab === 'people' || this.tab === 'respect' ? '#0d1013' : 'rgba(13,16,19,0.93)'; c.fillRect(0, 0, LW, LH); });
+    backdrop(hi); const k = 1 - Math.pow(1 - Math.min(1, this.tt / 0.2), 3), dx = (1 - k) * 9 * this.dir;   // a new section comes in from the side it lies on
     if (this.tab === 'map') { if (this.map) this.map.render(hi); else hi.text(LW / 2, 80, 'You unfold the map. It shows a drawing of you, unfolding a map.', UI_C.dim, 'n', 'center', undefined, LW - 40, 500); }
-    else hi.narrow(() => this.body(hi));
-    hi.vec(c => { c.fillStyle = '#07090b'; c.fillRect(0, 0, LW, 13); }); hi.narrow(() => this.header(hi)); void g;
+    else hi.narrow(() => this.body(hi), dx);
+    veil(hi, k); hi.vec(c => { c.fillStyle = '#07090b'; c.fillRect(0, 0, LW, 13); c.fillStyle = ink(0.1); c.fillRect(0, 13, LW, 0.35); }); hi.narrow(() => this.header(hi)); void g;
   }
   private body(hi: Hi) {
     if (this.tab === 'items') this.inv!.render(hi); else if (this.tab === 'people') this.people!.render(hi); else if (this.tab === 'respect') { this.respect!.t += 1 / 60; this.respect!.render(hi); }
@@ -130,75 +132,78 @@ export class PauseView {
   }
   private header(hi: Hi) {
     const pad = pads.used, w = TABS.map(t => Hi.width(t.toUpperCase(), 's', 800, 0.03) + 8.6), W = w.reduce((a, b) => a + b, 0); let x = (LW - W) / 2; const foc = this.focus === 'tabs';
-    hi.vec(c => { c.fillStyle = '#07090b'; c.fillRect(0, 0, LW, 13); });
-    this.key(hi, 3, 2.6, pad ? 'LB' : 'Q'); this.key(hi, LW - 3 - (pad ? 10 : 7.4), 2.6, pad ? 'RB' : 'E');
-    TABS.forEach((t, i) => {
-      const on = t === this.tab, X = x, ww = w[i];
-      if (on) hi.vec(c => { slant(c, X, foc ? 1 : 2, ww, foc ? 12 : 11, 0.24); c.fillStyle = UI_C.accent; c.fill(); if (foc) { c.fillStyle = UI_C.text; c.fillRect(X, 13, ww - 2, 0.9); } });
-      hi.text(X + ww / 2, 4.1, t.toUpperCase(), on ? UI_C.accentDk : C0 + '0.62)', 's', 'center', undefined, undefined, 800, 0.03); x += ww;
-    });
+    cap(hi, 3, 2.8, pad ? 'LB' : 'Q'); cap(hi, LW - 3 - (pad ? 10 : 7.6), 2.8, pad ? 'RB' : 'E');
+    const at = TABS.indexOf(this.tab); let X0 = x; for (let i = 0; i < at; i++) X0 += w[i]; const X = glide('tabx', X0, 24), ww = glide('tabw', w[at], 24), f = glide('tabf', foc ? 1 : 0, 18);
+    hi.vec(c => { slant(c, X, 2 - f, ww, 11 + f, 0.24); const gr = c.createLinearGradient(0, 1, 0, 13); gr.addColorStop(0, '#ff9142'); gr.addColorStop(1, '#ff7a1f'); c.fillStyle = gr; c.fill(); if (f > 0.02) { c.globalAlpha = f; c.fillStyle = UI_C.text; c.fillRect(X, 13, ww - 2, 0.9); } });
+    TABS.forEach((t, i) => { hi.text(x + w[i] / 2, 4.1, t.toUpperCase(), i === at && Math.abs(X - X0) < w[at] * 0.4 ? UI_C.accentDk : ink(i === at ? 1 : 0.62), 's', 'center', undefined, undefined, 800, 0.03); x += w[i]; });
   }
   /** a keycap / button cap */
-  private key(hi: Hi, x: number, y: number, t: string, w0 = 0) { const w = Math.max(w0, Hi.width(t, 'xs', 800) + 5); hi.vec(c => { c.fillStyle = 'rgba(243,238,226,0.14)'; c.fillRect(x, y, w, 7.6); c.fillStyle = 'rgba(243,238,226,0.3)'; c.fillRect(x, y + 7, w, 0.6); }); hi.text(x + w / 2, y + 1.4, t, UI_C.text, 'xs', 'center', undefined, undefined, 800); return w; }
+  private key(hi: Hi, x: number, y: number, t: string) { return cap(hi, x, y, t, { kb: true }); }
   /** the line of buttons at the bottom */
-  private foot(hi: Hi, l: [string, string][]) { let x = 10; for (const [k, t] of l) { x += this.key(hi, x, LH - 11, k) + 2.4; hi.text(x, LH - 9.7, t, C0 + '0.6)', 'xs', 'left', undefined, undefined, 600); x += Hi.width(t, 'xs', 600) + 7; } }
+  private foot(hi: Hi, l: [string, string][]) { foot(hi, l); }
   private ok() { return pads.used ? 'A' : 'Z'; } private back() { return pads.used ? 'B' : 'X'; }
-  private title(hi: Hi, t: string) { hi.text(10, 19, t, UI_C.text, 'b', 'left', undefined, undefined, 900); }
-  private list(hi: Hi, y0: number, w: number, L: Row[], rowH = 11, big = false) {
-    const cur = Math.min(this.idx[this.tab] ?? 0, L.length - 1), body = this.focus === 'body'; let y = y0;
+  private title(hi: Hi, t: string, sub?: string) { heading(hi, 10, 18, t, sub); }
+  /** x: where the column starts, from: the number of its first row (a list can stand in two columns) */
+  private list(hi: Hi, y0: number, w: number, L: Row[], rowH = 11, big = false, x = 0, from = 0, split = false) {
+    const all = this.idx[this.tab] ?? 0, cur = split ? all - from : Math.min(all, L.length - 1), body = this.focus === 'body', Y: number[] = [], P = x + 10; let y = y0;
+    L.forEach((r, i) => { if (r.head) { if (i) y += 5; caption(hi, P, y, r.head, w - 18); y += 7.4; } Y.push(y); y += rowH; });
+    if (cur >= 0 && cur < L.length) { const gy = glide(`l${this.tab}${x}`, Y[cur], 24); if (body) selRow(hi, x ? x + 3 : -60, gy, x ? w - 3 : w + 60, rowH - 1); else hi.vec(c => { c.fillStyle = ink(0.08); c.fillRect(x ? x + 3 : 0, gy, w - 6, rowH - 1); }); }
     L.forEach((r, i) => {
-      if (r.head) { if (i) y += 3.5; hi.label(10, y, r.head, UI_C.accent); y += 7; }
-      const Y0 = y;
-      const on = i === cur && body, col = on ? UI_C.accentDk : UI_C.text;
-      if (on) selRow(hi, 0, y, w, rowH - 1); else if (i === cur) hi.vec(c => { c.fillStyle = C0 + '0.08)'; c.fillRect(0, Y0, w - 3, rowH - 1); });
-      hi.text(10, y + (rowH - 1) / 2 - (big ? 4.1 : 3.2), r.label, col, big ? 'n' : 'd', 'left', undefined, w * 0.62, big ? 800 : 600);
-      if (r.pct) { const X = w - 58, Y = y + rowH / 2 - 1.6; hi.vec(c => { for (let k = 0; k < 10; k++) { c.fillStyle = k < Math.round(r.pct!() * 10) ? (on ? UI_C.accentDk : UI_C.text) : on ? 'rgba(24,10,2,0.25)' : C0 + '0.18)'; c.fillRect(X + k * 5, Y, 3.8, 2.6); } }); }
-      else if (r.value) { const v = r.value(), dim = v === 'Done' || v === 'Off'; hi.text(w - 9, y + (rowH - 1) / 2 - 3.2, r.adj && on ? `\u2039  ${v}  \u203A` : v, on ? UI_C.accentDk : v === 'Tracking' ? UI_C.accent : v === 'New' ? UI_C.cyan : dim ? C0 + '0.4)' : C0 + '0.75)', 'd', 'right', undefined, w * 0.5, 600); }
-      y += rowH;
+      const yy = Y[i], on = i === cur && body, col = on ? UI_C.accentDk : UI_C.text, m = yy + (rowH - 1) / 2; let X = P;
+      if (r.face) { const im = r.face(), fx = X; hi.vec(c => { c.save(); slant(c, fx - 1, yy + 0.7, rowH - 0.5, rowH - 2.4, 0.2); c.fillStyle = on ? 'rgba(24,10,2,0.3)' : ink(0.1); c.fill(); c.clip(); if (im) c.drawImage(im, fx - 2, yy - 0.4, rowH + 1.5, rowH + 1.5); c.restore(); }); X += rowH + 2; }
+      if (r.sign) { signAt(hi, r.sign, X + 2.6, m, 2.7, on ? UI_C.accentDk : UI_C.accent); X += 10; }
+      hi.text(X, m - (big ? 4.1 : 3.2), r.label, col, big ? 'n' : 'd', 'left', undefined, (x + w) * 0.62 - (X - P) * 0.5, big ? 800 : 600);
+      if (r.pct) { const v = r.pct(); slider(hi, x + w - 60, m, 36, v, on, this.tab + (from + i)); hi.text(x + w - 9, m - 2.6, `${Math.round(v * 100)}`, on ? UI_C.accentDk : ink(0.75), 's', 'right', undefined, undefined, 700); }
+      else if (r.value) { const v = r.value(); if (r.adj && (v === 'On' || v === 'Off')) toggle(hi, x + w - 22, m - 2.8, v === 'On', on, this.tab + (from + i)); else { const dim = v === 'Done'; hi.text(x + w - 9, m - 3.2, r.adj && on ? `\u2039  ${v}  \u203A` : v, on ? UI_C.accentDk : v === 'Tracking' ? UI_C.accent : v === 'New' ? UI_C.cyan : dim ? ink(0.4) : ink(0.75), 'd', 'right', undefined, w * 0.5, 600); } }
     });
     return y;
   }
   private drawGame(hi: Hi) {
     const g = this.g, s = g.save, ps = Math.floor(g.flag('playSecs') || 0), x = 118, R = RANKS[rank(g)];
-    this.title(hi, 'Daybreak'); this.list(hi, 40, 104, this.rows(), 14, true);
-    const sv = g.readSave(); hi.text(10, 102, this.t - this.saved < 4 ? 'Saved.' : sv ? 'Last save: ' + g.stamp(sv) : 'Nothing saved yet.', this.t - this.saved < 4 ? UI_C.green : UI_C.dim, 'xs', 'left', undefined, 96, 600);
+    this.title(hi, 'Daybreak'); this.list(hi, 39, 106, this.rows(), 14.5, true);
+    const sv = g.readSave(), just = this.t - this.saved < 4; hi.text(10, 104, just ? 'Saved.' : sv ? 'Last save: ' + g.stamp(sv) : 'Nothing saved yet.', just ? UI_C.green : ink(0.5), 'xs', 'left', undefined, 96, 600);
     // who you are right now
-    mannequin(g, hi, x, 20, 48, 104, wornWith(g, null), true);
-    hi.text(x + 54, 20, s.party[0].name, UI_C.text, 'b', 'left', undefined, 62, 900); hi.text(x + 54, 32.6, `Level ${s.party[0].level}`, UI_C.dim, 's', 'left', undefined, undefined, 600);
-    const rows: [string, string, string][] = [['Money', `$${s.money}`, UI_C.green], ['Respect', `${R.name} (${s.respect || 0})`, R.color], ['Crew', `${s.party.length} of 6`, UI_C.text], ['Day', `${g.day + 1}, ${String(Math.floor(g.hour)).padStart(2, '0')}:${String(Math.floor(s.time % 60)).padStart(2, '0')}`, UI_C.text], ['Played', `${Math.floor(ps / 3600)}h ${String(Math.floor(ps / 60) % 60).padStart(2, '0')}m`, UI_C.text], ['Place', g.world.def.name, UI_C.text]];
-    rows.forEach(([k, v, c], i) => { const y = 45 + i * 13; hi.text(x + 54, y, k, C0 + '0.5)', 'xs', 'left', undefined, undefined, 600); hi.text(x + 54, y + 4.8, v, c, 's', 'left', undefined, 60, 700); });
-    const o = String(g.flag('obj') || ''); if (o) { hi.vec(c => { c.fillStyle = UI_C.accent; c.fillRect(10, 134, 1.1, 24); }); hi.label(15, 133.5, 'The story so far', UI_C.accent); wrapW(o, LW - 34, 'd', 500).slice(0, 2).forEach((l, i) => hi.text(15, 140.4 + i * 7.4, l, UI_C.text, 'd', 'left', undefined, undefined, 500)); }
+    mannequin(g, hi, x - 1, 18, 52, 108, wornWith(g, null), true);
+    const X = x + 56, f = s.party[0], at = Math.max(0, f.xp - xpFor(f.level)), nx = xpNeed(f.level); hi.text(X, 18, f.name, UI_C.text, 'b', 'left', undefined, 62, 900); hi.text(X, 30.6, `Level ${f.level}`, ink(0.62), 's', 'left', undefined, undefined, 700); bar(hi, X, 37.6, LW - 10 - X, 1.4, f.level >= 100 ? 1 : at / nx, UI_C.accent);
+    const rows: [string, string, string, string][] = [['cash', 'Money', `$${s.money}`, UI_C.green], ['crown', 'Respect', `${R.name[0]}${R.name.slice(1).toLowerCase()}, ${s.respect || 0}`, R.color], ['crew', 'Crew', `${s.party.length} of 6`, UI_C.text], ['clock', 'Day', `${g.day + 1}, ${String(Math.floor(g.hour)).padStart(2, '0')}:${String(Math.floor(s.time % 60)).padStart(2, '0')}`, UI_C.text], ['play', 'Played', `${Math.floor(ps / 3600)}h ${String(Math.floor(ps / 60) % 60).padStart(2, '0')}m`, UI_C.text], ['pin', 'Place', g.world.def.name, UI_C.text]];
+    rows.forEach(([sg, k, v, c], i) => { const y = 43.5 + i * 13.4; signAt(hi, sg, X + 2.6, y + 5, 2.7, c === UI_C.text ? ink(0.45) : c); hi.text(X + 9, y, k, ink(0.5), 'xs', 'left', undefined, undefined, 600); hi.text(X + 9, y + 4.8, v, c, 's', 'left', undefined, LW - 10 - X - 9, 700); });
+    const o = String(g.flag('obj') || ''); if (o) { panel(hi, 10, 130, LW - 20, 27, { glow: UI_C.accent, fill: 'rgba(243,238,226,0.045)' }); signAt(hi, 'goal', 17.5, 136, 2.1, UI_C.accent); hi.label(22, 133.8, 'The story so far', UI_C.accent); wrapW(o, LW - 40, 'd', 500).slice(0, 2).forEach((l, i) => hi.text(17, 141 + i * 7.2, l, UI_C.text, 'd', 'left', undefined, undefined, 500)); }
     this.foot(hi, [[this.ok(), 'Choose'], [this.back(), 'Back to the street']]);
   }
   private drawCrew(hi: Hi) {
-    const g = this.g, L = this.rows(), p = g.save.party; this.title(hi, 'Crew'); this.list(hi, 40, 104, L, 12);
-    const f: Fighter = p[this.idx.crew ?? 0] || p[0], A = ARCH[f.arch], gs = gearStats(f), x = 122, lead = f === p[0], r3 = (g as any).r3d;
-    if (lead) mannequin(g, hi, x, 20, 44, 92, wornWith(g, null), true);
-    else { const im = r3?.faceCanvas(f.look && (window as any).LOOKS?.[f.look] || A.look, 'crew-' + f.name) as HTMLCanvasElement | null; hi.vec(c => { cutRect(c, x, 20, 44, 50); const gr = c.createLinearGradient(0, 20, 0, 70); gr.addColorStop(0, '#3a424c'); gr.addColorStop(1, '#191d22'); c.fillStyle = gr; c.fill(); c.save(); c.clip(); if (im) c.drawImage(im, x - 3, 20, 50, 50); c.restore(); }); }
-    const X = x + 50; hi.text(X, 19, f.name, UI_C.text, 'b', 'left', undefined, 64, 900); hi.text(X, 31.4, `${A.name[0]}${A.name.slice(1).toLowerCase()}${A.type === 'NORMAL' ? '' : ', ' + A.type.toLowerCase()}`, UI_C.dim, 's', 'left', undefined, 64, 600);
-    { const y = 84.6, nx = xpNeed(f.level), at = Math.max(0, f.xp - xpFor(f.level)), top = f.level >= 100; hi.text(X, y, `Level ${f.level}`, UI_C.text, 'xs', 'left', undefined, undefined, 800); hi.text(LW - 10, y, top ? 'MAX' : `${at}/${nx} XP`, C0 + '0.6)', 'xs', 'right', undefined, undefined, 600); bar(hi, X, y + 5.8, LW - 10 - X, 1.6, top ? 1 : at / nx, UI_C.accent); }
-    const mx = statOf(f, 'hp'), B: [string, number, number, string][] = [['Health', f.hp, mx, UI_C.green], ['Attack', statOf(f, 'atk') + gs.atk, 160, UI_C.accent], ['Defence', statOf(f, 'def') + gs.def, 160, UI_C.cyan], ['Speed', statOf(f, 'spd') + gs.spd, 160, UI_C.text]];
-    B.forEach(([k, v, m, c], i) => { const y = 42 + i * 10.6; hi.text(X, y, k, C0 + '0.6)', 'xs', 'left', undefined, undefined, 600); hi.text(LW - 10, y, i ? String(v) : `${Math.ceil(v)}/${m}`, UI_C.text, 'xs', 'right', undefined, undefined, 800); bar(hi, X, y + 5.8, LW - 10 - X, 1.6, v / m, c); });
-    const nm: [string, string][] = [['Weapon', f.gear?.weapon ? GEAR[f.gear.weapon].name : WEAPONS[gs.weapon].name], ['Outfit', f.gear?.outfit ? GEAR[f.gear.outfit].name : '-'], ['Shoes', f.gear?.shoes ? GEAR[f.gear.shoes].name : '-'], ['Extra', f.gear?.acc ? GEAR[f.gear.acc].name : '-'], ['Glasses', f.gear?.eyes ? GEAR[f.gear.eyes].name : '-'], ['Face', f.gear?.face ? GEAR[f.gear.face].name : '-'], ['Skin', f.gear?.skin ? GEAR[f.gear.skin].name : '-']];
-    nm.forEach(([k, v], i) => { const y = 112 + i * 6.9; hi.text(x, y, k, C0 + '0.5)', 's', 'left', undefined, undefined, 600); hi.text(x + 26, y, v, v === '-' ? C0 + '0.3)' : UI_C.text, 's', 'left', undefined, 82, 700); });
+    const g = this.g, p = g.save.party, r3 = (g as any).r3d, pic = (q: Fighter) => (q === p[0] ? g.faceOf(q.name) || g.faceOf('MARS') : r3?.faceCanvas(q.look && (window as any).LOOKS?.[q.look] || ARCH[q.arch].look, 'crew-' + q.name)) as CanvasImageSource | null, L = this.rows().map((r, i): Row => i < p.length ? { ...r, face: () => pic(p[i]) } : { ...r, sign: r.label === 'Skills' ? 'star' : 'crew' });
+    this.title(hi, 'Crew', `${p.length} of 6`); const end = this.list(hi, 38, 108, L, 12);
+    // the empty places
+    if (p.length < 6 && end < 132) { caption(hi, 10, end + 6, 'Room for more', 90, ink(0.45)); for (let i = 0; i < 6 - p.length; i++) hi.vec(c => { const x = 10 + i * 15.6; slant(c, x, end + 14, 14, 12.5, 0.2); c.fillStyle = ink(0.045); c.fill(); c.strokeStyle = ink(0.16); c.lineWidth = 0.4; c.setLineDash([1.2, 1.2]); c.stroke(); c.setLineDash([]); sign(c, 'person', x + 6.8, end + 20.4, 3.2, ink(0.14)); }); }
+    const f: Fighter = p[this.idx.crew ?? 0] || p[0], A = ARCH[f.arch], gs = gearStats(f), x = 120, lead = f === p[0];
+    if (lead) mannequin(g, hi, x, 18, 46, 90, wornWith(g, null), true);
+    else { const im = pic(f); hi.vec(c => { slab(c, x, 20, 44, 52, UI_C.accent); c.save(); cutRect(c, x, 20, 44, 52, 4); c.clip(); if (im) c.drawImage(im, x - 4, 20.5, 52, 52); c.restore(); c.fillStyle = UI_C.accent; c.fillRect(x, 71, 40, 1); }); }
+    const X = x + 50, W = LW - 10 - X; hi.text(X, 18, f.name, UI_C.text, 'b', 'left', undefined, 64, 900); hi.text(X, 30.4, `${A.name[0]}${A.name.slice(1).toLowerCase()}${A.type === 'NORMAL' ? '' : ', ' + A.type.toLowerCase()}`, ink(0.6), 's', 'left', undefined, 64, 600);
+    const mx = statOf(f, 'hp'), B: [string, string, number, number, string][] = [['heart', 'Health', f.hp, mx, UI_C.green], ['fist', 'Attack', statOf(f, 'atk') + gs.atk, 160, UI_C.accent], ['shield', 'Defence', statOf(f, 'def') + gs.def, 160, UI_C.cyan], ['bolt', 'Speed', statOf(f, 'spd') + gs.spd, 160, UI_C.gold]];
+    B.forEach(([sg, k, v, m, c], i) => { const y = 41 + i * 11.4; signAt(hi, sg, X + 2.2, y + 2.4, 2, c); hi.text(X + 7, y, k, ink(0.66), 'xs', 'left', undefined, undefined, 600); hi.text(LW - 10, y, i ? String(v) : `${Math.ceil(v)}/${m}`, UI_C.text, 'xs', 'right', undefined, undefined, 800); bar(hi, X, y + 6, W, 1.6, glide('cr' + i, v / m, 12), c); });
+    { const y = 88, nx = xpNeed(f.level), at = Math.max(0, f.xp - xpFor(f.level)), top = f.level >= 100; hi.text(X, y, `Level ${f.level}`, UI_C.text, 'xs', 'left', undefined, undefined, 800); hi.text(LW - 10, y, top ? 'Max' : `${at}/${nx} XP`, ink(0.6), 'xs', 'right', undefined, undefined, 600); bar(hi, X, y + 6, W, 1.6, top ? 1 : at / nx, UI_C.text); }
+    // what he has on: a slot for each piece
+    caption(hi, x, 103, 'Gear', LW - 10 - x); const GH: Record<string, string> = { Outfit: 'shirt', Shoes: 'shoe', Extra: 'cap', Glasses: 'shades', Face: 'mask', Skin: 'shirt' }; const S: [string, string | undefined][] = [['Weapon', f.gear?.weapon], ['Outfit', f.gear?.outfit], ['Shoes', f.gear?.shoes], ['Extra', f.gear?.acc], ['Glasses', f.gear?.eyes], ['Face', f.gear?.face], ['Skin', f.gear?.skin]];
+    S.forEach(([k, id], i) => { const cx = x + (i % 2) * 56, y = 109.6 + (i >> 1) * 12, nm = id ? GEAR[id].name : k === 'Weapon' ? WEAPONS[gs.weapon].name : 'Empty'; hi.vec(c => { cutRect(c, cx, y, 10.6, 10.6, 2); c.fillStyle = id || k === 'Weapon' ? ink(0.1) : ink(0.04); c.fill(); if (id) drawIcon(c, gearIcon(id), cx + 5.2, y + 5.2, 3.5, gearColor(id)); else if (k === 'Weapon') drawIcon(c, 'fist', cx + 5.2, y + 5.2, 3.3, '#e8bc94'); else { c.globalAlpha = 0.16; drawIcon(c, GH[k], cx + 5.2, y + 5.2, 3.3, '#c8c4ba'); c.globalAlpha = 1; } }); hi.text(cx + 13, y + 0.6, k, ink(0.45), 'xs', 'left', undefined, undefined, 600); hi.text(cx + 13, y + 5.2, nm, id || k === 'Weapon' ? UI_C.text : ink(0.28), 'xs', 'left', undefined, 41, 700); });
     this.foot(hi, [[this.ok(), 'Gear and order'], [this.back(), 'Back to the street']]);
   }
   private drawJobs(hi: Hi) {
     const g = this.g, L = this.rows(), J = (HOOKS.jobsList ? HOOKS.jobsList(g) : []) as any[], story = !!g.flag('obj'), i = Math.min(this.idx.jobs ?? 0, L.length - 1), done = J.filter(j => j.state === 'done').length, x = 132;
-    this.title(hi, 'Jobs'); hi.text(118, 23.4, `${done} of ${HOOKS.jobsTotal || J.length} side jobs done`, UI_C.dim, 's', 'right', undefined, undefined, 600);
+    const all = HOOKS.jobsTotal || J.length; this.title(hi, 'Jobs'); hi.text(118, 20.2, `${done} of ${all} side jobs`, ink(0.6), 's', 'right', undefined, undefined, 600); hi.vec(c => { const n = Math.max(1, all), w = Math.min(7, 70 / n); for (let k = 0; k < n; k++) { slant(c, 118 - (n - k) * w, 27.4, w - 1, 2.4, 0.4); c.fillStyle = k < done ? UI_C.green : ink(0.16); c.fill(); } });
     const max = 11, first = Math.max(0, Math.min(L.length - max, i - 5)), keep = this.idx.jobs; if (L.length > max) { this.idx.jobs = i - first; this.list(hi, 38, 122, L.slice(first, first + max), 11); this.idx.jobs = keep; if (first > 0) hi.text(118, 33, '\u25B2', UI_C.dim, 'xs', 'right'); if (first + max < L.length) hi.text(118, 38 + max * 11, '\u25BC', UI_C.dim, 'xs', 'right'); } else this.list(hi, 38, 122, L, 11);
     if (!L.length) hi.text(10, 42, 'No jobs yet. Talk to people.', UI_C.dim, 'd', 'left', undefined, undefined, 500);
     const j = story && i === 0 ? { title: 'The story', state: 'active', line: String(g.flag('obj')) } : J[i - (story ? 1 : 0)]; if (!j) return;
-    panel(hi, x, 20, LW - x - 8, 100, { fill: 'rgba(243,238,226,0.05)' }); wrapW(j.title, LW - x - 20, 'm', 900).slice(0, 2).forEach((l, k) => hi.text(x + 6, 24 + k * 9, l, UI_C.text, 'm', 'left', undefined, undefined, 900));
-    const y = 24 + 9 * Math.min(2, wrapW(j.title, LW - x - 20, 'm', 900).length) + 3, body = j.state === 'done' ? 'Done. Nice work.' : j.state === 'active' ? j.line : `Talk to ${j.where}. A blue marker shows who has work for you.`;
-    wrapW(body, LW - x - 20, 'd', 500).slice(0, 9).forEach((l, k) => hi.text(x + 6, y + k * 7.4, l, j.state === 'done' ? UI_C.dim : UI_C.text, 'd', 'left', undefined, undefined, 500));
+    const st = j.state === 'done' ? ['Done', UI_C.green, 'check'] : j.state === 'active' ? [this.rows()[i]?.value?.() === 'Tracking' ? 'Tracking' : 'Active', UI_C.accent, 'goal'] : ['New', UI_C.cyan, 'alert'];
+    panel(hi, x, 20, LW - x - 10, 132, { fill: 'rgba(243,238,226,0.05)', glow: st[1] }); tag(hi, x + 6, 25, st[0], { bg: st[1], sign: st[2], fg: '#0d1206' }); const T = wrapW(j.title, LW - x - 24, 'm', 900).slice(0, 3); T.forEach((l, k) => hi.text(x + 7, 36 + k * 9, l, UI_C.text, 'm', 'left', undefined, undefined, 900));
+    const y = 36 + 9 * T.length + 4, body = j.state === 'done' ? 'Done. Nice work.' : j.state === 'active' ? j.line : `Talk to ${j.where}. A blue marker shows who has work for you.`; hi.vec(c => { c.fillStyle = ink(0.12); c.fillRect(x + 7, y - 1.4, LW - x - 24, 0.4); });
+    wrapW(body, LW - x - 24, 'd', 500).slice(0, 11).forEach((l, k) => hi.text(x + 7, y + 2.4 + k * 7.4, l, j.state === 'done' ? UI_C.dim : UI_C.text, 'd', 'left', undefined, undefined, 500));
     this.foot(hi, [[this.ok(), 'Track or stop tracking'], [this.back(), 'Back to the street']]);
   }
   private drawSettings(hi: Hi) {
-    this.title(hi, 'Settings'); this.list(hi, 33, 176, this.rows(), 9.2);
-    if (music.loaded) { hi.label(184, 34, 'Now playing', UI_C.accent); wrapW(music.name, 50, 's', 600).slice(0, 4).forEach((l, i) => hi.text(184, 41 + i * 6.4, l, UI_C.text, 's', 'left', undefined, 50, 600)); }
-    if (this.gfx !== GFX) wrapW(`Press ${this.ok()} on Graphics to restart with the new look.`, 50, 's', 600).forEach((l, i) => hi.text(184, 134 + i * 6.4, l, UI_C.accent, 's', 'left', undefined, undefined, 600));
-    this.foot(hi, [['\u2190\u2192', 'Change'], [this.ok(), 'Open or switch'], [this.back(), 'Back to the street']]);
+    const L = this.rows(), k = L.findIndex(r => r.head === 'Play'); this.title(hi, 'Settings'); const y = this.list(hi, 38, 118, L.slice(0, k), 11.6, false, 0, 0, true); this.list(hi, 38, 118, L.slice(k), 11.6, false, 119, k, true);
+    if (music.loaded) { caption(hi, 10, y + 7, 'Now playing', 100); wrapW(music.name, 90, 's', 600).slice(0, 2).forEach((l, i) => hi.text(19, y + 14.6 + i * 6.4, l, UI_C.text, 's', 'left', undefined, 90, 600)); signAt(hi, 'note', 13, y + 18, 2.6, UI_C.accent); }
+    if (this.gfx !== GFX) hi.text(10, LH - 21.5, `Press ${this.ok()} on Graphics to restart with the new look.`, UI_C.accent, 's', 'left', undefined, undefined, 600);
+    this.foot(hi, [[pads.used ? '\u2190 \u2192' : '\u2190 \u2192', 'Change'], [this.ok(), 'Open or switch'], [this.back(), 'Back to the street']]);
   }
   private drawControls(hi: Hi) {
     const i = this.idx.controls ?? 0, P = ['On foot', 'In a car', 'In a fight', 'In menus']; this.title(hi, 'Controls'); this.list(hi, 40, 66, this.rows(), 12);
@@ -218,12 +223,12 @@ export class PauseView {
     hi.text(10, LH - 21, 'In a car, in a fight, two players: it\'s all in the menu, under Controls.', UI_C.dim, 's', 'left', undefined, undefined, 600);
     this.foot(hi, [[pads.used ? 'A' : 'Z', 'Start'], [pads.used ? 'X' : 'C', kb ? 'Show the controller' : 'Show the keyboard']]);
   }
-  private pages(hi: Hi, P: string[]) { let x = 78; P.forEach((t, k) => { const w = Hi.width(t, 's', 800) + 9, X = x, on = k === this.page; if (on) hi.vec(c => { slant(c, X, 19, w, 9); c.fillStyle = C0 + '0.92)'; c.fill(); }); hi.text(X + w / 2, 20.7, t, on ? '#0d1013' : C0 + '0.55)', 's', 'center', undefined, undefined, 800); x += w + 1; }); }
+  private pages(hi: Hi, P: string[]) { let x = 78; P.forEach((t, k) => { const w = Hi.width(t, 's', 800) + 9, X = x, on = k === this.page; if (on) hi.vec(c => { slant(c, X, 19, w, 9); c.fillStyle = ink(0.92); c.fill(); }); hi.text(X + w / 2, 20.7, t, on ? '#0d1013' : C0 + '0.55)', 's', 'center', undefined, undefined, 800); x += w + 1; }); }
   private keyboard(hi: Hi, X = 82, Y0 = 34) {
       const K: [string[], string][][] = [
         [[['Arrows', 'WASD'], 'Walk'], [['Shift', 'B', 'X'], 'Run (hold), dodge (tap)'], [['F'], 'Jump'], [['Y', 'Z', 'Space'], 'Talk, take, open, get in a car'], [['C', 'L'], 'Punch'], [['Tab', 'N'], 'Map (tap Tab)'], [['Tab', 'G'], 'Emotes (hold Tab)'], [['O'], 'Show or hide the objective'], [['I'], 'Items'], [['T'], 'Change shape'], [['Enter', 'Esc'], 'Menu'], [['P', 'M'], 'Depth blur, music']],
         [[['Arrows', 'WASD'], 'Drive where you point'], [['B', 'X'], 'Brake'], [['Y', 'Z'], 'Get out (when slow)'], [['Tab', 'N'], 'Map'], [['O'], 'Show or hide the objective'], [['Enter', 'Esc'], 'Menu']],
-        [[['Arrows', 'WASD'], 'Move'], [['C', 'Z'], 'Punch. When the bar is full, C is the special'], [['X', 'B'], 'Dodge, hold to run away'], [['F'], 'Jump. Then C: flying kick'], [['G'], 'Grab. G again: throw'], [['R'], 'Lock on. Q / E: next one'], [['V'], 'Call your crew, or eat'], [['T'], 'Change shape']],
+        [[['Arrows', 'WASD'], 'Move'], [['C', 'Z'], 'Punch. When the bar is full, C is the special'], [['X', 'B'], 'Dodge, hold to run away'], [['F'], 'Jump. Then C: flying kick'], [['G'], 'Grab. G again: throw'], [['R'], 'Lock on. Q / E: next one'], [['V'], 'Call your crew, or eat'], [['T'], 'Change shape'], [['1', '2'], 'The two tricks of a special weapon']],
         [[['Q', 'E'], 'Previous or next section'], [['Arrows'], 'Move'], [['Z', 'Space'], 'Choose'], [['X', 'Esc'], 'Back'], [['C'], 'Zoom the map, switch the items list'], [['Enter'], 'Close the menu']]];
       K[this.page].forEach(([ks, t], r) => { const y = Y0 + r * 10.4; let x = X; for (const k of ks) x += this.key(hi, x, y, k) + 1.6; hi.text(X + 54, y + 0.9, t, UI_C.text, 'd', 'left', undefined, 98, 600); hi.vec(c => { c.fillStyle = C0 + '0.07)'; c.fillRect(X, y + 9, 150, 0.4); }); });
   }
@@ -241,9 +246,9 @@ export class PauseView {
     const Y = 92, P = this.page, T: Record<string, string>[] = [
       { LS: 'Walk', RS: 'Click: objective', DP: 'Walk', A: 'Jump', B: 'Hold: run. Tap: dodge', X: 'Punch', Y: 'Talk, take, get in', LB: 'Items', RB: 'Run', RT: 'Change shape', SE: 'Tap: map. Hold: emotes', ST: 'Menu' },
       { LS: 'Drive where you point', RS: 'Click: objective', DP: 'Drive', A: '', B: 'Brake', X: '', Y: 'Get out (when slow)', LB: 'Items', RB: '', RT: '', SE: 'Map', ST: 'Menu' },
-      { LS: 'Move', RS: 'Click: lock on. Push: next', DP: 'Move', A: 'Jump. Then X: flying kick', B: 'Tap: dodge. Hold: run away', X: 'Punch, special when full', Y: 'Call your crew, or eat', LB: '', RB: 'Grab. Again: throw', RT: 'Change shape', SE: '', ST: '' },
+      { LS: 'Move', RS: 'Click: lock on. Push: next', DP: 'Move', A: 'Jump. Then X: flying kick', B: 'Tap: dodge. Hold: run away', X: 'Punch, special when full', Y: 'Call your crew, or eat', LB: '', LT: 'Special weapon: trick 1. Hold: trick 2', RB: 'Grab, then throw', RT: 'Change shape', SE: '', ST: '' },
       { LS: 'Move', RS: '', DP: 'Move', A: 'Choose', B: 'Back', X: 'Zoom map, switch items', Y: 'Choose', LB: 'Previous section', RB: 'Next section', RT: '', SE: 'Map', ST: 'Close the menu' }], t = T[P];
-    const at: Record<string, [number, number]> = { LS: [-25, -7], DP: [-13, 7], RS: [13, 7], A: [25, -1.5], B: [30.5, -7], X: [19.5, -7], Y: [25, -12.5], LB: [-24, -20.5], RB: [24, -20.5], RT: [27, -25], SE: [-6, -8], ST: [6, -8] };
+    const at: Record<string, [number, number]> = { LS: [-25, -7], DP: [-13, 7], RS: [13, 7], A: [25, -1.5], B: [30.5, -7], X: [19.5, -7], Y: [25, -12.5], LB: [-24, -20.5], RB: [24, -20.5], RT: [27, -25], LT: [-27, -25], SE: [-6, -8], ST: [6, -8] };
     hi.vec(c => {
       c.save(); c.translate(X, Y); c.fillStyle = '#2b3138'; for (const s of [-1, 1]) { c.beginPath(); c.roundRect(s * 24 - 9, -27, 18, 10, 3); c.fill(); }
       c.fillStyle = '#3a424b'; for (const s of [-1, 1]) { c.beginPath(); c.roundRect(s * 24 - 11, -22.4, 22, 7, 3); c.fill(); }
@@ -258,7 +263,7 @@ export class PauseView {
       const v = t[k]; if (!v) return; const [a, b] = at[k], sx = al === 'left' ? x - 1.5 : al === 'right' ? x + 1.5 : x, sy = al === 'center' ? (y > Y ? y - 1 : y + 12) : y + 3; hi.vec(c => { c.strokeStyle = C0 + '0.45)'; c.lineWidth = 0.4; c.beginPath(); c.moveTo(X + a, Y + b); c.lineTo(sx, sy); c.stroke(); if (!'ABXY'.includes(k)) { c.fillStyle = C0 + '0.9)'; c.beginPath(); c.arc(X + a, Y + b, 0.8, 0, 7); c.fill(); } });
       hi.text(x, y, name, UI_C.accent, 'xs', al, undefined, undefined, 800); wrapW(v, w, 's', 600).slice(0, 3).forEach((l, i) => hi.text(x, y + 5.4 + i * 5.8, l, UI_C.text, 's', al, undefined, undefined, 600));
     };
-    lab('LB', X - 50, 44, 'right', 'LB', 30); lab('LS', X - 50, 72, 'right', 'Left stick', 32); lab('DP', X - 50, 106, 'right', 'D-pad', 32);
+    lab('LT', X - 50, 34, 'right', 'LT', 34); lab('LB', X - 50, 44, 'right', 'LB', 30); lab('LS', X - 50, 72, 'right', 'Left stick', 32); lab('DP', X - 50, 106, 'right', 'D-pad', 32);
     lab('RT', X + 50, 34, 'left', 'RT', 30); lab('RB', X + 50, 50, 'left', 'RB', 30); lab('Y', X + 50, 66, 'left', 'Y', 30); lab('B', X + 50, 86, 'left', 'B', 30); lab('A', X + 50, 108, 'left', 'A', 30);
     lab('X', X + 32, 128, 'center', 'X', 44); lab('RS', X + 4, 142, 'center', 'Right stick', 40); lab('SE', X - 14, 34, 'center', 'Select', 40); lab('ST', X + 22, 34, 'center', 'Start', 30); hi.vec(c => { for (const [k, col] of [['A', '#3aa64a'], ['B', '#d63f34'], ['X', '#2f72d8'], ['Y', '#f0b41c']]) { c.fillStyle = col; c.beginPath(); c.arc(X + at[k][0], Y + at[k][1], 3.1, 0, 7); c.fill(); } }); caps();
   }

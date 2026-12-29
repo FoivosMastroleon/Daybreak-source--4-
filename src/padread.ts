@@ -3,8 +3,8 @@ type Src = { b: number } | { a: number; hat: true } | { a: number; rest: number;
 export type PadMap = Record<string, Src>;
 export const DIRS4 = ['up', 'down', 'left', 'right'];
 const order = (l: string[]): PadMap => Object.fromEntries(l.flatMap((k, i) => (k ? [[k, { b: i }]] : [])));
-const STANDARD = order(['A', 'B', 'X', 'Y', 'LB', 'RB', '', 'RT', 'SELECT', 'START', 'LS', 'RS', 'up', 'down', 'left', 'right']);
-const DINPUT = order(['X', 'A', 'B', 'Y', 'LB', 'RB', '', 'RT', 'SELECT', 'START', 'LS', 'RS']);    // "DirectInput" and older PlayStation-style controllers: the arrows are one axis
+const STANDARD = order(['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'SELECT', 'START', 'LS', 'RS', 'up', 'down', 'left', 'right']);
+const DINPUT = order(['X', 'A', 'B', 'Y', 'LB', 'RB', 'LT', 'RT', 'SELECT', 'START', 'LS', 'RS']);    // "DirectInput" and older PlayStation-style controllers: the arrows are one axis
 const XRAW = order(['A', 'B', 'X', 'Y', 'LB', 'RB', 'SELECT', 'START', 'LS', 'RS']);                // an Xbox controller the browser didn't recognize
 const KEY = 'xaravgi-pads'; let own: Record<string, PadMap> = {}; try { own = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* none yet */ }
 
@@ -31,7 +31,7 @@ export function rstickOf(p: Gamepad) {
   return Math.hypot(x, y) > 0.5 && Math.abs(x) <= 1.01 && Math.abs(y) <= 1.01 ? { x, y } : null;
 }
 // ---------------- teaching the game a controller: it asks for each button, and remembers
-const STEPS: [string, string][] = [['A', 'the bottom one of the four'], ['B', 'the right one of the four'], ['X', 'the left one of the four'], ['Y', 'the top one of the four'], ['LB', 'front left, the upper one'], ['RB', 'front right, the upper one'], ['RT', 'front right, the lower one'], ['SELECT', 'the small one on the left (Back, Share)'], ['START', 'the small one on the right (Menu, Options)'], ['up', 'arrow up on the D-pad'], ['down', 'arrow down'], ['left', 'arrow left'], ['right', 'arrow right'], ['LS', 'push the left stick in'], ['RS', 'push the right stick in']];
+const STEPS: [string, string][] = [['A', 'the bottom one of the four'], ['B', 'the right one of the four'], ['X', 'the left one of the four'], ['Y', 'the top one of the four'], ['LB', 'front left, the upper one'], ['RB', 'front right, the upper one'], ['RT', 'front right, the lower one'], ['LT', 'front left, the lower one'], ['SELECT', 'the small one on the left (Back, Share)'], ['START', 'the small one on the right (Menu, Options)'], ['up', 'arrow up on the D-pad'], ['down', 'arrow down'], ['left', 'arrow left'], ['right', 'arrow right'], ['LS', 'push the left stick in'], ['RS', 'push the right stick in']];
 export class PadSetup {
   i = 0; t = 0; pad: number | null = null; id = ''; map: PadMap = {}; over = ''; closed = false; private rest = new Map<number, number[]>(); private calm = false;
   get step() { return STEPS[this.i]; } get count() { return STEPS.length; }

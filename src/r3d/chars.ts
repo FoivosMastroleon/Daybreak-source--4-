@@ -190,6 +190,7 @@ export function lookToCast(look, key = '') {
   if (look.scale) L.scale = look.scale;
   if (look.style === 'cap') L.cap = { color: look.cap || '#2a2a2a', back: r() < 0.35, beanie: !!look.beanie, top: !!look.tophat };
   if (look.beanie && look.style !== 'cap') L.cap = { color: look.cap || '#2a2a2a', beanie: true };
+  if (look.x3) Object.assign(L, look.x3);
   return L;
 }
 const BRIGHTS = ['#3a7ad8', '#d8483a', '#40a060', '#e8a030', '#8a4ac8', '#2aa8b0', '#e070a0', '#c8c040', '#5a6a8a', '#a0603a', '#6aa8e0', '#b03a5a'];
@@ -588,6 +589,9 @@ export function makeChar(L) {
     else if (style === 'curly' && !capOn) {
       add(hg, capShell(P, 'curlb', hl, () => 0.08), hmat);
       add(hg, memo('curls' + PK(P), () => { const l = []; for (let i = 0; i < 120; i++) { const y = 1 - (i + 0.5) / 120 * 1.5, a = i * 2.39996, r = Math.sqrt(1 - y * y), n = V3(Math.cos(a) * r, y, Math.sin(a) * r), az = Math.abs(Math.atan2(n.x, -n.z)); if (hl(az, y) < 0.06) continue; const q = sculpt(n.x, n.y, n.z, P), g = new THREE.SphereGeometry(0.17 + 0.05 * Math.abs(Math.sin(i * 7.3)), 14, 10); g.rotateX(i * 1.7); g.rotateZ(i * 2.3); g.translate(q.x * 1.08, q.y * 1.08, q.z * 1.08); l.push(g); } return mergeGeometries(l); }), hmat);
+    } else if (style === 'locs') {   // locs: ropes of hair from every part of the head but the face, longest at the back
+      add(hg, capShell(P, 'locb' + capOn, hl, () => 0.05), hmat);
+      add(hg, memo('locs' + capOn + PK(P), () => { const l = [], N = 54; for (let i = 0; i < N; i++) { const row = i % 3, th = lerp(0.74 + row * 0.05, 6.283 - 0.74 - row * 0.05, i / (N - 1)), sx = Math.sin(th), sz = -Math.cos(th), back = 0.5 - 0.5 * Math.cos(th), el = [0.34, 0.12, -0.1][row], ce = Math.sqrt(1 - el * el), j = Math.sin(i * 12.9) * 0.5 + 0.5, k = Math.sin(i * 7.7), a = on(P, sx * ce, el, sz * ce), low = lerp(-0.92, -1.72, sm(0.25, 1, back)) - 0.18 * j, R = 1.14 + 0.09 * (2 - row) + 0.03 * k; l.push(stroke([[a.x * 0.98, a.y, a.z * 0.98], [sx * R, a.y - 0.12, sz * R + 0.02], [sx * R * 1.02 + 0.03 * k, lerp(a.y, low, 0.5), sz * R * 1.03], [sx * R * 0.97, low, sz * R * 0.99 + 0.02 * k]], u => 0.078 * (1 + 0.1 * Math.sin(u * 40 + i)) * (1 - 0.3 * u * u), { n: 22, m: 8 })); } return mergeGeometries(l); }), hmat);
     } else if (style === 'long') {
       add(hg, shell(P, 'long' + capOn, (az, el) => az < 0.95 ? el - lerp(0.52, 0.42, az / 0.95) - 0.025 * Math.sin(az * 14) : el + lerp(-0.42, 1.3, sm(0.95, 1.2, az)), (az, el, n) => (capOn ? 0.06 : 0.13) + clump(az, el, n), { ws: 120, hs: 96, fall }), hmat);
     } else if (!bald) {
@@ -614,6 +618,8 @@ export function makeChar(L) {
       add(hg, memo('topband', () => new THREE.CylinderGeometry(1.03, 1.05, 0.26, 48, 1, true)), M(cloth('#e0b040')), -0.038, 0.74, -0.053, { r: [-0.07, 0, 0.05] });
     } else if (L.cap.bucket) {
       add(hg, memo('bucket', () => new THREE.LatheGeometry([[0.98, 0.3], [1.5, 0.16], [1.53, 0.2], [1.12, 0.44], [1.08, 0.5], [0.98, 1.0], [0.86, 1.13], [0, 1.17]].map(p => new THREE.Vector2(...p)), 44)), cm, 0, 0.02, 0.0, { r: [-0.06, 0, 0] }); cm.side = THREE.DoubleSide; for (const [r, y] of [[1.3, 0.285], [1.42, 0.24]]) add(hg, memo('bkst' + r, () => new THREE.TorusGeometry(r, 0.012, 6, 44).rotateX(Math.PI / 2)), cd, 0, y + 0.02, -0.06 * y, { r: [-0.06, 0, 0] }); add(hg, memo('bkbd', () => new THREE.CylinderGeometry(1.085, 1.115, 0.12, 44, 1, true)), M(cloth('#3a5a3a')), 0, 0.55, -0.033, { r: [-0.06, 0, 0] });
+    } else if (L.cap.tam) {   // a big knitted tam, every row another colour
+      for (const [k, c] of [['#1c1a18', 0], ['#c8352a', 1], ['#f0c030', 2], ['#2c8a42', 3], ['#1c1a18', 4]].map(([c, k]) => [k, c])) { const R = [[1.03, 0.3], [1.2, 0.42], [1.36, 0.62], [1.36, 0.86], [1.14, 1.12], [0, 1.3]]; add(hg, memo('tam' + k, () => { const a = R[k], b = R[k + 1], P2 = []; for (let i = 0; i <= 6; i++) { const u = i / 6; P2.push(new THREE.Vector2(k === 4 ? 1.14 * Math.cos(u * 1.5708) : lerp(a[0], b[0], u) + 0.025 * Math.sin(u * 3.14), k === 4 ? 1.12 + 0.2 * Math.sin(u * 1.5708) : lerp(a[1], b[1], u))); } return new THREE.LatheGeometry(P2, 48); }), M(cloth(c, { r: 0.95 })), 0, -0.02, 0.12, { r: [0.2, 0, 0] }); }
     } else if (L.cap.beanie) {
       const h = (az, el, n) => el - (0.34 - 0.2 * n.z); add(hg, capShell(P, 'beanie', h, (az, el, n) => 0.12 + 0.03 * sm(0.7, 1, el) + 0.05 * sm(0.28, 0.22, h(az, el, n)) + 0.007 * Math.sin(Math.atan2(n.x, -n.z) * 42) * (el < 0.93 ? 1 : 0), { ws: 120, soft: 0.03 }), cm); add(hg, memo('pom2', () => new THREE.IcosahedronGeometry(0.19, 2)), cd, 0, topY * 1.15 + 0.1, 0.02);
     } else if (L.cap.police) {

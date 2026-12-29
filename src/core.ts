@@ -38,7 +38,7 @@ const KEYMAP: Record<string, string> = {
   KeyX: 'b', Escape: 'b', Backspace: 'b', KeyK: 'b',
   KeyC: 'x', KeyL: 'x', KeyV: 'y', Semicolon: 'y', KeyY: 'a', KeyB: 'b',
   Enter: 'start', KeyN: 'map', KeyI: 'inv', KeyG: 'emote', KeyO: 'obj', KeyQ: 'tabl', KeyE: 'tabr',
-  ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'jump', KeyT: 'form', KeyR: 'lock',
+  ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'jump', KeyT: 'form', KeyR: 'lock', Digit1: 'art1', Digit2: 'art2', Numpad1: 'art1', Numpad2: 'art2',
 };
 
 export class Input {
@@ -97,12 +97,13 @@ export function bindKeyboard() {
 //   X        punch              -               punch / special  tab / sort
 //   Y        talk, take, get in get out         eat              OK / next
 //   SELECT: tap for the map, hold for emotes · right stick click: show the objective · LB/RB in the menu: previous/next section
+//   LT in a fight: the trick of a special weapon (hold it for the second one)
 //   START menu · LB items · RB run · RT change shape · both sticks in = player 2 joins or leaves
 export type PadCtx = 'foot' | 'drive' | 'fight' | 'ui';
 const PAD: Record<PadCtx, Record<string, string>> = {
   foot: { A: 'jump', B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'inv', RB: 'run', RT: 'form', RS: 'obj' },
   drive: { B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'inv', RB: 'run', RT: 'form', RS: 'obj' },
-  fight: { A: 'jump', B: 'b', X: 'x', Y: 'y', START: 'start', SELECT: 'map', LB: 'inv', RB: 'grab', RT: 'form', RS: 'lock' },
+  fight: { A: 'jump', B: 'b', X: 'x', Y: 'y', START: 'start', SELECT: 'map', LB: 'inv', RB: 'grab', LT: 'art', RT: 'form', RS: 'lock' },
   ui: { A: 'a', B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'left', RB: 'right' },
 };
 const held = new Map<string, Map<string, string>>();   // what each button meant when it went down, so letting go always releases the same thing

@@ -26,7 +26,8 @@ const nameOf = (f: File) => f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_]+/g,
 
 export class Music {
   el: HTMLAudioElement | null = null; ctx: AudioContext | null = null; gain: GainNode | null = null;
-  url = ''; name = ''; level = 0; enabled = true; master = 1; unlocked = false;
+  /** something else is playing in here (psy.ts): 0 = make room for it */
+  duck = 1; url = ''; name = ''; level = 0; enabled = true; master = 1; unlocked = false;
   tracks: Track[] = []; cur = -1; mode: PlayMode = 'all'; order: number[] = [];
   constructor() {
     let want = '';
@@ -108,7 +109,7 @@ export class Music {
   cycleVolume() { const v = [1, 0.75, 0.5, 0.25], i = v.indexOf(this.master); this.master = v[(i + 1) % v.length]; this.savePrefs(); return this.master; }
   update(dt: number, mood: Mood) {
     if (!this.el || this.cur < 0) return;
-    const target = this.enabled ? LEVEL[mood] * this.master : 0;
+    const target = this.enabled ? LEVEL[mood] * this.master * this.duck : 0;
     this.level += (target - this.level) * Math.min(1, dt * (target > this.level ? 1.6 : 3)); // dip fast, swell slowly
     const v = Math.max(0, Math.min(1, this.level));
     if (this.gain && (this.el as any).__routed) { this.gain.gain.value = v; this.el.volume = 1; } else this.el.volume = v;

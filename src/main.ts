@@ -25,6 +25,8 @@ import './forms';
 import './mountain';
 import './city';
 import './sewers';
+import './rasta';
+import './trance';
 import './wear';
 import './arcane';
 import './uses';

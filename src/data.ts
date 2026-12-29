@@ -198,7 +198,7 @@ export const SLOT_OF: Record<string, Slot> = { rave: 'eyes', frankshades: 'eyes'
 export interface Fighter { arch: string; name: string; level: number; xp: number; hp: number; moves: { id: string; pp: number }[]; gear?: Partial<Record<Slot, string>>; gearLv?: Partial<Record<Slot, number>>; look?: string; skills?: Partial<Record<SkillId, number>>; xv?: number }
 
 // ---- Weapons (real-time brawling). dmg per hit, reach in px, dur = swing time (s), kb = knockback ----
-export interface WeaponDef { name: string; dmg: number; reach: number; dur: number; kb: number; kind: 'fist' | 'knuckles' | 'knife' | 'club' | 'chain' | 'bottle' | 'throw' | 'gun' | 'chair'; proj?: 'card' | 'spray' | 'keyboard' | 'bullet'; mesh?: string; stun?: number }
+export interface WeaponDef { name: string; dmg: number; reach: number; dur: number; kb: number; kind: 'fist' | 'knuckles' | 'knife' | 'club' | 'chain' | 'bottle' | 'throw' | 'gun' | 'chair'; proj?: 'card' | 'spray' | 'keyboard' | 'bullet'; mesh?: string; stun?: number; /** two extra tricks (arts.ts) */ arts?: string[] }
 export const WEAPONS: Record<string, WeaponDef> = {
   fists: { name: 'Fists', dmg: 7, reach: 15, dur: 0.24, kb: 1, kind: 'fist' },
   knuckles: { name: 'Iron Fists', dmg: 10, reach: 15, dur: 0.24, kb: 1.25, kind: 'knuckles' },
@@ -216,6 +216,8 @@ export const WEAPONS: Record<string, WeaponDef> = {
   machete: { name: 'Machete', dmg: 13, reach: 21, dur: 0.26, kb: 0.8, kind: 'knife', mesh: 'machete' },
   nunchaku: { name: 'Nunchaku', dmg: 10, reach: 21, dur: 0.21, kb: 1, kind: 'chain', mesh: 'nunchaku' },
   taser: { name: 'Shock Gloves', dmg: 9, reach: 16, dur: 0.24, kb: 0.5, kind: 'knuckles', mesh: 'taser', stun: 0.25 },
+  blunt: { name: 'Giant Blunt', dmg: 18, reach: 24, dur: 0.4, kb: 2.1, kind: 'club', mesh: 'blunt', arts: ['leaf', 'smoke'] },
+  sceptre: { name: 'Hoffman\'s Sceptre', dmg: 17, reach: 23, dur: 0.36, kb: 1.8, kind: 'club', mesh: 'sceptre', arts: ['blot', 'bloom'] },
   gun: { name: 'Pistol', dmg: 15, reach: 0, dur: 0.2, kb: 1.5, kind: 'gun', proj: 'bullet' },
 };
 
@@ -230,6 +232,9 @@ export const GEAR: Record<string, Gear> = {
   machete: { name: 'Machete', slot: 'weapon', weapon: 'machete', atk: 8, price: 750, lvl: 28, desc: 'For the garden. You don\'t have a garden. Nobody asks.' },
   taser: { name: 'Shock Gloves', slot: 'weapon', weapon: 'taser', atk: 6, spd: 2, price: 1200, lvl: 36, desc: 'One hit in four leaves them standing there, humming.' },
   hammer: { name: 'Sledgehammer', slot: 'weapon', weapon: 'hammer', atk: 10, spd: -5, price: 1600, lvl: 45, desc: 'It takes a while to arrive. Nobody is there when it leaves.' },
+  // ---- not for sale: somebody has to trust you with these
+  bigblunt: { name: 'Giant Blunt', slot: 'weapon', weapon: 'blunt', atk: 9, price: 0, desc: 'Eleven years to grow, one night to roll. It hits like a fence post. {art1}: leaves. {art2}: smoke.' },
+  sceptre: { name: 'Hoffman\'s Sceptre', slot: 'weapon', weapon: 'sceptre', atk: 8, spd: 3, price: 0, desc: 'It\'s never the same thing twice, and it never asks first. {art1}: blotters. {art2}: kaleidoscope.' },
   kevlar: { name: 'Quiet Vest', slot: 'outfit', def: 14, spd: -1, effect: 'tough', price: 950, lvl: 30, desc: 'It says NOT A COP on the back. That helps nobody.' },
   velvet: { name: 'Velvet Tracksuit', slot: 'outfit', def: 9, atk: 6, spd: 5, effect: 'runner', price: 1500, lvl: 42, desc: 'Purple. Soft. You could rob a bank in it and they\'d ask where you bought it.' },
   steel: { name: 'Steel Stompers', slot: 'shoes', def: 9, atk: 5, spd: -1, effect: 'tough', price: 1100, lvl: 38, desc: 'Boots for people who build bridges, and people who don\'t need them.' },

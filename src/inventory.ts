@@ -4,7 +4,8 @@ import { enchOf, enchName, EL, lines, ROMAN } from './enchant';
 import { GEAR as GEAR_ } from './data';
 import { whyNot, dropOne } from './drops';
 import { LW, LH, input, pads } from './core';
-import { Hi, UI_C, panel, pill, cutRect } from './ui';
+import { Hi, UI_C, panel, cutRect, slant } from './ui';
+import { ink, backdrop, glide, since, hints, foot, cap, tag, capW } from './kit';
 import { ITEMS, GEAR, EFFECTS, healOf, statOf } from './data';
 import { mannequin, wornWith, setLine } from './wearview';
 import type { Game } from './game';
@@ -36,7 +37,7 @@ const TABS = ['ITEMS', 'GEAR', 'KEY ITEMS'];
 
 /** weapons look like themselves, clothes have the colour of the clothes */
 export const gearIcon = (id: string) => id === 'taser' ? 'fist' : GEAR[id].slot === 'weapon' ? 'w_' + (WEAPONS_[id] || 'club') : ({ outfit: 'shirt', shoes: 'shoe', acc: 'cap', eyes: 'shades', face: 'mask', skin: 'shirt' } as Record<string, string>)[GEAR[id].slot];
-const WEAPONS_: Record<string, string> = { knuckles: 'knuckles', pan: 'pan', club: 'club', knife: 'knife', chain: 'chain', bat: 'bat', nunchaku: 'nunchaku', golf: 'golf', machete: 'knife', taser: 'taser', hammer: 'hammer', bottles: 'bottle', crowbar: 'crowbar' };
+const WEAPONS_: Record<string, string> = { knuckles: 'knuckles', pan: 'pan', club: 'club', knife: 'knife', chain: 'chain', bat: 'bat', nunchaku: 'nunchaku', golf: 'golf', machete: 'knife', taser: 'taser', hammer: 'hammer', bottles: 'bottle', crowbar: 'crowbar', bigblunt: 'blunt', sceptre: 'sceptre' };
 const GCOL: Record<string, string> = { hoodie: '#3a3a44', tracksuit: '#2a4aa8', leather: '#4a2e22', tiedye: '#c84ad8', crewhood: '#a82020', cghood: '#7a2238', puffer: '#e8622a', bomber: '#2a6a4c', jersey: '#f4f2ea', hivis: '#d8f03a', raincoat: '#f2b81a', suit: '#3a4050', robe: '#8aa0b8', mail: '#9aa2ae', varsity: '#7a1a2a' };
 export const gearColor = (id: string) => GEAR[id].slot === 'weapon' ? '#b9c0c8' : GCOL[id] || (['#4cc9f0', '#e8a13a', '#6ac86a', '#e0608a', '#c88af0', '#e8e4d8'][[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 6]);
 export function entries(g: Game, tab: number): Entry[] {
@@ -104,6 +105,8 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: string, cx: number, 
     case 'shades': R(-1, -0.4, 0.9, 0.6, '#15161a', 0.2); R(0.1, -0.4, 0.9, 0.6, '#15161a', 0.2); R(-0.15, -0.3, 0.3, 0.14, '#15161a'); R(-0.85, -0.3, 0.25, 0.14, shine, 0.05); R(0.25, -0.3, 0.25, 0.14, shine, 0.05); break;
     case 'mask': E(0, 0, 0.75, 0.9, c); E(-0.3, -0.12, 0.18, 0.12, '#15161a'); E(0.3, -0.12, 0.18, 0.12, '#15161a'); R(-0.28, 0.35, 0.56, 0.1, dark, 0.05); break;
     case 'w_knuckles': g.lineWidth = 0.22 * s; g.strokeStyle = '#e8c04a'; for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(cx + (-0.66 + i * 0.44) * s, cy - 0.15 * s, 0.2 * s, 0.24 * s, 0, 0, 7); g.stroke(); } R(-0.8, 0.12, 1.6, 0.42, '#c8a038', 0.18); break;
+    case 'w_blunt': { g.save(); g.translate(cx, cy); g.rotate(-0.78); g.fillStyle = '#7a5230'; g.beginPath(); g.moveTo(-0.95 * s, -0.13 * s); g.lineTo(0.72 * s, -0.27 * s); g.lineTo(0.72 * s, 0.27 * s); g.lineTo(-0.95 * s, 0.13 * s); g.closePath(); g.fill(); g.strokeStyle = 'rgba(40,24,12,0.55)'; g.lineWidth = 0.06 * s; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo((-0.6 + i * 0.28) * s, -0.2 * s); g.lineTo((-0.45 + i * 0.28) * s, 0.2 * s); g.stroke(); } [['#d8402a', 0], ['#f2c230', 1], ['#3aa850', 2]].forEach(([q, i]) => { g.fillStyle = q as string; g.fillRect((-0.5 + (i as number) * 0.1) * s, -0.18 * s, 0.1 * s, 0.36 * s); }); g.fillStyle = '#e8dcc0'; g.fillRect(-1.05 * s, -0.13 * s, 0.24 * s, 0.26 * s); g.fillStyle = '#ff7a1f'; g.beginPath(); g.ellipse(0.74 * s, 0, 0.12 * s, 0.27 * s, 0, 0, 7); g.fill(); g.fillStyle = '#ffe08a'; g.beginPath(); g.ellipse(0.77 * s, 0, 0.06 * s, 0.14 * s, 0, 0, 7); g.fill(); g.restore(); break; }
+    case 'w_sceptre': { g.save(); g.translate(cx, cy); g.rotate(-0.78); g.fillStyle = '#d8a838'; g.beginPath(); g.roundRect(-1 * s, -0.08 * s, 1.35 * s, 0.16 * s, 0.07 * s); g.fill(); g.fillStyle = '#8a5ad8'; for (let i = 0; i < 3; i++) g.fillRect((-0.8 + i * 0.32) * s, -0.1 * s, 0.1 * s, 0.2 * s); ['#ff5a8a', '#ffb03a', '#5ad86a', '#4ab8ff', '#b06aff', '#ff7ae0'].forEach((q, i) => { g.save(); g.translate(0.58 * s, 0); g.rotate(i * 1.047); g.fillStyle = q; g.beginPath(); g.ellipse(0, -0.27 * s, 0.13 * s, 0.24 * s, 0, 0, 7); g.fill(); g.restore(); }); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0.58 * s, 0, 0.16 * s, 0, 7); g.fill(); g.fillStyle = '#1a1420'; g.beginPath(); g.arc(0.61 * s, 0, 0.075 * s, 0, 7); g.fill(); g.restore(); break; }
     case 'w_pan': E(-0.25, -0.2, 0.7, 0.7, '#5a616c'); E(-0.25, -0.2, 0.52, 0.52, '#333841'); g.save(); g.translate(cx + 0.3 * s, cy + 0.3 * s); g.rotate(0.78); g.fillStyle = '#6a4426'; g.fillRect(0, -0.12 * s, 0.85 * s, 0.24 * s); g.restore(); break;
     case 'w_club': case 'w_bat': case 'w_golf': case 'w_crowbar': case 'w_hammer': case 'w_knife': case 'w_nunchaku': case 'w_taser': case 'w_bottle': case 'w_chain': {
       g.save(); g.translate(cx, cy); g.rotate(-0.78); const P = (x: number, y: number, w: number, h: number, col: string, r = 0) => { g.fillStyle = col; g.beginPath(); g.roundRect(x * s, y * s, w * s, h * s, r * s); g.fill(); };
@@ -150,52 +153,53 @@ export class InvView {
     const row = Math.floor(this.sel / C); if (row < this.scroll) this.scroll = row; if (row > this.scroll + 2) this.scroll = row - 2;
   }
   render(hi: Hi) {
-    const g = this.g, L = this.list(), C = this.tab === 1 ? 4 : 5, cw = 41.6, ch = 33, gx = 8, gy = 28;
-    hi.vec(c => { c.fillStyle = '#0d1013'; c.fillRect(0, 0, LW, LH); });
-    // tabs
+    const g = this.g, L = this.list(), C = this.tab === 1 ? 4 : 5, cw = 41.6, ch = 31.4, gap = 2.8, gx = 8, gy = 28, ok = pads.used ? 'A' : 'Z', T = this.t;
+    if (!g.pause) backdrop(hi);
+    // the three lists
     let tx = 8;
     TABS.forEach((t, i) => {
-      const w = Hi.width(t, 'xs', 800) + 10, on = i === this.tab, n = entries(g, i).length;
-      pill(hi, tx, 15, w + 8, 9, on ? UI_C.accent : 'rgba(255,255,255,0.08)'); const bx = tx; if (on && this.bar) hi.vec(c => { c.strokeStyle = `rgba(255,255,255,${0.55 + 0.45 * Math.sin(this.t * 5)})`; c.lineWidth = 1; cutRect(c, bx - 1.4, 13.6, w + 10.8, 11.8, 3); c.stroke(); });
-      hi.text(tx + 6, 16.7, t, on ? '#180a02' : UI_C.dim, 'xs', 'left', undefined, undefined, 800);
-      hi.text(tx + w + 3, 16.7, String(n), on ? '#180a02' : 'rgba(255,255,255,0.35)', 'xs', 'center', undefined, undefined, 700);
-      tx += w + 12;
+      const w = Hi.width(t, 'xs', 800, 0.04) + 21, on = i === this.tab, n = entries(g, i).length, x = tx;
+      hi.vec(c => { slant(c, x, 16, w, 8.6); c.fillStyle = on ? UI_C.accent : ink(0.08); c.fill(); if (on && this.bar) { c.fillStyle = ink(0.6 + 0.4 * Math.sin(T * 5)); c.fillRect(x, 25.4, w - 2.6, 0.8); } });
+      hi.text(x + 7, 17.9, t, on ? UI_C.accentDk : ink(0.62), 'xs', 'left', undefined, undefined, 800, 0.04); hi.text(x + w - 5, 17.9, String(n), on ? 'rgba(24,10,2,0.7)' : ink(0.36), 'xs', 'right', undefined, undefined, 700); tx += w + 2.4;
     });
-    hi.text(LW - 8, 16.4, `$${g.save.money}`, UI_C.green, 's', 'right', undefined, undefined, 800); hi.text(LW - 30, 17, this.bar ? 'left, right: change list' : `${pads.used ? 'X' : 'C'}: next list`, 'rgba(243,238,226,0.4)', 'xs', 'right', undefined, undefined, 600);
-    if (!L.length) hi.text(LW / 2, 70, this.tab === 0 ? 'Nothing in your pockets. Vending machines and the kiosk sell snacks.' : this.tab === 1 ? 'No gear yet. Win fights, finish jobs, or shop.' : 'Nothing important on you.', UI_C.dim, 's', 'center', undefined, LW - 30, 600);
-    // grid of cards
-    for (let i = this.scroll * C; i < Math.min(L.length, (this.scroll + 3) * C); i++) {
-      const e = L[i], r = Math.floor(i / C) - this.scroll, x = gx + (i % C) * (cw + 3), y = gy + r * (ch + 3), on = i === this.sel && !this.bar;
-      const pulse = 0.5 + 0.5 * Math.sin(this.t * 5);
+    hi.text(LW - 8, 15.6, `$${g.save.money}`, UI_C.green, 'm', 'right', undefined, undefined, 900);
+    if (!L.length) hi.text(LW / 2, 70, this.tab === 0 ? 'Nothing in your pockets. Vending machines and the kiosk sell snacks.' : this.tab === 1 ? 'No gear yet. Win fights, finish jobs, or shop.' : 'Nothing important on you.', ink(0.6), 's', 'center', undefined, LW - 30, 600);
+    // the slots: three rows of them, also the empty ones
+    const pulse = 0.5 + 0.5 * Math.sin(T * 5), cell = (i: number) => [gx + (i % C) * (cw + gap), gy + (Math.floor(i / C) - this.scroll) * (ch + gap)];
+    for (let i = this.scroll * C; i < (this.scroll + 3) * C; i++) {
+      const e = L[i], [x, y] = cell(i); if (!e) { hi.vec(c => { cutRect(c, x, y, cw, ch, 4); c.fillStyle = ink(0.022); c.fill(); c.strokeStyle = ink(0.05); c.lineWidth = 0.4; c.stroke(); }); continue; }
+      const on = i === this.sel && !this.bar, en = this.tab === 1 ? enchOf(g.save.party[0], e.id) : null, up = glide('slot' + i, on ? 1 : 0, 18);
       hi.vec(c => {
-        c.fillStyle = on ? 'rgba(255,122,31,0.16)' : 'rgba(243,238,226,0.06)';
-        cutRect(c, x, y, cw, ch, 4); c.fill();
-        if (on) { c.fillStyle = `rgba(255,122,31,${0.75 + 0.25 * pulse})`; c.fillRect(x, y + ch - 1.4, cw - 4, 1.4); }
-        c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(x + cw / 2, y + 19, 7, 1.6, 0, 0, Math.PI * 2); c.fill();
-        drawIcon(c, e.icon, x + cw / 2, y + 12, 6.2, e.color);
+        cutRect(c, x, y, cw, ch, 4); c.fillStyle = '#161a1f'; c.fill(); const gr = c.createLinearGradient(0, y, 0, y + ch); gr.addColorStop(0, ink(0.075)); gr.addColorStop(1, ink(0.02)); c.fillStyle = gr; c.fill();
+        c.save(); c.clip(); const r = c.createRadialGradient(x + cw / 2, y + 12, 0.5, x + cw / 2, y + 12, 17); r.addColorStop(0, e.color); r.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = 0.17 + 0.14 * up; c.fillStyle = r; c.fillRect(x, y, cw, ch); if (up > 0.02) { c.globalAlpha = up; const q = c.createLinearGradient(0, y + ch, 0, y); q.addColorStop(0, 'rgba(255,122,31,0.42)'); q.addColorStop(1, 'rgba(255,122,31,0.06)'); c.fillStyle = q; c.fillRect(x, y, cw, ch); } c.restore();
+        c.fillStyle = ink(0.1); c.fillRect(x, y, cw, 0.35); if (up > 0.02) { c.globalAlpha = up; c.strokeStyle = UI_C.accent; c.lineWidth = 0.8 + 0.3 * pulse; cutRect(c, x, y, cw, ch, 4); c.stroke(); c.globalAlpha = 1; }
+        if (en) { c.strokeStyle = EL[en.k].color; c.globalAlpha = 0.65 + 0.35 * pulse; c.lineWidth = 0.8; cutRect(c, x + 0.8, y + 0.8, cw - 1.6, ch - 1.6, 3.4); c.stroke(); c.globalAlpha = 1; }
+        c.fillStyle = 'rgba(0,0,0,0.32)'; c.beginPath(); c.ellipse(x + cw / 2, y + 19.6, 7.4 - up, 1.5, 0, 0, 7); c.fill(); drawIcon(c, e.icon, x + cw / 2, y + 12.2 - up * 1.2, 6.6 + up * 0.5, e.color);
       });
-      hi.text(x + cw / 2, y + ch - 8.5, e.name, on ? UI_C.text : 'rgba(236,238,248,0.8)', 'xs', 'center', undefined, cw - 4, 700);
-      const en = this.tab === 1 ? enchOf(g.save.party[0], e.id) : null; if (en) { hi.vec(c => { c.strokeStyle = EL[en.k].color; c.globalAlpha = 0.65 + 0.35 * pulse; c.lineWidth = 0.9; cutRect(c, x + 0.4, y + 0.4, cw - 0.8, ch - 0.8, 4); c.stroke(); c.globalAlpha = 1; }); hi.text(x + cw - 4, y + 3.4, ROMAN[en.n], EL[en.k].color, 'xs', 'right', undefined, undefined, 900); }
-      if (e.count && e.count > 1) { pill(hi, x + cw - 13, y + 2.5, 11, 7, 'rgba(0,0,0,0.55)'); hi.text(x + cw - 7.5, y + 3.6, `x${e.count}`, UI_C.text, 'xs', 'center', undefined, undefined, 800); }
-      if (e.note) { pill(hi, x + 2.5, y + 2.5, 18, 7, UI_C.accent); hi.text(x + 11.5, y + 3.6, 'ON', '#180a02', 'xs', 'center', undefined, undefined, 800); }
+      hi.text(x + cw / 2, y + ch - 7.4, e.name, on ? '#ffffff' : ink(0.8), 'xs', 'center', undefined, cw - 5, 700);
+      if (en) hi.text(x + cw - 4, y + 2.6, ROMAN[en.n], EL[en.k].color, 'xs', 'right', undefined, undefined, 900);
+      if (e.count && e.count > 1) hi.text(x + cw - 3.4, y + 2.4, `x${e.count}`, on ? '#ffffff' : ink(0.72), 'xs', 'right', 'rgba(0,0,0,0.6)', undefined, 800);
+      if (e.note) tag(hi, x, y, 'On', { h: 6.4 });
     }
-    const rows = Math.ceil(L.length / C);
-    if (this.tab === 1 && L.length) { const s = L[this.sel]; mannequin(g, hi, LW - 51, gy, 43, 105, wornWith(g, !s || s.note === `ON ${g.save.party[0].name}` ? null : s.id)); }
-    if (rows > 3) hi.vec(c => { const h = 105, y0 = gy + h * this.scroll / rows; c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(LW - 4, gy, 1.5, h); c.fillStyle = UI_C.accent; c.fillRect(LW - 4, y0, 1.5, h * 3 / rows); });
-    // details of the selected card
-    const e = L[this.sel];
+    const rows = Math.ceil(L.length / C), H = 3 * (ch + gap) - gap;
+    if (this.tab === 1 && L.length) { const q = L[this.sel]; mannequin(g, hi, LW - 52, gy, 42, H, wornWith(g, !q || q.note === `ON ${g.save.party[0].name}` ? null : q.id)); }
+    if (rows > 3) { const y0 = glide('invs', gy + H * this.scroll / rows, 18); hi.vec(c => { c.fillStyle = ink(0.1); c.fillRect(LW - 5.4, gy, 1.2, H); c.fillStyle = UI_C.accent; c.fillRect(LW - 5.4, y0, 1.2, H * 3 / rows); }); }
+    // the card of the chosen one
+    const e = L[this.sel], py = gy + H + 3;
     if (e) {
-      const py = LH - 35;
-      panel(hi, 6, py, LW - 12, 30, { r: 7 });
-      hi.text(12, py + 3.5, e.name, UI_C.text, 'n', 'left', undefined, 120, 800);
-      if (e.stat) hi.text(LW - 12, py + 4.2, e.stat, UI_C.green, 'xs', 'right', undefined, 100, 800);
-      const en = this.tab === 1 ? enchOf(g.save.party[0], e.id) : null; if (en) hi.text(12 + Math.min(120, Hi.width(e.name, 'n', 800)) + 5, py + 4.6, enchName(en), EL[en.k].color, 'xs', 'left', undefined, undefined, 800);
-      const fx = this.tab === 1 && GEAR[e.id]?.effect ? EFFECTS[GEAR[e.id].effect!] : null;
-      hi.text(12, py + (fx ? 11 : 12.5), en ? lines(GEAR_[e.id]?.slot || 'acc', en.k, en.n).join('  ·  ') : e.desc, en ? EL[en.k].color : UI_C.dim, fx ? 'xs' : 's', 'left', undefined, LW - 24, 500);
-      if (fx) hi.text(12, py + 17.6, `${fx[0]}: ${fx[1]}`, UI_C.accent, 'xs', 'left', undefined, LW - 24, 700);
-      hi.text(LW - 12, py + 22.5, `${e.use ? `${pads.used ? 'A' : 'Z'}: ${e.use.toLowerCase()}  ·  ` : ''}${e.tab !== 2 && !e.note ? `${pads.used ? 'Y' : 'V'}: drop one  ·  ` : ''}${pads.used ? 'B' : 'X'}: close`, 'rgba(255,255,255,0.4)', 'xs', 'right', undefined, undefined, 600);
-      const sl = this.tab === 1 ? setLine(g, e.id) : ''; if (e.note || sl) hi.text(12, py + 23.5, [e.note, sl].filter(Boolean).join('  ·  '), e.note ? UI_C.green : UI_C.dim, 'xs', 'left', undefined, LW - 80, 800);
+      const k = since('inv' + this.tab + e.id, 0.18), en = this.tab === 1 ? enchOf(g.save.party[0], e.id) : null, fx = this.tab === 1 && GEAR[e.id]?.effect ? EFFECTS[GEAR[e.id].effect!] : null, sl = this.tab === 1 ? setLine(g, e.id) : '', X = 36;
+      panel(hi, 8, py, LW - 16, LH - 15 - py, { fill: 'rgba(243,238,226,0.05)', glow: UI_C.accent });
+      hi.vec(c => { const r = c.createRadialGradient(22, py + 12, 1, 22, py + 12, 15); r.addColorStop(0, e.color); r.addColorStop(1, 'rgba(0,0,0,0)'); c.save(); c.beginPath(); c.rect(9.2, py, 26, LH - 15 - py); c.clip(); c.globalAlpha = 0.34; c.fillStyle = r; c.fillRect(9, py, 28, 30); c.restore(); drawIcon(c, e.icon, 22, py + 13 + (1 - k) * 2, 8 * (0.85 + 0.15 * k), e.color); });
+      hi.text(X, py + 2.6, e.name, UI_C.text, 'n', 'left', undefined, 110, 800); if (en) hi.text(X + Math.min(110, Hi.width(e.name, 'n', 800)) + 5, py + 4, enchName(en), EL[en.k].color, 'xs', 'left', undefined, undefined, 800);
+      // what it's worth, a tag for each thing
+      if (e.stat) { let x = LW - 13; for (const q of e.stat.split(' · ').reverse()) { const good = /^\+|ATK|DEF|SPD|HEAL|HP/.test(q); x -= tag(hi, x, py + 2.8, q, { align: 'right', bg: good ? 'rgba(169,210,92,0.17)' : ink(0.1), fg: good ? UI_C.green : ink(0.8), h: 7 }) + 1.6; } }
+      hi.text(X, py + 11.4, en ? lines(GEAR_[e.id]?.slot || 'acc', en.k, en.n).join('  ·  ') : e.desc, en ? EL[en.k].color : ink(0.68), 's', 'left', undefined, LW - X - 14, 500);
+      if (fx) hi.text(X, py + 18.4, `${fx[0]}: ${fx[1]}`, UI_C.accent, 'xs', 'left', undefined, LW - X - 14 - (sl || e.note ? 62 : 0), 700);
+      if (e.note || sl) hi.text(LW - 14, py + 18.4, [e.note, sl].filter(Boolean).join('  ·  '), e.note ? UI_C.green : ink(0.55), 'xs', 'right', undefined, 60, 700);
     }
+    const L1: [string, string][] = this.bar ? [['\u2190 \u2192', 'Change list'], [ok, 'Into the list']] : e ? [...(e.use ? [[ok, e.use[0] + e.use.slice(1).toLowerCase()] as [string, string]] : []), ...(e.tab !== 2 && !e.note ? [[pads.used ? 'Y' : 'V', 'Drop one'] as [string, string]] : [])] : [];
+    foot(hi, [...L1, [pads.used ? 'X' : 'C', 'Next list'], [pads.used ? 'B' : 'X', 'Close']]);
   }
 }
+void hints; void cap; void capW;
 (window as any).__inv = { entries };

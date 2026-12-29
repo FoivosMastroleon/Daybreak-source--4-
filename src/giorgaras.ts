@@ -53,9 +53,9 @@ function drawBar(g: Game, hi: Hi) {
   const who = lastSeer?.id === 'ferip' ? 'PHIL' : 'BIG GUS';
   hi.text(x + 7, y + 2.3, `\u25C9 ${who} IS WATCHING`, k > 0.7 ? '#ff6a6a' : UI_C.text, 'xs', 'left', undefined, w - 14, 800);
   hi.vec(c => {
-    c.fillStyle = 'rgba(255,255,255,0.1)'; c.beginPath(); c.roundRect(x + 7, y + 9.2, w - 14, 3.2, 1.6); c.fill();
+    c.fillStyle = 'rgba(243,238,226,0.16)'; c.beginPath(); c.rect(x + 7, y + 9.8, w - 14, 2.2); c.fill();
     const hue = 40 - 40 * k; c.fillStyle = `hsl(${hue},90%,${55 + Math.sin(g.clock * 10) * (k > 0.7 ? 8 : 0)}%)`;
-    c.beginPath(); c.roundRect(x + 7, y + 9.2, (w - 14) * k, 3.2, 1.6); c.fill();
+    c.beginPath(); c.rect(x + 7, y + 9.8, (w - 14) * k, 2.2); c.fill();
   });
 }
 

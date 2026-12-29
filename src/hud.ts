@@ -13,6 +13,9 @@ import { Hi, UI_C, cutRect } from './ui';
 import { WEAPONS, gearStats, statOf } from './data';
 
 import { RANKS, rank } from './respect';
+import { ink, glide, signAt } from './kit';
+import { drawIcon } from './inventory';
+import { xpFor, xpNeed } from './data';
 import { still } from './emoshots';
 const still2 = (g: Game) => still(g, 'wave');
 type G = CanvasRenderingContext2D;
@@ -191,7 +194,9 @@ function minimap(g: Game, hi: Hi, x0: number, y0: number, MW: number, MH: number
   // the nearest way out, by name
   { let best: any = null, bd = 11; for (const e of exitsOf(w.def)) { const d = Math.hypot(Math.max(e.x0 - px + 0.5, 0, px - 0.5 - e.x1), Math.max(e.y0 - py + 0.5, 0, py - 0.5 - e.y1)); if (d < bd) { bd = d; best = e; } }
     if (best) { const t = ({ L: '\u2190 ', R: '\u2192 ', T: '\u2191 ', B: '\u2193 ' } as any)[best.side] + pretty(best.name); hi.vec(c => { c.fillStyle = 'rgba(15,61,32,0.92)'; c.fillRect(x0, y0 + MH - 7, Math.min(MW - 6, Hi.width(t, 'xs', 800) + 5), 6.2); }); hi.text(x0 + 2.4, y0 + MH - 6.2, t, '#ffffff', 'xs', 'left', undefined, MW - 10, 800); } }
-  hi.text(x0 + 2.4, y0 + 1.4, 'N', UI_C.text, 'xs', 'left', 'rgba(0,0,0,0.8)', undefined, 800);
+  // the frame: a soft dark edge inside, a thin line round it, north at the top
+  hi.vec(c => { c.save(); cutRect(c, x0, y0, MW, MH, 5); c.clip(); const e = c.createRadialGradient(cx, cy, MH * 0.42, cx, cy, MW * 0.62); e.addColorStop(0, 'rgba(8,10,12,0)'); e.addColorStop(1, 'rgba(8,10,12,0.5)'); c.fillStyle = e; c.fillRect(x0, y0, MW, MH); c.restore(); cutRect(c, x0, y0, MW, MH, 5); c.strokeStyle = ink(0.3); c.lineWidth = 0.45; c.stroke(); c.fillStyle = 'rgba(10,12,15,0.85)'; c.fillRect(x0, y0, 6.6, 7); });
+  hi.text(x0 + 3.3, y0 + 1, 'N', UI_C.text, 'xs', 'center', undefined, undefined, 800);
 }
 
 // ------------------------------------------------------------------ portrait + burning blunt
@@ -273,23 +278,30 @@ function portrait(g: Game, hi: Hi, x: number, y: number, w: number, h: number) {
 function weaponLine(g: Game, hi: Hi, x: number, y: number) {
   const f = g.save.party[0]; if (!f) return;
   const key = gearStats(f).weapon, name = WEAPONS[key]?.name || 'Fists', sh = 'rgba(0,0,0,0.8)';
-  hi.vec(c => { c.save(); const e0 = enchOf(f, itemOf(f, 'weapon')); if (e0) { c.fillStyle = EL[e0.k].color; c.globalAlpha = 0.3; c.beginPath(); c.arc(x + 3.6, y + 2.8, 4.6, 0, 7); c.fill(); c.globalAlpha = 1; } c.shadowColor = e0 ? EL[e0.k].color : 'rgba(0,0,0,0.7)'; c.shadowBlur = (e0 ? 3.2 : 1.8) * S(c); drawWeapon(c, key, x + 3.6, y + 2.8, 3.1); c.restore(); });
-  const en = enchOf(f, itemOf(f, 'weapon')), nm = name + (en ? ` ${ROMAN[en.n]}` : ''); hi.text(x + 9.4, y, nm, en ? EL[en.k].color : UI_C.text, 'xs', 'left', sh, undefined, 700); hi.text(x + 9.4 + Hi.width(nm, 'xs', 700) + 5, y, `Lv ${f.level}`, 'rgba(243,238,226,0.7)', 'xs', 'left', sh, undefined, 700);
+  hi.vec(c => { c.save(); const e0 = enchOf(f, itemOf(f, 'weapon')); if (e0) { c.fillStyle = EL[e0.k].color; c.globalAlpha = 0.3; c.beginPath(); c.arc(x + 3.6, y + 2.8, 4.6, 0, 7); c.fill(); c.globalAlpha = 1; } c.shadowColor = e0 ? EL[e0.k].color : 'rgba(0,0,0,0.7)'; c.shadowBlur = (e0 ? 3.2 : 1.8) * S(c); if (WEAPONS[key]?.arts) drawIcon(c, 'w_' + key, x + 3.6, y + 2.8, 4.1, '#fff'); else drawWeapon(c, key, x + 3.6, y + 2.8, 3.1); c.restore(); });
+  const en = enchOf(f, itemOf(f, 'weapon')), nm = name + (en ? ` ${ROMAN[en.n]}` : ''); hi.text(x + 9.4, y, nm, en ? EL[en.k].color : UI_C.text, 'xs', 'left', sh, undefined, 700); hi.text(x + 9.4 + Hi.width(nm, 'xs', 700) + 5, y, `Lv ${f.level}`, ink(0.72), 'xs', 'left', sh, undefined, 700);
+  // how far the next level is: a thin line under it
+  { const k = f.level >= 100 ? 1 : Math.max(0, Math.min(1, (f.xp - xpFor(f.level)) / Math.max(1, xpNeed(f.level)))), v = glide('hudxp', k, 6); hi.vec(c => { c.fillStyle = 'rgba(8,10,12,0.6)'; c.fillRect(x + 9.2, y + 6.6, 40.6, 1.3); c.fillStyle = ink(0.22); c.fillRect(x + 9.4, y + 6.9, 40, 0.7); c.fillStyle = UI_C.accent; c.fillRect(x + 9.4, y + 6.9, 40 * v, 0.7); }); }
 }
 
+// the money on screen runs up (or down) to what you have, and what you just got floats under it for a moment
+let shown = -1, was = -1, whose: unknown = null, pop = { n: 0, t: 9 }, pt = 0;
 /** money big, then the time and your respect, straight on the picture */
 function clockMoney(g: Game, hi: Hi) {
-  const hh = Math.floor(g.hour), mm = Math.floor((g.save.time % 60) / 5) * 5, x = LW - 5, sh = 'rgba(0,0,0,0.8)';
-  const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`, rs = String(g.save.respect || 0), rw = Hi.width(rs, 's', 800);
-  hi.text(x, 2.6, `$${g.save.money}`, UI_C.green, 'm', 'right', sh, undefined, 900);
-  hi.text(x, 12.6, rs, UI_C.text, 's', 'right', sh, undefined, 800);
-  hi.vec(gg => { gg.save(); gg.shadowColor = 'rgba(0,0,0,0.7)'; gg.shadowBlur = 1.6 * S(gg); const cx = x - rw - 8.2, cy = 13.8; gg.fillStyle = RANKS[rank(g)].color; gg.beginPath(); gg.moveTo(cx, cy + 4.2); gg.lineTo(cx - 0.4, cy + 0.6); gg.lineTo(cx + 1.6, cy + 2.1); gg.lineTo(cx + 2.9, cy - 0.4); gg.lineTo(cx + 4.2, cy + 2.1); gg.lineTo(cx + 6.2, cy + 0.6); gg.lineTo(cx + 5.8, cy + 4.2); gg.closePath(); gg.fill(); gg.restore(); });
-  hi.text(x - rw - 12, 12.6, clock, UI_C.text, 's', 'right', sh, undefined, 700);
+  const hh = Math.floor(g.hour), mm = Math.floor((g.save.time % 60) / 5) * 5, x = LW - 5, sh = 'rgba(0,0,0,0.8)', m = g.save.money, now = performance.now() / 1000, dt = Math.min(0.1, now - pt); pt = now;
+  if (whose !== g.save || shown < 0) { whose = g.save; shown = was = m; pop.t = 9; }
+  if (m !== was) { pop = { n: (pop.t < 1.6 ? pop.n : 0) + m - was, t: 0 }; was = m; } pop.t += dt;
+  shown += (m - shown) * (1 - Math.exp(-dt * 9)); if (Math.abs(m - shown) < 0.6) shown = m;
+  const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`, rs = String(g.save.respect || 0), rw = Hi.width(rs, 's', 800), cw = Hi.width(clock, 's', 700), bump = Math.max(0, 1 - pop.t * 4);
+  const ms = `$${Math.round(shown)}`; hi.text(x, 2.6 - bump * 0.9, ms, pop.t < 0.7 ? (pop.n < 0 ? '#ff8a76' : '#d2f284') : UI_C.green, 'm', 'right', sh, undefined, 900);
+  hi.text(x, 13, rs, UI_C.text, 's', 'right', sh, undefined, 800); signAt(hi, 'crown', x - rw - 5, 16.2, 2.6, RANKS[rank(g)].color);
+  hi.text(x - rw - 12, 13, clock, UI_C.text, 's', 'right', sh, undefined, 700); const day = g.hour >= 6.5 && g.hour < 19.5; signAt(hi, day ? 'sun' : 'moon', x - rw - 12 - cw - 4.6, 16.2, 2.5, day ? UI_C.gold : '#a9c4e8');
+  if (pop.t < 1.6 && pop.n) { const a = Math.min(1, pop.t * 8) * Math.min(1, (1.6 - pop.t) * 3); hi.text(x - Hi.width(ms, 'm', 900) - 4, 4.4 - pop.t * 1.2, `${pop.n > 0 ? '+' : '-'}$${Math.abs(pop.n)}`, pop.n > 0 ? `rgba(169,210,92,${a})` : `rgba(255,122,100,${a})`, 'd', 'right', `rgba(0,0,0,${0.8 * a})`, undefined, 800); }
 }
 
 /** Drug pills and wanted stars stay in game.hud. */
 export function drawHud(g: Game, hi: Hi) {
-  hi.vec(c => { const gr = c.createLinearGradient(0, 0, 0, 34); gr.addColorStop(0, 'rgba(6,8,10,0.42)'); gr.addColorStop(1, 'rgba(6,8,10,0)'); c.fillStyle = gr; c.fillRect(0, 0, LW, 34); });
+  hi.vec(c => { const gr = c.createLinearGradient(0, 0, 0, 34); gr.addColorStop(0, 'rgba(6,8,10,0.42)'); gr.addColorStop(1, 'rgba(6,8,10,0)'); c.fillStyle = gr; c.fillRect(0, 0, LW, 34); }); hi.cmds.unshift(hi.cmds.pop()!);   // under everything else, or it darkens the fight's own signs
   clockMoney(g, hi);
   healthBlunt(g, hi, 30, 16, 58);
   portrait(g, hi, 4, 8, 23, 22);

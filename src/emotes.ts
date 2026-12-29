@@ -9,6 +9,7 @@ import { streetFight } from './punch';
 import { turn, facing } from './walk';
 import { lose } from './respect';
 import { Hi, UI_C, cutRect } from './ui';
+import { hints, glide } from './kit';
 import { sfx } from './sfx';
 import { still } from './emoshots';
 
@@ -132,8 +133,8 @@ export function render(g: Game, hi: Hi) {
   hi.vec(c => {
     c.globalAlpha = e; c.fillStyle = 'rgba(8,9,11,0.55)'; c.fillRect(0, 0, LW, LH);
     for (let i = 0; i < n; i++) {
-      const on = i === W.sel, a = -Math.PI / 2 + i * step, r0 = 25, r1 = R * (0.9 + 0.1 * e) + (on ? 3 : 0), g0 = Math.min(0.024, step * 0.1), h = Math.min(step / 2, 0.55);
-      c.beginPath(); c.arc(cx, cy, r1, a - h + g0, a + h - g0); c.arc(cx, cy, r0, a + h - g0 * 2.2, a - h + g0 * 2.2, true); c.closePath(); c.fillStyle = on ? UI_C.accent : 'rgba(17,20,24,0.92)'; c.fill();
+      const on = i === W.sel, a = -Math.PI / 2 + i * step, r0 = 25, r1 = R * (0.9 + 0.1 * e) + 3 * glide('emo' + i, on ? 1 : 0, 22), g0 = Math.min(0.024, step * 0.1), h = Math.min(step / 2, 0.55);
+      c.beginPath(); c.arc(cx, cy, r1, a - h + g0, a + h - g0); c.arc(cx, cy, r0, a + h - g0 * 2.2, a - h + g0 * 2.2, true); c.closePath(); c.fillStyle = on ? UI_C.accent : 'rgba(20,24,29,0.94)'; c.fill(); if (!on) { c.strokeStyle = `rgba(243,238,226,0.12)`; c.lineWidth = 0.35; c.stroke(); }
       const im = pics[i], x = cx + Math.cos(a) * (r0 + r1) / 2, y = cy + Math.sin(a) * (r0 + r1) / 2, s = on ? 34 : 30; if (im) { c.save(); c.beginPath(); c.arc(cx, cy, r1, a - h + g0, a + h - g0); c.arc(cx, cy, r0, a + h - g0, a - h + g0, true); c.closePath(); c.clip(); c.drawImage(im, x - s / 2, y - s / 2, s, s); c.restore(); }
     }
     c.fillStyle = 'rgba(12,14,17,0.94)'; c.beginPath(); c.arc(cx, cy, 23.4, 0, 7); c.fill();
@@ -142,7 +143,7 @@ export function render(g: Game, hi: Hi) {
   if (m) { const w = m.name.split(' '); w.forEach((q, i) => hi.text(cx, cy - 4 - (w.length - 1) * 3.6 + i * 7.4, q, col, 'm', 'center', undefined, 40, 900)); } else hi.text(cx, cy - 3, 'EMOTES', col, 's', 'center', undefined, undefined, 800, 0.08);
   // pages
   const tw = PAGES.map(q => Hi.width(q.toUpperCase(), 's', 800) + 12), W0 = tw.reduce((a, b) => a + b, 0); let x = cx - W0 / 2; PAGES.forEach((q, i) => { const w = tw[i], X = x; if (i === W.page) hi.vec(c => { c.globalAlpha = e; cutRect(c, X, 8, w, 9, 2); c.fillStyle = UI_C.accent; c.fill(); }); hi.text(X + w / 2, 9.8, q.toUpperCase(), i === W.page ? UI_C.accentDk : `rgba(243,238,226,${0.7 * e})`, 's', 'center', undefined, undefined, 800); x += w; });
-  hi.text(cx, LH - 12, pads.used ? 'Either stick: choose  ·  let go of Select or A: do it  ·  LB / RB: page  ·  B: close' : 'Arrows: choose  ·  let go of the key or Z: do it  ·  Q / E: page  ·  X: close', `rgba(243,238,226,${0.75 * e})`, 'xs', 'center', 'rgba(0,0,0,0.7)', LW - 12, 600);
+  if (e > 0.6) hints(hi, cx, LH - 13, pads.used ? [['LS', 'Choose'], ['A', 'Do it (or let go of Select)'], ['LB RB', 'Page'], ['B', 'Close']] : [['\u2190 \u2192', 'Choose'], ['Z', 'Do it (or let go of the key)'], ['Q E', 'Page'], ['X', 'Close']], 'center', `rgba(243,238,226,${0.8 * e})`);
 }
 void (0 as unknown as Dir);
 (window as any).__emo = { W, EMOTES, play, open, crowd };
