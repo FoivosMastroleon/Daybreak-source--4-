@@ -4,6 +4,7 @@ import { shared } from './shared';
 // Rigged for animation: body > pelvis (legs: hip > knee > ankle) and spine (arms: shoulder > elbow > wrist, neck > head).
 // Every 2D `Look` in the game maps onto these through lookToCast().
 import * as THREE from 'three';
+import { rimmed } from './daylight';
 import { makeBeast, BEAST } from './beasts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -317,7 +318,7 @@ export function makeChar(L) {
   if (L.dog) return makeDog(L);
   const root = new THREE.Group(), H = L.height || 1, B = L.bulk || 1, T = L.thin || 1;
   const mats = [];
-  const M = m => (mats.push(m), m);
+  const M = m => (mats.push(rimmed(m)), m);
   const skin = M(skinMat(L.skin, { freckles: L.freckles }));
   const add = (parent, geo, mat, x = 0, y = 0, z = 0, o = {}) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (o.s) m.scale.set(...o.s); if (o.r) m.rotation.set(...o.r); m.castShadow = true; parent.add(m); return m; };
   const mixC = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
@@ -637,7 +638,7 @@ export function makeChar(L) {
 // ---------- dogs (Paris the chihuahua, street dogs) ----------
 function makeDog(L) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const mats = [], M = m => (mats.push(m), m);
+  const mats = [], M = m => (mats.push(rimmed(m)), m);
   const fur = M(new THREE.MeshPhysicalMaterial({ color: L.fur, roughness: 0.8, sheen: 1, sheenColor: tint(L.fur, 1.6), normalMap: fabricNormal, normalScale: new THREE.Vector2(0.6, 0.6) }));
   const fur2 = M(new THREE.MeshPhysicalMaterial({ color: L.fur2 || L.fur, roughness: 0.8, sheen: 1 }));
   const add = (p, geo, mat, x, y, z, o = {}) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (o.s) m.scale.set(...o.s); if (o.r) m.rotation.set(...o.r); m.castShadow = true; p.add(m); return m; };

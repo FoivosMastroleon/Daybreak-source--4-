@@ -5,6 +5,7 @@ import { shared } from './shared';
 // plant in the game shares ONE material and still no two species look alike. Firs are whorls of drooping branches. Hedges join up.
 // Grass: short turf, tall tufts, clover and flowers, instanced in chunks, bending in the wind and around whoever walks through.
 import * as THREE from 'three';
+import { GFX } from '../core';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundInfo } from './surfaces';
 
@@ -44,7 +45,7 @@ const FIR = memo('firSheet', () => tex(1024, 512, (g, W, H) => {
 }));
 /** soft light through a crown: points keep the normal of the whole plant (also seen from behind), and flutter a little */
 function plantMat(map, o = {}) {
-  const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.82, ...o });
+  const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.82, alphaToCoverage: GFX !== 'cur', ...o });   // leaf edges as smooth as every other edge
   m.onBeforeCompile = sh => { sh.uniforms.uTime = WIND.uTime;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vec4 wq = modelMatrix * vec4(position, 1.0); float fl = sin(uTime * 2.3 + wq.x * 3.1 + wq.y * 2.0 + wq.z * 2.7) * 0.012 + sin(uTime * 1.1 + wq.x * 0.6 + wq.z * 0.5) * 0.014; transformed += vec3(fl, fl * 0.35, fl * 0.7) * clamp(wq.y * 0.6, 0.0, 1.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); nonPerturbedNormal = normal;'); };

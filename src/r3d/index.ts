@@ -4,11 +4,10 @@
 import * as THREE from 'three';
 import { carLights } from './signals';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ScenePass, lookPass, lookPixels, softShadows } from './post';
+import { daylight, roomlight, skyScene, RIM, C } from './daylight';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LW, LH, T, GFX } from '../core';
 import { LOOKS } from '../data';
@@ -57,28 +56,13 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 interface Inst { el?: number; blob?: THREE.Mesh; k: any; A: any; look: any; x: number; z: number; yaw: number; seen: number; key: string; weapon?: string; wmesh?: THREE.Object3D; fadeMats?: boolean }
 
-/** the portrait pixels get what the world gets on screen: ACES filmic tone mapping and the cinematic grade (warm highlights, cool shadows, a touch of contrast) */
-function gradePortrait(d: Uint8ClampedArray) {
-  const lin = new Float32Array(256); for (let i = 0; i < 256; i++) { const v = i / 255; lin[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
-  const enc = (v: number) => { v = Math.max(0, Math.min(1, v)); return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055); };
-  const fit = (v: number) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
-  const ex = 1.05 / 0.6;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] === 0) continue;
-    const r = lin[d[i]] * ex * 0.82, g = lin[d[i + 1]] * ex * 0.82, b = lin[d[i + 2]] * ex * 0.82;
-    const r1 = fit(0.59719 * r + 0.35458 * g + 0.04823 * b), g1 = fit(0.076 * r + 0.90834 * g + 0.01566 * b), b1 = fit(0.0284 * r + 0.13383 * g + 0.83777 * b);
-    let R = 1.60475 * r1 - 0.53108 * g1 - 0.07367 * b1, G = -0.10208 * r1 + 1.10813 * g1 - 0.00605 * b1, B = -0.00327 * r1 - 0.07276 * g1 + 1.07602 * b1;
-    R = enc(R) / 255; G = enc(G) / 255; B = enc(B) / 255;
-    const l = 0.299 * R + 0.587 * G + 0.114 * B, hi = Math.max(0, Math.min(1, (l - 0.35) / 0.55)), lo = 1 - Math.max(0, Math.min(1, (l - 0.05) / 0.35));
-    R *= 1 + 0.06 * hi - 0.1 * lo; G *= 1 - 0.03 * lo; B *= 1 - 0.1 * hi + 0.08 * lo;
-    d[i] = Math.max(0, Math.min(255, ((R - 0.5) * 1.06 + 0.5) * 255)); d[i + 1] = Math.max(0, Math.min(255, ((G - 0.5) * 1.06 + 0.5) * 255)); d[i + 2] = Math.max(0, Math.min(255, ((B - 0.5) * 1.06 + 0.5) * 255));
-  }
-}
+const NOTHING = () => { };
+const gradePortrait = (d: Uint8ClampedArray) => lookPixels(d, 1.0);   // portraits get what the world gets on screen (post.ts)
 const V4 = new THREE.Vector3();
 export class R3D {
   ok = false; canvas!: HTMLCanvasElement; renderer!: THREE.WebGLRenderer; scene = new THREE.Scene();
   cam = new THREE.PerspectiveCamera(26, LW / LH, 0.5, 500);
-  comp: any; ao: any = null; tiltOn = true; tx: any; ty: any; bloom: any;
+  comp: any; rp!: ScenePass; envRoom: any; envSky: any; tiltOn = true; tx: any; ty: any; bloom: any;
   grade: any = null;
   sun = new THREE.DirectionalLight(0xffffff, 2.5); hemi = new THREE.HemisphereLight(0xc8d4ff, 0x5a4a40, 0.9);
   lampLights: THREE.PointLight[] = [];
@@ -92,33 +76,20 @@ export class R3D {
       this.canvas = document.createElement('canvas'); this.canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;border-radius:2px;box-shadow:none;pointer-events:none';
       stage.insertBefore(this.canvas, host); host.style.position = 'relative';
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-      this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      softShadows(GFX === 'cine' ? 8 : GFX === 'hd' ? 5 : 4, GFX === 'cine' ? 16 : GFX === 'hd' ? 11 : 6);
+      this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;   // once a frame, when the street is drawn (ScenePass), not again for every portrait
+      this.renderer.toneMapping = THREE.NoToneMapping; this.renderer.outputColorSpace = THREE.SRGBColorSpace;   // LookPass turns light into colour
     } catch (e) { console.warn('3D unavailable, using 2D', e); this.ok = false; return; }
     const s = this.scene;
     s.add(this.hemi, this.sun, this.sun.target);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(GFX === 'hd' || GFX === 'cine' ? 4096 : 2048, GFX === 'hd' || GFX === 'cine' ? 4096 : 2048); Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 }); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.03;
+    this.sun.castShadow = true; { const n = GFX === 'cine' ? 3072 : 2048; this.sun.shadow.mapSize.set(n, n); } this.sun.shadow.bias = -0.0002; this.sun.shadow.normalBias = 0.022; this.sun.shadow.camera.near = 1;
     for (let i = 0; i < 8; i++) { const l = new THREE.PointLight(0xffc880, 0, 14, 1.5); s.add(l); this.lampLights.push(l); }   // the 8 lamps nearest the camera light the street at night
-    const pm = new THREE.PMREMGenerator(this.renderer); s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.25;
+    { const pm = new THREE.PMREMGenerator(this.renderer); this.envRoom = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.envSky = pm.fromScene(skyScene(), 0.015).texture; pm.dispose(); s.environment = this.envRoom; s.environmentIntensity = 0.3; }
     s.fog = new THREE.Fog(0x1a1824, 60, 140);
-    // post: bloom + tilt-shift (top and bottom of the screen softly out of focus)
-    // the composer renders off-screen, where the canvas' own anti-aliasing doesn't apply: give it a multisampled target (smooth edges)
-    const sharp = GFX !== 'cur';
-    this.comp = sharp ? new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(LW * 3, LH * 3, { type: THREE.HalfFloatType, samples: 4 })) : new EffectComposer(this.renderer);
-    this.rp = new RenderPass(s, this.cam); this.comp.addPass(this.rp);
-    if (GFX === 'cine') {
-      const ao = new GTAOPass(s, this.cam, LW * 3, LH * 3); ao.output = GTAOPass.OUTPUT.Default; (ao as any).blendIntensity = 0.85;
-      ao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-      // the occlusion pass must only see solid geometry: smoke puffs, sprites, glass and water would cast dark halos (black smoke)
-      ao.overrideVisibility = function () { const cache = this._visibilityCache; this.scene.traverse((o: any) => { cache.set(o, o.visible); const m = o.material; if (o.isPoints || o.isLine || o.isSprite || (m && (Array.isArray(m) ? m.some((q: any) => q.transparent) : m.transparent || m.userData.noAO))) o.visible = false; }); };
-      this.comp.addPass(ao); this.ao = ao;
-      this.comp.addPass(this.grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, lift: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-        fragmentShader: `uniform sampler2D tDiffuse; uniform float lift; varying vec2 vUv; void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.299, 0.587, 0.114));
-          c += lift * vec3(0.75, 0.85, 1.0) * (1.0 - smoothstep(0.0, 0.32, l)); l = dot(c, vec3(0.299, 0.587, 0.114));
-          c = mix(c, c * vec3(1.06, 1.0, 0.9), smoothstep(0.35, 0.9, l)); c = mix(c, c * vec3(0.9, 0.97, 1.08), 1.0 - smoothstep(0.05, 0.4, l)); c = (c - 0.5) * 1.06 + 0.5;
-          vec2 d = vUv - 0.5; c *= 1.0 - 0.22 * dot(d, d) * 2.0; gl_FragColor = vec4(max(c, 0.0), 1.0); }` }));
-    }
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(LW * 3, LH * 3), 0.32, 0.5, 0.9); this.comp.addPass(this.bloom);
+    // one chain (post.ts): the scene with its shading, bloom at half size, the soft top and bottom of the picture, trips, the look
+    this.comp = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(LW * 3, LH * 3, { type: THREE.HalfFloatType, depthBuffer: GFX === 'cur' }));
+    this.rp = new ScenePass(s, this.cam, LW * 3, LH * 3, GFX === 'cur' ? 0 : 4, GFX === 'cur'); this.rp.ao = GFX !== 'cur'; this.comp.addPass(this.rp);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(LW * 2, LH * 2), 0.2, 0.55, 1.15); { const b = this.bloom, f = b.setSize.bind(b); b.setSize = (w: number, h: number) => f(Math.max(2, w >> 1), Math.max(2, h >> 1)); } this.comp.addPass(this.bloom);
     const tilt = (dir: THREE.Vector2) => new ShaderPass({ uniforms: { tDiffuse: { value: null }, dir: { value: dir }, focus: { value: 0.5 }, band: { value: 0.3 }, amt: { value: 0.002 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 dir; uniform float focus, band, amt; varying vec2 vUv; void main(){ float k = smoothstep(band, band + 0.3, abs(vUv.y - focus)); if (k < 0.01) { gl_FragColor = texture2D(tDiffuse, vUv); return; } vec4 c = vec4(0.0); float tw = 0.0; for (int i = -5; i <= 5; i++) { float w = exp(-float(i*i) / 12.0); c += texture2D(tDiffuse, vUv + dir * float(i) * amt * k * 2.0) * w; tw += w; } gl_FragColor = c / tw; }` });
@@ -211,7 +182,7 @@ export class R3D {
           gl_FragColor = vec4(max(c, 0.0), 1.0);
         }` });
     this.trip.enabled = false; this.comp.addPass(this.trip);
-    this.comp.addPass(new OutputPass());
+    this.comp.addPass(this.grade = new ShaderPass(lookPass()));
     addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat) { this.tiltOn = !this.tiltOn; (window as any).game?.ui?.toast(this.tiltOn ? 'DEPTH BLUR ON' : 'DEPTH BLUR OFF'); } });
     this.ok = true;
   }
@@ -222,11 +193,12 @@ export class R3D {
   adapt(dt: number) {
     this.ema += (dt - this.ema) * 0.05;
     if (this.ema > 1 / 38) this.slowT += dt; else this.slowT = Math.max(0, this.slowT - dt * 0.5);
-    if (this.slowT > 2.5 && this.ao && this.ao.enabled && !(window as any).__noAdapt) { this.ao.enabled = false; this.slowT = 0; return; }   // a slow machine loses the ambient occlusion first
-    if (this.slowT > 2.5 && this.quality > 0.55 && !(window as any).__noAdapt) { this.quality = Math.max(0.55, this.quality - 0.15); this.slowT = 0; if (this.quality < 0.75) this.tiltOn = false; }
+    if (this.slowT > 2.5 && this.sun.shadow.mapSize.x > 1536 && !(window as any).__noAdapt) { this.sun.shadow.mapSize.set(1536, 1536); this.sun.shadow.map?.dispose(); (this.sun.shadow as any).map = null; this.slowT = 0; return; }   // a slow machine gets smaller shadow maps first (the soft edges hide it)
+    if (this.slowT > 2.5 && this.rp.ao && this.quality < 0.8 && !(window as any).__noAdapt) { this.rp.ao = false; this.slowT = 0; return; }
+    if (this.slowT > 2.5 && this.quality > 0.7 && !(window as any).__noAdapt) { this.quality = Math.max(0.7, this.quality - 0.15); this.slowT = 0; if (this.quality < 0.75) this.tiltOn = false; }
   }
   size(w: number, h: number) {
-    const s = Math.min(1, (GFX === 'cur' ? 1700 : 2600) * this.quality / w); const W = Math.round(w * s), H = Math.round(h * s);
+    const s = Math.min(1, (GFX === 'cur' ? 1700 : 2600) / w) * this.quality; const W = Math.round(w * s), H = Math.round(h * s);
     if (this.canvas.width !== W || this.canvas.height !== H) { this.renderer.setPixelRatio(1); this.renderer.setSize(W, H, false); this.comp.setSize(W, H); this.tx.uniforms.amt.value = 2.4 / W; this.ty.uniforms.amt.value = 2.4 / H; }
   }
 
@@ -491,7 +463,7 @@ export class R3D {
     // --- under a tree: its crown turns glassy so you can see where you're going ---
     if (game.scene !== 'title' && !game.cine) { const b = game.brawl && game.brawl.bodies.find((q: any) => q.ctl === 'p1'), hx = (b ? b.x : game.player.px + 8) * S_P, hz = (b ? b.y - 4 : game.player.py + 9) * S_P, low = !(game.flyH > 3) && !((game.player.z || 0) > 2.5);
       for (const c of w3.trees) { const u: any = c.userData; if (!u.px) { const v = c.getWorldPosition(new THREE.Vector3()); u.px = v.x; u.pz = v.z; u.k = 1; } const dx = Math.abs(hx - u.px), dz = hz - u.pz, want = low && dx < (u.fade?.[0] ?? 1.9) && dz > (u.fade?.[1] ?? -4.2) && dz < (u.fade?.[2] ?? 1.7) ? 0.24 : 1; if (Math.abs(u.k - want) < 0.01) continue; u.k += (want - u.k) * Math.min(1, dt * 7);
-        c.traverse((m: any) => { if (!m.isMesh) return; if (!m.userData.own) { m.userData.solid = m.material; m.material = m.userData.own = m.material.clone(); m.userData.test = m.material.alphaTest; } const f = u.k > 0.985; m.material = f ? m.userData.solid : m.userData.own; if (!f) { m.material.transparent = true; m.material.opacity = u.k; m.material.alphaTest = m.userData.test * u.k; m.material.depthWrite = false; } m.castShadow = m.userData.cast ??= m.castShadow; }); } }
+        c.traverse((m: any) => { if (!m.isMesh) return; if (!m.userData.own) { m.userData.solid = m.material; m.material = m.userData.own = m.material.clone(); m.material.alphaToCoverage = false; m.userData.test = m.material.alphaTest; } const f = u.k > 0.985; m.material = f ? m.userData.solid : m.userData.own; if (!f) { m.material.transparent = true; m.material.opacity = u.k; m.material.alphaTest = m.userData.test * u.k; m.material.depthWrite = false; } m.castShadow = m.userData.cast ??= m.castShadow; }); } }
     { const tt = now / 1000; for (let i = 0; i < w3.trees.length; i++) { const c = w3.trees[i]; c.rotation.z = Math.sin(tt * 0.9 + i * 1.7) * 0.025; c.rotation.x = Math.cos(tt * 0.7 + i * 2.3) * 0.018; c.updateMatrix(); c.updateMatrixWorld(true); } }
     // --- light, camera, fades ---
     this.lights(game, w3);
@@ -509,7 +481,14 @@ export class R3D {
       for (const key of ['zo', 'ls', 'pe', 'co', 'bt']) { if (T0[key] === undefined) T0[key] = 0; const v = u[key].value + (T0[key] - u[key].value) * k; u[key].value = v < 0.005 && T0[key] === 0 ? 0 : v; any += u[key].value; }
       this.trip.enabled = any > 0.002 && !face; u.time.value = now / 1000;
       u.fready.value = 0; }   // faces in the trip: switched off (too much)
-    this.comp.render(dt);
+    const away = this.hideAway(); this.comp.render(dt); for (const g of away) { g.visible = true; delete (g as any).updateMatrixWorld; }
+  }
+  private fr = new THREE.Frustum(); private fm = new THREE.Matrix4(); private fs = new THREE.Sphere(); away: THREE.Object3D[] = [];
+  /** people and cars that neither show nor throw a shadow into the picture sit this frame out: no drawing, no shadow, no bones to work out */
+  hideAway(): THREE.Object3D[] {
+    const out = this.away; out.length = 0; this.cam.updateMatrixWorld(); this.fr.setFromProjectionMatrix(this.fm.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse)); const d = this.sunDir;
+    const test = (g: THREE.Object3D, r: number, tall: number) => { if (!g.visible || g.parent !== this.scene) return; const L = Math.min(9, (tall + Math.max(0, g.position.y)) / Math.max(0.25, d.y)); this.fs.radius = r * Math.max(1, g.scale.x, g.scale.y); for (let i = 0; i <= 3; i++) { this.fs.center.copy(g.position).addScaledVector(d, -L * i / 3); this.fs.center.y += tall / 2; if (this.fr.intersectsSphere(this.fs)) return; } g.visible = false; (g as any).updateMatrixWorld = NOTHING; out.push(g); };
+    for (const it of this.insts.values()) test(it.k.root, 2, 1.8); for (const v of this.vinsts.values()) test((v as any).g, 3.4, 1.5); return out;
   }
 
   // ---------------- cutscene close-ups ----------------
@@ -541,7 +520,7 @@ export class R3D {
     this.faceCanvas(look, id + 'x'); const s = this.fscene!, k = makeChar(lookToCast(look, id)), A = newAnim(2); s.add(k.root); k.root.rotation.y = yaw; if (pose) Object.assign(A, pose); for (let i = 0; i < (pose ? 30 : 4); i++) { if (pose?.t !== undefined) A.t = pose.t; animate(k, A, 1 / 30); } if (!pose) for (const l of k.lids || []) l.rotation.x = 0; k.root.updateMatrixWorld(true);
     const h = new THREE.Vector3(); k.head.getWorldPosition(h); const cam = new THREE.PerspectiveCamera(24, kind === 'face' ? 1 : 0.56, 0.05, 30); if (kind === 'face') { cam.position.set(h.x, h.y + 0.05, h.z - 1.75); cam.lookAt(h.x, h.y - 0.05, h.z); } else { cam.position.set(0, 1.2, -4.6); cam.lookAt(0, 0.84, 0); }
     const r = this.renderer, W = kind === 'face' ? 380 : 300, H = kind === 'face' ? 380 : 536, rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace; const pc = new THREE.Color(); r.getClearColor(pc); const pa = r.getClearAlpha(); r.setRenderTarget(rt); r.setClearColor(raw ? 0x000000 : 0x4a5060, raw ? 0 : 1); r.clear(); r.render(s, cam); const b = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, b); r.setRenderTarget(null); r.setClearColor(pc, pa); s.remove(k.root); rt.dispose();
-    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); if (GFX !== 'cur') gradePortrait(im.data); g.putImageData(im, 0, 0); return raw ? c : c.toDataURL('image/jpeg', 0.92);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); gradePortrait(im.data); g.putImageData(im, 0, 0); return raw ? c : c.toDataURL('image/jpeg', 0.92);
   }
   /** a 160px head-and-shoulders render of a character (transparent background), cached */
   faceAtlas: THREE.CanvasTexture | null = null;
@@ -570,7 +549,7 @@ export class R3D {
     const pt = r.getRenderTarget(), pc = new THREE.Color(); r.getClearColor(pc); const pa = r.getClearAlpha(), tm = r.toneMapping;
     r.setRenderTarget(this.shotRT); r.setClearColor(0x000000, 0); r.clear(); r.render(s, j.cam); const b = new Uint8Array(W * H * 4); r.readRenderTargetPixels(this.shotRT, 0, 0, W, H, b); r.setRenderTarget(pt); r.setClearColor(pc, pa); r.toneMapping = tm; s.remove(k.root);
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
-    if (GFX !== 'cur') gradePortrait(im.data); g.putImageData(im, 0, 0); j.out.push(c); if (++j.i >= j.n) { this.shotQ.shift(); j.k = null; }
+    gradePortrait(im.data); g.putImageData(im, 0, 0); j.out.push(c); if (++j.i >= j.n) { this.shotQ.shift(); j.k = null; }
   }
   emoteShots(look: any, ids: string[]) {
     return this.shots('emo|' + this.lookKey(look), look, ids.length, 200, 200, (i, k, A, cam) => {
@@ -603,7 +582,7 @@ export class R3D {
       const key = new THREE.DirectionalLight(0xfff0e0, 3.2); key.position.set(1.2, 2, -3); s.add(key);
       const rim = new THREE.DirectionalLight(0xbfd4ff, 2.4); rim.position.set(-2, 1.5, 2); s.add(rim);
       s.add(new THREE.HemisphereLight(0xdde4ff, 0x4a3a40, 1.1));
-      s.environment = this.scene.environment; s.environmentIntensity = 0.45;
+      s.environment = this.envRoom; s.environmentIntensity = 0.45;
     }
     const s = this.fscene;
     const k = makeChar(lookToCast(look, id)), A = newAnim(2);
@@ -616,13 +595,13 @@ export class R3D {
     this.fcam.position.set(head.x - 0.18, head.y + (dog ? 0.15 : 0.05) - drop, head.z - (dog ? 1.0 * (k.fs || 1) : 1.55) * wide); this.fcam.lookAt(head.x + 0.02, head.y - (dog ? 0.04 : 0.13) - drop, head.z);
     this.fcam.updateProjectionMatrix();
     const r = this.renderer, prevT = r.getRenderTarget(), prevC = new THREE.Color(); r.getClearColor(prevC); const prevA = r.getClearAlpha(), prevTM = r.toneMapping;
-    r.setRenderTarget(this.faceRT); r.setClearColor(0x000000, 0); r.clear(); r.render(s, this.fcam);
+    r.setRenderTarget(this.faceRT); r.setClearColor(0x000000, 0); r.clear(); { const q = RIM.value.clone(); RIM.value.set(0.3, 0.34, 0.42); r.render(s, this.fcam); RIM.value.copy(q); }
     const buf = new Uint8Array(N * N * 4); r.readRenderTargetPixels(this.faceRT, 0, 0, N, N, buf);
     r.setRenderTarget(prevT); r.setClearColor(prevC, prevA); r.toneMapping = prevTM;
     s.remove(k.root);
     const big = document.createElement('canvas'); big.width = big.height = N; const g = big.getContext('2d')!, img = g.createImageData(N, N);
     for (let y = 0; y < N; y++) img.data.set(buf.subarray((N - 1 - y) * N * 4, (N - y) * N * 4), y * N * 4);
-    if (GFX !== 'cur') gradePortrait(img.data);
+    gradePortrait(img.data);
     g.putImageData(img, 0, 0);
     let c = big;
     if (SS > 1) { c = document.createElement('canvas'); c.width = c.height = OUT; const g2 = c.getContext('2d')!; g2.imageSmoothingEnabled = true; (g2 as any).imageSmoothingQuality = 'high'; g2.drawImage(big, 0, 0, OUT, OUT); }
@@ -636,7 +615,7 @@ export class R3D {
       const key = new THREE.DirectionalLight(0xfff0e0, 2.8); key.position.set(1.5, 2.5, -3); s.add(key);
       const rim = new THREE.DirectionalLight(0xffffff, 2.2); rim.position.set(-2, 2, 2); rim.name = 'rim'; s.add(rim);
       s.add(new THREE.HemisphereLight(0xc8d0ff, 0x3a3040, 0.6));
-      s.environment = this.scene.environment; s.environmentIntensity = 0.3;
+      s.environment = this.envRoom; s.environmentIntensity = 0.3;
     }
     const s = this.pscene, tint = shot.tint || '#d84a3a';
     let bg = this.pbg.get(tint);
@@ -655,7 +634,7 @@ export class R3D {
     this.pcam.position.set(head.x - 0.35, head.y + (dog ? 0.25 : 0.02), head.z - d); this.pcam.lookAt(head.x + 0.25, head.y - (dog ? 0.05 : 0.14), head.z);
     this.pcam.aspect = LW / LH; this.pcam.updateProjectionMatrix();
     this.rp.scene = s; this.rp.camera = this.pcam; this.tx.enabled = this.ty.enabled = false;
-    { const ao = this.ao, was = ao && ao.enabled; if (ao) ao.enabled = false; this.comp.render(dt); if (ao) ao.enabled = was; }   // the contact shadows belong to the street scene: they left ghosts of it on the portraits
+    { const u = this.grade.uniforms; u.glow.value.set(0, 0, 0, 0); u.ex.value = 1; u.night.value = 0; RIM.value.set(0.3, 0.34, 0.42); this.rp.plain = true; this.comp.render(dt); this.rp.plain = false; }   // a studio of its own: no street haze, no hour of the day
     this.rp.scene = this.scene; this.rp.camera = this.cam;
   }
 
@@ -695,43 +674,43 @@ export class R3D {
     if (g && it.k.hand) { it.k.hand.add(g); it.wmesh = g; }
   }
 
+  /** the light of this place at this hour (daylight.ts), handed to the lamps, the haze and the look */
   lights(game: any, w3: W3) {
-    const h = game.hour, indoor = w3.indoor;
-    const key = [[0, 0.05, '#5a6ab0'], [5, 0.05, '#5a6ab0'], [6.5, 0.6, '#ffb08a'], [8, 1, '#fff4e0'], [17, 1, '#fff0d8'], [18.8, 0.75, '#ff9a5a'], [20.3, 0.25, '#7a70c0'], [21.3, 0.05, '#5a6ab0'], [24, 0.05, '#5a6ab0']] as [number, number, string][];
-    let a = key[0], b = key[1]; for (let i = 0; i < key.length - 1; i++) if (h >= key[i][0] && h <= key[i + 1][0]) { a = key[i]; b = key[i + 1]; break; }
-    const k = (h - a[0]) / Math.max(0.001, b[0] - a[0]);
-    const day = a[1] + (b[1] - a[1]) * k, col = new THREE.Color(a[2]).lerp(new THREE.Color(b[2]), k);
-    this.night = indoor ? 0 : clamp(1 - day * 1.6, 0, 1);
-    const t = this.target;
-    if (indoor) {
-      this.sun.color.set('#fff0dc'); this.sun.intensity = 1.6; this.sun.position.set(t.x - 6, 22, t.z + 10);
-      this.hemi.color.set('#fff2e0'); this.hemi.groundColor.set('#6a5444'); this.hemi.intensity = 1.25;
-      this.scene.environmentIntensity = 0.3; (this.scene.fog as THREE.Fog).color.set('#0a0a0e'); if (w3.w > 60) { this.sun.color.set('#c8e0a0'); this.sun.intensity = 0.62; this.hemi.color.set('#7a9068'); this.hemi.groundColor.set('#2e2e20'); this.hemi.intensity = 0.55; this.scene.environmentIntensity = 0.16; this.night = 0.8; }
-    } else {
-      // sun from the south-west so faces (looking at the camera) are lit; low and orange at dusk
-      const elev = 0.35 + day * 0.65;
-      // at night the sun becomes a cool moon bright enough to show shapes, roads and trees
-      this.sun.color.copy(col).lerp(new THREE.Color('#a8b8e8'), 1 - Math.min(1, day * 2.5)); this.sun.intensity = 0.55 + day * 2.1;
-      this.sun.position.set(t.x - 22, 12 + elev * 28, t.z + 20);
-      this.hemi.color.set(day > 0.3 ? '#c8d4ff' : '#6c7cbc'); this.hemi.groundColor.set(day > 0.3 ? '#5a4a40' : '#40405a'); this.hemi.intensity = day > 0.3 ? 0.95 : 1.05 - day * 0.3;   // nights: a city glow, not a black hole
-      this.scene.environmentIntensity = day > 0.3 ? 0.28 : 0.16;
-      (this.scene.fog as THREE.Fog).color.set(new THREE.Color('#1a1824').lerp(new THREE.Color('#b8c0d0'), day));
-    }
+    const h = game.hour, indoor = w3.indoor, t = this.target, L = indoor ? roomlight(h, w3.w > 60) : daylight(h), fog = this.scene.fog as THREE.Fog, o = this.rp.mOut.uniforms, g = this.grade.uniforms, md0 = (w3 as any).mood;
+    this.sun.color.copy(L.sun); this.sun.intensity = L.si; this.hemi.color.copy(L.sky); this.hemi.groundColor.copy(L.gnd); this.hemi.intensity = L.hi; this.scene.environment = indoor || md0 === 'moon' || md0 === 'dream' ? this.envRoom : this.envSky; this.scene.environmentIntensity = L.env; this.night = L.night; const dir = this.sunDir.copy(L.dir);
+    fog.color.copy(L.haze); if (indoor) fog.color.set('#0a0a0e'); let hz = L.hz, cloud = md0 && md0 !== 'forest' ? 0 : L.cloud, ex = L.ex, glow = L.glow; o.haze.value.copy(L.haze);
     // the other worlds (and a city that's busy turning into one) have their own light
-    { const md = (w3 as any).mood, mk = md === 'dream' || md === 'moon' || md === 'dwarfs' ? 1 : md === 'forest' || !this.morphK ? 0 : this.morphK * 0.92, moon = mk > 0 && (md === 'moon' || (md !== 'dream' && this.morph.kind === 'moon')), c = (x: string) => new THREE.Color(x), mx = (v: number, to: number) => v + (to - v) * mk;
-      if (mk > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 2600); this.sun.color.lerp(c(moon ? '#ffffff' : '#ffc8a0'), mk); this.sun.intensity = mx(this.sun.intensity, moon ? 2.7 : 1.35); this.hemi.color.lerp(c(moon ? '#5a6488' : '#e08cff').lerp(c(moon ? '#5a6488' : '#7ab8ff'), pu), mk); this.hemi.groundColor.lerp(c(moon ? '#20222e' : '#2a8a8a'), mk); this.hemi.intensity = mx(this.hemi.intensity, moon ? 0.7 : 1.25); this.scene.environmentIntensity = mx(this.scene.environmentIntensity, 0.18); this.night = mx(this.night, moon ? 0.12 : 0.4); (this.scene.fog as THREE.Fog).color.lerp(c(moon ? '#05060a' : '#4a1a6a'), mk); if (md === 'moon') this.sun.position.set(t.x - 26, 21, t.z + 14); if (md === 'dwarfs') { this.sun.color.set('#ffc890'); this.sun.intensity = 1.5; this.hemi.color.set('#7a90d0'); this.hemi.groundColor.set('#6a4028'); this.hemi.intensity = 1.0; this.night = 0.75; (this.scene.fog as THREE.Fog).color.set('#0c0e18'); this.sun.position.set(t.x - 20, 24, t.z + 18); } }
+    { const md = (w3 as any).mood, mk = md === 'dream' || md === 'moon' || md === 'dwarfs' ? 1 : md === 'forest' || !this.morphK ? 0 : this.morphK * 0.92, moon = mk > 0 && (md === 'moon' || (md !== 'dream' && this.morph.kind === 'moon')), c = (x: string) => new THREE.Color(x), fog = this.scene.fog as THREE.Fog, mx = (v: number, to: number) => v + (to - v) * mk;
+      if (mk > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 2600); this.sun.color.lerp(c(moon ? '#ffffff' : '#ffc4a4'), mk); this.sun.intensity = mx(this.sun.intensity, moon ? 3.6 : 1.9); this.hemi.color.lerp(c(moon ? '#5a6694' : '#d88cff').lerp(c(moon ? '#5a6694' : '#7ab8ff'), pu), mk); this.hemi.groundColor.lerp(c(moon ? '#2a2c3a' : '#2a8a8a'), mk); this.hemi.intensity = mx(this.hemi.intensity, moon ? 0.6 : 1.3); this.scene.environmentIntensity = mx(this.scene.environmentIntensity, 0.16); this.night = mx(this.night, moon ? 0.12 : 0.4); fog.color.lerp(c(moon ? '#05060a' : '#4a1a6a'), mk); o.haze.value.lerp(c(moon ? '#0a0c14' : '#5a2a8a'), mk); hz = mx(hz, moon ? 0 : 0.34); cloud *= 1 - mk; glow *= 1 - mk; ex = mx(ex, moon ? 1.0 : 1.12); if (md === 'moon') dir.set(-0.72, 0.58, 0.39).normalize(); if (md === 'dwarfs') { this.sun.color.set('#ffc890'); this.sun.intensity = 2.1; this.hemi.color.set('#7a90d8'); this.hemi.groundColor.set('#7a4a30'); this.hemi.intensity = 0.95; this.scene.environmentIntensity = 0.12; this.night = 0.75; fog.color.set('#0c0e18'); o.haze.value.set('#2a2c50'); hz = 0.3; ex = 1.12; dir.set(-0.54, 0.65, 0.49).normalize(); } }
       else if (md === 'forest') { this.hemi.color.lerp(c('#cfe8b8'), 0.4); this.hemi.groundColor.lerp(c('#4a4a2a'), 0.5); this.sun.color.lerp(c('#ffe8b0'), 0.35); } }
-    this.sun.target.position.set(t.x, 0, t.z);
-    const n = this.night;
-    for (const m of w3.winMats) (m as any).emissiveIntensity = n * 1.15;
-    for (const m of w3.glow) if ((m as any).emissive) (m as any).emissiveIntensity = Math.max((m as any).userData?.base ?? 0.4, 0.35 + n * 1.6);
-    for (const p of w3.pools) (p.material as any).opacity = n * 0.6;
-    this.renderer.toneMappingExposure = 1.05 + n * (GFX === 'cur' ? 0 : 0.15);
-    if (this.grade) this.grade.uniforms.lift.value = n * 0.03;   // lift the blacks a little at night so nothing goes pitch black   // cinematic grading crushes dark tones: open the exposure at night
+    const n = this.night; this.fitSun(game, w3); this.rp.sunDir.copy(dir); this.rp.mAO.uniforms.sunK.value = this.sun.intensity > 0.4 ? 1 : 0;
+    RIM.value.copy(this.hemi.color).multiplyScalar(indoor ? 0.34 : 0.62 - n * 0.22);
+    { const film = !!game.cine?.shot3d, far = this.cam.position.y / Math.max(0.3, -this.cam.getWorldDirection(V4).y);   // haze begins behind what you look at, however high you fly
+      if (!film) { fog.near = Math.max(60, far * 1.5); fog.far = fog.near + 80; } o.hz.value.set(far + 1, film ? 0.028 : 0.075, Math.min(0.75, hz * (film ? 2.2 : Math.min(1, 26 / far) ** 2)), 0); } if (game.cine?.shot3d) o.hz.value.x = 8; o.cloud.value = game.cine?.shot3d ? 0 : cloud; o.time.value = performance.now() / 1000;
+    g.ex.value = ex * (GFX === 'cur' && !indoor ? 0.84 : 1); g.night.value = n; g.glow.value.set(0.16, 0.075, 0.025, L.side > 0 ? 1 : 0); g.glow.value.x *= glow; g.glow.value.y *= glow; g.glow.value.z *= glow;
+    for (const m of w3.winMats) (m as any).emissiveIntensity = n * 1.25;
+    for (const m of w3.glow) if ((m as any).emissive) (m as any).emissiveIntensity = Math.max((m as any).userData?.base ?? 0.4, 0.35 + n * 1.7);
+    for (const p of w3.pools) (p.material as any).opacity = n * 0.5;
     // nearest street lamps become real lights at night
     const near = w3.lamps.slice().sort((p, q) => (p.x - t.x) ** 2 + (p.z - t.z) ** 2 - ((q.x - t.x) ** 2 + (q.z - t.z) ** 2)).slice(0, 8);
-    this.lampLights.forEach((l, i) => { const p = near[i]; if (p && n > 0.05) { l.position.copy(p); l.intensity = n * 13; } else l.intensity = 0; });
-    this.bloom.strength = 0.22 + n * 0.35;
+    this.lampLights.forEach((l, i) => { const p = near[i]; if (p && n > 0.05) { l.position.copy(p); l.intensity = n * 15; } else l.intensity = 0; });
+    this.bloom.strength = 0.14 + n * 0.3;
+  }
+  sunDir = new THREE.Vector3(0, 1, 0); sunBox = 0; private sv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion()] as any[];
+  /** the shadow map covers what the camera sees and no more: sharper shadows, and nobody three streets away is drawn into it.
+   *  It moves in steps of whole dots, so that edges stand still while you walk */
+  fitSun(game: any, w3: W3) {
+    const [f, r, u, p] = this.sv, d = this.sunDir, sc = this.sun.shadow.camera as THREE.OrthographicCamera, t = this.target, film = !!game.cine?.shot3d, e = this.extents(this.dist), top = w3.indoor ? 3.2 : Math.min(e.camH * 0.6, 8 + this.camY);
+    f.copy(d).negate(); r.crossVectors(f, V4.set(0, 1, 0)).normalize(); u.crossVectors(r, f);
+    let R0 = 1e9, R1 = -1e9, U0 = 1e9, U1 = -1e9; const w = film ? 17 : e.halfW * 1.16 + 0.8, nn = film ? 24 : e.north + 1.2, ss = film ? 16 : Math.max(e.south, 4) + 0.8, y0 = film ? 0 : Math.max(0, this.camY - 7);
+    for (const x of [-w, w]) for (const z of [-nn, ss]) for (const y of [y0, top]) { const q = film ? 1 : 1 - (y - this.camY) / e.camH; p.set(t.x + x * q, y, t.z + (film ? z : e.back + (z - e.back) * q));   // higher up the camera sees a smaller piece
+      const a = p.dot(r), b = p.dot(u); R0 = Math.min(R0, a); R1 = Math.max(R1, a); U0 = Math.min(U0, b); U1 = Math.max(U1, b); }
+    const want = Math.max(R1 - R0, U1 - U0), box = Math.min(120, Math.ceil(want / 3) * 3); if (box > this.sunBox || box < this.sunBox - 3.5 || !this.sunBox) this.sunBox = box;
+    const S = this.sunBox, dot = S / this.sun.shadow.mapSize.x, a = Math.round((R0 + R1) / 2 / dot) * dot, b = Math.round((U0 + U1) / 2 / dot) * dot, far = 96;
+    p.set(0, 0, 0).addScaledVector(r, a).addScaledVector(u, b); { const k = (0 - p.y) / f.y; p.addScaledVector(f, k); }   // the point on the ground in the middle of it
+    this.sun.target.position.copy(p); this.sun.position.copy(p).addScaledVector(d, 58); this.sun.target.updateMatrixWorld(); this.sun.updateMatrixWorld();
+    if (sc.right !== S / 2 || sc.far !== far) { sc.left = sc.bottom = -S / 2; sc.right = sc.top = S / 2; sc.near = 1; sc.far = far; sc.updateProjectionMatrix(); }
+    this.sun.shadow.radius = (w3.indoor ? 0.1 : this.night > 0.6 ? 0.07 : 0.05) * (far - 1) / S;   // how wide an edge gets per unit of distance to what throws it
   }
 
   /** visible ground around the look-at point for a camera distance d: half width, north and south extents */

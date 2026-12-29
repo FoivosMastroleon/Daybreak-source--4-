@@ -2,6 +2,16 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.1: light, shadows, colour
+
+Only `src/r3d` changed: no layout, collisions, camera or gameplay (`same80.py` gives the same fingerprint as 8.0).
+
+- **One pipeline** (`src/r3d/post.ts`, inside the same `EffectComposer`): `ScenePass` draws the scene once (smooth edges, depth kept) and makes ambient occlusion and contact shadows from that depth at half size, cleaned up along edges, then adds haze and slow cloud shadows. Then bloom at half size, the soft top and bottom, trips, and `LookPass` (exposure, tone curve, grading, vignette). 8.0 drew the scene and its shadows twice for the same thing (`GTAOPass`). `lookPixels` is the same look for portraits: change one, change the other.
+- **Shadows**: `softShadows(find, taps)` replaces three's filter: it looks for what stands in the way, then softens by how far away it is. `fitSun` in `index.ts` fits the shadow map to what the camera sees and moves it in whole dots, so edges stand still. Shadows are drawn once a frame.
+- **Light** (`src/r3d/daylight.ts`): `DAY` is one table of the hours (sun, sky, light from the ground, reflections, haze, exposure). `roomlight` for rooms and sewers. The other worlds are in `lights()`. `rimmed` is the thin line of sky light on people. The sun stays off to the left on purpose: from the front, shadows hide behind their owners.
+- **Speed**: `hideAway` skips people and cars that neither show nor throw a shadow into the picture. `adapt` on slow machines: smaller shadow map, then resolution, then no occlusion. The light setting (`cur`) takes a short path through `ScenePass` (`lite`): straight to the picture, nothing worked out from depth, fewer shadow samples.
+- Tests: `light81.py [cine|hd|cur]` (talks, fights, trips, flying, rooms, films), `gfx80.py`, `look80.py`, `perf80.py`, `draws.py`, `adapt81.py` (stepping down on a slow machine).
+
 ## v8.0: the environment, second generation
 
 Layout, coordinates and everything you can bump into are the same as in 7.9 (`test/online/same80.py` prints a fingerprint of every map's collisions; the two versions match). Only `src/r3d` changed.

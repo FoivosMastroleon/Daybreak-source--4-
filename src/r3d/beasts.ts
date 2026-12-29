@@ -4,6 +4,7 @@ import { shared } from './shared';
 // Each one is sculpted from smooth lofts (tubes with a changing cross-section), coloured per vertex, and rigged:
 // hips, knees, a neck, a jaw, ears, a tail in links, wings. Feet at y = 0, facing -z, like the people.
 import * as THREE from 'three';
+import { rimmed } from './daylight';
 
 const _m = new Map(), memo = (k, f) => _m.has(k) ? _m.get(k) : (_m.set(k, shared(f())), _m.get(k));
 const hash = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
@@ -25,7 +26,7 @@ function loft(rings, axis = 'z', nu = 26, nv = 30, paint, wob = 0) {
 const S = (r, a = 20, b = 14) => memo(`S${r},${a}`, () => new THREE.SphereGeometry(r, a, b));
 
 export function makeBeast(L) {
-  const root = new THREE.Group(), body = new THREE.Group(), mats = [], M = m => (mats.push(m), m); root.add(body);
+  const root = new THREE.Group(), body = new THREE.Group(), mats = [], M = m => (mats.push(rimmed(m)), m); root.add(body);
   const add = (p, geo, mat, x = 0, y = 0, z = 0, o = {}) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (o.s) m.scale.set(...(Array.isArray(o.s) ? o.s : [o.s, o.s, o.s])); if (o.r) m.rotation.set(...o.r); m.castShadow = o.cast !== false; m.receiveShadow = true; p.add(m); return m; };
   const grp = (p, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
   const furM = () => M(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.85, sheen: 1, sheenRoughness: 0.5, sheenColor: C(L.fur || '#888').multiplyScalar(0.5) }));

@@ -1,8 +1,8 @@
-New graphics in every area of the game. Same map, same places, same collisions
-Ground: new grass, soil, paving and asphalt. Every paving stone is its own stone, roads have tyre tracks, repairs, cracks and dust in the gutters, and nothing repeats in squares any more
-Real kerb stones, storm drains, covers, pebbles, twigs and fallen leaves
-Trees with roots, bark, branches and full crowns, each one different. New fir trees, palms, flowering bushes and hedges that join up
-Grass moves in the wind and bends when you walk through it. Tall grass, clover, daisies and dry patches
-New benches, bins, picket fences, park railings, gates, lamp posts and the wooden shelter on the hill
-Paint, wood, metal and stone look used instead of flat. Moss grows on the rocks
-Changing areas many times no longer fills up the memory
+New light, shadows and colours in the whole game. Same map, same places, same controls
+Sunlight that changes through the day: low and golden in the morning and evening, bright at noon, moonlight and street lamps at night
+Soft shadows: sharp at your feet, softer further away. No more pixelated edges
+People, benches, cars, trees and walls sit on the ground, with real shade where things meet
+Rooms have a lamp and shadows of their own. The sewers, the moon, the Dreamwood and the dwarf island keep their moods
+Greener grass and trees, cleaner colours, a little haze in the distance and slow cloud shadows
+Smoother leaf edges
+Runs lighter: about a third of the drawing work of 8.0 on the square
