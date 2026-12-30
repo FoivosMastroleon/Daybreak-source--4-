@@ -737,8 +737,8 @@ export class R3D {
     for (const m of w3.glow) if ((m as any).emissive) (m as any).emissiveIntensity = Math.max((m as any).userData?.base ?? 0.4, 0.35 + n * 1.7);
     for (const p of w3.pools) (p.material as any).opacity = n * 0.5;
     // nearest street lamps become real lights at night
-    const near = w3.lamps.slice().sort((p, q) => (p.x - t.x) ** 2 + (p.z - t.z) ** 2 - ((q.x - t.x) ** 2 + (q.z - t.z) ** 2)).slice(0, 8);
-    this.lampLights.forEach((l, i) => { const p = near[i]; if (p && n > 0.05) { l.position.copy(p); l.intensity = n * 15; } else l.intensity = 0; });
+    const near = w3.lamps.slice().sort((p, q) => (p.x - t.x) ** 2 + (p.z - t.z) ** 2 - ((q.x - t.x) ** 2 + (q.z - t.z) ** 2)), edge = near[8] && (near[8] as any).hex ? Math.hypot(near[8].x - t.x, near[8].z - t.z) : 0, bt = 1 - ((window as any).__psy?.beat || 0) % 1;
+    this.lampLights.forEach((l, i) => { const p = near[i]; if (p && n > 0.05) { l.position.copy(p); const q = p as any; l.color.set(q.hex || 0xffc880); l.intensity = n * 15 * (q.k ?? 1) * (1 + (q.pulse || 0) * (bt * bt - 0.35)) * (edge ? clamp((edge - Math.hypot(p.x - t.x, p.z - t.z)) / 3, 0, 1) : 1); } else l.intensity = 0; });
     this.bloom.strength = 0.14 + n * 0.3;
   }
   sunDir = new THREE.Vector3(0, 1, 0); sunBox = 0; private sv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion()] as any[];

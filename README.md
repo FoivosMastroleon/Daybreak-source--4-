@@ -2,6 +2,14 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.11: the Echo Cave, rebuilt
+
+- **`src/r3d/grotto.ts`** has the room: `grottoWalls` (rock columns, crystals, threads of light, plants: all instanced, coloured by `zone()`, which gives every direction its own rock, crystal and lamp colour), `grottoFloor` (slabs, glowing cracks, puddles; the dance wheel is as it was), `grottoDress` (arch, banners, garlands, moving heads, fireflies) and `grottoProp` (pool, booth, speaker towers, tent, tea stall, geode, orrery...). `cave.ts` keeps what belongs to the dance.
+- **Light**: a lamp can have `hex`, `k` and `pulse` (index.ts, `lights`); the nearest eight are real lights and fade in and out. Everything that glows on the beat is in `PULSE`.
+- The music's layers (0 to 4) drive it all: the cave starts calm and lights up round by round. RING and the crowd's places stay free of furniture (`trance.ts`).
+- grotto.ts and wild.ts import each other: nothing from wild.ts may be used while the file loads.
+- Test: `cave90.py`; pictures `cave1.py`, `cave2.py`.
+
 ## v8.10: the cloak on the mountain
 
 - **`src/r3d/cloak.ts`**: our own design (navy, a sunrise over peaks and a wayfinder's star in silver thread, bronze hem; dark plates with ember seams; rogue's hood). The cloak is a 9 x 13 net of points (Verlet, 60 steps a second, collides with body, legs, arms and ground) under a smooth skin of 29 x 39. It feels only part of the wearer's own movement, so it trails and doesn't whip. `tick` runs after all the bones are posed (`R3D.draw`), `still` settles it for portraits and the try-on picture.

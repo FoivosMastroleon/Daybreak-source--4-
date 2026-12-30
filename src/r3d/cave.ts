@@ -7,39 +7,11 @@ import { add, sph, cyl, std, memo, glowSprite, shroom, rockGeo, live, hash, S_T 
 import { sceptre } from './arms';
 import { leafPath } from '../arts';
 import { SHARED } from './shared';
+import { grottoProp } from './grotto';
 
 const beat = () => (globalThis as any).__psy?.beat || 0, layers = () => (globalThis as any).__psy?.layers || 0, thump = () => { const b = beat() % 1; return (1 - b) * (1 - b); };
 const HUE = (o, l = 0.55) => new THREE.Color().setHSL(((beat() * 0.0156 + o) % 1 + 1) % 1, 1, l);
 const ROCK = () => memo('caveRock', () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#5a5064'; g.fillRect(0, 0, 256, 256); let s = 9; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 700; i++) { const x = r() * 256, y = r() * 256, z = 2 + r() * r() * 22; g.fillStyle = r() < 0.55 ? `rgba(28,22,40,${0.06 + r() * 0.14})` : `rgba(170,156,190,${0.04 + r() * 0.1})`; g.beginPath(); g.ellipse(x, y, z, z * 0.55, r() * 3, 0, 7); g.fill(); } g.strokeStyle = 'rgba(16,12,26,0.55)'; for (let i = 0; i < 14; i++) { let x = r() * 256, y = r() * 256; g.lineWidth = 1 + r() * 2; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo(x += (r() - 0.5) * 60, y += r() * 30); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 }); });
-
-/** the walls: boulders shoulder to shoulder, high behind you and low in front so you can see in, with things that glow stuck between them */
-export function caveWalls(isWall, W, H, out) {
-  const G = new THREE.Group(), L = [[], [], [], []], M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), mush = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (!isWall(x, y)) continue; const front = !isWall(x, y - 1) && y > 0 && y > H * 0.5, X = (x + 0.5) * S_T, Z = (y + 0.5) * S_T, r = k => hash(x, y, k), n = front ? 1 : 3;
-    for (let i = 0; i < n; i++) { const s = front ? 0.72 + r(1) * 0.2 : 1.05 + r(i) * 0.35; q.setFromEuler(e.set(r(i + 3) * 0.6, r(i + 5) * 6.28, r(i + 7) * 0.5)); M.compose(new THREE.Vector3(X + (r(i + 9) - 0.5) * 0.4, front ? 0.05 : 0.3 + i * 1.15, Z + (r(i + 11) - 0.5) * 0.4 - (front ? 0 : i * 0.12)), q, new THREE.Vector3(s, front ? 0.62 : s * 0.95, s)); L[(x + y + i) % 4].push(M.clone()); }
-    if (!front && !isWall(x, y + 1) && r(20) < 0.4) mush.push([X + (r(21) - 0.5) * 0.8, 0.9 + r(22) * 1.3, Z + 1.0, r(23)]);
-  }
-  L.forEach((l, v) => { if (!l.length) return; const m = new THREE.InstancedMesh(rockGeo(v), ROCK(), l.length); l.forEach((q, i) => m.setMatrixAt(i, q)); m.castShadow = false; m.receiveShadow = true; m.computeBoundingSphere(); G.add(m); });
-  const g2 = new THREE.Group(), caps = []; for (const [x, y, z, k] of mush) for (let i = 0; i < 3; i++) { const m = std('#f0f0ff', { e: [0x30ffd0, 0xff40c0, 0xa060ff, 0xffd040][Math.floor(k * 4)], ei: 1.5 }), c = add(g2, sph(0.13 - i * 0.025, 14, 8), m, x + (i - 1) * 0.24, y - i * 0.13 + (i % 2) * 0.1, z, { s: [1, 0.55, 0.8], cast: false }); caps.push(c); } G.add(g2);
-  // stalactites hang where the camera doesn't look through them: along the back
-  for (let x = 2; x < W - 2; x++) if (isWall(x, 1) || isWall(x, 2)) { const h = 0.7 + hash(x, 3) * 1.2; add(G, memo('stal', () => new THREE.ConeGeometry(0.22, 1, 8).rotateX(Math.PI)), ROCK(), (x + hash(x, 5)) * S_T, 3.9 - h / 2, 3.1 * S_T, { s: [1, h, 1], cast: false }); }
-  return G;
-}
-
-/** the floor: dark rock, worn smooth in the middle, with a great wheel painted on it in colours that only show under the right light */
-export function caveFloor(def, W, H, out) {
-  const k = 44, c = document.createElement('canvas'), e = document.createElement('canvas'); c.width = e.width = W * k; c.height = e.height = H * k; const g = c.getContext('2d'), n = e.getContext('2d'); let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, cx = 14 * k, cy = 12.4 * k;
-  g.fillStyle = '#473e54'; g.fillRect(0, 0, c.width, c.height); for (let i = 0; i < 5200; i++) { const x = r() * c.width, y = r() * c.height, z = 3 + r() * r() * 42; g.fillStyle = r() < 0.55 ? `rgba(18,12,28,${0.05 + r() * 0.12})` : `rgba(150,136,176,${0.03 + r() * 0.08})`; g.beginPath(); g.ellipse(x, y, z, z * (0.4 + r() * 0.5), r() * 3, 0, 7); g.fill(); }
-  g.strokeStyle = 'rgba(10,6,18,0.5)'; for (let i = 0; i < 90; i++) { let x = r() * c.width, y = r() * c.height; g.lineWidth = 0.6 + r() * 2; g.beginPath(); g.moveTo(x, y); for (let q = 0; q < 6; q++) g.lineTo(x += (r() - 0.5) * 60, y += (r() - 0.5) * 60); g.stroke(); } for (let i = 0; i < 900; i++) { const x = r() * c.width, y = r() * c.height, z = 1 + r() * 3.5; g.fillStyle = 'rgba(8,4,14,0.45)'; g.beginPath(); g.arc(x + 1, y + 1.5, z, 0, 7); g.fill(); g.fillStyle = `rgba(${120 + r() * 60},${110 + r() * 50},${140 + r() * 60},0.9)`; g.beginPath(); g.arc(x, y, z, 0, 7); g.fill(); }
-  { const q = g.createRadialGradient(cx, cy, 10, cx, cy, 6.5 * k); q.addColorStop(0, 'rgba(150,130,180,0.3)'); q.addColorStop(0.8, 'rgba(120,104,150,0.16)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, c.width, c.height); }
-  n.fillStyle = '#000'; n.fillRect(0, 0, e.width, e.height); n.translate(cx, cy); n.scale(1.45, 1); n.lineCap = 'round'; const R = 4.6 * k;
-  for (const [u, h, w] of [[1, 300, 5], [0.95, 190, 2.5], [0.62, 45, 3.5], [0.3, 170, 3], [0.1, 320, 4]]) { n.strokeStyle = `hsl(${h},100%,56%)`; n.lineWidth = w; n.beginPath(); n.arc(0, 0, R * u, 0, 7); n.stroke(); }
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; n.strokeStyle = `hsl(${i * 22.5},100%,58%)`; n.lineWidth = 3; n.save(); n.rotate(a); n.beginPath(); n.moveTo(R * 0.62, 0); n.quadraticCurveTo(R * 0.79, -R * 0.16, R * 0.94, 0); n.quadraticCurveTo(R * 0.79, R * 0.16, R * 0.62, 0); n.stroke(); n.beginPath(); n.arc(R * 0.79, 0, R * 0.035, 0, 7); n.stroke(); n.beginPath(); n.moveTo(R * 0.3, 0); n.quadraticCurveTo(R * 0.46, -R * 0.12, R * 0.61, 0); n.stroke(); n.beginPath(); n.moveTo(R * 0.1, 0); n.lineTo(R * 0.29, 0); n.stroke(); n.fillStyle = `hsl(${i * 22.5 + 120},100%,60%)`; for (let q = 0; q < 3; q++) { n.beginPath(); n.arc(R * (1.05 + q * 0.055), 0, R * (0.018 - q * 0.004), 0, 7); n.fill(); } n.restore(); }
-  n.setTransform(1, 0, 0, 1, 0, 0); for (let i = 0; i < 150; i++) { const x = r() * e.width, y = r() * e.height; n.fillStyle = `hsla(${r() * 360},100%,60%,0.7)`; n.beginPath(); n.arc(x, y, 0.8 + r() * 1.8, 0, 7); n.fill(); }
-  const T = q => { const t = new THREE.CanvasTexture(q); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }, m = new THREE.MeshStandardMaterial({ map: T(c), roughness: 0.86, emissiveMap: T(e), emissive: 0xffffff, emissiveIntensity: 0.6 }), f = new THREE.Mesh(new THREE.PlaneGeometry(W * S_T, H * S_T), m); f.rotation.x = -Math.PI / 2; f.position.set(W * S_T / 2, 0, H * S_T / 2); f.receiveShadow = true;
-  out.anims.push(() => { m.emissiveIntensity = 0.32 + 0.16 * layers() + (0.25 + 0.14 * layers()) * thump(); }); return f;
-}
 
 /** a wheel of circles inside circles, painted once and turned twice */
 const wheelT = v => memo('wheel' + v, () => { const n = 512, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.translate(n / 2, n / 2); g.lineWidth = 3; const P = v ? 12 : 8;
@@ -95,5 +67,5 @@ export function caveProp(o, g, out) {
       const c = new THREE.Group(); g.add(c); for (const s of [-1, 1]) add(c, cyl(0.03, 0.04, 1.35, 7), std('#8a6238', { r: 0.9 }), s * 0.5, 0.67, 0, { r: [0, 0, s * 0.05] }); add(c, cyl(0.008, 0.008, 1.0, 4), std('#e8dcc0'), 0, 1.24, 0, { r: [0, 0, Math.PI / 2], cast: false }); const l = add(c, memo('glp', () => new THREE.PlaneGeometry(0.95, 0.95).translate(0, -0.4, 0)), leafM('#f0b428', { emissive: 0xc87a00, emissiveIntensity: 0.55, roughness: 0.4, metalness: 0.3 }), 0, 1.24, 0.02), gl = glowSprite(0xffc840, 2.6, 0.4); gl.position.set(0, 0.85, 0.2); c.add(gl); out.anim = live(g, t => { c.visible = !o.gone; l.rotation.x = 0.16 * Math.sin(t * 2.1 + o.x); l.rotation.y = 0.35 * Math.sin(t * 1.1 + o.y); gl.material.opacity = 0.28 + 0.16 * Math.sin(t * 2.6); }); return true;
     }
   }
-  return false;
+  return grottoProp(o, g, out);
 }

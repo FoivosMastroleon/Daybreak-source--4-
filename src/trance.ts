@@ -17,6 +17,9 @@ import type { MapDef } from './maps';
 
 const M = 'mountain', CV = 'cave', HP = 'Mad Hippy', DJ = 'DJ Stalactite';
 reg('cavemouth', 4, 3, true, '#3a3440', (_o, W, H) => [[0, 0, W, H - 14], [0, H - 14, 12, H - 2], [W - 12, H - 14, W, H - 2]]); reg('mandala', 4, 1, false, '#b050ff'); reg('lasers', 1, 1, false, '#ffffff'); reg('webs', 3, 2, false, '#ff70d0');
+// the furniture of the cave (r3d/grotto.ts)
+reg('grotpool', 3, 3, true, '#2ad0e0', (_o, W, H) => [[4, 10, W - 4, H - 5]]); reg('booth', 2, 1, true, '#2c2440'); reg('stack', 1, 1, true, '#3c2a4c', () => [[1, 2, 15, 13]]); reg('tent', 2, 2, true, '#e8604a', (_o, W, H) => [[4, 6, W - 4, H - 5]]); reg('chaistall', 2, 1, true, '#7a5236'); reg('roundrug', 4, 3, false, '#7a1e4a'); reg('teatable', 1, 1, true, '#5a3826', () => [[2, 3, 14, 13]]);
+reg('drums', 1, 1, true, '#a8482a', () => [[2, 3, 14, 14]]); reg('geode', 1, 1, true, '#8a5c86'); reg('orrery', 1, 1, true, '#d0a050', () => [[3, 3, 13, 13]]); reg('lightstone', 1, 1, true, '#8078a8', () => [[3, 4, 13, 12]]); reg('dripstone', 1, 1, true, '#5a5064', () => [[3, 3, 13, 13]]);
 reg('totem', 1, 1, true, '#ff4a9a', () => [[2, 3, 14, 14]]); reg('pedestal', 1, 1, true, '#5a5064', () => [[3, 3, 13, 13]]); reg('stalag', 1, 1, true, '#5a5064', () => [[3, 3, 13, 13]]);
 
 // ------------------------------------------------------------------ who's who
@@ -46,8 +49,10 @@ function cave(): MapDef {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) m.ground[y][x] = inside(x, y) ? (Math.hypot((x - 13.5) / 1.5, y - 12.4) < 4.3 ? 'p' : 'd') : 'W';
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m.ground[y][x] === 'W') { let near = false; for (let j = -2; j <= 2 && !near; j++) for (let i = -2; i <= 2; i++) { const c = m.ground[y + j]?.[x + i]; if (c === 'd' || c === 'p') { near = true; break; } } if (!near) m.ground[y][x] = 'X'; }
   const o = (t: string, x: number, y: number, e: any = {}) => m.objs.push({ t, x, y, ...e });
-  o('mandala', 12, 4); o('lasers', 14, 4); o('decks', 13, 5); o('speaker', 10, 5); o('speaker', 9, 6); o('speaker', 17, 5); o('speaker', 18, 6); o('totem', 5, 10, { id: 't0', v: 0 }); o('totem', 22, 10, { id: 't1', v: 1 }); o('totem', 7, 17, { id: 't2', v: 2 }); o('pedestal', 14, 8, { id: 'ped' }); o('webs', 6, 8); o('webs', 19, 8, { v: 1 });
-  o('rug', 20, 16); o('beanbag', 19, 17); o('beanbag', 21, 16); o('lavalamp', 20, 18); o('campfire', 4, 13); o('log', 4, 14); for (const [x, y, v] of [[3, 9, 0], [24, 8, 1], [24, 14, 2], [3, 15, 1], [10, 18, 2], [17, 18, 0]]) if ('dp'.includes(m.ground[y][x])) o('stalag', x, y, { v }); for (const [x, y] of [[7, 5], [20, 5], [23, 12], [4, 8], [9, 17], [18, 18], [23, 16]]) if ('dp'.includes(m.ground[y][x])) o(x % 2 ? 'glowcap' : 'crystal', x, y, { v: x % 4 });
+  // the stage; the dance; the water; the fire; tea and cushions; the way in. RING and the crowd's places (X, Y) stay free
+  o('mandala', 12, 4); o('lasers', 14, 4); o('booth', 13, 5, { id: 'booth' }); o('stack', 10, 5); o('stack', 9, 6, { v: 1 }); o('stack', 17, 5); o('stack', 18, 6, { v: 1 }); o('totem', 5, 10, { id: 't0', v: 0 }); o('totem', 22, 10, { id: 't1', v: 1 }); o('totem', 7, 17, { id: 't2', v: 2 }); o('pedestal', 14, 8, { id: 'ped' }); o('webs', 19, 7, { v: 1 });
+  o('grotpool', 5, 5); o('geode', 20, 5); o('orrery', 23, 8); o('campfire', 4, 13); o('log', 4, 14); o('drums', 3, 11); o('tent', 4, 16); o('chaistall', 23, 12); o('roundrug', 18, 15); o('teatable', 20, 16); o('beanbag', 19, 17); o('beanbag', 22, 16); o('lavalamp', 20, 18); o('lightstone', 11, 18); o('lightstone', 16, 18, { v: 1 });
+  for (const [x, y] of [[3, 9], [25, 14], [9, 18], [3, 15]]) if ('dp'.includes(m.ground[y][x])) o('dripstone', x, y);
   m.warps = [13, 14].map(x => ({ x, y: H - 1, dir: 'down', to: M, tx: 41, ty: 35, face: 'down' })); m.mood = 'cave'; m.mat = undefined; m.high = 0; m.views = [{ x: 14, y: 12, r: 14, d: 27, up: 2 }];
   const busy = (x: number, y: number) => m.objs.some((q: any) => q.t !== 'webs' && q.x === x && q.y === y) || !'dp'.includes(m.ground[y]?.[x] || 'X');
   RING.forEach((r, i) => { if (busy(r.x, r.y)) return; m.npcs.push({ id: 'rave' + i, x: r.x, y: r.y, dir: 'down', look: 'raver' + (1 + i % 6), nick: ['Dancer', 'Elf (accountant)', 'Dancer', 'Man from another party', 'Dancer', 'Somebody\'s uncle'][i % 6], script: 'trDancer' }); });
@@ -110,6 +115,16 @@ SCRIPTS.trChai = async g => { const i = await g.ask(pick(['Chai? It\'s got every
 SCRIPTS.obj_totem = async g => { await g.say((g.lastObj as any).lit ? '(All six eyes are open. They\'re all looking at your feet, and they approve.)' : '(Three faces on top of each other, asleep. The one in the middle is snoring in four-four.)'); };
 SCRIPTS.obj_pedestal = async g => { await g.say((g.lastObj as any).up ? '(It\'s a flamingo. It\'s a wheel. It\'s a fish. It\'s looking at you.)' : '(A flat-topped stone with a glowing ring. Something under it is waiting for a better song.)'); };
 SCRIPTS.obj_mandala = async g => { await g.say('(You look at the wheel. The wheel looks at you. After a while you agree to leave it there.)'); };
+SCRIPTS.obj_booth = (g, e) => SCRIPTS.trDJ(g, e);
+SCRIPTS.obj_grotpool = async g => { await g.say(pick(['(The water glows by itself. It comes from the top of the mountain and it isn\'t in a hurry.)', '(Something in the pool blinks. It could be a fish. It could be a very small DJ.)', '(You see your face in the water. It\'s dancing. You aren\'t.)'])); };
+SCRIPTS.obj_stack = async g => { sfx.play('hit'); await g.say(pick(['(You put your hand on the speaker. Now your hand has an opinion about music.)', '(Hand-painted, twelve layers. The paint is what holds it together.)'])); };
+SCRIPTS.obj_tent = async g => { await g.say(pick(['(A patched tent with the light on. A pair of boots outside. Someone inside is snoring on the off-beat.)', '"Occupied!" (Then, after a while:) "...What year is it?"'])); };
+SCRIPTS.obj_chaistall = async g => SCRIPTS.trChai(g, undefined as any);
+SCRIPTS.obj_drums = async g => { sfx.play('hit'); await g.say(pick(['(You hit the big one once. Three people across the room nod, as if you\'d said something wise.)', '(Bom. Badabom. You\'re in the band now. There\'s no band.)'])); };
+SCRIPTS.obj_geode = async g => { await g.say('(A plain grey boulder that broke in two and turned out to be purple inside. There\'s a lesson here. The boulder isn\'t telling.)'); };
+SCRIPTS.obj_orrery = async g => { await g.say('(Rings inside rings round a tiny sun. It keeps perfect time, but not ours.)'); };
+SCRIPTS.obj_lightstone = async g => { await g.say('(A spiral, cut into the stone by hand. Under it: "THE EXIT IS WHERE YOU LEFT IT".)'); };
+SCRIPTS.obj_teatable = async g => { await g.say('(Four cups, still warm. Nobody has sat here for an hour. The tea is patient.)'); };
 const decksPrev = SCRIPTS.obj_decks; SCRIPTS.obj_decks = async (g, e) => { if (g.save.map === CV) { await SCRIPTS.trDJ(g, e); return; } if (decksPrev) await decksPrev(g, e); };
 
 // ------------------------------------------------------------------ dancing: arrows run into a ring on the beat

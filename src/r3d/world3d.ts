@@ -13,7 +13,7 @@ import { nearer, lively, voidBelow, islandSkirt, islandTop, forestRim } from './
 import { mergeStatic, mergeModel } from './merge';
 import { buildingParts, frontPiece, weather, wallNormal } from './buildings';
 import { FLAT, mkCanvas, drawBuilding, drawShutter, facadeRows, objSize, OBJ } from '../gfx';
-import { caveWalls, caveFloor } from './cave';
+import { grottoWalls, grottoFloor, grottoDress } from './grotto';
 import { wallPaint, dressRoom } from './rooms';
 import { makeProp, S_T, S_P, std, canvasTex, softTex, lootModel } from './props';
 import { buildDecor } from './decor';
@@ -46,7 +46,7 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
   const gt = texFrom(world.ground || world.base); gt.generateMipmaps = true; gt.minFilter = THREE.LinearMipmapLinearFilter;
   const splat = GFX !== 'cur', gm = splat ? groundMaterial(def, Wt, Ht, gt) : null; if (gm && def.sewer) gm.color.set('#8c8a6c');
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(Wt * S_T, Ht * S_T), gm || new THREE.MeshStandardMaterial({ map: gt, roughness: 0.92 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(Wt * S_T / 2, 0, Ht * S_T / 2); ground.receiveShadow = true; if (def.mood === 'cave') group.add(caveFloor(def, Wt, Ht, out)); else if (!def.dream) group.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(Wt * S_T / 2, 0, Ht * S_T / 2); ground.receiveShadow = true; const rock = (x, y) => 'dp'.includes(def.ground[y]?.[x] || 'X'); if (def.mood === 'cave') group.add(grottoFloor(rock, Wt, Ht, out)); else if (!def.dream) group.add(ground);
   // past the edge of the map the ground simply carries on: the same surfaces, the edge tiles stretched outwards (no black hole)
   const cont = !!gm && !def.indoor && !def.dream && def.mood !== 'forest' && !def.sewer, og = new THREE.PlaneGeometry(Wt * S_T + 400, Ht * S_T + 400);
   if (cont) { const P = og.attributes.position, U = og.attributes.uv; for (let i = 0; i < P.count; i++) { const X = P.getX(i) + Wt * S_T / 2, Z = -P.getY(i) + Ht * S_T / 2; U.setXY(i, X / (Wt * S_T), 1 - Z / (Ht * S_T)); } }
@@ -123,7 +123,7 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
       if (y0 > 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(Wt * S_T, 0.04, 0.04), led); m.position.set(Wt * S_T / 2, 3.05, y0 * S_T + 0.03); group.add(m); }
     }
     if (def.indoor && def.mood !== 'cave') dressRoom(def, group, out);
-    const wallG = new Map(), geoCache = new Map(); if (def.mood === 'cave') group.add(caveWalls(isWall, Wt, Ht, out));
+    const wallG = new Map(), geoCache = new Map(); if (def.mood === 'cave') group.add(grottoWalls(rock, Wt, Ht, out), grottoDress(def, Wt, Ht, out));
     for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) {
       if (!isWall(x, y) || def.mood === 'cave') continue;
       const floorAbove = !isWall(x, y - 1) && gch(x, y - 1) !== 'X' && y > 0;
@@ -265,7 +265,7 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
     if (p.glow) out.glow.push(...p.glow);
   }
   if (stills.length) mergeStatic(stills, group);
-  try { group.add(buildDecor(world, out.el)); } catch (e) { console.warn('decor', e); }
+  if (def.mood === 'cave') { if (world.decor) world.decor.length = 0; } else try { group.add(buildDecor(world, out.el)); } catch (e) { console.warn('decor', e); }
   // the pole of a street sign is as solid as any other
   for (const o of def.objs) if (o.t === 'streetsign') { const z = objSize(o); (world.decor ||= []).push({ x: (o.x + z.w / 2) * T, y: (o.y + z.h / 2) * T + (ctx.underAwning(o) ? 0.52 / S_P : 0), r: 1.1 }); }
   try { const sg = buildSignals(world, out.el); if (sg) { group.add(sg.g); out.anims.push(() => sg.upd()); } } catch (e) { console.warn('signals', e); }
@@ -280,7 +280,8 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
   // street-lamp light pools (additive decals, brightened at night)
   const poolTex = canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,200,120,0.9)'); gr.addColorStop(0.45, 'rgba(255,170,90,0.3)'); gr.addColorStop(1, 'rgba(255,160,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
-  for (const l of out.lamps) { const p = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), poolMat); p.rotation.x = -Math.PI / 2; p.position.set(l.x, 0.03 + out.el(l.x, l.z), l.z); p.renderOrder = 2; group.add(p); out.pools.push(p); }
+  const poolOf = l => { if (!l.hex) return poolMat; const m = poolMat.clone(); m.map = poolW ||= canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,0.75)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }); m.color.set(l.hex).multiplyScalar(Math.min(1, 0.6 * l.k)); return m; }; let poolW;
+  for (const l of out.lamps) { const p = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), poolOf(l)); p.rotation.x = -Math.PI / 2; p.position.set(l.x, 0.03 + out.el(l.x, l.z), l.z); p.renderOrder = 2; group.add(p); out.pools.push(p); }
   return out;
 }
 

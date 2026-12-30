@@ -33,7 +33,7 @@ export function daylight(h: number): Light {
 export function roomlight(h: number, big: boolean, cave = -1): Light {
   const day = Math.max(0, Math.min(1, 1 - Math.abs(h - 13) / 7.5)); aim(-46, 47); L.sun.set('#ffe2b8').lerp(C('#fff2e2'), day * 0.7); L.si = 3.1; L.sky.set('#e8d4c4').lerp(C('#d6e2f6'), day * 0.75); L.gnd.set('#9a6c48'); L.hi = 0.8; L.env = 0.3; L.haze.set('#000000'); L.hz = 0; L.ex = 1.0; L.night = 0; L.glow = 0; L.side = 0; L.cloud = 0;
   if (big) { L.sun.set('#cfe0a4'); L.si = 0.95; L.sky.set('#7e966c'); L.gnd.set('#38382a'); L.hi = 0.62; L.env = 0.14; L.night = 0.8; L.haze.set('#2c3a24'); L.hz = 0.3; L.ex = 1.15; }   // the sewers
-  if (cave >= 0) { const k = 1 - (cave % 1); aim(-30, 62); L.sun.setHSL((0.78 + cave * 0.0156) % 1, 0.6, 0.72); L.si = 0.95 + 0.7 * k * k; L.sky.setHSL(0.74 + 0.08 * Math.sin(cave * 0.05), 0.55, 0.5); L.gnd.setHSL((0.45 + cave * 0.0156) % 1, 0.6, 0.28); L.hi = 1.3; L.env = 0.16; L.night = 1; L.haze.setHSL((0.76 + cave * 0.0156) % 1, 0.6, 0.12); L.hz = 0.24; L.ex = 1.12; }   // inside the mountain: the lights live on the beat
+  if (cave >= 0) { const k = 1 - (cave % 1); aim(-30, 62); L.sun.setHSL((0.78 + cave * 0.0156) % 1, 0.6, 0.72); L.si = 0.7 + 0.5 * k * k; L.sky.setHSL(0.69 + 0.05 * Math.sin(cave * 0.05), 0.32, 0.55); L.gnd.setHSL((0.45 + cave * 0.0156) % 1, 0.4, 0.24); L.hi = 1.0; L.env = 0.16; L.night = 1; L.haze.setHSL((0.76 + cave * 0.0156) % 1, 0.6, 0.12); L.hz = 0.24; L.ex = 1.12; }   // inside the mountain: the lights live on the beat
   return L;
 }
 const _c = new Map(); export const C = (x: string) => { let q = _c.get(x); if (!q) _c.set(x, q = new THREE.Color(x)); return q; };
