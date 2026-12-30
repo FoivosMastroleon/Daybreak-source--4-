@@ -36,9 +36,9 @@ const KEY: { name: string; icon: string; color: string; desc: string; has: (g: G
 const TABS = ['ITEMS', 'GEAR', 'KEY ITEMS'];
 
 /** weapons look like themselves, clothes have the colour of the clothes */
-export const gearIcon = (id: string) => id === 'taser' ? 'fist' : GEAR[id].slot === 'weapon' ? 'w_' + (WEAPONS_[id] || 'club') : ({ outfit: 'shirt', shoes: 'shoe', acc: 'cap', eyes: 'shades', face: 'mask', skin: 'shirt' } as Record<string, string>)[GEAR[id].slot];
+export const gearIcon = (id: string) => id === 'taser' ? 'fist' : GEAR[id].slot === 'weapon' ? 'w_' + (WEAPONS_[id] || 'club') : ({ outfit: 'shirt', shoes: 'shoe', acc: 'cap', eyes: 'shades', face: 'mask', skin: 'shirt', cloak: 'cloak' } as Record<string, string>)[GEAR[id].slot];
 const WEAPONS_: Record<string, string> = { knuckles: 'knuckles', pan: 'pan', club: 'club', knife: 'knife', chain: 'chain', bat: 'bat', nunchaku: 'nunchaku', golf: 'golf', machete: 'knife', taser: 'taser', hammer: 'hammer', bottles: 'bottle', crowbar: 'crowbar', bigblunt: 'blunt', sceptre: 'sceptre' };
-const GCOL: Record<string, string> = { hoodie: '#3a3a44', tracksuit: '#2a4aa8', leather: '#4a2e22', tiedye: '#c84ad8', crewhood: '#a82020', cghood: '#7a2238', puffer: '#e8622a', bomber: '#2a6a4c', jersey: '#f4f2ea', hivis: '#d8f03a', raincoat: '#f2b81a', suit: '#3a4050', robe: '#8aa0b8', mail: '#9aa2ae', varsity: '#7a1a2a' };
+const GCOL: Record<string, string> = { hoodie: '#3a3a44', tracksuit: '#2a4aa8', leather: '#4a2e22', tiedye: '#c84ad8', crewhood: '#a82020', cghood: '#7a2238', puffer: '#e8622a', bomber: '#2a6a4c', jersey: '#f4f2ea', hivis: '#d8f03a', raincoat: '#f2b81a', suit: '#3a4050', robe: '#8aa0b8', mail: '#9aa2ae', varsity: '#7a1a2a', nightcloak: '#2c4680', sk_ember: '#e8622a' };
 export const gearColor = (id: string) => GEAR[id].slot === 'weapon' ? '#b9c0c8' : GCOL[id] || (['#4cc9f0', '#e8a13a', '#6ac86a', '#e0608a', '#c88af0', '#e8e4d8'][[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 6]);
 export function entries(g: Game, tab: number): Entry[] {
   if (tab === 0) return Object.keys(g.save.bag).filter(k => g.save.bag[k] > 0 && ITEMS[k]).map(k => {
@@ -48,7 +48,7 @@ export function entries(g: Game, tab: number): Entry[] {
   });
   if (tab === 1) {
     const out: Entry[] = [];
-    const st = (id: string) => { const d = GEAR[id]; return [d.atk && `ATK +${d.atk}`, d.def && `DEF +${d.def}`, d.spd && `SPD +${d.spd}`, d.effect && (EFFECTS[d.effect]?.[0] || d.effect.toUpperCase())].filter(Boolean).join(' · ') || (d.slot === 'skin' ? 'SKIN: A LOOK, WORN OVER YOUR CLOTHES' : ''); };
+    const st = (id: string) => { const d = GEAR[id]; return [d.atk && `ATK ${d.atk! > 0 ? "+" : ""}${d.atk}`, d.def && `DEF ${d.def! > 0 ? "+" : ""}${d.def}`, d.spd && `SPD ${d.spd! > 0 ? "+" : ""}${d.spd}`, d.effect && (EFFECTS[d.effect]?.[0] || d.effect.toUpperCase())].filter(Boolean).join(' · ') || (d.slot === 'skin' ? 'SKIN: A LOOK, WORN OVER YOUR CLOTHES' : d.slot === 'cloak' ? 'CLOAK: GOES OVER ANYTHING' : ''); };
     const icon = gearIcon;
     for (const f of g.save.party) for (const [, id] of Object.entries(f.gear || {})) if (id && GEAR[id]) out.push({ tab, id, name: GEAR[id].name, icon: icon(id), color: gearColor(id), desc: GEAR[id].desc, stat: st(id), note: `ON ${f.name}`, use: 'TAKE OFF' });
     const bag = g.save.gearBag || {};
@@ -102,6 +102,7 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: string, cx: number, 
     case 'foot': E(0, 0.2, 0.55, 0.75, c); for (let i = 0; i < 5; i++) E(-0.4 + i * 0.2, -0.6 + Math.abs(i - 1.5) * 0.08, 0.1, 0.12, c); break;
     case 'fist': E(0, 0, 0.8, 0.7, '#e8bc94'); for (let i = 0; i < 4; i++) E(-0.45 + i * 0.3, -0.45, 0.16, 0.16, '#c8a07a'); R(-0.7, -0.55, 1.4, 0.25, '#c8a838', 0.1); break;
     case 'shirt': g.fillStyle = c; g.beginPath(); g.moveTo(cx - 0.4 * s, cy - 0.85 * s); g.lineTo(cx - s, cy - 0.45 * s); g.lineTo(cx - 0.75 * s, cy - 0.1 * s); g.lineTo(cx - 0.55 * s, cy - 0.2 * s); g.lineTo(cx - 0.55 * s, cy + 0.85 * s); g.lineTo(cx + 0.55 * s, cy + 0.85 * s); g.lineTo(cx + 0.55 * s, cy - 0.2 * s); g.lineTo(cx + 0.75 * s, cy - 0.1 * s); g.lineTo(cx + s, cy - 0.45 * s); g.lineTo(cx + 0.4 * s, cy - 0.85 * s); g.closePath(); g.fill(); break;
+    case 'cloak': g.fillStyle = c; g.beginPath(); g.moveTo(cx - 0.35 * s, cy - 0.9 * s); g.quadraticCurveTo(cx, cy - 0.65 * s, cx + 0.35 * s, cy - 0.9 * s); g.quadraticCurveTo(cx + 0.62 * s, cy, cx + 0.9 * s, cy + 0.85 * s); g.quadraticCurveTo(cx + 0.45 * s, cy + 0.68 * s, cx, cy + 0.88 * s); g.quadraticCurveTo(cx - 0.45 * s, cy + 0.68 * s, cx - 0.9 * s, cy + 0.85 * s); g.quadraticCurveTo(cx - 0.62 * s, cy, cx - 0.35 * s, cy - 0.9 * s); g.fill(); E(0, -0.72, 0.16, 0.16, '#d08a4a'); E(0, 0.1, 0.22, 0.22, shine); break;
     case 'shades': R(-1, -0.4, 0.9, 0.6, '#15161a', 0.2); R(0.1, -0.4, 0.9, 0.6, '#15161a', 0.2); R(-0.15, -0.3, 0.3, 0.14, '#15161a'); R(-0.85, -0.3, 0.25, 0.14, shine, 0.05); R(0.25, -0.3, 0.25, 0.14, shine, 0.05); break;
     case 'mask': E(0, 0, 0.75, 0.9, c); E(-0.3, -0.12, 0.18, 0.12, '#15161a'); E(0.3, -0.12, 0.18, 0.12, '#15161a'); R(-0.28, 0.35, 0.56, 0.1, dark, 0.05); break;
     case 'w_knuckles': g.lineWidth = 0.22 * s; g.strokeStyle = '#e8c04a'; for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(cx + (-0.66 + i * 0.44) * s, cy - 0.15 * s, 0.2 * s, 0.24 * s, 0, 0, 7); g.stroke(); } R(-0.8, 0.12, 1.6, 0.42, '#c8a038', 0.18); break;

@@ -64,9 +64,9 @@ const BAD_NAMES = ['It Wears A Face', 'The Thing Under Grand Avenue', 'Not Your 
 const LSD_NAMES = ['Lizard King', 'The Melting Man', 'Captain Bourbon', 'Mr. Pigeon', 'Your Third Uncle', 'Sentient Brisket', 'Ancient Spirit', 'Cyber Grandma', 'Bob From Before', 'The Moon\'s Cousin', 'Santa (Off Duty)', 'Tax Inspector', 'A Very Tall Cat', 'Lincoln Jr.'];
 
 interface Act { x: number; y: number; h: number; verb: string; run: () => void }
-const VERB: Record<string, string> = { bench: 'Sit', sofa: 'Sit', beanbag: 'Sit', throne: 'Sit', manhole: 'Climb', treehouse: 'Climb', container: 'Open', dumpster: 'Search', scrap: 'Search', beehive: 'Listen', wildhive: 'Take', amanita: 'Pick', kingcap: 'Pick', glassnode: 'Take', fishspot: 'Fish', vending: 'Buy', kiosk: 'Buy', busstop: 'Ride', telescope: 'Look', shelter: 'Look', mascot: 'Look', lighthouse: 'Look', lander: 'Look', moonqueen: 'Talk', pigeonking: 'Talk', forge: 'Forge', valve: 'Turn', cage: 'Play', dwarfhut: 'Knock', yogamat: 'Yoga', campfire: 'Warm up', prayerflags: 'Look', swings: 'Swing', slide: 'Slide', pizza: 'Eat', tv: 'Watch', pc: 'Look', laptop: 'Look', minecart: 'Look', traincar: 'Look', outflow: 'Look', sewergate: 'Look', bong: 'Smoke', bed: 'Sleep', stash: 'Look', weed: 'Look', lavalamp: 'Look', alebarrel: 'Drink', ctable: 'Look', fortunebox: 'Play', ballot: 'Vote', brazier: 'Look', sunstone: 'Pose', cavemouth: 'Go in', goldleaf: 'Take', auntie: 'Look', totem: 'Look', pedestal: 'Look', mandala: 'Look', decks: 'Play', backdoor: 'Open' };
+const VERB: Record<string, string> = { bench: 'Sit', sofa: 'Sit', beanbag: 'Sit', throne: 'Sit', manhole: 'Climb', treehouse: 'Climb', container: 'Open', dumpster: 'Search', scrap: 'Search', beehive: 'Listen', wildhive: 'Take', amanita: 'Pick', kingcap: 'Pick', glassnode: 'Take', fishspot: 'Fish', vending: 'Buy', kiosk: 'Buy', busstop: 'Ride', telescope: 'Look', shelter: 'Look', mascot: 'Look', lighthouse: 'Look', lander: 'Look', moonqueen: 'Talk', pigeonking: 'Talk', forge: 'Forge', valve: 'Turn', cage: 'Play', dwarfhut: 'Knock', yogamat: 'Yoga', campfire: 'Warm up', prayerflags: 'Look', swings: 'Swing', slide: 'Slide', pizza: 'Eat', tv: 'Watch', pc: 'Look', laptop: 'Look', minecart: 'Look', traincar: 'Look', outflow: 'Look', sewergate: 'Look', bong: 'Smoke', bed: 'Sleep', stash: 'Look', weed: 'Look', lavalamp: 'Look', alebarrel: 'Drink', ctable: 'Look', fortunebox: 'Play', ballot: 'Vote', brazier: 'Look', sunstone: 'Pose', nightpost: 'Look', cavemouth: 'Go in', goldleaf: 'Take', auntie: 'Look', totem: 'Look', pedestal: 'Look', mandala: 'Look', decks: 'Play', backdoor: 'Open' };
 /** people and things that only do business with one person: online, others can be in a scene meanwhile */
-const FREE = new Set(['kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander', 'sofa', 'beanbag', 'throne', 'pizza', 'yogamat', 'decks', 'kiosk', 'pc']);
+const FREE = new Set(['kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander', 'sofa', 'beanbag', 'throne', 'pizza', 'yogamat', 'decks', 'kiosk', 'pc', 'nightpost']);
 export class Game {
   cv: HTMLCanvasElement; dg: CanvasRenderingContext2D;
   low = mkCanvas(LW, LH); ovl = mkCanvas(LW, LH); s = 3;
@@ -247,12 +247,12 @@ export class Game {
   /** somebody in these clothes: `face` = which of the co-op characters (0 = Mars), `beast` = the shape he's in */
   dress(g: Record<string, any>, face = 0, beast = '') {
     if (beast) { let b = this.lookCache.get(beast); if (!b) { b = { beast, kind: 'dog', skin: '#000', hair: '#000', style: 'short', shirt: '#000', pants: '#000', shoes: '#000', gearKey: 'beast' + beast }; this.lookCache.set(beast, b); } return b; }
-    const key = (g.outfit || '') + '|' + (g.acc || '') + '|' + (g.shoes || '') + '|' + (g.eyes || '') + '|' + (g.face || '') + '|' + (g.skin || '') + (face ? '|' + face : '');
+    const key = (g.outfit || '') + '|' + (g.acc || '') + '|' + (g.shoes || '') + '|' + (g.eyes || '') + '|' + (g.face || '') + '|' + (g.skin || '') + '|' + (g.cloak || '') + (face ? '|' + face : '');
     let lk = this.lookCache.get(key);
     if (!lk) {
       const col: Record<string, [string, string]> = { hoodie: ['#1e1e24', '#1e1e24'], tracksuit: ['#2a4aa8', '#2a4aa8'], leather: ['#2a1c16', '#1e1e24'], tiedye: ['#c84ad8', '#3ad0c0'], crewhood: ['#8a1a1a', '#8a1a1a'], cghood: ['#5a1a2a', '#5a1a2a'], puffer: ['#e8622a', '#e8622a'], bomber: ['#1f4a3a', '#e0a030'], jersey: ['#f4f2ea', '#1a5a3a'], hivis: ['#d8f03a', '#1e1e24'], raincoat: ['#f2b81a', '#f2b81a'], suit: ['#23262e', '#23262e'], robe: ['#8aa0b8', '#8aa0b8'], mail: ['#9aa2ae', '#9aa2ae'], varsity: ['#7a1a2a', '#efe6d2'], helmet: ['#1e1e24', '#1e1e24'] };
       const c = col[g.outfit || ''] || ['#1e1e24', '#1e1e24'];
-      lk = { ...LOOKS.player, shirt: c[0], hood: c[1], cast: 'marmito', face, skinId: g.skin || '', outfit: g.outfit || '', acc: g.acc || '', eyes: g.eyes || '', fitem: g.face || '', gshoes: g.shoes || '', gearKey: key };
+      lk = { ...LOOKS.player, shirt: c[0], hood: c[1], cast: 'marmito', face, skinId: g.skin || '', cloak: g.cloak || '', outfit: g.outfit || '', acc: g.acc || '', eyes: g.eyes || '', fitem: g.face || '', gshoes: g.shoes || '', gearKey: key };
       this.lookCache.set(key, lk);
     }
     return lk;
@@ -434,7 +434,7 @@ export class Game {
   }
   async upgradeMenu(who: string, priceMul = 1) {
     { const i = await this.ui.choose(['MAKE IT STRONGER ($)', 'ENCHANT IT (CRYSTALS)', 'BACK'], { cancel: 2, title: 'WHAT WILL IT BE?' }); if (i === 1) return (HOOKS as any).enchant(this, who); if (i !== 0) return; }
-    const slots = SLOTS.filter(q => q[0] !== 'skin'), price = (lv: number) => Math.round((UPGRADES[lv] || 0) * priceMul), top = UPGRADES.length;
+    const slots = SLOTS.filter(q => q[0] !== 'skin' && q[0] !== 'cloak'), price = (lv: number) => Math.round((UPGRADES[lv] || 0) * priceMul), top = UPGRADES.length;
     for (;;) {
       const p = this.save.party;
       const fi = await this.ui.choose([...p.map(f => f.name), 'DONE'], { cancel: p.length, title: `UPGRADE WHOSE GEAR? $${this.save.money}`, x: 2, y: 2 });
@@ -979,7 +979,7 @@ export class Game {
     }
   }
   async equipMenu(f: Fighter) {
-    const slots = SLOTS;
+    const slots = f === this.save.party[0] ? SLOTS : SLOTS.filter(q => q[0] !== 'cloak');   // the crew has its own coats
     for (;;) {
       const opts = [...slots.map(([k, n]) => `${n}: ${f.gear?.[k] ? GEAR[f.gear[k]!].name : '-'}`), 'BACK'];
       const si = await this.ui.choose(opts, { cancel: slots.length, title: `${f.name}'S GEAR`, x: 96, y: 40 });
@@ -1032,7 +1032,7 @@ export class Game {
       delete f.gear![gd.slot]; bagG[e.id] = (bagG[e.id] || 0) + 1; await this.say(`${f.name} took off the ${gd.name}.`); return;
     }
     const p = this.save.party;
-    const t = p.length === 1 ? 0 : await this.ui.choose([...p.map(f => `${f.name}${f.gear?.[gd.slot] ? `  (now: ${GEAR[f.gear[gd.slot]!].name})` : ''}`), 'BACK'], { cancel: p.length, title: `EQUIP ${gd.name.toUpperCase()} ON?` });
+    const t = p.length === 1 || gd.slot === 'cloak' ? 0 : await this.ui.choose([...p.map(f => `${f.name}${f.gear?.[gd.slot] ? `  (now: ${GEAR[f.gear[gd.slot]!].name})` : ''}`), 'BACK'], { cancel: p.length, title: `EQUIP ${gd.name.toUpperCase()} ON?` });
     if (t >= p.length) return;
     const f = p[t]; f.gear = f.gear || {};
     const cur = f.gear[gd.slot]; if (cur) bagG[cur] = (bagG[cur] || 0) + 1;

@@ -189,9 +189,9 @@ export const ITEMS: Record<string, Item> = {
 };
 
 // ---- Runtime fighter ----
-export type Slot = 'weapon' | 'outfit' | 'shoes' | 'acc' | 'eyes' | 'face' | 'skin';
+export type Slot = 'weapon' | 'outfit' | 'shoes' | 'acc' | 'eyes' | 'face' | 'cloak' | 'skin';
 /** every slot, for the menus. A skin is only a look: it goes over whatever you're wearing, and the clothes underneath still count */
-export const SLOTS: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'EXTRA'], ['eyes', 'GLASSES'], ['face', 'FACE'], ['skin', 'SKIN']];
+export const SLOTS: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'EXTRA'], ['eyes', 'GLASSES'], ['face', 'FACE'], ['cloak', 'CLOAK'], ['skin', 'SKIN']];
 // ---- what kind of thing it is, for the lists. The slot says where it's worn; this only says under which heading you find it, so saves and friends don't notice
 export type GearCat = 'weapons' | 'hoodies' | 'jackets' | 'pants' | 'shoes' | 'head' | 'face' | 'extras' | 'skins';
 export const GEAR_CATS: [GearCat, string][] = [['weapons', 'Weapons'], ['hoodies', 'Hoodies'], ['jackets', 'Jackets'], ['pants', 'Pants'], ['shoes', 'Shoes'], ['head', 'Head'], ['face', 'Face'], ['extras', 'Extras'], ['skins', 'Skins']];
@@ -248,6 +248,9 @@ export const GEAR: Record<string, Gear> = {
   wallet: { name: 'Fat Wallet', slot: 'acc', def: 5, spd: 3, effect: 'money', price: 900, lvl: 25, desc: 'It\'s full of receipts. People see the size and pay up.' },
   nightvis: { name: 'Night Goggles', slot: 'eyes', atk: 4, spd: 4, effect: 'dodge', price: 1000, lvl: 32, desc: 'Everything is green. Everything has always been green.' },
   // ---- skins: a whole look, worn over everything else. No numbers, all style
+  // ---- found, never sold: they do nothing, and they look like everything
+  nightcloak: { name: 'Nightwatch Cloak', slot: 'cloak', price: 0, desc: 'Navy wool, a sunrise in silver thread. It was waiting on the mountain. It fits.' },
+  sk_ember: { name: 'Emberguard', slot: 'skin', price: 0, desc: 'Black plate with the fire still in it, a hood and a cloak. Nobody knows who took it off up there.' },
   sk_beach: { name: 'Beach Day', slot: 'skin', price: 150, desc: 'A shirt so loud the neighbors have called about it.' },
   sk_jail: { name: 'Orange Jumpsuit', slot: 'skin', price: 220, desc: 'Port Mercy County, extra large. Technically still theirs.' },
   sk_chef: { name: 'Pitmaster', slot: 'skin', price: 260, desc: 'White hat, clean apron. It won\'t stay clean.' },

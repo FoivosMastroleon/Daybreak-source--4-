@@ -2,6 +2,13 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v8.10: the cloak on the mountain
+
+- **`src/r3d/cloak.ts`**: our own design (navy, a sunrise over peaks and a wayfinder's star in silver thread, bronze hem; dark plates with ember seams; rogue's hood). The cloak is a 9 x 13 net of points (Verlet, 60 steps a second, collides with body, legs, arms and ground) under a smooth skin of 29 x 39. It feels only part of the wearer's own movement, so it trails and doesn't whip. `tick` runs after all the bones are posed (`R3D.draw`), `still` settles it for portraits and the try-on picture.
+- **Gear**: new slot `cloak` (`nightcloak`, over any clothes) and the skin `sk_ember` (armor, hood, cloak). No numbers, not for sale. Only looks with `cast` (players) go through it, so nobody else can wear it. Online the slot is the tenth field of the look text.
+- **Where**: `nightpost` in the far north-west corner of `mountain`. `nightGot` is a personal flag: each player takes his own, the post is empty only for him.
+- Tests: `cloak90.py` (walks there with the buttons and takes it), `cloak3.py`, `cloak5.py` (film strips: moving, bike, flying, bench, fight), online `co36.py`.
+
 ## v8.9.1: settings on the title screen
 
 - `titleMenu` has SETTINGS: the pause menu with only Settings and Controls (`PauseView.title0`, `tabs`). A new picture style restarts from here without saving, so the save on the PC isn't touched.

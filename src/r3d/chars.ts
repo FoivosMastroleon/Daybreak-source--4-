@@ -9,6 +9,7 @@ import { makeBeast, BEAST } from './beasts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { fuse } from './fuse';
+import { hangCloak, mantle, emberArmor, rogueHood } from './cloak';
 
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const _memo = new Map(); const memo = (k, f) => _memo.has(k) ? _memo.get(k) : (_memo.set(k, shared(f())), _memo.get(k));
@@ -77,6 +78,7 @@ const SKINS3D = {
   sk_white: { top: { kind: 'jacket', color: '#f4f2ec', inner: '#1a1a1e', hanky: '#e8c060', chain: true }, tie: '#e8c060', pants: '#f4f2ec', shoe: '#f8f8f4', sole: '#c8b890' },
   sk_space: { top: { kind: 'zip', style: 'puffer', color: '#eef0f4', trim: '#f07a1a', zip: '#f07a1a', shine: 0.35, back: ['MOON', 'CREW'], ink: '#2a4a9a' }, pants: '#e4e8ee', shoe: '#cfd4dc', sole: '#8a94a4', boots: 'work', helmet: '#f4f6fa', backpack: true, gloves: '#cfd4dc' },
   sk_gold: { top: { kind: 'jacket', color: '#d8a62a', inner: '#1a1408', chain: true, hanky: '#ffffff', shine: 0.7 }, pants: '#c8961e', shoe: '#f2c94c', sole: '#8a6414', watch: true },
+  sk_ember: { top: { kind: 'tee', color: '#1f1b1c', trim: '#2c2422', under: '#1b1819', hoodUp: true, rogue: true }, pants: '#1d1a1b', shoe: '#1c1a1b', sole: '#121011', gloves: '#1a1716', ember: true, cloak: true },
   sk_king: { top: { kind: 'jacket', color: '#a81a28', inner: '#f4ecd8', long: true, sash: '#e8c060', chain: true }, pants: '#5a1420', shoe: '#e8c060', sole: '#8a6414', crown: true },
 };
 // ---------- 2D Look -> 3D cast ----------
@@ -145,7 +147,8 @@ export function lookToCast(look, key = '') {
     if (a === 'goldchain' || a === 'pharaoh') L.top.chain = true;
     }
     // a skin goes over all of it; the glasses and what covers the face stay on
-    if (SK) { const keep = { glasses: L.glasses, mask: L.mask, gasmask: L.gasmask, bandana: L.bandana }; Object.assign(L, { vest: false, apron: null, tie: null, stripes: false, legStripes: false, pj: false, waders: null, strap: false, boots: null, bunny: false, hi: null, glow: false, helmet: null, cap: null, crown: false, backpack: false, belt: false }, JSON.parse(JSON.stringify(SK))); for (const k in keep) if (keep[k]) L[k] = keep[k]; }
+    if (SK) { const keep = { glasses: L.glasses, mask: L.mask, gasmask: L.gasmask, bandana: L.bandana }; Object.assign(L, { vest: false, apron: null, tie: null, stripes: false, legStripes: false, pj: false, waders: null, strap: false, boots: null, bunny: false, hi: null, glow: false, helmet: null, cap: null, crown: false, backpack: false, belt: false, ember: false, watch: false, gloves: null, duck: false, gadget: false, cartouche: false }, JSON.parse(JSON.stringify(SK))); for (const k in keep) if (keep[k]) L[k] = keep[k]; }
+    if (look.cloak === 'nightcloak') L.cloak = true; if (L.cloak) L.backpack = false;   // both don't fit on one back
     return L;
   }
   for (const k in NAMED) if (LOOKREF[k] === look) return CAST3D[NAMED[k]];
@@ -526,6 +529,11 @@ export function makeChar(L) {
     sh.rotation.z = s * 0.07; shoulders.push(sh); elbows.push(el); wrists.push(wr);
   }
 
+  // ---- the cloak's collar and the armor (cloak.ts) ----
+  const metal = {}, mk = (k, f) => metal[k] || (metal[k] = M(f())), puffed = top.style === 'puffer' ? 0.03 : jacket ? 0.02 : hoodie ? 0.012 : L.ember ? 0.012 : 0.004;
+  function bench() { return { add, patch, stroke, at, D, M, memo, grid, spine, pelvis, hips, knees, ankles, shoulders, elbows, wrists, hg, H, B, rT, rK, rA, r0, r1, r2, cloth, Round: RoundedBoxGeometry, merge: mergeGeometries, steel: () => mk('steel', () => new THREE.MeshStandardMaterial({ color: '#3a3431', metalness: 0.62, roughness: 0.44 })), bronze: () => mk('bronze', () => new THREE.MeshStandardMaterial({ color: '#8f6236', metalness: 0.8, roughness: 0.36 })), ember: () => mk('ember', () => new THREE.MeshStandardMaterial({ color: '#ff5a18', emissive: 0xff3c08, emissiveIntensity: 2.4, roughness: 0.5 })), leather: () => mk('leather', () => cloth('#2a1e18', { r: 0.6 })) }; }
+  if (L.ember) emberArmor(bench()); if (L.cloak) mantle(bench(), puffed);
+
   // ---- neck + head ----
   add(spine, memo('neck5' + D.key, () => new THREE.CylinderGeometry(0.07, 0.078 * Math.min(B, 1.25), 0.2, 20)), neckM, 0, 0.575 * H, 0.004);
   const neck = new THREE.Group(); neck.position.set(0, 0.63 * H, 0.01); spine.add(neck);
@@ -657,7 +665,7 @@ export function makeChar(L) {
     add(hg, memo('gsn', () => new THREE.CylinderGeometry(0.15, 0.19, 0.16, 22)), ring, 0, -0.45, -1.16, { r: [Math.PI / 2, 0, 0] }); for (const y of [0.22, -0.2]) add(hg, memo('gstr' + y + PK(P), () => { const p = []; for (let i = 0; i <= 16; i++) { const a = lerp(0.95, 2 * Math.PI - 0.95, i / 16), q = on(P, Math.sin(a), y, -Math.cos(a)); p.push(V3(q.x * (bald || L.hairStyle === 'buzz' ? 1.03 : 1.09), q.y * 1.05 + (y > 0 ? 0.16 : 0) * Math.sin(Math.PI * i / 16), q.z * 1.12)); } return stroke(p, () => 0.04, { n: 40, m: 7 }); }), rub);
   }
   if (L.mask) { const mm = M(cloth(L.mask, { r: 0.95 })); add(hg, shell(P, 'balac', (az, el) => (Math.hypot(az / 0.78, (el - 0.14) / 0.36) - 1) * 0.4, (az, el) => 0.075 + 0.05 * Math.max(0, 1 - Math.abs(Math.hypot(az / 0.78, (el - 0.14) / 0.36) - 1.16) * 7), { ws: 96, hs: 72, soft: 0.03 }), mm); }
-  if (top.hoodUp) {
+  if (top.hoodUp && top.rogue) rogueHood(bench()); else if (top.hoodUp) {
     // the hood: one piece from the rolled edge round the face to the point at the back; it runs down into the collar, so there is nothing to see through
     const hoodAt = (u, th, r) => { const a = u * Math.PI * 2 + Math.PI / 2, s = Math.sin(th), up = Math.sin(a), tip = sm(1.7, 2.6, th) * sm(-0.35, 0.85, up * s) * 0.17; return V3(Math.cos(a) * s * 1.1 * r, up * s * (up > 0 ? 1.13 : 1.12) * r + 0.03 + tip, -Math.cos(th) * (th > Math.PI / 2 ? 1.2 : 1.08) * r + 0.05 + tip * 0.6); };
     const T0 = 0.86, geo = memo('hood5', () => grid(56, 30, (u, v) => { if (v < 0.3) { const a = lerp(-0.35 * Math.PI, 1.05 * Math.PI, v / 0.3), q = hoodAt(u, T0 + 0.07, 1.05); const q2 = hoodAt(u, T0 + 0.07 - 0.075 * Math.sin(a), 1.05 - 0.07 * Math.cos(a) * -1 * -1); void q; return q2; } return hoodAt(u, lerp(T0 + 0.07, Math.PI, Math.pow((v - 0.3) / 0.7, 0.9)), 1.055 + 0.055 * (1 - (v - 0.3) / 0.7)); }, true, false)), inner = memo('hood6', () => grid(48, 16, (u, v) => hoodAt(u, lerp(T0 + 0.03, Math.PI, v), 1.0), true, true));
@@ -677,7 +685,8 @@ export function makeChar(L) {
     const mitts = lids.splice(2), f = fuse(root, mats, { bones: B0, inv, keep: [body, pelvis, spine, neck, head, ...hips, ...knees, ...ankles, ...shoulders, ...elbows, ...wrists, ...lids, ...mitts, open, line], hide: [open, line], tall: H * (L.scale || 1) });
     if (f) { root.userData.skeleton.dispose(); root.userData.skeleton = f.skeleton; coat = f.mats; if (!coat.includes(skin)) coat.push(skin); }
   }
-  return { root, body, pelvis, spine, hips, knees, ankles, shoulders, elbows, wrists, neck, head, lids, blinkA: tilt + 1.05, mats: coat, H, kind: 'human', hand: wrists[1], talk: { open, line } };
+  const cloak = L.cloak && !L.raw ? hangCloak(root, { B, H, at, spine, pelvis, hips, knees, ankles, shoulders, off: puffed, armored: !!L.ember }, coat) : null;
+  return { cloak, root, body, pelvis, spine, hips, knees, ankles, shoulders, elbows, wrists, neck, head, lids, blinkA: tilt + 1.05, mats: coat, H, kind: 'human', hand: wrists[1], talk: { open, line } };
 }
 
 // ---------- dogs (Paris the chihuahua, street dogs) ----------

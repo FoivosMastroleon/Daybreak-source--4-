@@ -25,7 +25,7 @@ export async function enchantMenu(g: Game, who: string) {
     for (;;) {
       const P = g.save.party; let F: any = P[0]; if (P.length > 1) { const i = await g.ui.choose([...P.map(q => q.name), 'DONE'], { cancel: P.length, title: 'WHOSE THINGS?', x: 2, y: 2 }); if (i < 0 || i >= P.length) return; F = P[i]; }
       for (;;) {
-        const L = SLOTS.filter(s => s[0] !== 'skin').map(([s]) => [s, itemOf(F, s)] as [string, string]).filter(q => q[1]); list = { f: F, ids: L }; V = null;
+        const L = SLOTS.filter(s => s[0] !== 'skin' && s[0] !== 'cloak').map(([s]) => [s, itemOf(F, s)] as [string, string]).filter(q => q[1]); list = { f: F, ids: L }; V = null;
         const i = await g.ui.choose([...L.map(([, id]) => { const e = enchOf(F, id); return itemName(id).toUpperCase() + (e ? `  ${ROMAN[e.n]}` : ''); }), 'DONE'], { cancel: L.length, title: `ENCHANT ${F.name}'S...`, x: 2, y: 2 }); list = null; if (i < 0 || i >= L.length) break; const [slot, id] = L[i];
         for (;;) {
           const e = enchOf(F, id), M = top(g), opt: (Ench | null)[] = [], txt: string[] = [];

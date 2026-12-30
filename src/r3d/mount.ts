@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { add, sph, cyl, std, memo, glowSprite, shroom, rockGeo, mossyM, live, hash, S_T } from './wild';
 import { crown, foliage } from './flora';
+import { relic } from './cloak';
 
 const V2 = (x, y) => new THREE.Vector2(x, y), WOOD = () => std('#8a5a34', { r: 0.8 }), DARKW = () => std('#5a3a22', { r: 0.9 }), LIGHTW = () => std('#b98a54', { r: 0.75 }), STONE = () => std('#8d8b84', { r: 0.92 }), DSTONE = () => std('#6a6a70', { r: 0.95 }), IRON = () => std('#3c3e46', { r: 0.45, m: 0.7 });
 const box = (w, h, d, r = 0.03) => memo(`rb${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
@@ -49,6 +50,13 @@ export function mountProp(o, g, out) {
       add(g, memo('sst', () => { const q = new THREE.CylinderGeometry(0.72, 0.84, 0.16, 11, 1); return q; }), std('#a89a86', { r: 0.95 }), 0, 0.08, 0, { r: [0, R(1) * 3, 0] }); const m = new THREE.MeshStandardMaterial({ color: '#d8a050', emissive: 0xff9a20, emissiveIntensity: 0.3, roughness: 0.5 }); add(g, memo('ssr', () => new THREE.TorusGeometry(0.2, 0.025, 8, 30).rotateX(Math.PI / 2)), m, 0, 0.165, 0, { cast: false }); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; add(g, memo('ssl', () => new THREE.BoxGeometry(0.2, 0.012, 0.04)), m, Math.cos(a) * 0.42, 0.166, Math.sin(a) * 0.42, { r: [0, -a, 0], s: [i % 2 ? 0.6 : 1.1, 1, 1], cast: false }); }
       for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + 0.3; add(g, rockGeo(i % 4), STONE(), Math.cos(a) * 0.98, 0.05, Math.sin(a) * 0.98, { s: [0.15, 0.13, 0.14] }); } for (let i = 0; i < 4; i++) add(g, rockGeo((i + v) % 4), STONE(), -0.95, 0.1 + i * 0.15, -0.6, { s: [0.24 - i * 0.045, 0.1, 0.2 - i * 0.04], r: [0, i * 2, 0] });
       const gl = glowSprite(0xffb040, 3, 0.2); gl.position.y = 0.4; g.add(gl); out.anim = live(g, t => { m.emissiveIntensity = o.lit ? 2.2 + 0.4 * Math.sin(t * 2) : 0.35 + 0.25 * Math.sin(t * 1.5 + v); gl.material.opacity = o.lit ? 0.5 : 0.14 + 0.08 * Math.sin(t * 1.5 + v); }); return true;
+    }
+    case 'nightpost': {
+      // three flat stones, a post with a crossbar, and what somebody left on it. Gone (for you) once you took it: the post stays
+      add(g, memo('npS', () => new THREE.CylinderGeometry(0.86, 0.96, 0.12, 9, 1)), STONE(), 0, 0.06, 0, { r: [0, 0.4, 0] }); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + 0.5; add(g, rockGeo(i % 4), mossyM(), Math.cos(a) * 1.0, 0.06, Math.sin(a) * 0.9, { s: [0.2, 0.15, 0.18], r: [0, i, 0] }); }
+      add(g, cyl(0.045, 0.06, 1.62, 8), DARKW(), 0, 0.86, -0.02); add(g, cyl(0.032, 0.032, 0.66, 8), DARKW(), 0, 1.38, -0.02, { r: [0, 0, Math.PI / 2] });
+      const c = new THREE.Group(); g.add(c); relic(add, c); const gl = glowSprite(0xff7a30, 2.6, 0.3); gl.position.set(0.3, 0.6, 0.5); c.add(gl); const sp = [0, 1, 2, 3, 4].map(i => add(c, sph(0.018, 6, 5), std('#ffb060', { e: 0xff6a18, ei: 2.6 }), 0, 0, 0, { cast: false }));
+      out.anim = live(g, t => { c.visible = !o.gone; if (o.gone) return; gl.material.opacity = 0.24 + 0.1 * Math.sin(t * 1.6); sp.forEach((q, i) => { const k = (t * 0.22 + i / 5) % 1; q.position.set(0.45 + Math.sin(t * 0.9 + i * 2.1) * 0.22 * k + (i - 2) * 0.09, 0.2 + k * 1.7, 0.42 + Math.cos(t * 0.7 + i) * 0.12); q.scale.setScalar(Math.sin(k * Math.PI) * 1.1 + 0.001); }); }); return true;
     }
     case 'prayerflags': {
       const n = 3; for (const s of [-1, 1]) add(g, cyl(0.045, 0.06, 2.5, 8), DARKW(), s * n * 0.72, 1.25, 0); const c = rope(g, [-n * 0.72, 2.45, 0], [n * 0.72, 2.45, 0], 0.5, 0.012, std('#e8e0d0')), cs = ['#3a7ad8', '#f4f4f0', '#d8483a', '#40a060', '#f2c230'], fl = []; for (let i = 0; i < 11; i++) { const p = c.getPointAt((i + 0.7) / 11.4), f = add(g, memo('pfl', () => new THREE.PlaneGeometry(0.3, 0.38).translate(0, -0.19, 0)), std(cs[(i + v) % 5], { r: 0.9, dbl: 1 }), p.x, p.y, p.z, { cast: false }); fl.push(f); } out.anim = live(g, t => fl.forEach((f, i) => { f.rotation.x = 0.2 + 0.35 * Math.sin(t * 2.4 + i * 0.7 + o.x); })); return true;

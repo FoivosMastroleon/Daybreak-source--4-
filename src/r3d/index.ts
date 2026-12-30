@@ -259,7 +259,7 @@ export class R3D {
     it.x = x; it.z = z;
     it.yaw += wrapA(yaw - it.yaw) * Math.min(1, dt * 14);
     const g0 = this.w3 ? this.w3.el(x, z) : 0; it.el = it.el === undefined ? g0 : it.el + (g0 - it.el) * Math.min(1, dt * 18);
-    base += it.el;
+    (it as any).zb = base; base += it.el;
     const jy = (jump >= 0 ? 4 * jumpH * jump * (1 - jump) : 0) + base;
     it.k.root.position.set(x, jy, z);
     if (it.blob) { it.blob.position.set(x, 0.03 + base, z); const k = 1 / (1 + jy * 0.6); it.blob.scale.set(k * ((it.k as any).bs || (it.k.kind === 'dog' ? 0.6 : 1)), 1, k * ((it.k as any).bs ? (it.k as any).bs * 1.15 : it.k.kind === 'dog' ? 0.8 : 1)); it.blob.visible = A.mode !== 'down'; (it.blob.material as any).opacity = 1; }
@@ -464,6 +464,8 @@ export class R3D {
     }
     for (const [k, v] of this.vinsts) if (!vseen.has(k)) { this.scene.remove(v.g); freeGroup(v.g); this.vinsts.delete(k); }
     for (const [owner, it] of this.insts) if (it.seen !== this.frameNo) this.release(owner, it);
+    // cloaks move last, when every bone is where it belongs this frame
+    for (const it of this.insts.values()) if (it.k.cloak && it.k.root.visible) { const sit = it.A.mode === 'ride' ? 0.55 : it.A.sitK || 0; it.k.cloak.tick(game.pause || (it as any).paused ? 0 : Math.min(dt, 0.1), { floor: sit > 0.3 ? it.k.pelvis.getWorldPosition(this.tmpV).y - 0.16 : (it.el || 0) + ((it as any).zb || 0), sit, wind: w3.indoor ? 0.12 : 1 }); }
     // riders that were released from the pool stay attached to bikes: fix parenting
     for (const [owner, it] of this.insts) if (owner && owner.kind && owner.kind !== 'car' && it.k.root.parent && it.k.root.parent.parent !== this.vinsts.get(owner)?.g) { /* handled by sync */ }
     // --- street furniture knocked over by cars ---
@@ -539,7 +541,7 @@ export class R3D {
   faces = new Map<string, HTMLCanvasElement>(); faceRT: THREE.WebGLRenderTarget | null = null; fscene: THREE.Scene | null = null; fcam = new THREE.PerspectiveCamera(24, 1, 0.05, 20);
   /** test picture of one character, head to toe or just the face */
   still(look: any, id: string, kind: string, yaw = -0.35, pose: any = null, raw = false, big = 1): any {
-    this.faceCanvas(look, id + 'x'); const s = this.fscene!, k = makeChar(lookToCast(look, id)), A = newAnim(2); s.add(k.root); k.root.rotation.y = yaw; if (pose) Object.assign(A, pose); for (let i = 0; i < (pose ? 30 : 4); i++) { if (pose?.t !== undefined) A.t = pose.t; animate(k, A, 1 / 30); } if (!pose) for (const l of k.lids || []) l.rotation.x = 0; k.root.updateMatrixWorld(true);
+    this.faceCanvas(look, id + 'x'); const s = this.fscene!, k = makeChar(lookToCast(look, id)), A = newAnim(2); s.add(k.root); k.root.rotation.y = yaw; if (pose) Object.assign(A, pose); for (let i = 0; i < (pose ? 30 : 4); i++) { if (pose?.t !== undefined) A.t = pose.t; animate(k, A, 1 / 30); } k.cloak?.still(); if (!pose) for (const l of k.lids || []) l.rotation.x = 0; k.root.updateMatrixWorld(true);
     const h = new THREE.Vector3(); k.head.getWorldPosition(h); const cam = new THREE.PerspectiveCamera(24, kind === 'face' ? 1 : 0.56, 0.05, 30); if (kind === 'face') { cam.position.set(h.x, h.y + 0.05, h.z - 1.75); cam.lookAt(h.x, h.y - 0.05, h.z); } else { cam.position.set(0, 1.2, -4.6); cam.lookAt(0, 0.84, 0); }
     const r = this.renderer, W = (kind === 'face' ? 380 : 300) * big, H = (kind === 'face' ? 380 : 536) * big, rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace; const pc = new THREE.Color(); r.getClearColor(pc); const pa = r.getClearAlpha(); r.setRenderTarget(rt); r.setClearColor(raw ? 0x000000 : 0x4a5060, raw ? 0 : 1); r.clear(); r.render(s, cam); const b = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, b); r.setRenderTarget(null); r.setClearColor(pc, pa); s.remove(k.root); rt.dispose();
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); gradePortrait(im.data); g.putImageData(im, 0, 0); return raw ? c : c.toDataURL('image/jpeg', 0.92);
@@ -622,7 +624,7 @@ export class R3D {
     const s = this.fscene;
     const k = makeChar(lookToCast(look, id)), A = newAnim(2);
     s.add(k.root); k.root.rotation.y = yaw;
-    for (let i = 0; i < 4; i++) animate(k, A, 1 / 30);
+    for (let i = 0; i < 4; i++) animate(k, A, 1 / 30); k.cloak?.still();
     if (k.lids) for (const l of k.lids) l.rotation.x = 0;
     k.root.updateMatrixWorld(true);
     const head = new THREE.Vector3(); k.head.getWorldPosition(head);
@@ -664,7 +666,7 @@ export class R3D {
     if (pc.k.root.parent !== s) s.add(pc.k.root);
     const u = Math.min(1, c.t / Math.max(0.1, c.dur));
     pc.k.root.rotation.y = Math.PI * 0.12 * (1 - u) - 0.25;
-    pc.A.mode = 'idle'; animate(pc.k, pc.A, dt);
+    pc.A.mode = 'idle'; animate(pc.k, pc.A, dt); pc.k.cloak?.tick(dt, { wind: 0.4 });
     pc.k.root.updateMatrixWorld(true);
     const head = new THREE.Vector3(); pc.k.head.getWorldPosition(head);
     const dog = pc.k.kind === 'dog', d = dog ? (1.4 - 0.2 * u) * (pc.k.fs || 1) : 2.1 - 0.35 * u;
@@ -714,7 +716,7 @@ export class R3D {
 
   /** the two special weapons are too big for a pocket: in the street they hang across his back */
   private sling(it: any, w: any, t: number, dt: number) {
-    const kind = w?.arts && (ARMS as any)[w.mesh] ? w.mesh : null; if ((it.slung?.kind || null) !== kind) { it.slung?.g.parent?.remove(it.slung.g); it.slung = null; if (kind && it.k.spine) { const g = (ARMS as any)[kind](); g.scale.setScalar(1.12); g.position.set(0, -0.4, 0); g.rotation.set(Math.PI / 2, 0, 0); const h = new THREE.Group(); h.add(g); h.rotation.z = -0.55; h.position.set(0, 0.2, kind === 'blunt' ? 0.27 : 0.3); it.k.spine.add(h); it.slung = { kind, g: h, w: g }; } }
+    const kind = w?.arts && (ARMS as any)[w.mesh] ? w.mesh : null; if ((it.slung?.kind || null) !== kind) { it.slung?.g.parent?.remove(it.slung.g); it.slung = null; if (kind && it.k.spine) { const g = (ARMS as any)[kind](); g.scale.setScalar(1.12); g.position.set(0, -0.4, 0); g.rotation.set(Math.PI / 2, 0, 0); const h = new THREE.Group(); h.add(g); h.rotation.z = -0.55; h.position.set(0, 0.2, (kind === 'blunt' ? 0.27 : 0.3) + (it.k.cloak ? 0.07 : 0)); it.k.spine.add(h); it.slung = { kind, g: h, w: g }; } }
     if (it.slung) it.slung.w.userData.tick(t, dt, this.scene && this.fx);
   }
   /** the light of this place at this hour (daylight.ts), handed to the lamps, the haze and the look */

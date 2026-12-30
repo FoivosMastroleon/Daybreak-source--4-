@@ -25,7 +25,7 @@ const PERSONAL = new Set(['name', 'x', 'y', 'dir', 'money', 'respect', 'party', 
 const PERSONAL_FLAGS = new Set([
   'forms', 'formLast', 'formPlus', 'formTalk', 'met', 'solo', 'crewPick', 'wp', 'activeJob', 'trackOff', 'playSecs',
   'btc', 'gfStash', 'zoapStash', 'zoapDay', 'buruxiCount', 'buruxiAt', 'tribute', 'danceDay', 'taxDay', 'koinoPaid', 'coupleDay', 'bagsDay', 'swapDay',
-  'fishN', 'fishDay', 'digN', 'digDay', 'derbyBest',
+  'nightGot', 'fishN', 'fishDay', 'digN', 'digDay', 'derbyBest',
   'emoteTip', 'zoapHelp', 'driveTut', 'driveTut2', 'ladderHint', 'roofEdgeHint', 'capHint', 'gatherHint', 'flameHint', 'balTip', 'wadeTip', 'fights',
 ]);
 export const isPersonal = (k: string) => PERSONAL.has(k);

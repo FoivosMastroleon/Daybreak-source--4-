@@ -55,6 +55,7 @@ PEOPLE.push({ key: 'juniper', name: 'JUNIPER HART', look: 'juniper', role: 'Yoga
 
 // ------------------------------------------------------------------ the mountain
 const TH = { x: 25, y: 15 }, STONES = [{ x: 8, y: 31, id: 's1', pose: 1 }, { x: 46, y: 28, id: 's2', pose: 2 }, { x: 43, y: 8, id: 's3', pose: 3 }], CAPS: [number, number][] = [[20, 15], [22, 14], [20, 18], [21, 21], [33, 14], [34, 17], [33, 20], [34, 23]];
+const NIGHT = { x: 4, y: 4 };
 function mountain(): MapDef {
   const W = 54, H = 56, R = rng(9091), G = Array.from({ length: H }, () => Array(W).fill('.')) as string[][], objs: any[] = [], taken = new Set<string>(), RY = 50, hill = { x: 27, y: 20, r: 21, h: 8, flat: 0.56 };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.sin(x * 0.47 + 0.6) * Math.cos(y * 0.39) + Math.sin((x - y) * 0.23 + 1) * 0.8; G[y][x] = v > 0.8 ? '"' : v > -0.75 ? '.' : 'd'; }
@@ -76,6 +77,8 @@ function mountain(): MapDef {
   const ok = (x: number, y: number, w: number, h: number) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = `${x + i},${y + j}`; if (x + i < 0 || y + j < 0 || x + i >= W || y + j > RY - 3 || taken.has(k) || used.has(k)) return false; } return true; }, take = (x: number, y: number, w: number, h: number) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) used.add(`${x + i},${y + j}`); };
   for (let y = 0; y < RY - 2; y++) for (let x = 0; x < W; x++) { const r = R(), d = Math.hypot(x + 1 - hill.x, y + 1 - hill.y), slope = d > 11.6 && d < 20, edge = x < 2 || x > W - 4 || y < 2, grove = Math.sin(x * 0.4 + 1.7) * Math.cos(y * 0.35 + 0.4) > 0.2;
     if (r < (edge ? 0.8 : slope ? 0.06 : grove ? 0.42 : 0.08) && ok(x, y, 2, 2)) { put(R() < 0.85 ? 'pine' : 'tree', x, y); take(x, y, 2, 2); } else if (r > (slope ? 0.945 : 0.985) && ok(x, y, 2, 2)) { put('boulder', x, y, { v: Math.floor(R() * 4) }); take(x, y, 2, 2); } else if (r > 0.93 && ok(x, y, 1, 1)) { put(['rock', 'stump', 'bush', 'log', 'toadstool', 'rock'][Math.floor(R() * 6)], x, y, { v: Math.floor(R() * 3) }); take(x, y, 1, 1); } else if (r > 0.82 && ok(x, y, 1, 1)) { put('fern', x, y, { v: Math.floor(R() * 3) }); take(x, y, 1, 1); } }
+  // the far corner behind the pines: nothing points to it (what's there belongs to whoever walks that far, each player his own)
+  for (let i = objs.length - 1; i >= 0; i--) if (objs[i].x >= 3 && objs[i].x <= 5 && objs[i].y >= 4 && objs[i].y <= 6 && !['pine', 'tree', 'boulder'].includes(objs[i].t)) objs.splice(i, 1); put('nightpost', NIGHT.x, NIGHT.y);
   for (let x = 0; x < W - 1; x++) for (const y of [RY + 3, RY + 4]) if (R() < 0.35 && !used.has(`${x},${y}`)) { put('fern', x, y); used.add(`${x},${y}`); }
   return { id: M, name: 'MOUNT MERCY', w: W, h: H, ground: G, objs, blds: [], warps: [], hills: [hill], high: 16, views: [{ x: 26, y: 20, r: 9, d: 36, up: 5 }],
     npcs: [
@@ -144,6 +147,13 @@ HOOKS.overlay = (g: Game, hi: Hi) => {
 async function spirit(g: Game, beast: string, lines: string[]) {
   const p = g.player as any, w = g.world, [dx, dy] = ([[2, 0], [-2, 0], [0, -2], [0, 2], [2, 1], [-2, 1]] as const).find(([a, b]) => !w.blocked(p.x + a, p.y + b, p)) || [2, 0]; const e = makeEnt('spirit_' + beast, p.x + dx, p.y + dy, dx > 0 ? 'left' : dx < 0 ? 'right' : dy > 0 ? 'up' : 'down', { beast, kind: 'dog', skin: '#000', hair: '#000', style: 'short', shirt: '#000', pants: '#000', shoes: '#000' } as any) as any; e.busy = true; w.ents.push(e); (g as any).morphFx = { t: 0, c: FORMS[beast].color }; sfx.play(beast === 'hawk' ? 'shriek' : beast === 'cat' ? 'whisper' : 'growl'); await g.wait(1.2); for (const l of lines) await g.say(l); (g as any).morphFx = { t: 0, c: '#ffffff' }; sfx.play('whisper'); w.ents.splice(w.ents.indexOf(e), 1); await g.wait(0.3);
 }
+/** the cloak and the armor: no job, no owner, no power. Every player finds his own (a personal flag) */
+SCRIPTS.obj_nightpost = async g => {
+  if (f(g, 'nightGot')) return; await g.say('(An old post in a ring of stones. A navy cloak hangs on it, and at its foot lies black armor that is still warm. There\'s no dust on any of it.)'); if (await g.ask('(No name. No note. It looks like it\'s your size.)', ['TAKE IT', 'LEAVE IT'], undefined, 1) !== 0) return;
+  const b = g.save.gearBag || (g.save.gearBag = {}), L = g.save.party[0]; for (const id of ['nightcloak', 'sk_ember']) b[id] = (b[id] || 0) + 1; g.set('nightGot'); if (g.lastObj) (g.lastObj as any).gone = true; sfx.play('success'); g.ui.toast('GOT: NIGHTWATCH CLOAK, EMBERGUARD ARMOR');
+  const i = await g.ui.choose(['THE ARMOR, HOOD AND CLOAK', 'JUST THE CLOAK', 'LATER'], { cancel: 2, title: 'PUT IT ON?' }); if (i > 1) return; const id = i ? 'nightcloak' : 'sk_ember', slot: Slot = i ? 'cloak' : 'skin'; L.gear = L.gear || {}; const old = L.gear[slot]; if (old) b[old] = (b[old] || 0) + 1; b[id]--; L.gear[slot] = id; if (i && L.gear.skin) { b[L.gear.skin] = (b[L.gear.skin] || 0) + 1; delete L.gear.skin; }
+  sfx.play('success');
+};
 SCRIPTS.obj_sunstone = async g => {
   const o = g.lastObj as any, s = STONES.find(q => q.id === o.id)!, p = g.player as any; if (!f(g, 'yogaGo')) { await g.say('(A flat stone with a sun carved into it, worn smooth by a thousand years of feet. Somebody left a sticker on it: "BREATHE, IDIOT.")'); return; }
   if (f(g, 'sun_' + s.id) && !f(g, 'yogaDone')) { await g.say('(The sun in the stone is glowing. This one\'s done.)'); return; }
@@ -270,7 +280,7 @@ const tkPrev = HOOKS.tick;
 const mountainTick = (g: Game, dt: number) => {
   const a = g as any; if (a.aleT > 0) a.aleT = Math.max(0, a.aleT - dt); if (a.flameT > 0) { a.flameT = g.save.map === D ? Math.max(0, a.flameT - dt) : 0; if (a.flameT === 0) { sfx.play('close'); g.ui.toast('THE FLAME WENT OUT. BACK TO THE OLD BRAZIER'); } }
   if (!B.on && (g.player as any).yoga) (g.player as any).yoga = 0;
-  if (g.save.map === M) { for (const o of g.world.def.objs as any[]) if (o.t === 'kingcap') o.gone = f(g, 'cap_' + o.id) === g.day; else if (o.t === 'sunstone') o.lit = !!f(g, 'sun_' + o.id); }
+  if (g.save.map === M) { for (const o of g.world.def.objs as any[]) if (o.t === 'kingcap') o.gone = f(g, 'cap_' + o.id) === g.day; else if (o.t === 'sunstone') o.lit = !!f(g, 'sun_' + o.id); else if (o.t === 'nightpost') o.gone = !!f(g, 'nightGot'); }
   else if (g.save.map === D) for (const o of g.world.def.objs as any[]) if (o.t === 'brazier') o.lit = o.id === 'p0' || !!f(g, 'dw_' + o.id) || !!f(g, 'dwarfDone'); else if (o.t === 'forge') o.lit = !!f(g, 'dwarfDone');
 };
 HOOKS.tick = (g: Game, dt = 1 / 60) => { mountainTick(g, dt); return tkPrev ? tkPrev(g, dt) : undefined; };
