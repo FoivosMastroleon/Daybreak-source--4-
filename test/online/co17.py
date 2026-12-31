@@ -1,8 +1,9 @@
 # two players play the whole story online, taking turns; the clocks run faster (TURBO). python3 co17.py SECS [resume]
+from paths import *
 from net_h import *
 import re, pickle
-BOT=open('/home/claude/botnet.js').read(); PRE="window.LOG=[];(()=>{const o=game.runScript.bind(game);let n=0;window.RUN=new Map();game.runScript=(f,t,e)=>{const i=++n,b=game.busy;RUN.set(i,[t,e&&e.id,b,String(f).slice(0,140)]);const p=o(f,t,e);Promise.resolve(p).then(()=>RUN.delete(i));return p};for(const k of ['fadeTo','wait','walk','warp','loadMap','say','filmFor']){const q=game[k].bind(game);game[k]=(...a)=>{LOG.push(k+':'+a.map(x=>typeof x==='object'?(x&&x.id||'{}'):String(x)).join(',').slice(0,60)+'@'+game.clock.toFixed(1));if(LOG.length>40)LOG.shift();return q(...a)}}})();window.tap=(k,t)=>{__input.down(k);setTimeout(()=>__input.up(k),Math.max(40,t*1000))};window.step=()=>{};"
-SAVE='/tmp/co17.pkl' if os.environ.get('N')!='3' else '/tmp/co17_3.pkl'
+BOT=open(HERE+'botnet.js').read(); PRE="window.LOG=[];(()=>{const o=game.runScript.bind(game);let n=0;window.RUN=new Map();game.runScript=(f,t,e)=>{const i=++n,b=game.busy;RUN.set(i,[t,e&&e.id,b,String(f).slice(0,140)]);const p=o(f,t,e);Promise.resolve(p).then(()=>RUN.delete(i));return p};for(const k of ['fadeTo','wait','walk','warp','loadMap','say','filmFor']){const q=game[k].bind(game);game[k]=(...a)=>{LOG.push(k+':'+a.map(x=>typeof x==='object'?(x&&x.id||'{}'):String(x)).join(',').slice(0,60)+'@'+game.clock.toFixed(1));if(LOG.length>40)LOG.shift();return q(...a)}}})();window.tap=(k,t)=>{__input.down(k);setTimeout(()=>__input.up(k),Math.max(40,t*1000))};window.step=()=>{};"
+SAVE=TMP+'co17.pkl' if os.environ.get('N')!='3' else TMP+'co17_3.pkl'
 ST="JSON.stringify([game.coop.mapId(),game.player.x,game.player.y,game.scene,game.busy,!!game.cine,game.ui.say&&game.ui.say.text,!!game.ui.choice,game.coop.host,game.coop.stopped,!!game.coop.lock,game.coop.talking,game.save.party.map(f=>f.name+f.level).join('+'),game.save.money,Math.floor(game.save.time),game.flag('obj')])"
 DEEP="JSON.stringify([[...RUN.values()],LOG.slice(-12),game.clock.toFixed(1),game.waiters.length,game.fade,game.fadeTarget,!!game.fadeRes,!!game.coop.go,!!game.coop.leaving,game.coop.waits.length,game.coop.film,game.coop.quiet,game.coop.entered,!!game.coop.late,game.brawl&&[game.brawl.free_,game.brawl.queue.length,game.brawl.endT,game.brawl.outcome,[game.brawl.bx0,game.brawl.by0,game.brawl.bx1,game.brawl.by1],game.brawl.bodies.map(b=>[b.id,b.ctl,b.side,b.name,b.x|0,b.y|0,b.f.hp+'/'+b.max,b.state,!!b.gone,+b.t.toFixed(1),b.lost])],game.ui.say&&[game.ui.say.shown,game.ui.say.text.length]])"
 FL="JSON.stringify(Object.keys(game.coop.s.camp.shared.flags).filter(k=>game.coop.s.camp.shared.flags[k]).sort())"
@@ -43,7 +44,7 @@ async def f(b):
         if calm is None or 'BUSY' in why: print('NOT CALM',s,flush=True); [print('  DEEP',x.n,await x.E(DEEP),flush=True) for x in L]
         if why!='obj': idle+=1; print('  no progress:',s,await w.E("JSON.stringify([log.slice(-3),game.__lastTarget,game.guideTile(),game.coop.deniedAt,game.ui.toasts.map(t=>t.text)])"),flush=True)
         else: idle=0
-        hist.append((w.n,why,o0)); turn+=1; pickle.dump({'Ann':await dump(A),'Bob':await dump(B),'turn':turn,'hist':hist},open(SAVE,'wb')); pickle.dump({'Ann':await dump(A),'Bob':await dump(B),'turn':turn,'hist':hist},open(f'/tmp/c17{"_3" if N3 else ""}_{len(hist):03d}.pkl','wb'))
+        hist.append((w.n,why,o0)); turn+=1; pickle.dump({'Ann':await dump(A),'Bob':await dump(B),'turn':turn,'hist':hist},open(SAVE,'wb')); pickle.dump({'Ann':await dump(A),'Bob':await dump(B),'turn':turn,'hist':hist},open(f'{TMP}c17{"_3" if N3 else ""}_{len(hist):03d}.pkl','wb'))
         if idle>=(1 if calm is None else 2 if 'BUSY' in why else 3): print('STUCK'); await w.shot('c17_stuck',3); break
         if bad and idle: break
         if await w.E("!!(game.flag('gameDone')||game.flag('ending')||/THE END/.test(String(game.flag('obj'))))"): print('THE END',time.time()-T0); break

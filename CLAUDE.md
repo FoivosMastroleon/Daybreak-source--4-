@@ -1,67 +1,112 @@
-# Daybreak: notes for Claude Code
+# Daybreak: read this first
 
-Read this first. It is how the project works and how the owner likes to work. README.md has the full history of every version and where each feature lives.
+State: version 9.0.0, 31 December 2026. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
 
 ## The owner
-- Foivos. He writes short, informal English ("bro", "go", typos) and is often away from the screen.
-- Answer short and plain. No jargon, no long reports. Say what changed, what he has to do (numbered steps if any), and what is not tested.
-- When he says "go" or "do the next phase", carry on without asking for approval between steps. Ask only when a choice can't be undone or is really his to make.
-- When he reports a bug, believe him and look at the code. Don't answer that nothing changed before you have checked against his description: one time the cause was his controller's button order, not the code.
-- Never commit or push unless he asks. He uploads releases himself on GitHub.
+- Foivos. Short, informal English ("bro", "go"). Often away from the screen.
+- Answer short and plain, no jargon. Say what changed, what he has to do, and what you did not test.
+- "go" or "next" means: carry on, take the decisions yourself. Ask only when something can't be undone or is really his choice.
+- When he reports a bug, believe him and find the cause before you answer.
+- Never commit, push or upload. He does that himself. He likes a one-line `feat: ...` message to copy.
 
-## Content rules (always)
-- English only. Set in Port Mercy, USA, with American names. A satirical, GTA-like story.
-- Never put copyrighted music in the game. Players load their own songs with the Music button.
-- The character DrLove is loosely inspired by a real rapper. Never name that rapper anywhere in the game or the docs.
-- No protected characters, real brands or logos.
-- Drugs stay fictional and satirical: no real recipes, doses or how-to.
+## The game
+A satirical, GTA-like story in the browser: brawls in real time, driving, police, 7 chapters, side jobs, a fixed camera from above. TypeScript + three.js 0.170, no engine. Everything becomes ONE file, `dist/index.html` (about 21 MB, 16 of them are the songs). The Windows program in `app/` (Electron) shows the same file. One player, or 2 to 3 friends online, PC to PC, no server.
 
-## What it is
-A browser game in TypeScript with no engine, using three.js 0.170 for 3D. It has real-time brawls, driving, police, a 7-chapter story and side jobs. It ships as one self-contained HTML file (`dist/index.html`, about 3.3 MB) and as a Windows program (Electron, in `app/`).
+**His PC:** Windows, RTX 3060 12 GB, 1080p, controller. **Goal: 60 pictures a second, never a stutter.**
 
-Online co-op: 2 or 3 friends, peer to peer over WebRTC, one of them hosting. There is no server to rent. If the host leaves, another player takes over. Every PC keeps its own saves.
+## Rules that never change
+- No engine, no rewrite of things that work, no second system next to an existing one, no temporary fix. Find the cause.
+- Every feature works alone AND online, for every player.
+- Old saves keep working. New flags need a safe default; never rename a save key (`migrate()` in `game.ts`).
+- English only. The city is Port Mercy, USA, with American names.
+- Everybody in it is made up: no names of real people, no brands, logos or characters that belong to somebody.
+- Drugs are a joke, never a manual: no real doses or recipes.
+- Music: only the owner's own songs (`music/`, he is Data Structures). Players can load their own.
+- Rastaman (Desmond Clarke) is a dignified, funny botanist. No accent jokes.
+- Only say something is fixed when you have seen it work.
 
 ## Commands
-- `npm install`, then `npm install --prefix app` once.
-- `npm run build`: checks the types and writes `dist/index.html`. Always run it after changes.
-- `npm test`: 23 tests for the co-op rules and the save files. They must pass.
-- `node test/update.test.cjs`: 20 tests for the updater.
-- `npm run win`: builds `out/Daybreak-installer.exe`. On Windows it runs directly; on Linux it needed Wine.
-- Open `dist/index.html` in Chrome to play. The claude.ai copy of the game can't connect online; a file or the program can.
+| what | command |
+|---|---|
+| once | `npm install` (and `npm install --prefix app` for the Windows program) |
+| build, after every change | `npm run build` (checks the types, writes `dist/index.html`) |
+| only the types | `npm run typecheck` |
+| fast tests, 40 s | `npm test` (online rules and saves), `npm run test:update` (the updater) |
+| tests that play the game | `python test/online/run.py quick`, or `solo`, `online`, `all`, or names. `-j 2` = two at a time |
+| the city as text | `python tools/city.py [x0 y0 x1 y1]` |
+| release files | `npm run release` → `out/release/` |
+| Windows installer | `npm run win` |
 
-## Layout (the main places)
-- `src/game.ts`: the Game class, with the frame loop, maps, saves and rendering (`resize()`, `renderMe()`).
-- `src/core.ts`: units and input. A tile is `T = 16` px. The picture is always 176 high (`LH`); its width `LW` follows the screen from 240 to 420 (`setWide`). Also the keyboard map, controllers (`pollPads`, `padButton`, the `PAD` table by situation) and player 2.
-- `src/padread.ts`: reads any controller's button order (standard, DirectInput, unknown Xbox) and runs Menu > Controls > Set up, which saves a layout per controller in localStorage.
-- `src/ui.ts`: text and boxes. `Hi.narrow()` draws menus in a centred 240-wide column on wide screens.
-- `src/screen.ts`: full screen (F11, Alt+Enter, Settings, a browser button).
-- `src/story.ts`, `story2.ts`, `story3.ts`, `missions.ts`: the story, objectives and mission films. `questTarget()` at the end of story2 drives the guide arrow.
-- `src/brawl.ts`: fights. `world.ts`, `walk.ts`: collisions and jumping. `maps.ts`, `maps2.ts`: maps. `src/r3d/`: the 3D renderer.
-- `src/pause.ts`: the menu tabs (Game, Map, Items, Crew, Jobs, People, Respect, Settings, Controls).
-- `src/net/`: co-op. `lobby.ts` (codes, Continue), `session.ts` (host election, takeover), `coop.ts` (what each PC simulates), `fight.ts`, `campaign.ts`, `backup.ts`. Meeting goes through public MQTT brokers (`post.ts`, `meet.ts`).
-- `src/disk.ts`: saves go to browser storage, or to real files in the Windows program (`window.desk`).
-- `app/`: the Windows program. `main.cjs` (window, closing, full screen), `preload.cjs` (the only bridge to the page), `files.cjs` (saves), `update.cjs` + `launcher.html` (self-update), `release.mjs`, `updates.json` (which GitHub repo).
+The playing tests need `pip install playwright pillow` and Chrome. They find Chrome and the project by themselves (`test/online/paths.py`). They were made on Linux: on Windows expect to fix a small thing or two there, and only there.
 
-## Things that must not break
-- **Same version for everyone online.** `build.mjs` stamps a fingerprint (`BUILD`); players with different files can't connect. Any change means a new release for everyone.
-- **Old saves.** Add new flags with safe defaults; `migrate()` in game.ts upgrades old saves. Never rename save keys.
-- **Single player.** It must still be possible to finish the story after every change.
-- **Wide screens.** Check new screens at 16:9, ultra-wide and the narrow 240 shape. Use `LW`/`LH`, never fixed 240/176, and put menus inside `Hi.narrow`.
-- **The launcher** must never block the game: no internet, a slow download or a bad file means the version that is there starts.
+## Work fast in this code
+- **Lines are long**, some over 1000 characters. Always cut what you print: `grep -n "word" src/*.ts | cut -c1-300`. For edits, match a short unique piece, not the whole line.
+- Never put a `//` comment in the middle of a one-line function: the rest of the line disappears.
+- **`src/r3d/*.ts` has `@ts-nocheck`.** The type check finds nothing there. Build, open the page, look at the console.
+- Every file starts with a comment that says what it does. `head -3 src/*.ts | cut -c1-200` is the best map there is.
+- In the game press `/` for commands: `go lake`, `star`, `dmt`, `car`, `stars 3`, `fight 3`, `time 22`, `god`, `help`. In the console: `game`, `__near`, `__outback`, `__scripts`, `__dev`.
+- After a change run only the tests it touches, then `quick`. Run `all` before a release, not after every edit.
+- For anything you can see, take a picture and look at it: `python test/online/look90.py name map,x,y,distance,hour` → `shots3d/name.jpg`.
+- `test/online/old/` has about 380 one-time scripts. Ignore them.
 
-## Releasing an update (the owner uploads it)
-1. Raise `version` in `app/package.json` (it is also written into the page).
-2. Write `app/notes.txt`: one short line per change. The launcher shows these lines.
-3. `npm run build`, copy `dist/index.html` to `app/Daybreak.html`, then `node app/release.mjs game`. That writes `out/release/latest.json` and `Daybreak.html`.
-4. Tell him to upload those two files to the GitHub release: open it, click the pencil, replace the old two, Update release. Also put them on the repo's main page. The launcher checks both places and takes the newer one.
-5. Only if `app/*.cjs`, the launcher or Electron changed: `npm run win`, then `node app/release.mjs` (without `game`). The launcher then downloads and installs the new installer by itself. `Daybreak-installer.exe` must be added to the same release.
+## Where things are
+- **Loop, player, saves:** `game.ts`. Units and buttons `core.ts` (a tile is `T = 16`). Moving `walk.ts`, `flight.ts`. Fights `brawl.ts`, `combat.ts`, `arts.ts` (special weapons). Hitting people in the street `punch.ts`, `react.ts`.
+- **The street:** `world.ts` (collision, people), `traffic.ts`, `schedule.ts` (everybody's day), `law.ts` (crime, police), `vehicles.ts`.
+- **Maps:** `maps.ts`, `maps2.ts`, `city.ts`, `park.ts`, `mountain.ts`, `outback.ts`; `widen.ts` makes the streets wide and lines them up.
+- **Story:** `story.ts`, `story2.ts`, `story3.ts`, `missions.ts`, `between.ts`. Side jobs are `JOBS`. Scripts hang on `SCRIPTS`, systems on `HOOKS`.
+- **Screen:** `ui.ts`, `kit.ts`, `hud.ts`, `pause.ts`, `worldmap.ts`, `inventory.ts`.
+- **3D (`src/r3d/`):** `index.ts` (draws a frame), `world3d.ts` (builds an area), `props.ts`, `surfaces.ts` (ground), `chars.ts` + `fuse.ts` + `anim.ts` (people), `post.ts` (picture effects), `pace.ts` (keeps the speed).
+- **Online (`src/net/`):** `session.ts` (who hosts, saves), `coop.ts` (the street), `fight.ts`, `lobby.ts`, `rtc.ts`.
+- **Windows program:** `app/main.cjs`, `files.cjs` (saves), `update.cjs` + `launcher.html`.
 
-Repo: https://github.com/FoivosMastroleon/Daybreak-source--4- (public). Installer link for friends: `.../releases/latest/download/Daybreak-installer.exe`.
+## How the one city works (new in 9.0, read before touching streets, 3D or online)
+- Every area keeps its own map and its own coordinates. `near.ts` keeps the areas within 24 tiles awake and drawn at an offset, and builds those within 46 bit by bit.
+- Walking over a border only changes numbers (`cross()`). Anything new that stores a position must be moved there too, or it jumps at the border.
+- `asIf(g, n, f)` runs code as if you were in the area next door: `game.world`, `game.save.map` and `game.player` are swapped while it runs. Never `await` inside it.
+- A `warp` with `seam` is an open street, not a door.
+- **Online:** the host runs his area and the awake ones around him. A guest runs the areas the host is far from. What a PC knows about an area hangs on its world (`Street` in `coop.ts`). When they meet, the street is handed over as it is (`offer`, `take_`, `toReal`). A new message about people or cars of one area must be added to `LOCAL`.
+- Everybody online needs exactly the same file. Any change means everybody updates.
 
-## Tests in test/online (Python + Playwright)
-They drive the real game in Chrome: co-op scenarios with 2 or 3 players on bad connections (`co*.py`), whole-story bots (`sbot.py` for one player, `co17.py` for two), controllers (`pad3.py`), the Windows program (`app1.py`–`app4.py`) and wide screens (`wide.py`). They were written on Linux and still have Linux paths (`/home/claude/...`, `/usr/bin/google-chrome`) in `h.py`, `net_h.py` and `app1.py`. Change those paths before running them on Windows. Some need the local MQTT broker (`broker.mjs`).
+## Job number one: make it run faster
+Nobody has measured this on a real graphics card yet. **Measure first, change one thing, measure again, keep it only if it helped.**
 
-## Open points
-- Not yet tried: the public MQTT brokers from two different homes with this version, and a full update of the program itself (a new installer through the launcher) on a real Windows PC. Game updates through the launcher work: the owner confirmed it.
-- The story bots skip the driving missions; those were tested separately.
-- Unanswered question to the owner: keep the hero's name "Mars", or bring back "Marmito"?
+How to measure:
+1. Menu > Settings > `Speed readout`: pictures per second, slowest picture, processor ms, graphics card ms. Under 16.6 ms each is the goal. The log also gets one line per area.
+2. Drive across the city along the wide streets and note where it stutters. Then Chrome's Performance panel on that spot.
+3. `perf90.py` (draw calls, triangles, update time in six places), `hitch90.py` (the slowest steps while you cross the city), `mem90.py` (memory). `HTML=older.html` compares with an older build.
+
+What is known (measured WITHOUT a graphics card, so only the order counts, not the numbers):
+- A normal frame costs the same as before 9.0: about 600 draws and 1.6 million triangles in the square by day, 0.5 ms of game logic.
+- The stutters come from **getting the next area ready**. Most expensive first:
+  1. **The ground picture of an area** goes to the graphics card in one go. It's 80 px per tile, up to 5040×3040, 50 to 80 MB each. Ideas: send it in strips over several frames, or a smaller one until you're close.
+  2. **Single build steps that are too long** (`raiseWorld3D` in `world3d.ts` only pauses at a `yield`). The worst: Signal Flats step 34, Mount Mercy 14, 16, 81 and 83, Overlook Drive 11. Add a `yield` inside them.
+  3. **`makeWorld` + `settleWorld`** (`game.ts`) build the 2D side of an area in one frame, 20 to 40 ms. Split it, or do it earlier.
+  4. **Shaders that are compiled the first time something is seen.** Try `renderer.compileAsync` while an area is being built.
+- Memory: about 450 MB more than 8.11, because up to ten areas are alive. The drawn canvases stay in memory after they're on the card.
+- The page is not minified (`minify: false` in `build.mjs`). Minified it would start faster, but check that nothing depends on names.
+
+Don't make it faster by making it uglier. `pace.ts` already lowers sharpness by itself on a weak card.
+
+## Before you say "done"
+1. `npm run build` and `npm test` pass.
+2. The playing tests for what you touched pass, then `quick`.
+3. You looked at a picture of it.
+4. It works for a guest online, not only for the host.
+5. An old save still opens.
+
+These tests fail by chance now and then, `run.py` writes LUCK next to them: react "gets back in", co21 "Bob is held", co23 car and police, moves "throw" and "jump kick", chairs "Pick up", fishing needle.
+
+## A release (he uploads it)
+1. Raise `version` in `app/package.json`. Put the new lines on top of `app/notes.txt` (the launcher shows them). Add a section on top of `README.md` and correct this file if something here changed.
+2. `run.py all`, then `npm run release`.
+3. He uploads `out/release/latest.json` and `out/release/Daybreak.html` to the GitHub release and to the repo's main page, replacing the old two. The launcher takes the newer one. Limit: 25 MB per file through the website.
+4. Only if `app/*.cjs`, the launcher or Electron changed: `npm run win`, then `node app/release.mjs` (without `game`), and `Daybreak-installer.exe` goes into the same release.
+
+Repo: https://github.com/FoivosMastroleon/Daybreak-source--4- (public)
+
+## Open
+- Real speed on the RTX 3060, and sound on real speakers: never measured.
+- Online in 9.0 was only tested with 2 and 3 players on one PC, not over the internet.
+- The moon song: he said the moon "maybe needs some editing in terms of level". Too loud, too quiet or the wrong song? Ask him.
+- The installer on GitHub is older than the code in `app/` (it closes instead of restarting when you change the graphics style). It works. A new one is optional.
+- Later: Steam.

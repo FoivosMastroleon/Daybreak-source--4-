@@ -1,10 +1,11 @@
 
+from paths import *
 import asyncio
 from playwright.async_api import async_playwright
 async def m():
     async with async_playwright() as p:
-        b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',headless=False,args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--window-size=1100,700']); c=await b.new_context(no_viewport=True); pg=await c.new_page(); pg.on('pageerror',lambda e:print('ERR',e))
-        await pg.goto('file:///home/claude/xaravgi/dist/index.html'); await pg.wait_for_function('!!window.game&&!!game.player',timeout=90000); await pg.evaluate("game.blind=true;0")
+        b=await p.chromium.launch(executable_path=CHROME,headless=False,args=['--no-sandbox',*GL,'--window-size=1100,700']); c=await b.new_context(no_viewport=True); pg=await c.new_page(); pg.on('pageerror',lambda e:print('ERR',e))
+        await pg.goto(furl(PAGE)); await pg.wait_for_function('!!window.game&&!!game.player',timeout=90000); await pg.evaluate("game.blind=true;0")
         S="[!!document.fullscreenElement,document.body.className,innerWidth,innerHeight,0].join()"
         async def u(v):
             for _ in range(250):

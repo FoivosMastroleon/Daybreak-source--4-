@@ -1,5 +1,6 @@
+from paths import *
 """no strip, loading screen, the controls card, button names, tips"""
-import sys,json; sys.path.insert(0,'/home/claude')
+import sys,json; 
 from mt_h import *
 bad=[]
 def ok(c,t):

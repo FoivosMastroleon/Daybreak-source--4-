@@ -1,4 +1,5 @@
 # plays the story from a new game with simulated keys (fast, no drawing): python3 sbot.py SECONDS [resume]
+from paths import *
 import sys; from h import *
 C="game.busy = false; game.ui.say = game.ui.choice = game.ui.obj = null; game.save.wanted = 0; game.pendingIntro = null;"
 J="""window.W8=()=>new Promise(r=>setTimeout(r,0)); window.log=[]; window.fightsLog=[];
@@ -45,14 +46,14 @@ window.sbot=async(maxSim)=>{const K=['up','down','left','right','run'];const off
 async def f(g):
     await g.go('home',1,5,10,js=C) if len(sys.argv)<3 else None
     if len(sys.argv)>2:
-        await g.E("(s)=>{game.resume(s)}", json.load(open('/home/claude/sbot_save.json')))
+        await g.E("(s)=>{game.resume(s)}", json.load(open(TMP+'sbot_save.json')))
     await g.E("step(1);0"); await g.E(C+"0"); await g.E("step(.2);0"); await g.E(C+"0"); await g.E(J); t0=time.time(); r='time'
     if len(sys.argv)<=2: await g.E("game.newSave();game.scene='world';game.loadMap('home',1,5,'down');game.set('beganStory',1);0")
     seen=0
     while time.time()-t0<float(sys.argv[1]) and r=='time':
         r=await g.E("sbot(60)"); L=await g.E("log")
         for x in L[seen:]: print('>',x,flush=True)
-        seen=len(L); json.dump(await g.E("JSON.parse(JSON.stringify(game.save))"),open('/home/claude/sbot_save.json','w'))
+        seen=len(L); json.dump(await g.E("JSON.parse(JSON.stringify(game.save))"),open(TMP+'sbot_save.json','w'))
     print(r,flush=True); print('\n'.join(await g.E("log"))); print(await g.E("fightsLog.join(' ')")); print(await g.E("[game.save.map,game.player.x,game.player.y,game.flag('obj'),JSON.stringify(game.save.bag),game.save.time|0].join(' | ')")); print(await g.E("Object.keys(game.save.flags).filter(k=>game.save.flags[k]).join(' ')"))
-    json.dump(await g.E("JSON.parse(JSON.stringify(game.save))"),open('/home/claude/sbot_save.json','w'))
+    json.dump(await g.E("JSON.parse(JSON.stringify(game.save))"),open(TMP+'sbot_save.json','w'))
 run(f)

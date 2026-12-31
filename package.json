@@ -1,13 +1,17 @@
 {
   "name": "daybreak",
   "version": "1.0.0",
-  "description": "",
+  "description": "Daybreak, the game",
   "main": "index.js",
   "scripts": {
     "build": "tsc -p . && node build.mjs",
     "test": "esbuild test/campaign.test.ts test/session.test.ts --bundle --platform=node --format=esm --outdir=test/.out --out-extension:.js=.mjs --log-level=warning && node --test test/.out/session.test.mjs test/files.test.mjs",
     "win": "node -e \"require('fs').copyFileSync('dist/index.html','app/Daybreak.html')\" && npm --prefix app run win",
-    "test:rtc": "python3 test/rtc.py"
+    "test:rtc": "python3 test/rtc.py",
+    "typecheck": "tsc -p .",
+    "release": "npm run build && node -e \"require('fs').copyFileSync('dist/index.html','app/Daybreak.html')\" && node app/release.mjs game",
+    "test:update": "node test/update.test.cjs",
+    "test:play": "python test/online/run.py quick"
   },
   "keywords": [],
   "author": "",
@@ -15,11 +19,14 @@
   "devDependencies": {
     "@fontsource/press-start-2p": "^5.3.1",
     "esbuild": "^0.28.2",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "aedes": "^2.2.1",
+    "ws": "^8.23.4"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
     "@types/three": "^0.170.0",
     "three": "^0.170.0"
-  }
+  },
+  "private": true
 }

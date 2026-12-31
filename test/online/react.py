@@ -1,5 +1,6 @@
+from paths import *
 """people and drivers react: down, dead, phone calls, police search at the spot, fights, fleeing; crashes"""
-import sys; sys.path.insert(0,'/home/claude')
+import sys; 
 from mt_h import *
 bad=[]
 def ok(c,t):

@@ -1,5 +1,6 @@
+from paths import *
 """couches, beanbags, thrones, swings, slides, mats, TV, decks, pizza, kiosks: Y really does it, and you get up again"""
-import sys,json; sys.path.insert(0,'/home/claude')
+import sys,json; 
 from mt_h import *
 bad=[]
 def ok(c,t):

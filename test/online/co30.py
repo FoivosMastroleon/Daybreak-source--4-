@@ -1,4 +1,5 @@
 # online: a friend's special weapon (tricks used by the guest, seen by both), and the two missions shared
+from paths import *
 from co21 import two
 from net_h import *
 OTH="[...game.coop.others.values()][0].b"
@@ -34,7 +35,7 @@ async def f(b):
     r=await A.E("JSON.stringify([SEEN,game.brawl.bodies.filter(o=>o.side==='foe').map(o=>o.hazeT>0)])"); ok('Bob blows smoke: a cloud, they are dizzy',"zone" in r and 'true' in r,r); r=await B.E("JSON.stringify(SEEN)"); ok('Bob sees the dizzy ones','haze' in r,r)
     await A.E(LINE%'p1'); await asyncio.sleep(.1); await A.E("(()=>{const m=game.brawl.bodies.find(q=>q.ctl==='p1');m.dir='right';m.ang=0;0})()"); await A.E('window.RND=Math.random;Math.random=()=>0.2;0'); await key(A,'Digit2'); await asyncio.sleep(1.5); await A.E('Math.random=RND;0')
     r=await A.E("JSON.stringify(game.brawl.bodies.filter(o=>o.side==='foe').map(o=>o.tripT>0))"); ok('Ann opens the kaleidoscope','true' in r,r); r=await B.E("JSON.stringify(SEEN)"); ok('Bob sees her do it and what it does','trip' in r and 'cast' in r,r)
-    for w,n in ((A,'a'),(B,'b')): await w.shot(f'co30_{n}') if hasattr(w,'shot') else await w.pg.screenshot(path=f'/home/claude/xaravgi/shots3d/co30_{n}.png')
+    for w,n in ((A,'a'),(B,'b')): await w.shot(f'co30_{n}') if hasattr(w,'shot') else await w.pg.screenshot(path=f'{SHOTS}co30_{n}.png')
     await A.E("clearInterval(IV);game.brawl.outcome='win';game.brawl.endT=0;0"); await B.E("clearInterval(IV);0"); await asyncio.sleep(4); await clear([A,B])
     # ---- the leaves are for everybody
     await A.E("__HOOKS.startJobT;game.set('job_bigroll','on');game.set('raGo');game.set('beatRa1');0"); await asyncio.sleep(2); ok('Bob knows about the leaves',await B.E("!!game.flag('raGo')"))
@@ -45,7 +46,7 @@ async def f(b):
     r=[await w.E("game.save.map+' '+__trance.psy.on+' others '+[...game.coop.others.values()].filter(o=>o.b&&!o.b.hidden).length") for w in (A,B)]; ok('both in the cave, both hear it',all(x.startswith('cave true') for x in r),r)
     await B.E("void game.runScript(async()=>{window.DR=await __trance.dance(game,0)});0"); 
     await B.E("window.DI=setInterval(()=>{const D=__trance.D;if(!D.on)return clearInterval(DI);const n=D.notes.find(n=>!n.hit&&Math.abs(n.b-__trance.psy.beat)<.25);if(n){const k=['left','down','up','right'][n.d];__input.down(k);setTimeout(()=>__input.up(k),40)}},25);0")
-    await asyncio.sleep(5); r=await A.E(f"JSON.stringify([{OTH}.emote&&{OTH}.emote.id])"); print('     Ann sees Bob dancing:',r); await A.pg.screenshot(path='/home/claude/xaravgi/shots3d/co30_c.png')
+    await asyncio.sleep(5); r=await A.E(f"JSON.stringify([{OTH}.emote&&{OTH}.emote.id])"); print('     Ann sees Bob dancing:',r); await A.pg.screenshot(path=SHOTS+'co30_c.png')
     await B.until("window.DR!==undefined",40); print('     Bob danced',await B.E("DR+' '+__trance.D.ok+'/'+__trance.D.n"))
     await B.E("game.set('trD',3);0"); await asyncio.sleep(2); ok('it rises for both',await A.E("game.world.def.objs.find(o=>o.t==='pedestal').up&&game.world.def.objs.filter(o=>o.lit).length===3"))
     # ---- Bob talks to the agents: both fight, both are told

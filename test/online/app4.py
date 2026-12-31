@@ -1,10 +1,11 @@
 # the launcher with the real GitHub address: what it finds and says
+from paths import *
 import asyncio, shutil, sys
 from app1 import P
 from app2 import launcher
 from playwright.async_api import async_playwright
 async def main():
-    shutil.rmtree('/tmp/dh_g',ignore_errors=True); A=P('Git',9306,'/tmp/dh_g'); seen=[]
+    shutil.rmtree(TMP+'dh_g',ignore_errors=True); A=P('Git',9306,TMP+'dh_g'); seen=[]
     async with async_playwright() as pw:
         try:
             t=asyncio.create_task(A.start(pw,sys.argv[1:])); q=await launcher(A,pw)

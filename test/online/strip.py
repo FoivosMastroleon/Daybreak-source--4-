@@ -1,7 +1,8 @@
 # film strips: run a scene in small steps and paste the pictures side by side
+from paths import *
 from mt_h import *
 from PIL import Image
-D='/home/claude/xaravgi/shots3d/'
+D=SHOTS
 async def strip(g,name,n,secs,cols=6,crop=(250,150,650,560),before=None,cond=None):
     ims=[]
     for i in range(n):

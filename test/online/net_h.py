@@ -1,9 +1,10 @@
 # several full games on one PC, each its own browser profile, connected through the real lobby
+from paths import *
 import asyncio, json, time, sys
 from playwright.async_api import async_playwright
 import os
-GAME=os.environ.get('GAME','/home/claude/xaravgi/dist/index.html')
-O='/home/claude/xaravgi/shots3d/'; bad=[]
+GAME=os.environ.get('GAME') or PAGE
+O=SHOTS; bad=[]
 def ok(n,c,x=''): print(('ok   ' if c else 'FAIL ')+n,x,flush=True); (None if c else bad.append(n)); return c
 TURBO=float(os.environ.get('TURBO','1'))
 FAST="(()=>{const K=%g;if(K===1)return;const pn=performance.now.bind(performance),dn=Date.now.bind(Date),p0=pn(),d0=dn(),st=window.setTimeout.bind(window),si=window.setInterval.bind(window);performance.now=()=>p0+(pn()-p0)*K;Date.now=()=>Math.floor(d0+(dn()-d0)*K);window.setTimeout=(f,t,...a)=>st(f,(t||0)/K,...a);window.setInterval=(f,t,...a)=>si(f,(t||0)/K,...a)})();"%TURBO
@@ -37,9 +38,9 @@ async def warp_all(m,x,y,d='down'):
 async def game(b,name,gfx='cur',store=None,ctx=None):
     c=ctx or await b.new_context(viewport={'width':1100,'height':860}); await c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(('file:','data:','blob:')) else r.abort())
     await c.add_init_script(FAST); await c.add_init_script(LINE); await c.add_init_script(f"window.__post=window.__post||[];window.__noAdapt=window.__keepPicture=true;window.__pause=true;window.__badtrip=false;try{{localStorage.setItem('xaravgi-gfx','{gfx}');"+(''.join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)});" for k,v in (store or {}).items()))+"}catch(e){}")
-    if not ctx: q=await c.new_page(); await q.goto('file:///home/claude/net_blank.html')
+    if not ctx: q=await c.new_page(); await q.goto(URL_BLANK)
     pg=await c.new_page(); w=W(pg,name); w.c=c; pg.on('pageerror',lambda e:err(name,e)); pg.on('console',lambda m:print('CON',name,m.text[:300]) if m.type in('error','warning') and 'GPU stall' not in m.text and 'ERR_' not in m.text else None)
-    await pg.goto('file://'+GAME); await pg.wait_for_function('!!window.game&&!!game.player',timeout=90000)
+    await pg.goto(furl(GAME)); await pg.wait_for_function('!!window.game&&!!game.player',timeout=90000)
     await w.E("game.blind=true;window.BT=setInterval(()=>game.frame(performance.now()),33);0"); PAGES.append(w); return w
 async def watch(w):
     s=await w.c.new_cdp_session(w.pg); await s.send('Debugger.enable')
@@ -73,7 +74,7 @@ async def online(w,name,face):
 def go(f):
     async def m():
         async with async_playwright() as p:
-            b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--enable-precise-memory-info','--js-flags=--expose-gc','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'])
+            b=await p.chromium.launch(executable_path=CHROME,args=['--no-sandbox',*GL,'--enable-precise-memory-info','--js-flags=--expose-gc','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'])
             try: await f(b)
             finally: await b.close()
     asyncio.run(m()); print('FAILED: '+'; '.join(bad) if bad else 'ALL OK')

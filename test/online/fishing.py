@@ -1,5 +1,6 @@
+from paths import *
 """fishing, batting and balance with REAL key presses and the game's own loop (nothing stepped by the test)"""
-import sys; sys.path.insert(0,'/home/claude')
+import sys; 
 from mt_h import *
 bad=[]
 def ok(c,t):
@@ -19,7 +20,7 @@ async def f(g):
         assert await until("game.ui.choice"); await asyncio.sleep(.5); await kb.press('z',delay=250)
     await fish('harbor',30,18)
     ok(await until("__fish.on&&__fish.bar",60),'a bite comes')
-    await pg.screenshot(path='/home/claude/wk/fish.png')
+    await pg.screenshot(path=SHOTS+'fish.png')
     ok(await until("Math.abs(__fish.x-__fish.c)<__fish.z*.6"),'needle passes the green'); await kb.press('z',delay=150)
     ok(await until("!__fish.on",3),'Z ends it')
     ok(await until("game.ui.choice",6),'asks: again?'); await asyncio.sleep(.5); await kb.press('z',delay=250)

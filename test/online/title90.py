@@ -1,16 +1,17 @@
 # the title screen: the settings open from there, nothing covers anything, and the save on the PC stays as it is
+from paths import *
 import asyncio, os, json
 from playwright.async_api import async_playwright
-ARGS = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']; O = '/home/claude/xaravgi/shots3d/'; bad = []
+ARGS = ['--no-sandbox', *GL]; O = SHOTS; bad = []
 DESK = """window.desk=(()=>{const K='D:',L=localStorage;return {get:k=>L.getItem(K+k),set:(k,v)=>L.setItem(K+k,v),del:k=>L.removeItem(K+k),keys:()=>Object.keys(L).filter(k=>k.startsWith(K)).map(k=>k.slice(2)),quit:()=>{window.QUIT=1},log:()=>{},logs:()=>{},folder:()=>{},full:()=>{},onFull:()=>{},update:()=>{},restart:()=>location.reload()}})();"""
 def ok(n, v, *a):
     print(('ok   ' if v else 'FAIL ') + n, *a, flush=True)
     if not v: bad.append(n)
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=ARGS)
+        b = await p.chromium.launch(executable_path=CHROME, args=ARGS)
         for tag, W, H in (('small', 835, 746), ('hd', 1920, 1080), ('web', 1100, 860)):
-            cx = await b.new_context(viewport={'width': W, 'height': H}); pg = await cx.new_page(); E = pg.evaluate; await pg.add_init_script("localStorage.getItem('xaravgi-gfx')||localStorage.setItem('xaravgi-gfx','cur');" + ('' if tag == 'web' else DESK)); url = 'file://' + os.environ.get('HTML', '/home/claude/xaravgi/dist/index.html')
+            cx = await b.new_context(viewport={'width': W, 'height': H}); pg = await cx.new_page(); E = pg.evaluate; await pg.add_init_script("localStorage.getItem('xaravgi-gfx')||localStorage.setItem('xaravgi-gfx','cur');" + ('' if tag == 'web' else DESK)); url = furl(PAGE)
             async def up(sel="!!game.ui.choice&&game.fade===0"):
                 for _ in range(200):
                     try:

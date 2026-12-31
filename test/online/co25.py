@@ -1,4 +1,5 @@
 # online: people who die, phone or come for you, crashes, seats, enchanted things: host and friend
+from paths import *
 from co21 import two
 from net_h import *
 import json
@@ -41,5 +42,5 @@ async def f(b):
     print('BAD',bad)
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-features=WebRtcHideLocalIpsWithMdns']); await f(b); await b.close()
+        b=await p.chromium.launch(executable_path=CHROME,args=['--no-sandbox',*GL,'--disable-features=WebRtcHideLocalIpsWithMdns']); await f(b); await b.close()
 if __name__=='__main__': asyncio.run(main())

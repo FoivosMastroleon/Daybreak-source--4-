@@ -16,5 +16,5 @@ for n,(a,b,seam,bpm) in C.items():
     up=gaussian_filter1d(up,10); g=np.interp(np.arange(len(y)),np.arange(m)*h+h/2,up); y=y*10**(g/20)[:,None]
     f=int(sr*.004); y[:f]*=np.linspace(0,1,f)[:,None]; e=int(sr*(.45 if b-seam<1 else .05)) if n!='nature' else int(sr*.045); y[-e:]*=np.linspace(1,0,e)[:,None]
     wavfile.write('t.wav',sr,y.astype(np.float32)); I,P,L=lufs('t.wav'); G=-16-I
-    f='/home/claude/xaravgi/music/'+n+'.webm'; subprocess.run(['ffmpeg','-v','error','-y','-i','t.wav','-af',f'volume={G}dB,aresample=192000,alimiter=level=disabled:limit=0.8:attack=4:release=80,aresample=48000','-c:a','libopus','-b:a','96k','-vbr','on','-application','audio','-map_metadata','-1',f],check=True)
+    f=''+str(__import__('pathlib').Path(__file__).resolve().parent.parent)+'/music/'+n+'.webm'; subprocess.run(['ffmpeg','-v','error','-y','-i','t.wav','-af',f'volume={G}dB,aresample=192000,alimiter=level=disabled:limit=0.8:attack=4:release=80,aresample=48000','-c:a','libopus','-b:a','96k','-vbr','on','-application','audio','-map_metadata','-1',f],check=True)
     r=lufs(f); print(n,'lift up to %.1f dB'%up.max(),'| in %.1f LUFS, range %.1f'%(I,L),'| out %.1f LUFS, peak %.1f, range %.1f'%r,'| seam at',round(seam-a,4),'loop from',round(LOOP.get(n,a)-a,4),'len',round(b-a,3))

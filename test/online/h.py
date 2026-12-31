@@ -1,17 +1,18 @@
 # shared fast harness: boots the game once, logic is stepped without drawing, frames are drawn only on demand
+from paths import *
 import asyncio, json, os, time
 from playwright.async_api import async_playwright
-ARGS = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
-O = '/home/claude/xaravgi/shots3d/'; SAVE = '/home/claude/testsave.json'
+ARGS = ['--no-sandbox', *GL]
+O = SHOTS; SAVE = SAVE_
 class G: pass
 async def boot(p, w=1300, h=960, gfx='cine'):
-    b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=ARGS)
+    b = await p.chromium.launch(executable_path=CHROME, args=ARGS)
     ctx = await b.new_context(viewport={'width': w, 'height': h})
     await ctx.route('**/*', lambda r: r.continue_() if r.request.url.startswith(('file:', 'data:', 'blob:')) else r.abort())
     await ctx.add_init_script(f"window.__noAdapt=window.__keepPicture=true; window.__badtrip = false; try {{ localStorage.setItem('xaravgi-gfx', '{gfx}') }} catch (e) {{}}")
     pg = await ctx.new_page(); g = G(); g.b = b; g.pg = pg; g.errs = []; g.E = pg.evaluate
     pg.on('pageerror', lambda e: g.errs.append(str(e)[:300])); pg.on('console', lambda m: g.errs.append(m.text[:300]) if m.type in ('error', 'warning') and 'GPU stall' not in m.text and 'ERR_' not in m.text else None)
-    await pg.goto('file://' + (os.environ.get('HTML') or '/home/claude/xaravgi/dist/index.html'))
+    await pg.goto(furl(PAGE))
     await pg.wait_for_function('!!window.game && !!game.player', timeout=90000)
     await pg.evaluate("window.__pause = true; window.tap = (k, s = 0.1) => { __input.down(k); step(0.034); step(Math.max(0, s - 0.034)); __input.up(k); step(0.034); }; window.step = (s, dt = 1/30) => { for (let t = 0; t < s; t += dt) { game.update(dt); __input.endFrame(); } }")
     if not os.path.exists(SAVE):
