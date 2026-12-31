@@ -9,6 +9,7 @@ import { CHAIR, looseOf } from '../loose';
 import { sfx } from '../sfx';
 import type { Coop, Other } from './coop';
 import { near, cross } from '../near';
+import { HOOKS } from '../story';
 
 const NEAR = 150, FAR = 240, r1 = (v: number) => Math.round(v * 10) / 10, r2 = (v: number) => Math.round(v * 100) / 100, secs = () => performance.now() / 1000;
 const DIRS = ['up', 'down', 'left', 'right'] as const, STATES = ['idle', 'walk', 'attack', 'hurt', 'down', 'dodge', 'special', 'windup', 'aim', 'enter', 'jkick', 'grab', 'held', 'thrown', 'floor', 'cast', 'guard'] as const;
@@ -43,8 +44,10 @@ export class Fights {
   pause(dt: number) { this.heard += dt; }
 
   // ---------------------------------------------------------------- the owner
+  /** what my friends look like can change in the middle of it (an animal) */
+  private looks(b: any) { for (const q of b.bodies) if (q.net) { const l = this.c.others.get(q.net)?.b.look; if (l && q.look !== l) q.look = l; } }
   private run(now: number) {
-    const b = this.br!, c = this.c, me = b.bodies.find(q => q.ctl === 'p1'); if (!me) return;
+    this.looks(this.br!); const b = this.br!, c = this.c, me = b.bodies.find(q => q.ctl === 'p1'); if (!me) return;
     for (const [id, q] of this.in) if (!c.s.online().includes(id)) { q.gone = true; this.in.delete(id); this.dismiss(b, id); b.crowd(1 + this.in.size); }
     if (now - this.annT > 0.4) { this.annT = now; c.s.toAll({ k: 'fb', n: this.n, m: c.mapId(), x: r1(me.x), y: r1(me.y), open: b.free_ ? 1 : 0, end: b.endT >= 0 ? 1 : 0 }, false); }
     if (this.in.size && now - this.snapT > 0.05) { this.snapT = now; this.snap(b); }
@@ -72,14 +75,14 @@ export class Fights {
   private enter(from: string, d: any) {
     const g = this.g; if (g.busy || g.scene !== 'world') { this.c.s.send(from, { k: 'fl', n: d.n }); return; } const p = g.bodies[g.me] as any; g.beforeFight(); p.z = p.zFrom = 0;   // off the ledge he was standing on
     const br = new Brawl(g.world, { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 }, g.save.bag, eaten => this.c.s.send(this.owner, { k: 'fi', n: this.on, id: eaten }), d.open ? { w: 416, h: 320 } : { w: 150, h: 104 }); br.free_ = !!d.open; br.k3 = 0.62; br.banner = d.open ? 0 : 1.2; [br.bx0, br.by0, br.bx1, br.by1] = d.bx; br.tw = Math.max(1, Math.floor((br.bx1 - br.bx0) / 8)); br.th = Math.max(1, Math.floor((br.by1 - br.by0) / 8)); br.mods = () => g.fightMods();
-    this.mirror = br; this.owner = from; this.on = d.n; this.meId = d.you; this.heard = secs(); this.wasDown = false; (br as any).friend = true; (br as any).mirror = true; br.meBy = this.c.s.me; br.crew = g.crewList().filter(q => q.f !== g.save.party[0]); br.crewMax = g.crewMax(); br.onCrew = (a, key, f) => this.c.s.send(this.owner, { k: 'fc', n: this.on, a, key, f: a === 'call' ? f : 0 }); this.meet(d.l); g.brawl = br; g.scene = 'brawl'; g.ui.toast(`YOU'RE IN: HELP ${this.c.nameOf(from).toUpperCase()}`);
+    (br as any).onForm = (id: string) => this.c.s.send(this.owner, { k: 'ft', n: this.on, id, mods: g.fightMods() }); this.mirror = br; this.owner = from; this.on = d.n; this.meId = d.you; this.heard = secs(); this.wasDown = false; (br as any).friend = true; (br as any).mirror = true; br.meBy = this.c.s.me; br.crew = g.crewList().filter(q => q.f !== g.save.party[0]); br.crewMax = g.crewMax(); br.onCrew = (a, key, f) => this.c.s.send(this.owner, { k: 'fc', n: this.on, a, key, f: a === 'call' ? f : 0 }); this.meet(d.l); g.brawl = br; g.scene = 'brawl'; g.ui.toast(`YOU'RE IN: HELP ${this.c.nameOf(from).toUpperCase()}`);
   }
   private meet(l: any[]) {
     const br = this.mirror!, g = this.g; for (const q of l) { if (br.bodies.some(b => b.id === q.id)) continue; const mine = q.id === this.meId, b = br.makeBody(mine ? g.save.party[0] : { ...q.f }, q.side, q.x, q.y, mine ? 'p1' : q.net ? 'net' : 'ai', 'down') as any; b.id = q.id; b.max = q.max; b.f.hp = mine ? b.f.hp : q.f.hp; b.net = mine ? '' : q.net; b.tr = []; if (q.by) { b.called = true; b.by = q.by; b.key = q.key; if (q.by === this.c.s.me) b.src = br.crew.find(o => o.key === q.key)?.f; } if (mine) { b.look = g.playerLook(); if ((g.bodies[g.me] as any)?.heldChair) { b.wpn0 = b.weapon; b.weapon = CHAIR; } } else if (q.net) { b.look = this.c.others.get(q.net)?.b.look || b.look; b.name = this.c.nameOf(q.net); } }
   }
   /** a frame of somebody else's fight: my own fighter for real, the rest from the news */
   mirrorFrame(dt: number) {
-    const br = this.mirror as any, g = this.g, now = secs(), me = br?.bodies.find((b: any) => b.id === this.meId); if (!br || !me) return; const o = this.c.others.get(this.owner), t = o ? o.clock.then + 0.04 : 0;
+    const br = this.mirror as any, g = this.g, now = secs(), me = br?.bodies.find((b: any) => b.id === this.meId); if (!br || !me) return; this.looks(br); const o = this.c.others.get(this.owner), t = o ? o.clock.then + 0.04 : 0;
     br.t += dt; br.banner = Math.max(0, br.banner - dt); br.shake = Math.max(0, br.shake - dt); for (const f of br.floaters) { f.t -= dt; f.y -= dt * 18; } br.floaters = br.floaters.filter((f: any) => f.t > 0); for (const q of br.proj) { q.x += q.vx * dt; q.y += q.vy * dt; }
     for (const b of br.bodies) { b.anim += dt; b.t += dt; b.flash = Math.max(0, b.flash - dt); if (b.jumpT > 0) b.jumpT = Math.max(0, b.jumpT - dt); if (b === me) continue; const a = b.tr as number[][], n = a.length; if (!n) continue; let q = a[n - 1]; if (n > 1 && t < q[0]) { let i = n - 2; while (i > 0 && a[i][0] > t) i--; const p = a[i], z = a[i + 1], k = Math.max(0, Math.min(1, (t - p[0]) / (z[0] - p[0] || 1))); q = [t, p[1] + (z[1] - p[1]) * k, p[2] + (z[2] - p[2]) * k]; } b.x = q[1]; b.y = q[2]; }
     for (const b of br.bodies) if (b.src) b.src.hp = b.f.hp;   // your own crew: what happens to them there happens to them
@@ -122,6 +125,7 @@ export class Fights {
         for (const o of b!.bodies) this.told.add(o.id); this.c.s.send(from, { k: 'fw', n: this.n, you: q.id, open: b!.free_ ? 1 : 0, bx: [b!.bx0, b!.by0, b!.bx1, b!.by1], l: b!.bodies.filter(o => !o.gone).map(o => this.intro(o)) }); this.g.ui.toast(this.c.nameOf(from).toUpperCase() + ' JUMPS IN'); return true; }
       case 'fp': { const q = mine && this.in.get(from) as any; if (q) { q.rx = d.x; q.ry = d.y; if (d.j > 0 && !(q.jumpT > 0)) { q.jumpT = d.j; q.inv = Math.max(q.inv, 0.42); } if (['idle', 'walk'].includes(q.state)) { q.state = STATES[d.s] === 'walk' ? 'walk' : 'idle'; q.dir = DIRS[d.d]; } q.ang = d.a || undefined; q.fast = !!d.f; } return true; }
       case 'fa': { const q = mine && this.in.get(from) as any; if (!q || q.state === 'down' || q.state === 'hurt') return true; q.dir = DIRS[d.d]; q.ang = d.g || undefined; q.x = q.rx = d.x; q.y = q.ry = d.y; if (d.a === 'attack') { q.comboT = 1; q.combo = d.c - 1; b!.startAttack(q); q.combo = d.c; } else if (d.a === 'special') { q.state = 'special'; q.t = 0; q.meter = 0; q.hit.clear(); b!.shake = 0.15; } else if (d.a === 'dodge') { q.state = 'dodge'; q.t = 0; q.vx = d.vx; q.vy = d.vy; q.inv = q.effects.has('dodge') ? 0.45 : 0.32; } else if (d.a === 'jkick') b!.jumpKick(q, { x: d.vx, y: d.vy }); else if (d.a === 'grab') b!.grab(q); else if (d.a === 'cast') b!.art(q, d.c === 2 ? 1 : 0); return true; }
+      case 'ft': { const q = mine && this.in.get(from) as any; if (q) { q.mods = d.mods; if (q.weapon.kind !== 'chair') HOOKS.beast?.(q, String(d.id || '')); } return true; }   // he has turned into something, or back
       case 'fg': { const q = mine && this.in.get(from) as any; if (!q) return true; if (d.a === 'knee') q.netCmd = 'knee'; else if (d.a === 'throw') q.netCmd = ['throw', d.vx || 0, d.vy || 0]; else if (d.a === 'esc') q.esc = (q.esc || 0) + 1; return true; }
       case 'fi': { const q = mine && this.in.get(from) as any; if (!q) return true; const h = ITEMS[d.id]?.heal ? healOf(d.id, q.max) : 0; if (h) { q.f.hp = Math.min(q.max, q.f.hp + h); b!.floaters.push({ x: q.x, y: q.y - 24, text: '+' + h, color: '#7aff7a', t: 0.9 }); } else if (String(d.id).endsWith('glass')) { const bag = b!.bag; b!.bag = { [d.id]: 1 }; b!.glass(q); b!.bag = bag; } return true; }
       case 'fl': { const q = mine && this.in.get(from); if (q) { q.gone = true; this.in.delete(from); this.dismiss(b!, from); b!.crowd(1 + this.in.size); } return true; }

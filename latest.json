@@ -1,11 +1,18 @@
 {
- "time": 1798744809004,
- "version": "9.0.1",
+ "time": 1798752021488,
+ "version": "9.0.2",
  "game": {
-  "sha256": "244e8ba6d4a8aa8e4b9538e3af45cc987ff82f1c57303d322019ae8ad8bc5721",
-  "size": 20930664
+  "sha256": "e48cc99115df9e32d6d9c3ee2d47bf1a2fb9ba3d409650e7fda5e7d98e94b319",
+  "size": 20949180
  },
  "notes": [
+  "Online: the game picks whoever has the best and steadiest connection to run it, and everybody agrees before you start. If that friend leaves or his line goes bad, the next best one takes over",
+  "Online: one clock for everybody. If somebody sleeps or takes the bus, it's later for all of you",
+  "Online: when a friend talks to somebody, your camera stays with you. You still read every word and see what their hands do",
+  "Online: everybody picks his own animals and shapes, whenever he wants. Press the shape button if a quest still owes you one",
+  "Online: story rewards that only one of you got now go to all of you",
+  "Online: Big Gus watches everybody, not only the one who runs the game. Get arrested after his call and YOUR things end up behind his counter",
+  "Online: the race, the mom's Fiat and Duke's pad work for whoever is driving",
   "Walking, driving or flying into a new area no longer makes the game stop for a moment. The next street is made ready bit by bit while you're on your way",
   "Pinewood Ridge is bigger and closes up with Signal Flats. The hole you could fly out of is gone",
   "Cars come and go where you can't see it, at the end of a road, never out of a wall. They don't get stuck any more",

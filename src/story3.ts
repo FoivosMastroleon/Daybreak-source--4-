@@ -38,6 +38,7 @@ const vehT = (g: Game, tag: string): Tgt | null => {
 };
 const PAD = { get x() { return RM.px('avenue', 28 * T); }, get y() { return RM.py('avenue', 20.5 * T); } };   // Stavros' drop-off pad on the avenue
 const onPad = (v: Vehicle) => Math.hypot(v.x - PAD.x, v.y - PAD.y) < 40;
+(window as any).__pad = PAD;
 
 // ---------------- extra map content ----------------
 HOOKS.extendMaps = (maps: Record<string, MapDef>) => {
@@ -181,8 +182,8 @@ HOOKS.driveTick = (g: Game, v: Vehicle) => {
 };
 function momHome(g: Game) {
   {
-    g.set('momCarDone');
     return async () => {
+      if (f(g, 'momCarDone')) return; g.set('momCarDone');   // (online two can arrive with it at once: it's handed over once)
       const v = vehOf(g, 'momcar') || g.drive, w = g.world; g.exitVehicle(); await g.wait(0.3);
       // she comes out of the front door, runs to the car and hugs the hood
       const p = g.player as any; let mom: any = null;
@@ -198,7 +199,7 @@ function momHome(g: Game) {
       await g.say('(Pete\'s mom runs down the stairs in slippers and hugs the hood before she hugs anybody.)');
       await g.say('My baby! Not a scratch! ...Why is there a sticker that says "PROPERTY OF DUKE"?', 'Pete\'s mom');
       await g.say('You\'re a good boy, Mars. Here. And take some cherry pie. Take three. You\'re too thin. Is it the drugs? It\'s the drugs.', 'Pete\'s mom');
-      g.reward(120); g.save.bag.spanakopita = (g.save.bag.spanakopita || 0) + 3; g.ui.toast('+3 CHERRY PIE');
+      g.reward(120); g.giveAll({ spanakopita: 3 }); g.ui.toast('+3 CHERRY PIE');
       respect(g, 2);
       } finally { if (mom) { await g.fadeTo(1); const i = w.ents.indexOf(mom); if (i >= 0) w.ents.splice(i, 1); HOOKS.stageOff?.(g); await g.fadeTo(0); } }
       g.objective(String(g.flag('objAfterMom') || 'Find out what happens next.'));
@@ -305,7 +306,7 @@ wrap('kiosk', async (g, e, orig) => {
   if (s === 'active' && f(g, 'dogFound')) {
     await g.say('BISCUIT! My boy! Where were you? Skyline Park?! With the junkies?! ...He smells like a festival.', 'Honey Bob');
     await g.say('Take these. And from now on your pretzel is half price. No. Full price. But I\'ll smile.', 'Honey Bob');
-    g.save.bag.koulouri = (g.save.bag.koulouri || 0) + 3; await finishJob(g, 'dog', 60);
+    g.giveAll({ koulouri: 3 }); await finishJob(g, 'dog', 60);
     return;
   }
   if (!s && job('dog').avail(g) && await g.ui.choose(['TALK', 'ASK ABOUT WORK'], { cancel: 0, title: 'Honey Bob' }) === 1) {
@@ -659,7 +660,7 @@ let skunkT = 50 + Math.random() * 60;
 const tick3Prev = HOOKS.tick;   // (the town's daily routine and the rest run first, every frame)
 HOOKS.tick = (g: Game, dt = 1 / 60) => { const r0 = tick3Prev ? tick3Prev(g, dt) : undefined; return r0 || tick3(g, dt); };
 function tick3(g: Game, dt: number) {
-  if (g.save.map === 'petarSt' && f(g, 'momCarFree') && !f(g, 'momCarDone') && !g.drive && vehOf(g, 'momcar')) return momHome(g);
+  const mine = wheels(g); if (mine) return mine;
   if (g.save.party.some(m => m.arch === 'petar' || m.name === 'PETE')) {
     skunkT -= dt;
     if (skunkT <= 0) { skunkT = 80 + Math.random() * 120; g.ui.bark('Pete', 'Would you also like some skunk?'); }
@@ -672,9 +673,16 @@ function tick3(g: Game, dt: number) {
       g.objective('Go to BYTE ME. Vincent is waiting.');
     };
   }
-  if (g.drive && g.save.map === 'avenue' && f(g, 'raceReady') && near(g, RM.px('avenue', 4 * T), RM.py('avenue', 13 * T), 40) && !g.watch) return () => startRace(g);
   return null;
 }
+/** what hangs on where THIS player is and what he's driving: it runs on everybody's PC, not only the host's */
+function wheels(g: Game) {
+  if (f(g, 'raidRun') && g.drive && !f(g, 'raidDrove')) g.set('raidDrove');
+  if (g.save.map === 'petarSt' && f(g, 'momCarFree') && !f(g, 'momCarDone') && !g.drive && vehOf(g, 'momcar')) return momHome(g);
+  if (g.drive && g.save.map === 'avenue' && f(g, 'raceReady') && near(g, RM.px('avenue', 4 * T), RM.py('avenue', 13 * T), 40) && !g.watch) return async () => { if (f(g, 'raceReady') && g.drive) await startRace(g); };
+  return null;
+}
+(HOOKS.own = HOOKS.own || []).push(wheels);
 void tc; void Tg;
 
 
@@ -1070,7 +1078,7 @@ SCRIPTS.parisLost = async (g, e) => {
         await g.say('You know what, Paris? You\'re right. You\'re always right. We\'re going to make pretzels. Frank & Paris Pretzels. No more vitamins.', FRANK);
         await g.say('Brother. Four hundred dollars, as promised. Coming soon. And here: Paris wants you to have my glasses. I don\'t need them anymore. My eyes are open now.', FRANK);
         frankOwes(g, 400); await finishJob(g, 'frank3', 0, 'frankshades', 4);
-        g.save.bag.koulouri = (g.save.bag.koulouri || 0) + 2;
+        g.giveAll({ koulouri: 2 });
       };
     }
     return tick ? tick(g, v) : null;

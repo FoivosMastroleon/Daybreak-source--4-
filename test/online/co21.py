@@ -29,7 +29,7 @@ async def f(b):
         a,bb=await A.E(CH+"(1)"),await B.E(CH+"(1)"); ok('knocked over: Bob sees it too',a.split(',')[2]=='1' and a==bb,[a,bb])
 
     # a fight: Bob comes in with a chair
-    await B.E(f"({PUT})({tx},{ty+1},'up');game.player.faceA=-Math.PI/2;game.player.faceDir='up';0"); await asyncio.sleep(.4); v=await B.E("(game.findAct()||{}).verb"); await B.E("game.findAct()&&game.findAct().run();0"); await asyncio.sleep(1)
+    await B.E(f"({PUT})({tx},{ty+1},'up');game.player.faceA=-Math.PI/2;game.player.faceDir='up';0"); await asyncio.sleep(.4); v=await B.E("(game.findAct()||{}).verb"); await B.E("(()=>{const q=game.findAct();q&&q.verb!=='Talk'&&q.run()})();0"); await asyncio.sleep(1)   # (a passer-by in the way: no chat now)
     if not await B.E("!!game.player.heldChair"):
         await B.E("(()=>{const c=game.world.loose[0];c.held=game.player;c.tip=0;game.player.heldChair=c})()"); await asyncio.sleep(1)
     print('Bob carries',await B.E("!!game.player.heldChair"),v,await A.E(CH+"(0)"))

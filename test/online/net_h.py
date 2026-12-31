@@ -8,8 +8,9 @@ O=SHOTS; bad=[]
 def ok(n,c,x=''): print(('ok   ' if c else 'FAIL ')+n,x,flush=True); (None if c else bad.append(n)); return c
 TURBO=float(os.environ.get('TURBO','1'))
 FAST="(()=>{const K=%g;if(K===1)return;const pn=performance.now.bind(performance),dn=Date.now.bind(Date),p0=pn(),d0=dn(),st=window.setTimeout.bind(window),si=window.setInterval.bind(window);performance.now=()=>p0+(pn()-p0)*K;Date.now=()=>Math.floor(d0+(dn()-d0)*K);window.setTimeout=(f,t,...a)=>st(f,(t||0)/K,...a);window.setInterval=(f,t,...a)=>si(f,(t||0)/K,...a)})();"%TURBO
+# a bad line. The 'sure' channel keeps its order, as the real one does: every timer sends the oldest message that waits
 LINE='''(()=>{const S=RTCDataChannel.prototype.send,Q=new WeakMap();window.__net=null;window.__sent=[0,0];RTCDataChannel.prototype.send=function(d){__sent[0]++;__sent[1]+=d.length;const N=window.__net;if(!N)return S.call(this,d);const now=performance.now(),fast=this.label==='fast';let lost=Math.random()<N.loss;if(N.until>now)lost=true;if(fast){if(lost)return;setTimeout(()=>{try{this.readyState==='open'&&S.call(this,d)}catch{}},N.ms+Math.random()*N.jit);return}
-let t=now+N.ms+Math.random()*N.jit+(lost?(N.until>now?N.until-now:0)+300+Math.random()*300:0);t=Math.max(t,(Q.get(this)||0)+.01);Q.set(this,t);setTimeout(()=>{try{this.readyState==='open'&&S.call(this,d)}catch{}},t-now)};})();'''
+let t=now+N.ms+Math.random()*N.jit+(lost?(N.until>now?N.until-now:0)+300+Math.random()*300:0);let q=Q.get(this);if(!q)Q.set(this,q={l:[],t:0});q.t=t=Math.max(t,q.t);q.l.push(d);setTimeout(()=>{const x=q.l.shift();try{this.readyState==='open'&&S.call(this,x)}catch{}},t-now)};})();'''
 seen={}
 def err(n,e):
     k=n+' '+str(e)[:160]; seen[k]=seen.get(k,0)+1
@@ -39,7 +40,7 @@ async def game(b,name,gfx='cur',store=None,ctx=None):
     c=ctx or await b.new_context(viewport={'width':1100,'height':860}); await c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(('file:','data:','blob:')) else r.abort())
     await c.add_init_script(FAST); await c.add_init_script(LINE); await c.add_init_script(f"window.__post=window.__post||[];window.__noAdapt=window.__keepPicture=true;window.__pause=true;window.__badtrip=false;try{{localStorage.setItem('xaravgi-gfx','{gfx}');"+(''.join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)});" for k,v in (store or {}).items()))+"}catch(e){}")
     if not ctx: q=await c.new_page(); await q.goto(URL_BLANK)
-    pg=await c.new_page(); w=W(pg,name); w.c=c; pg.on('pageerror',lambda e:err(name,e)); pg.on('console',lambda m:print('CON',name,m.text[:300]) if m.type in('error','warning') and 'GPU stall' not in m.text and 'ERR_' not in m.text else None)
+    pg=await c.new_page(); w=W(pg,name); w.c=c; pg.on('pageerror',lambda e:err(name,e)); pg.on('console',lambda m:print('CON',name,m.text[:300]) if m.type in('error','warning') and 'GPU stall' not in m.text and 'X3595' not in m.text and 'ERR_' not in m.text else None)
     await pg.goto(furl(GAME)); await pg.wait_for_function('!!window.game&&!!game.player',timeout=90000)
     await w.E("game.blind=true;window.BT=setInterval(()=>game.frame(performance.now()),33);0"); PAGES.append(w); return w
 async def watch(w):

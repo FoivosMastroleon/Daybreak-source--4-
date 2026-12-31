@@ -362,6 +362,8 @@ export class Game {
     if (this.flag('endingGive')) return { open: true, name: 'OPEN', cycle: cyc };   // you gave the door to the neighborhood
     return { open: t >= 2040 && t < 3840, name: SHOPC_NAMES[cyc % SHOPC_NAMES.length], cycle: cyc };
   }
+  /** time passes. Online there's one clock for everybody, and coop.ts moves it */
+  pass(min: number) { if (!this.coop) this.save.time += min; }
   flag(k: string) { return this.save.flags[k]; }
   set(k: string, v: any = true) { this.save.flags[k] = v; }
   get wanted() { return this.save.wanted || 0; }
@@ -378,11 +380,13 @@ export class Game {
     this.set('obj', text); this.set('noStoryGuide', false); this.set('trackOff', false); this.ui.toast('NEW OBJECTIVE'); this.ui.objective(text);
     const m = findMission(text); if (m && this.r3d && !this.flag('mi_' + m.key)) this.pendingIntro = { m, text };
   }
-  pendingIntro: { m: any; text: string; from?: boolean } | null = null;
+  pendingIntro: { m: any; text: string } | null = null;
   /** the host's next text message or scene, waiting until nobody is in the middle of one */
   beat: (() => Promise<void>) | null = null;
   addMoney(n: number) { this.save.money = Math.max(0, this.save.money + n); if (n) { this.ui.toast(`${n > 0 ? "+" : "-"}$${Math.abs(n)}`); sfx.play(n > 0 ? 'coin' : 'pay'); } }
   /** paid by the story: online, everybody who's there gets it, not only the one who did the talking */
+  /** what a story hands out: everybody who's playing gets the same */
+  giveAll(items: Record<string, number>) { const b = this.save.bag; for (const k in items) b[k] = (b[k] || 0) + items[k]; this.coop?.gift({ items }); }
   reward(n: number) { this.addMoney(n); const k = Math.max(0.3, Math.min(1, n / 300)); this.gainXp(xpNeed(this.save.party[0].level) * k); this.coop?.gift({ money: n, job: k }); }
   heal() { for (const f of this.save.party) { f.hp = statOf(f, 'hp'); f.moves.forEach(m => (m.pp = MOVES[m.id]?.pp ?? 10)); } }
 
@@ -716,7 +720,7 @@ export class Game {
       this.heal();
       if (this.coop) {   // the others didn't lose: nobody goes home, and no night passes
         (this as any).calmT = this.clock + 9; if (trainer === 'POLICE') this.save.wanted = 0; await this.fadeTo(0);
-        const pal = [...this.coop.others.values()].find(o => o.here)?.name; await this.say(`${pal ? `${pal} drags you out by the hood.` : 'You wake up on the ground.'} Everything hurts. Your wallet is $${lost} lighter.`); return 'lose';
+        const pal = [...this.coop.others.values()].find(o => o.here)?.name; await this.say(`${pal ? `${pal} drags you out by the hood.` : 'You wake up on the ground.'} Everything hurts. Your wallet is $${lost} lighter.`); if (trainer === 'POLICE' && HOOKS.onArrest) await HOOKS.onArrest(this, lost); return 'lose';
       }
       this.loadMap('home', 1, 4, 'down');
       if (trainer === 'POLICE') {
@@ -747,7 +751,7 @@ export class Game {
   /** a fight out in the street: the camera and the clock stay with you, and everybody else gets on with their evening */
   openFight(b: Brawl, dt: number) {
     b.update(dt); const me = b.bodies.find(q => q.ctl === 'p1'), p = this.player; if (me) { p.px = me.x - 8; p.py = me.y - 13; p.x = p.fx = Math.round(p.px / T); p.y = p.fy = Math.round(p.py / T); p.dir = me.dir; p.moving = false; }
-    b.cam = { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 }; this.save.time += dt; const guest = !!this.coop?.pics; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
+    b.cam = { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 }; this.pass(dt); const guest = !!this.coop?.pics; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
     this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); nearTick(this, dt, false); if (me && Math.random() < dt * 0.7) scatter(this, me.x, me.y, 70);
   }
   private grew(f: Fighter) { sfx.play('success'); this.ui.toast(`${f.name}: LEVEL ${f.level}`); if (f === this.save.party[0] && f.level % 5 === 0) this.ui.toast('SKILL POINT! MENU > CREW > SKILLS'); }
@@ -763,7 +767,7 @@ export class Game {
   }
   /** somebody else's fight, with me in it: the street goes on around us */
   helping(b: Brawl, dt: number) {
-    const guest = !!this.coop?.pics, p = this.player; this.coop!.fights.mirrorFrame(dt); this.save.time += dt; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
+    const guest = !!this.coop?.pics, p = this.player; this.coop!.fights.mirrorFrame(dt); HOOKS.brawlTick?.(this, b, dt); (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
     this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); nearTick(this, dt, false); if (!guest && Math.random() < dt * 0.7) scatter(this, p.px + 8, p.py + 8, 70);
   }
   async rewards(foes: Fighter[], allies: Fighter[], trainer: string | undefined, money: number, quick = false) {
@@ -1229,13 +1233,13 @@ export class Game {
     if (this.coop?.pics && !this.drive && !this.busy && this.scene === 'world' && !(this.player as any).hidden) for (const c of this.world.activeCars() as any[]) if ((c.v || 0) >= 14 && !((this.player.z || 0) > 0.6) && !((this.player as any).jumpT > 0) && circleRect(this.player.px + 8, this.player.py + 8.5, 4.4, c.x, c.y + 1, c.x + c.w, c.y + c.h - 1)) { const a = c.ang ?? { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[c.dir as Dir]; this.vehicleHit(c, c.v, Math.cos(a), Math.sin(a)); break; }   // a friend's street: its cars are pictures here, but they hit you like the real ones
     if ((this.player as any).rollT > 0) (this.player as any).rollT = Math.max(0, (this.player as any).rollT - dt);
     if ((this.player as any).smokeT > 0) (this.player as any).smokeT = Math.max(0, (this.player as any).smokeT - dt);
-    this.save.time += dt * ((window as any).__seat?.st === 'sit' ? 10 : 1);   // 1 real second = 1 game minute: a day lasts 24 minutes. On a bench the time flies
+    this.pass(dt * ((window as any).__seat?.st === 'sit' ? 10 : 1));   // 1 real second = 1 game minute: a day lasts 24 minutes. On a bench the time flies
     this.world.policeActive = this.wanted >= 1;
     const frozen = (this.busy && !this.cine) || this.ui.active, guest = !!this.coop && this.coop.guest && (!this.cine || !!(this.cine as any).street), pics = guest && this.coop!.pics;   // (a film has a world of its own, a mission's intro happens right here) together, the world goes on while one of you talks or reads a menu
     nearTick(this, dt, !!this.cine || (frozen && !this.coop));
     this.world.update(dt, this.player, frozen && !this.coop, pics ? this.coop!.driven : undefined);
     if (this.cine) { cineUpdate(this, this.cine, dt, input.hit('a'), input.hit('start')); return; }
-    if (this.pendingIntro && !this.busy && !this.ui.active && this.fade === 0 && this.scene === 'world') { const pi = this.pendingIntro; this.pendingIntro = null; if (!pi.from) this.coop?.introToo(pi.m.key, pi.text); this.runScript(() => missionIntro(this, pi.m, pi.text)); return; }
+    if (this.pendingIntro && !this.busy && !this.ui.active && this.fade === 0 && this.scene === 'world') { const pi = this.pendingIntro; this.pendingIntro = null; this.coop?.introToo(pi.m.key); this.runScript(() => missionIntro(this, pi.m, pi.text)); return; }
     const fo = this.follower;
     if (fo && fo.jumpT && fo.jumpT > 0) fo.jumpT = Math.max(0, fo.jumpT - dt);
     if (fo && fo.moving && !this.fclimb) { fo.t = fo.t + dt * fo.speed; if (fo.t >= 1) { (fo as any).carry = Math.min(0.05, (fo.t - 1) / fo.speed); fo.t = 1; fo.moving = false; } fo.px = (fo.fx + (fo.x - fo.fx) * fo.t) * T; fo.py = (fo.fy + (fo.y - fo.fy) * fo.t) * T; }
@@ -2019,7 +2023,7 @@ export class Game {
       if (this.scene === 'world' && !this.cine && !this.drive && this.showNames) this.drawNames(hi);
       if (this.scene === 'world' && !this.cine && !this.drive) this.drawRoofHints(hi);
       if (this.scene === 'world' && !this.cine && !this.busy) this.drawExits(hi);
-      if (this.scene === 'world' && !this.busy && !this.coop?.watching) this.drawGuide(g, hi, cx, cy);
+      if (this.scene === 'world' && !this.busy) this.drawGuide(g, hi, cx, cy);
       if ((this.scene === 'world' || this.brawl?.free_) && !this.cine && !(this.pause && !this.pause.hidden)) this.hud(g, hi);
       if (this.scene === 'world' && this.chase) {
         const c = this.chase, w = 120;

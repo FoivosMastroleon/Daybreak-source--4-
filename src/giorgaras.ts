@@ -2,6 +2,7 @@
 // best friend Ferip watch everyone who goes in and out of the park. No mission: they work like a security camera.
 // Stay in their sight and a bar fills; when it's full they phone the police. If the cops then arrest you,
 // Giorgaras and Ferip "get their share": your stuff ends up behind their counter.
+// Online every player has his own bar, his own phone call and his own stuff behind the counter; what the two of them say is heard by whoever is near.
 import { T, LW } from './core';
 import { HOOKS, SCRIPTS } from './story';
 import type { Game } from './game';
@@ -20,29 +21,35 @@ const FILL = 9;            // seconds of being watched before the phone call (le
 LOOKS.giorgaras = { skin: '#d8a47c', hair: '#2a2420', style: 'short', shirt: '#ece6d8', pants: '#3a3a44', shoes: '#2a2a2a', mustache: true, fat: true };
 LOOKS.ferip = { skin: '#c89470', hair: '#a0a0a0', style: 'cap', cap: '#22305a', shirt: '#e8e8e8', jacket: '#2a3e7a', pants: '#2a3e7a', shoes: '#f4f4f4', shades: '#1a1a1a' };
 
+/** one of them says something, loud enough for a friend who's near */
+const bark = (g: Game, who: string, text: string) => { g.ui.bark(who, text); g.coop?.heard(text, who); };
 let watch = 0, cool = 0, halfBark = false, lastSeer: Ent | null = null;
 const guilty = (g: Game) => DRUGS.some(d => (g.save.bag[d] || 0) > 0) || g.zoapT > 0 || Object.values(g.drugT).some(t => t > 0);
 
+/** their eyes follow whoever is nearest: me or a friend. Only where these people are mine to move */
+function eyes(g: Game) {
+  if (g.save.map !== 'panorama' || g.scene !== 'world' || g.cine || g.coop?.pics) return; const L = [g.player, ...(g.coop?.bodies() || [])].filter(p => !p.hidden);
+  for (const e of g.world.ents) { if (e.hidden || e.moving || (e.id !== 'giorgaras' && e.id !== 'ferip') || g.busy) continue; let p: Ent | null = null, bd = EYES; for (const q of L) { const d = Math.hypot(e.x - q.x, e.y - q.y); if (d <= bd && lineOfSight(g, e.x, e.y, q.x, q.y)) { bd = d; p = q; } } if (p) e.dir = Math.abs(p.x - e.x) > Math.abs(p.y - e.y) ? (p.x > e.x ? 'right' : 'left') : (p.y > e.y ? 'down' : 'up'); }
+}
 function tick(g: Game, dt: number) {
+  eyes(g);
   const here = g.save.map === 'panorama' && g.scene === 'world' && !g.cine && !g.busy && !g.drive && !g.hiding && !g.player.hidden;
   if (!here) { watch = Math.max(0, watch - dt / 4); return; }
   if (cool > 0) { cool -= dt; watch = 0; return; }
   const p = g.player;
   const seers = g.world.ents.filter(e => !e.hidden && (e.id === 'giorgaras' || e.id === 'ferip') && Math.hypot(e.x - p.x, e.y - p.y) <= EYES && lineOfSight(g, e.x, e.y, p.x, p.y));
   if (!seers.length) { watch = Math.max(0, watch - dt / 6); if (watch < 0.3) halfBark = false; return; }
-  // their eyes follow you
-  for (const e of seers) if (!e.moving) e.dir = Math.abs(p.x - e.x) > Math.abs(p.y - e.y) ? (p.x > e.x ? 'right' : 'left') : (p.y > e.y ? 'down' : 'up');
   lastSeer = seers[0];
-  if (!g.flag('gfWarned')) { g.set('gfWarned'); g.ui.toast('BIG GUS IS WATCHING YOU'); g.ui.bark(GG, '...Mmmmh. I see you.'); sfx.play('growl'); }
+  if (!g.flag('gfWarned')) { g.set('gfWarned'); g.ui.toast('BIG GUS IS WATCHING YOU'); bark(g, GG, '...Mmmmh. I see you.'); sfx.play('growl'); }
   const rate = (1 / FILL) * (guilty(g) ? 1.6 : 1) * (g.wanted > 0 ? 2 : 1) * (seers.length > 1 ? 1.25 : 1);
   watch = Math.min(1, watch + rate * dt);
-  if (watch > 0.55 && !halfBark) { halfBark = true; if (Math.random() < 0.5) g.ui.bark(FR, pick(['Gus. The hoodie. Again.', 'He\'s looking at us, Gus.', 'Should I get the phone?'])); else { g.ui.bark(GG, pick(['Mmmmmh. Suspicious.', 'Phil. The phone.', 'I don\'t like his eyes. Red.'])); sfx.play('growl'); } }
+  if (watch > 0.55 && !halfBark) { halfBark = true; if (Math.random() < 0.5) bark(g, FR, pick(['Gus. The hoodie. Again.', 'He\'s looking at us, Gus.', 'Should I get the phone?'])); else { bark(g, GG, pick(['Mmmmmh. Suspicious.', 'Phil. The phone.', 'I don\'t like his eyes. Red.'])); sfx.play('growl'); } }
   if (watch >= 1) {
     watch = 0; cool = 75; halfBark = false;
     g.set('gfSnitchAt', g.save.time); g.set('gfCalls', (g.flag('gfCalls') || 0) + 1);
     if (g.wanted < 2) g.addWanted(2 - Math.floor(g.wanted));
     g.ui.toast('BIG GUS CALLED THE COPS'); sfx.play('growl');
-    g.ui.bark(GG, pick(['HELLO. POLICE. THE HOODIE IS BACK.', 'Officer. It\'s me. Yes. Him again. East gate.', 'POLICE? Big Gus. Come. Bring the big car.']));
+    bark(g, GG, pick(['HELLO. POLICE. THE HOODIE IS BACK.', 'Officer. It\'s me. Yes. Him again. East gate.', 'POLICE? Big Gus. Come. Bring the big car.']));
   }
 }
 
@@ -134,12 +141,13 @@ HOOKS.onArrest = async (g: Game, lost: number) => {
   let took = 0;
   for (const d of DRUGS) { const n = g.save.bag[d] || 0; if (n > 0) { stash.items[d] = (stash.items[d] || 0) + n; g.save.bag[d] = 0; took += n; } }
   stash.money += lost; g.set('gfStash', stash);
-  await g.say(`(Next morning the whole street knows: Big Gus and Phil got "a little thank-you" from the station.${took ? ' Your stash. ' : ' '}Your $${lost}. Behind their counter now.)`);
+  await g.say(`(${g.coop ? 'An hour later' : 'Next morning'} the whole street knows: Big Gus and Phil got "a little thank-you" from the station.${took ? ' Your stash. ' : ' '}Your $${lost}. Behind their counter now.)`);
   await g.say('Snitches. I KNEW it. That fat... I\'m going to Skyline Park.', 'MARS');
 };
 
 const tickPrev = HOOKS.tick;
 HOOKS.tick = (g: Game, dt = 1 / 60) => { tick(g, dt); return tickPrev ? tickPrev(g, dt) : undefined; };
+(HOOKS.own = HOOKS.own || []).push(tick);   // a co-op guest is watched too
 const hudPrev = HOOKS.hud;
 HOOKS.hud = (g: Game, hi: Hi) => { if (hudPrev) hudPrev(g, hi); drawBar(g, hi); };
 (window as any).__gf = { get watch() { return watch; }, set watch(v: number) { watch = v; }, get cool() { return cool; } };

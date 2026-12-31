@@ -59,12 +59,16 @@ export function change(g: Game, id: string, quiet = false): boolean {
 export function formOff(g: Game, why?: string) {
   if (!S.id) return; if (S.dig) surface(g, true); S.id = ''; S.tired = false; (g as any).form = null; (g as any).digging = false; burst(g); if (why) g.ui.toast(why);
 }
-/** T: back to normal, or into something. With more than one shape there's a list, the last one first */
+/** T: back to normal, or into something. Only this player's business: it doesn't wait for a friend's scene, and no friend waits for it. With more than one shape there's a list, the last one first */
 async function chooseForm(g: Game) {
   const k = known(g), last = g.flag('formLast') as string, L = [...k].sort((a, b) => (a === last ? -1 : b === last ? 1 : 0)); if (L.length === 1) { change(g, L[0]); return; }
   const i = await g.ui.choose([...L.map(q => `${FORMS[q].name}  ·  ${FORMS[q].verb}`), 'STAY HUMAN'], { cancel: L.length, title: `CHANGE SHAPE  ·  ${Math.ceil(S.e)}s OF SPIRIT` }); if (i >= 0 && i < L.length) change(g, L[i]);
 }
 export const canPick = (g: Game) => known(g).length > 0;
+/** a quest that's done promised him a shape and he hasn't picked it yet (mountain.ts): what to run, or null */
+const owed = (g: Game): (() => Promise<void>) | null => (HOOKS.owedForm as any)?.(g) || null;
+/** whose spirit this is. Online the save object is replaced now and then (another host, a fresh copy): that doesn't make anybody human again */
+const whose = (g: Game): any => g.coop ? g.coop.s.camp.id + '|' + g.me : g.save;
 
 // ------------------------------------------------------------------ what each one does (C)
 const pt = (g: Game) => { const p = g.player as any, a = facing(p); return { p, a, c: Math.cos(a), s: Math.sin(a), cx: p.px + 8, cy: p.py + 8.5 }; };
@@ -127,8 +131,8 @@ function dig(g: Game, dt: number) {
 // ------------------------------------------------------------------ once a frame
 const tickPrev = HOOKS.tick;
 const formTick = (g: Game, dt: number): any => {
-  if (S.save !== g.save) { S.save = g.save; S.id = ''; S.dig = 0; S.e = maxE(g); (g as any).form = null; (g as any).digging = false; }
-  const a = g as any, p = g.player as any; S.cd = Math.max(0, S.cd - dt); if (input.hit('form') && known(g).length && !g.drive) { if (S.id) { if (a.flyH > 0) { S.tired = true; a.hawkTired = true; } else formOff(g); } else if (!blocked(g)) return () => chooseForm(g); else { g.ui.toast(blocked(g)!); sfx.play('bump'); } }
+  if (S.save !== whose(g)) { S.save = whose(g); S.id = ''; S.dig = 0; S.e = maxE(g); (g as any).form = null; (g as any).digging = false; }
+  const a = g as any, p = g.player as any; S.cd = Math.max(0, S.cd - dt); const due = S.id ? null : owed(g); if (input.hit('form') && due && !g.drive && !g.busy) void g.runScript(due); else if (input.hit('form') && known(g).length && !g.drive && !g.busy) { if (S.id) { if (a.flyH > 0) { S.tired = true; a.hawkTired = true; } else formOff(g); } else if (!blocked(g)) void g.runScript(() => chooseForm(g)); else { g.ui.toast(blocked(g)!); sfx.play('bump'); } }
   if (S.id) {
     if (closed(g)) formOff(g, 'NO ANIMALS INSIDE'); else if (g.drive || a.hiding || p.sitK > 0 || g.climb) formOff(g);
     else { S.e -= dt; if (S.dig) dig(g, dt); if (S.id === 'golem' && p.gait && Math.floor(g.clock * 2.4) !== Math.floor((g.clock - dt) * 2.4)) g.shakeT = Math.max(g.shakeT, 0.05); if (S.id === 'wolf' && p.gait === 'run' && Math.random() < dt * 2) scatter(g, p.px + 8, p.py + 8, 40); if (S.e <= 8 && S.e + dt > 8) { g.ui.toast('YOU\'RE STARTING TO REMEMBER YOUR NAME'); sfx.play('heart'); } if (S.e <= 0) { S.e = 0; if (a.flyH > 0) { S.tired = true; a.hawkTired = true; } else if (!p.moving) formOff(g, 'BACK TO TWO LEGS'); } }
@@ -141,15 +145,19 @@ HOOKS.tick = (g: Game, dt = 1 / 60) => formTick(g, dt) || (tickPrev ? tickPrev(g
 HOOKS.brawlTick = (g: Game, b: Brawl, dt: number) => {
   const me = (b.bodies as any[]).find(q => q.ctl === 'p1'); if (!me) return; const ks = known(g); if (input.hit('form') && ks.length) { if (S.id) { S.id = ''; (g as any).form = null; burst(g); } else if (S.e >= 6 && !closed(g)) { S.id = ks.includes(g.flag('formLast')) ? g.flag('formLast') : ks[0]; (g as any).form = FORMS[S.id]; burst(g); } else sfx.play('bump'); }
   if ((g as any).digging) { (g as any).digging = false; S.dig = 0; } if (S.id) { S.e -= dt * 0.8; if (S.e <= 0) { S.e = 0; S.id = ''; (g as any).form = null; burst(g); g.ui.toast('BACK TO TWO LEGS'); } } else S.e = Math.min(maxE(g), S.e + dt * maxE(g) / 60);
-  if (me.formId === S.id) return; if (me.formId === undefined) { me.w0 = me.weapon; me.spd0 = me.spd; } me.formId = S.id; const f = S.id ? FORMS[S.id] : null; me.weapon = f ? { ...WEAPONS.fists, name: f.name, dmg: f.fight.hit, reach: f.fight.reach, dur: 0.26, kb: 1.2 } : me.w0; me.spd = me.spd0 * (f ? f.fight.spd : 1); me.look = g.playerLook();
+  if (me.formId === S.id) return; beast(me, S.id); me.look = g.playerLook(); (b as any).onForm?.(S.id);
 };
+/** a fighter gets an animal's teeth and legs, or his own weapon back */
+function beast(me: any, id: string) { if (me.formId === undefined) { me.w0 = me.weapon; me.spd0 = me.spd; } me.formId = id; const f = FORMS[id]; me.weapon = f ? { ...WEAPONS.fists, name: f.name, dmg: f.fight.hit, reach: f.fight.reach, dur: 0.26, kb: 1.2 } : me.w0; me.spd = me.spd0 * (f ? f.fight.spd : 1); }
+/** online: the fight runs on one PC, and a friend in it has changed */
+HOOKS.beast = beast;
 HOOKS.formMods = () => S.id ? FORMS[S.id].fight : null;
 
 // ------------------------------------------------------------------ what you see
 const hudPrev = HOOKS.hud;
 HOOKS.hud = (g: Game, hi: Hi) => {
-  hudPrev?.(g, hi); if (!known(g).length || g.cine || g.scene === 'title' || closed(g) || g.drive) return; const m = maxE(g); if (!S.id && S.e >= m - 0.5 && g.scene !== 'brawl') return;
-  const f = S.id ? FORMS[S.id] : null, y = LHB(g), w = 66, t = f ? `${f.name} ${Math.ceil(S.e)}s` : S.e >= m - 0.5 ? `{shape}: ${FORMS[g.flag('formLast') || known(g)[0]]?.name || 'SHAPE'}` : `SPIRIT ${Math.round(S.e / m * 100)}%`;
+  hudPrev?.(g, hi); const due = !S.id && !!owed(g); if ((!known(g).length && !due) || g.cine || g.scene === 'title' || closed(g) || g.drive) return; const m = maxE(g); if (!S.id && !due && S.e >= m - 0.5 && g.scene !== 'brawl') return;
+  const f = S.id ? FORMS[S.id] : null, y = LHB(g), w = 66, t = f ? `${f.name} ${Math.ceil(S.e)}s` : due && g.scene !== 'brawl' ? '{shape}: PICK A SHAPE' : S.e >= m - 0.5 ? `{shape}: ${FORMS[g.flag('formLast') || known(g)[0]]?.name || 'SHAPE'}` : `SPIRIT ${Math.round(S.e / m * 100)}%`;
   hi.vec(c => { const k = Math.max(0, Math.min(1, S.e / m)), P = (a: number) => { c.beginPath(); c.moveTo(7.6, y); c.lineTo(6 + (w + 1.6) * a, y); c.lineTo(6 + (w + 1.6) * a - 1.6, y + 8); c.lineTo(6, y + 8); c.closePath(); c.fill(); }; c.fillStyle = 'rgba(12,14,17,0.82)'; P(1); c.fillStyle = f ? f.color : '#8f98a4'; P(Math.max(0.06, k)); c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(7.6, y + 0.5, Math.max(1, (w - 2) * k), 0.5); }); hi.text(6 + w / 2, y + 1.4, t, S.e / m > 0.45 ? '#12100c' : UI_C.text, 'xs', 'center', undefined, w - 4, 800);
 };
 let hudY = 39; const LHB = (g: Game) => { void g; return hudY; };

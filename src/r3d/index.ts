@@ -876,7 +876,7 @@ export class R3D {
     return { halfW: d * vH * aspect, north: camH / Math.tan(a0) - back, south: back - camH / Math.tan(Math.min(1.5, a1)), camH, back };
   }
   playerZ = 0; playerEl = 0; camY = 0; viewUp = 0;
-  talkK = 0; talkS = 0; talkT = 0; talkW = 2; talkP = new THREE.Vector3(); talkO: any = null; talkHold = 0; talkFar = false;
+  talkK = 0; talkS = 0; talkT = 0; talkW = 2; talkP = new THREE.Vector3(); talkO: any = null; talkHold = 0;
   camera(game: any, cx: number, cy: number, dt: number) {
     const w3 = this.w3!;
     let want = 22;
@@ -902,7 +902,6 @@ export class R3D {
     if (!me0) tz = mh <= north + south - m * 2 ? (mh / 2 + (north - south) / 2) : clamp(tz, north - m - 2, mh - south + m + 1);
     // up high near the edge of the map the clamp above would leave him out of the picture: he always stays in it
     if (game.scene === 'world' && !w3.indoor && !game.drive && !game.cine && this.playerZ > 0.5) { const p = game.player, x = (p.px + 8) * S_P, z = (p.py + 9) * S_P; tz = clamp(tz, z - south * 0.6, z + north * 0.28); tx = clamp(tx, x - halfW * 0.7, x + halfW * 0.7); }
-    { const v = game.coop?.watching; if (v && Math.hypot(v.px - game.player.px, v.py - game.player.py) > 130) { tx = (v.px + 8) * S_P; tz = (v.py + 9) * S_P; } }
     if (!this.target.lengthSq() || game.scene === 'title' || Math.hypot(tx - this.target.x, tz - this.target.z) > 30) this.target.set(tx, 0, tz);
     else { this.target.x += (tx - this.target.x) * Math.min(1, dt * 12); this.target.z += (tz - this.target.z) * Math.min(1, dt * 12); }
     // up on a roof: the camera rises with Marmito
@@ -912,8 +911,8 @@ export class R3D {
     this.cam.position.set(this.target.x, camH + this.camY, this.target.z + back);
     const L = new THREE.Vector3(this.target.x, this.camY, this.target.z);
     // while people talk the camera comes down to them, close enough to see hands and what they hold; the box with the words is below
-    { const st = (window as any).__stage?.S, vw = game.coop?.watching || null, a = vw || game.player; let o = st?.focus && !st.focus.hidden && Math.hypot(st.focus.px - a.px, st.focus.py - a.py) < 90 ? st.focus : st?.last && st.last !== a ? st.last : st?.prev;
-      const near = (q: any) => !!q && !q.hidden && Math.hypot(q.px - a.px, q.py - a.py) < 90, can = game.scene === 'world' && !game.cine && !game.drive && !game.pause && !a.hidden && !(a.z > 2.5); if (vw && !near(o)) o = near(this.talkO) ? this.talkO : a; let on = can && (vw ? true : game.ui.active && near(o)); const away = !!vw && Math.hypot(vw.px - game.player.px, vw.py - game.player.py) > 130; if (away !== this.talkFar) { this.talkFar = away; this.talkK = away && on ? 1 : 0; this.talkT = 1; if (away) this.talkP.set((a.px + 8) * S_P, 0, (a.py + 9) * S_P); }   // a friend's scene at the other end of the street: a cut, not a flight across the roofs
+    { const st = (window as any).__stage?.S, a = game.player; let o = st?.focus && !st.focus.hidden && Math.hypot(st.focus.px - a.px, st.focus.py - a.py) < 90 ? st.focus : st?.last && st.last !== a ? st.last : st?.prev;
+      const near = (q: any) => !!q && !q.hidden && Math.hypot(q.px - a.px, q.py - a.py) < 90, can = game.scene === 'world' && !game.cine && !game.drive && !game.pause && !a.hidden && !(a.z > 2.5); let on = can && game.ui.active && near(o);
      
       // between two phrases nobody is speaking for a moment. The talk isn't over: the camera stays where it is, as long as the scene is still running
       if (on) { this.talkO = o; this.talkHold = 0; } else if (can && this.talkK > 0.02 && near(this.talkO) && game.fade < 0.9) { this.talkHold += dt; if (game.ui.active || (game.busy ? this.talkHold < 4 : this.talkHold < 0.45 && !a.moving)) { o = this.talkO; on = true; } }
@@ -927,7 +926,7 @@ export class R3D {
 
   fades(dt: number) {
     const w3 = this.w3!, c = this.cam.position, t = this.target;
-    const gm = (window as any).game, p = gm?.coop?.watching || gm?.player, px = p ? (p.px + 8) * S_P : t.x, pz = p ? (p.py + 9) * S_P : t.z;
+    const gm = (window as any).game, p = gm?.player, px = p ? (p.px + 8) * S_P : t.x, pz = p ? (p.py + 9) * S_P : t.z;
     const VW = this.views(); for (const { w3 } of VW) for (const b of w3.blocks) b.want = 1;
     const g0 = (window as any).game, still = !g0 || g0.scene === 'title' || !!g0.cine;   // title/films: no see-through flicker
     const who: number[][] = [[px, pz, 1 + this.playerZ + this.playerEl]]; if (g0?.brawl) for (const b of g0.brawl.bodies) if (!b.gone && b.ctl !== 'p1' && Math.abs(b.x * S_P - px) < 9 && Math.abs(b.y * S_P - pz) < 9) who.push([b.x * S_P, (b.y - 4) * S_P, 1 + w3.el(b.x * S_P, (b.y - 4) * S_P)]);   // and whoever you're fighting

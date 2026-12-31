@@ -7,6 +7,8 @@ export interface Transport {
   onMessage: (from: string, data: any) => void;
   onPeer: (id: string, up: boolean) => void;
   peers(): string[];
+  /** is there a line of our own, or does somebody in between pass it on? (not every network knows) */
+  how?(id: string): 'direct' | 'relayed' | null;
   close(): void;
 }
 

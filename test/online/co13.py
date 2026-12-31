@@ -105,7 +105,7 @@ async def film(b,how):
 async def film0(b,how):
     H,G,K=await three(b); await go_to([H,G,K],'xaravgi',22,24); await G.E("game.runScript(()=>game.filmFor(-1));0"); await G.until("!!game.cine",5)
     for i in range(16):
-        await asyncio.sleep(1); print([round(time.time()%1000,1)]+[(await x.E("[game.save.time.toFixed(0),!!game.cine,game.coop.preT.toFixed(0),game.coop.tSeen.toFixed(0),game.coop.mapId()].join()"),round(time.time()%1000,1)) for x in(H,G,K)])
+        await asyncio.sleep(1); print([round(time.time()%1000,1)]+[(await x.E("[game.save.time.toFixed(0),!!game.cine,game.coop.T.toFixed(0),game.coop.filmT.toFixed(0),game.coop.mapId()].join()"),round(time.time()%1000,1)) for x in(H,G,K)])
         if i==6: await G.E(SKIP)
 async def travel(b,how):
     H,G,K=await three(b); await go_to([H,G,K],'xaravgi',22,24)

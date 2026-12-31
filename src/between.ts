@@ -150,7 +150,7 @@ async function o3(g: Game) {
   await g.say('...There WAS a man in a hat. He waved.', ME);
   await g.say('So go back and ask him! But not through the truck entrance. Through the small door.', 'Pete');
   await g.say('(He peels something off the back of his phone. A tab, with a little smiling sun on it.)');
-  g.save.bag.lsd = (g.save.bag.lsd || 0) + 1; g.ui.toast('+1 LSD TAB');
+  g.giveAll({ lsd: 1 }); g.ui.toast('+1 LSD TAB');
   await g.say('One. Outside, somewhere nice. I\'ll be right here. Unless I see a snack.', 'Pete');
   g.objective('Take the LSD tab (open your items with {items}, then USE) and talk to the man in the hat before it wears off.'); g.set('noStoryGuide');
 }

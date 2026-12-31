@@ -37,6 +37,34 @@ test('another game version and another campaign are refused, with the reason', (
   const a = make(2); a.N[1].build = '9.9'; a.N.forEach(n => n.start(a.camp)); a.hub.run(20); assert.equal(host(a.N).length, 0); assert.equal(a.N[0].s!.refused.get('bob'), 'other-version'); assert.equal(a.N[1].s!.refused.get('ann'), 'other-version');
   const b = make(2), other = found('k2', b.camp.founders, flat, 8); b.N[0].start(b.camp); b.N[1].start(other); b.hub.run(20); assert.equal(host(b.N).length, 0); assert.equal(b.N[0].s!.refused.get('bob'), 'other-campaign');
 });
+/** everybody's line, one way each: what he sends goes like this */
+const lines = (hub: Hub, L: Record<string, [lag: number, jit: number, loss: number]>) => { for (const a in L) for (const b in L) if (a !== b) hub.line.set(a + '>' + b, { lag: L[a][0], jit: L[a][1], loss: L[a][2] }); };
+const GOOD: [number, number, number] = [0.015, 0.004, 0], SHAKY: [number, number, number] = [0.05, 0.12, 0.08];
+test('the best connection hosts, whoever that is', () => {
+  for (let seed = 1; seed <= 12; seed++) for (const n of [2, 3]) for (let k = 0; k < n; k++) { const { hub, camp, N, ids } = make(n, seed); lines(hub, Object.fromEntries(ids.map((id, i) => [id, i === k ? GOOD : SHAKY]))); N.forEach(q => q.start(camp)); hub.run(9); assert.deepEqual(host(N).map(q => q.id), [ids[k]], `${n} players, seed ${seed}, best ${ids[k]}: ${N[0].s!.lines.text(ids, q => q, hub.now)}`); assert.ok(N.every(q => q.s!.hostId === ids[k])); assert.ok(N.every(q => q.s!.camp.term <= 2)); }
+});
+test('about equal lines: no argument, there is a host within five seconds, and he stays', () => {
+  for (let seed = 1; seed <= 60; seed++) for (const n of [2, 3]) { const { hub, camp, N } = make(n, seed); N.forEach(q => q.start(camp)); hub.run(5.5); const h = host(N); assert.equal(h.length, 1, `seed ${seed}, ${n} players`); assert.equal(h[0].s!.camp.term, 1, `seed ${seed}, ${n}: asked more than once`); hub.run(60); assert.deepEqual(host(N).map(q => q.id), [h[0].id]); }
+});
+test('one friend with a terrible line does not blur the other two', () => {
+  let n = 0; for (let seed = 1; seed <= 100; seed++) { const { hub, camp, N } = make(3, seed); lines(hub, { ann: [0.08, 0.19, 0.1], bob: [0.035, 0.025, 0.01], cat: [0.001, 0.002, 0] }); N.forEach(q => q.start(camp)); hub.run(9); if (host(N)[0]?.id === 'cat') n++; } assert.ok(n >= 98, `cat hosts ${n} of 100`);
+});
+test('two who only reach each other through the one with the terrible line: that is not their fault', () => {
+  for (const until of [104, 1e9]) { let n = 0; for (let seed = 1; seed <= 60; seed++) { const { hub, camp, N } = make(3, seed); hub.way = { a: 'bob', b: 'cat', over: 'ann', until }; lines(hub, { ann: [0.08, 0.19, 0.1], bob: [0.035, 0.025, 0.01], cat: [0.001, 0.002, 0] }); N.forEach(q => q.start(camp)); hub.run(until > 1e6 ? 16 : 9); const h = host(N); assert.equal(h.length, 1, `seed ${seed}, until ${until}`); if (h[0].id === 'cat') n++; } if (until < 1e6) assert.ok(n >= 58, `cat hosts ${n} of 60`); }
+});
+test('a short but uneven line loses against a longer steady one', () => {
+  const { hub, camp, N } = make(3, 5); lines(hub, { ann: [0.005, 0.09, 0.04], bob: [0.05, 0.004, 0], cat: [0.03, 0.12, 0.05] }); N.forEach(q => q.start(camp)); hub.run(9); assert.deepEqual(host(N).map(q => q.id), ['bob']);
+});
+test('the newest save wins first, then the hosting goes to the best line', () => {
+  const { hub, camp, N } = make(2, 3); N.forEach(n => n.start(camp)); hub.run(6); const h = host(N)[0], g = N.find(n => n !== h)!; g.stop(); h.s!.camp.players.ann.money = 321; h.s!.commit(); h.stop(); hub.run(5); lines(hub, { [h.id]: SHAKY, [g.id]: GOOD }); N.forEach(n => n.start()); hub.run(15); assert.deepEqual(host(N).map(q => q.id), [g.id]); assert.equal(g.s!.camp.players.ann.money, 321); assert.equal(new Set(states(N)).size, 1);
+});
+test('a host whose line goes bad hands over once, at a good moment, and equal lines never swap', () => {
+  const { hub, camp, N, byId } = make(3, 9); lines(hub, { ann: GOOD, bob: GOOD, cat: SHAKY }); N.forEach(n => n.start(camp)); hub.run(8); const h = host(N)[0], o = byId[h.id === 'ann' ? 'bob' : 'ann']; const t = h.s!.camp.term; hub.run(200); assert.deepEqual(host(N), [h]); assert.equal(h.s!.camp.term, t);
+  let may = false; for (const n of N) n.s!.mayMove = () => may; lines(hub, { [h.id]: SHAKY, [o.id]: GOOD, cat: SHAKY }); hub.run(40); assert.deepEqual(host(N), [h]); may = true; h.s!.camp.shared.flags.kept = 1; hub.run(20); assert.deepEqual(host(N), [o]); assert.equal(o.s!.camp.shared.flags.kept, 1); const t2 = o.s!.camp.term; hub.run(200); assert.deepEqual(host(N), [o]); assert.equal(o.s!.camp.term, t2);
+});
+test('the host is gone: the better of the two that are left takes over', () => {
+  for (const best of ['bob', 'cat']) { const { hub, camp, N, byId } = make(3, 4), MID: [number, number, number] = [0.05, 0.02, 0.01]; lines(hub, { ann: [0.005, 0, 0], bob: best === 'bob' ? MID : SHAKY, cat: best === 'cat' ? MID : SHAKY }); N.forEach(n => n.start(camp)); hub.run(8); assert.deepEqual(host(N).map(q => q.id), ['ann']); byId.ann.stop(); hub.run(14); assert.deepEqual(host(N).map(q => q.id), [best]); }
+});
 test('handing the hosting over on purpose', () => {
   const { hub, camp, N } = make(3); N.forEach(n => n.start(camp)); hub.run(6); const h = host(N)[0], to = N.find(n => n !== h)!; h.s!.camp.players.cat.money = 321; assert.ok(h.s!.handOver(to.id)); hub.run(3); assert.deepEqual(host(N), [to]); assert.equal(to.s!.camp.players.cat.money, 321); assert.equal(h.s!.role, 'guest');
 });

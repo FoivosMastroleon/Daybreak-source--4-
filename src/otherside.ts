@@ -319,7 +319,7 @@ SCRIPTS.obj_moonqueen = async g => {
     if (f(g, 'ch5Start')) { await g.say('It never stops. It only changes jackets. And the hive is empty.', ME); await g.say('Then you know more than the ones who sit on chairs.', THY); }
     else { await g.say('Pinky does the digging. Somebody in nice shoes holds the door. And Redline is coming for the square.', ME); await g.say('Then you know more than the ones who sit on chairs. Go home, sleep, and wake up angry.', THY); }
     await g.say('Take these. I\'ll send more down with the honey van. The boys who sell on your corners will have them by tonight. PREPARED ones. Tell your friends: never, ever pick your own.', THY);
-    g.set('forestDone'); g.save.bag.amanita = (g.save.bag.amanita || 0) + 1; g.save.bag.madhoney = (g.save.bag.madhoney || 0) + 1; g.ui.toast('+1 AMANITA, +1 MAD HONEY'); respect(g, 5); g.refreshNpcs();
+    g.set('forestDone'); g.giveAll({ amanita: 1, madhoney: 1 }); g.ui.toast('+1 AMANITA, +1 MAD HONEY'); respect(g, 5); g.refreshNpcs();
     g.ui.toast('DEALERS NOW SELL AMANITA AND MAD HONEY');
     if (f(g, 'ch5Start')) { const back = String(g.flag('objAfterForest') || ''); if (back) g.objective(back); }
   });

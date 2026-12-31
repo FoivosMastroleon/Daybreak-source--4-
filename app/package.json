@@ -1,5 +1,5 @@
 {
-  "name": "daybreak", "productName": "Daybreak", "version": "9.0.1", "description": "Daybreak", "author": "Daybreak", "private": true, "main": "main.cjs",
+  "name": "daybreak", "productName": "Daybreak", "version": "9.0.2", "description": "Daybreak", "author": "Daybreak", "private": true, "main": "main.cjs",
   "scripts": { "start": "electron .", "win": "electron-builder --win nsis --x64 --publish never" },
   "build": {
     "appId": "daybreak.portmercy", "electronLanguages": ["en-US"], "compression": "maximum", "npmRebuild": false, "afterPack": "after.cjs",

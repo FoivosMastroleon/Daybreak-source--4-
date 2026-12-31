@@ -2,6 +2,16 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.0.2: online: the best host, one clock, everybody his own shapes
+
+- **Who hosts** (`net/line.ts`, `net/session.ts` rule 5): everybody pings everybody on the fast channel. `Ear` keeps delay, jitter, loss and broken lines of one friend, `Lines.cost` makes one number of it (lower is better; only what somebody SENDS counts for him). For 2 to 9 s (nearly always under 4) before the first vote they tell each other who they think is best (`net` message, `best`), nobody asks before all name the same one; no agreement in time = the order of the campaign. Two friends who only reach each other through the third one at first aren't judged by that way round (`detour`, 6 s at most). The newest save still wins the vote: then that one hosts for a moment and hands over. `weigh`: a host who is clearly worse for 15 s hands over, not within 90 s, and only when nobody is in the middle of anything (`mayMove`, `calm` in `coop.ts`). `PROTO` is 2. The log has a line `connections (0 is perfect)`.
+- **One clock** (`time_` in `net/coop.ts`, `pass` in `game.ts`): only the host's clock runs, on real seconds, also while he watches a film. Guests work out what it says right now, never backwards. A script that adds time (bed, bus, sofa) is noticed there; a guest asks the host (`time` with `to`, so two who sleep till ten don't sleep twice), everybody hears `later`. Ten times as fast on a bench only when everybody sits.
+- **Talks**: nobody's camera is moved by a friend's scene any more (`watching` is gone), the box with the words stays. Whoever talks plays the hands of the people in his scene (`cast`, `entRow`), the host passes it on (`lent`). `stage.ts` keeps who spoke last in a friend's scene apart (`theirs`). The film a mission starts with is only for whoever started it, the others get the title.
+- **Shapes** (`forms.ts`, `mountain.ts`): choosing is a personal menu, it needs no turn. What a quest owes somebody is worked out from what is done and what he knows (`owedJuniper`, `owedForge`, `HOOKS.owedForm`), so nobody misses it (also old saves) and nobody gets it twice. In a shared fight the change goes to whoever runs it (`ft` in `net/fight.ts`, `HOOKS.beast`).
+- **Rewards**: `game.giveAll({ item: n })` for what a story hands out. Finds, shopping and fishing stay personal.
+- **Big Gus** (`giorgaras.ts`) is in `HOOKS.own`: a bar, a call and a stash for each player. `onArrest` runs online too. `wheels` in `story3.ts` = the race's start line, the mom's Fiat, the drive away from the raid: for whoever drives.
+- Tests: `co94.py` (parts: host three clock talk shapes fight gus pad), eight new ones in `session.test.ts` with a line of its own for every pair (`line` in `sim.ts`).
+
 ## v9.0.1: the city closes up, honest collisions, no stops at a new area
 
 - **Pinewood Ridge** has 11 more rows on top (`northWoods` in `otherside.ts`, `NORTH` and `fitNorth` in `net/campaign.ts`), so it meets Signal Flats. Saves from before are moved down once (`wide: 2` in the save, `migrate()`); an older friend's street too. Flying: `flight.ts` stops at the edge of the city, not of an area.

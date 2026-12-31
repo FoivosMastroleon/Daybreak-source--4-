@@ -13,6 +13,8 @@
 //    saved for good when the scene is over; if its player drops out in the middle, the host takes it back.
 //  - Cars are driven on the PC of the driver, fights run on the PC of whoever started them (fight.ts), and punches are judged by the host,
 //    who also sends the police after whoever is closest.
+//  - There's one clock, the host's (`time_`). Nobody else's runs by itself: they work out what his says right now. Whoever sleeps or takes the bus asks
+//    the host to move it on, and then it's later for everybody.
 //  - The people a guest's scene moves (`drive`) are moved by that guest until it's over; the host passes it on.
 import { T, Dir, input } from '../core';
 import type { Game } from '../game';
@@ -44,6 +46,8 @@ import { SONGS } from '../songs';
 const LOSING_WHOLE = Object.keys(SONGS).indexOf('losing') * 2 + 1;
 
 const DIRS: Dir[] = ['up', 'down', 'left', 'right'], DELAY = 0.14, LEAVE = 4;
+/** minutes a second while everybody sits on a bench */
+const FLIES = 10;
 const r1 = (v: number) => Math.round(v * 10) / 10, r2 = (v: number) => Math.round(v * 100) / 100, wrapA = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const secs = () => performance.now() / 1000;
 
@@ -64,7 +68,7 @@ class Clock {
   see(t: number) { const now = secs(), o = now - t; if (o < this.off || now - this.at > 8) { this.off = o; this.at = now; } const l = o - this.off; this.late = l > this.late ? this.late + (l - this.late) * 0.4 : this.late * 0.994; const want = Math.max(DELAY, Math.min(0.45, this.late + 0.06)); this.delay += (want - this.delay) * 0.06; }
   get then() { return secs() - this.off - this.delay; }
 }
-export interface Other { /** what he's after right now, if his mission has a moving target */ goal?: [number, number] | null; /** the song he hears: which, where in it, when he said so */ mu?: [number, number] | null; muAt?: number; id: string; name: string; b: Ent & Record<string, any>; map: string; tr: Track; clock: Clock; last: number; busy: string; here: boolean; hid?: boolean; job?: boolean; /** the bench he's on, in his area's own numbers */ seat?: number[] | null }
+export interface Other { /** what he's after right now, if his mission has a moving target */ goal?: [number, number] | null; /** the song he hears: which, where in it, when he said so */ mu?: [number, number] | null; muAt?: number; id: string; name: string; b: Ent & Record<string, any>; map: string; tr: Track; clock: Clock; last: number; busy: string; here: boolean; /** he sits on a bench, all the way down */ sits?: boolean; hid?: boolean; job?: boolean; /** the bench he's on, in his area's own numbers */ seat?: number[] | null }
 
 /** what this PC knows of one area of the city, kept with the world it belongs to. pic: its people and cars are pictures of the host's */
 class Street {
@@ -91,10 +95,10 @@ export class Coop {
   lock: { who: string; t: number; undo: Map<string, Op> } | null = null; private holds = new Map<string, string[]>();
   /** at this PC: the scene I'm playing */
   talking = false; private askT = 0; private answer: ((ok: boolean) => void) | null = null; deniedAt = -9; private mineEnts = new Set<Ent>(); private entT = 0; private late: (() => void) | null = null;
-  private weakT = 0; private wSeen = 0; private tSeen = 0; private tHold = 0; private objSeen: any = null; private chapter: Game['ui']['chapter'];
+  private weakT = 0; private wSeen = 0; private objSeen: any = null; private chapter: Game['ui']['chapter'];
   /** somebody is about to leave the area */
   leaving: { who: string; map: string; x: number; y: number; dir: Dir; end: number } | null = null; private go: { map: string; x: number; y: number; dir: Dir; who?: string } | null = null; private film: number | null = null; private waits: ((ok: boolean) => void)[] = []; private quiet = false;
-  onEnd: (why: string) => void = () => {}; private logK = '';
+  onEnd: (why: string) => void = () => {}; private logK = ''; private toldHost = '';
   /** a guest in an area the host is far from: this PC runs that street itself, people, traffic and police */
   get alone() { return this.guest && !this.S.pic; } private switchT = 0;
   /** this street is pictures of the host's. (It's asked about the area we're looking at: `asIf` in near.ts) */
@@ -112,13 +116,15 @@ export class Coop {
 
   constructor(public g: Game, public s: Session) {
     this.fights = new Fights(this, g); this.chairs = new ChairSync(this, g); { const th = s.toHost.bind(s); s.toHost = (d: any, sure = true) => { if (d && LOCAL.has(d.k) && d.A === undefined) d.A = this.mapId(); th(d, sure); }; }   // (which area it's about)
-    s.onApp = (from, d) => { try { this.hear(from, d); } catch (e: any) { console.warn('co-op message', e); glog(`!! online message '${d?.k}' from ${this.nameOf(from)} failed: ${String(e?.stack || e).split('\n').slice(0, 4).join(' | ')}`); } };
+    s.clock = secs; s.mayMove = () => this.calm; s.onApp = (from, d) => { try { this.hear(from, d); } catch (e: any) { console.warn('co-op message', e); glog(`!! online message '${d?.k}' from ${this.nameOf(from)} failed: ${String(e?.stack || e).split('\n').slice(0, 4).join(' | ')}`); } };
     this.chapter = g.ui.chapter.bind(g.ui); g.ui.chapter = (a: string, b: string) => { this.chapter(a, b); if (this.talking) this.s.toAll({ k: 'chapter', a, b }); };
     s.onBefore = () => this.before_(); s.onOps = () => { if (!this.talking) for (const k of [...this.journal.keys()]) if (!this.pend.has(k)) this.journal.delete(k); };
     s.onLoad = () => this.load(); s.keepOwn = op => this.mine(op); s.onChange = () => { for (const o of this.others.values()) o.name = this.nameOf(o.id); };
     for (const f of s.camp.founders) if (f.id !== s.me) this.others.set(f.id, { id: f.id, name: f.name, b: Object.assign(makeEnt('mate_' + f.id, 0, 0, 'down', LOOKS.player), { hidden: true }) as any, map: '', tr: new Track(), clock: new Clock(), last: -99, busy: '', here: false });
   }
   get now() { return this.at; }
+  /** nobody is in the middle of anything: the hosting could go to somebody with a better line now */
+  private get calm() { const g = this.g; return this.entered && !this.lock && !this.holds.size && !this.talking && !this.free_ && g.scene === 'world' && !g.busy && !g.cine && !g.brawl && g.fade === 0 && !g.watch && !g.chase && g.wanted < 1 && !this.leaving && !this.go && !this.births.length && [...this.others.values()].every(o => this.gone(o.id) || (!o.job && !['talk', 'fight', 'ride'].includes(o.busy))); }
   gone(id: string) { return !this.s.online().includes(id); }
   get host() { return this.s.isHost; } get guest() { return !this.s.isHost; }
   /** the world stands still: not enough of us, or we haven't started yet */
@@ -131,10 +137,10 @@ export class Coop {
   // ---------------------------------------------------------------- the campaign arrives
   private ran = false; private boss = ''; private liveAt = 0; private apart = 0; private ahead = ''; private aheadT = 0; private undone = new Set<string>(); private asked2 = false;
   /** what my scene has overwritten, so it can be taken back (a guest), and the campaign as it was before my scene (the host) */
-  private back = new Map<string, Op>(); private base: Campaign | null = null; private free_ = false; private wasT = -1; private kept: { party: any[]; bag: any; gearBag: any } | null = null; toHome = false;
+  private back = new Map<string, Op>(); private base: Campaign | null = null; private free_ = false; private kept: { party: any[]; bag: any; gearBag: any } | null = null; toHome = false;
   /** the host's copy is about to replace mine: hold on to what he doesn't know yet, and to the things a fight or a script has in its hands */
   private before_() {
-    if (!this.entered) return; const me = this.s.camp.players[this.s.me]; this.kept = { party: me.party, bag: me.bag, gearBag: me.gearBag }; this.wasT = this.g.cine ? -1 : this.s.camp.shared.time; if (this.ran) return;
+    if (!this.entered) return; const me = this.s.camp.players[this.s.me]; this.kept = { party: me.party, bag: me.bag, gearBag: me.gearBag }; this.filmT = this.s.camp.shared.time; if (this.ran) return;
     const n = ++this.msgN; for (const op of this.ownOps()) { const k = op[0].join('/'); this.pend.set(k, n); this.journal.set(k, op); }
   }
   private hold() {
@@ -145,8 +151,7 @@ export class Coop {
     const g = this.g, c = this.s.camp, ran = this.ran, boss = this.boss, moved = this.entered && this.boss !== (this.s.hostId || ''); this.ran = this.host; this.boss = this.s.hostId || ''; const here = this.entered ? this.mapId() || g.save.map : ''; g.useCampaign(c, this.s.me); if (here) c.shared.map = here;   // (the save says where the host is)
 
     if (this.entered && this.guest && this.talking && (ran || secs() - this.liveAt > 14)) { this.over(); return; }   // the others went on without me
-    if (moved && this.guest && this.wasT >= 0) c.shared.time = this.wasT;   // (the new one may be watching a film, with the film's clock)
-    this.asked2 = false; this.own.clear(); this.ownOps(); this.wSeen = c.shared.wanted || 0; this.tSeen = c.shared.time; if (!this.entered) this.objSeen = c.shared.flags.obj;
+    this.asked2 = false; this.own.clear(); this.ownOps(); this.wSeen = c.shared.wanted || 0; if (this.entered) c.shared.time = this.film_ ? this.filmT : this.T; else this.T = c.shared.time; if (!this.entered) this.objSeen = c.shared.flags.obj;
     if (!this.entered) {
       this.entered = true; const p = c.players[this.s.me]; this.told.clear(); this.rows.clear(); this.lock = null; this.base = null; this.holds.clear(); this.pend.clear(); this.journal.clear(); this.back.clear(); g.clean(); g.waiters = []; g.scene = 'world'; g.worlds = {}; g.busy = false; g.ui.say = g.ui.choice = null; this.arrive(p.map && g.maps[p.map] ? p.map : c.shared.map, p.x, p.y, p.dir as Dir); g.fade = 1; g.fadeTarget = 0; g.ui.location(g.world.def.name); (g as any).calmT = g.clock + 8;   // nobody picks a fight with you in your first seconds
       if (this.guest) this.s.toHost({ k: 'fresh' });
@@ -159,7 +164,7 @@ export class Coop {
   }
   /** another PC runs the street from now on: mine, or somebody else's */
   private change(ran: boolean) {
-    const g = this.g; this.leaving = null; this.runs = null; this.each(() => { const S = this.S; S.told.clear(); S.rows.clear(); S.fullT = 0; S.tr.clear(); S.dead.clear(); S.deadC.clear(); S.nudge.clear(); S.wait = 0; S.who = []; S.given = false; }); this.births = []; this.views.clear(); this.ahead = ''; this.apart = 0; this.undone.clear(); this.show = null; this.showK = ''; this.preyId = ''; this.askT = 0; if (this.waits.length && !this.go) this.done(false);
+    const g = this.g; this.leaving = null; this.runs = null; this.said_ = null; this.each(() => { const S = this.S; S.told.clear(); S.rows.clear(); S.fullT = 0; S.tr.clear(); S.dead.clear(); S.deadC.clear(); S.nudge.clear(); S.wait = 0; S.who = []; S.given = false; }); this.births = []; this.views.clear(); this.ahead = ''; this.apart = 0; this.undone.clear(); this.show = null; this.showK = ''; this.preyId = ''; this.askT = 0; if (this.waits.length && !this.go) this.done(false);
     if (this.host) {
       const c = this.s.camp; this.lock = null; this.holds.clear(); this.base = null; if (this.talking) { this.lock = { who: this.s.me, t: secs(), undo: new Map() }; this.base = copy(c); apply(this.base, [...this.back.values()]); } this.pend.clear(); this.journal.clear(); this.back.clear();
       if (this.answer) { const f = this.answer; this.answer = null; f(false); } if (g.cine && !(g.cine as any).street) { g.worlds = {};   // after the film the street is built for real, not brought back as pictures
@@ -265,16 +270,16 @@ export class Coop {
   // ---------------------------------------------------------------- once a frame, before the game. false = the world stands still
   frame(dt: number): boolean {
     if (this.left) return false; const g = this.g, now = secs(); this.at = now; this.s.tick(now);
-    { const on = this.s.online().map(id => this.nameOf(id)).sort().join(', '), k = `${on} | host ${this.s.hostId ? this.nameOf(this.s.hostId) : '-'} | ${this.stopped ? 'waiting' : 'playing'}`; if (k !== this.logK) { this.logK = k; glog(`online: here ${on}; host ${this.s.hostId ? this.nameOf(this.s.hostId) : 'none'}${this.host ? ' (me)' : ''}; ${this.stopped ? 'the world waits' : 'playing'}`); } }
+    { const on = this.s.online().map(id => this.nameOf(id)).sort().join(', '), k = `${on} | host ${this.s.hostId ? this.nameOf(this.s.hostId) : '-'} | ${this.stopped ? 'waiting' : 'playing'}`; if (k !== this.logK) { this.logK = k; if (this.s.hostId && this.s.hostId !== this.toldHost) { const L = this.s.online(); glog(`online: connections (0 is perfect): ${this.s.lines.text(L, id => this.nameOf(id), now)}`); if (this.toldHost && this.entered) g.ui.toast(this.host ? 'YOUR PC RUNS THE GAME NOW' : `${this.nameOf(this.s.hostId).toUpperCase()}'S PC RUNS THE GAME NOW`); this.toldHost = this.s.hostId; } glog(`online: here ${on}; host ${this.s.hostId ? this.nameOf(this.s.hostId) : 'none'}${this.host ? ' (me)' : ''}; ${this.stopped ? 'the world waits' : 'playing'}`); } }
     for (const o of this.others.values()) this.move(o, dt);
     if (!this.entered && this.again && now - this.again > 2) { this.again = now; this.s.again(); }
-    if (this.stopped) { g.ui.mirror = null; this.watching = null; g.ui.toasts = []; this.fights.pause(dt); return false; }
-    this.liveAt = now; if (this.host) this.jobs(); if (this.guest && !g.cine) { this.split(); if (this.pics) this.myCars(); } this.fights.frame(dt); if (!g.cine) this.chairs.frame(dt);
+    if (this.stopped) { this.timeAt = now; g.ui.mirror = null; g.ui.toasts = []; this.fights.pause(dt); return false; }
+    this.liveAt = now; this.time_(now); if (this.host) this.jobs(); if (this.guest && !g.cine) { this.split(); if (this.pics) this.myCars(); } this.fights.frame(dt); if (!g.cine) this.chairs.frame(dt);
     if (this.film !== null && !g.busy) { const n = this.film; this.film = null; void g.runScript(async () => { this.shown = true; try { await g.filmFor(n); } finally { this.shown = false; } }); }
     if (this.late && !g.busy && g.scene === 'world' && !g.cine) { const f = this.late; this.late = null; f(); }
     if (this.answer && now - this.askT > 4) { const f = this.answer; this.answer = null; f(false); }
     if (this.lock && this.lock.who !== this.s.me && !this.s.online().includes(this.lock.who)) this.undo();
-    this.watch(); this.idle(dt); this.entering(); this.lookOn(); if (this.introT && this.at > this.introT) { this.introT = 0; if (g.pendingIntro?.from) g.pendingIntro = null; }
+    this.watch(); this.idle(dt); this.entering(); this.lookOn();
     if (this.go && !g.cine && g.scene === 'world' && !(g.busy && this.film !== null)) this.follow();
     if (now - this.meT > 1 / 15) { this.meT = now; this.sayMe(); }
     if (this.host) { if (!g.cine) this.theirCars(dt); if (now - this.snapT > 0.1 && !g.cine) { this.snapT = now; const O = [...this.others.values()].filter(o => o.map && this.at - o.last < 5).map(o => { const l = o.tr.a[o.tr.a.length - 1]; return { m: o.map, x: l ? l[1] / T : 0, y: l ? l[2] / T : 0 }; }), C = city(g.maps).l; this.each(m => { const p = C.get(m); if (!(g as any).elsewhere || O.some(o => o.m === m || (p && C.has(o.m) && Math.max(p.x - o.x, o.x - p.x - p.w, p.y - o.y, o.y - p.y - p.h) < 34))) this.snap(); }); } if (now - this.saveT > 1 && !g.cine && (!this.lock || now - this.lock.t > 120)) { this.saveT = now; this.keep(); } }   // a scene is saved whole, or not at all
@@ -330,14 +335,13 @@ export class Coop {
     if (op.length < 2) this.own.delete(k); else this.own.set(k, JSON.stringify(op[1])); if (!this.talking) this.journal.delete(k); return false;
   }
   /** things scripts change that everybody shares, but that also move by themselves: only the difference is sent. And the objective, for whoever didn't start it */
-  private preT = -1; private jobsOn: Set<string> | null = null;
+  private jobsOn: Set<string> | null = null;
   private watch() {
     const g = this.g, c = this.s.camp.shared, O = c.flags.obj; if (O !== this.objSeen) { this.objSeen = O; if (O && !this.talking) { if (g.flag('activeJob')) g.set('activeJob', null); g.set('trackOff', false); }   // somebody else moved the story on: the pin comes back for me too
       if (O && !this.talking && !g.cine) { g.ui.toast('NEW OBJECTIVE'); g.ui.objective(String(O)); } }
     // a job somebody took is everybody's job: it's in my list anyway, and now the arrow and the line at the bottom go there too
     { const on = new Set<string>(); for (const k in c.flags) if (k.startsWith('job_') && c.flags[k] === 'active') on.add(k.slice(4)); if (this.jobsOn) for (const id of on) if (!this.jobsOn.has(id) && !this.talking && g.flag('activeJob') !== id) { g.track('job:' + id); const t = (HOOKS.jobsList?.(g) || []).find((j: any) => j.id === id)?.title; g.ui.toast('JOB STARTED: ' + (t || id).toUpperCase()); } this.jobsOn = on; }
     if (this.host) return; const w = c.wanted || 0; if (Math.abs(w - this.wSeen) > 0.01) this.s.toHost({ k: 'wanted', n: r2(w - this.wSeen) }); this.wSeen = w;
-    if (g.cine) { if (this.preT < 0) this.preT = this.tSeen; return; } if (this.preT >= 0) { this.tSeen = c.time; this.preT = -1; } const d = c.time - this.tSeen; if (d > 3) { this.s.toHost({ k: 'time', add: Math.round(d) }); this.tHold = this.at + 2; } this.tSeen = c.time;   // a film borrows the clock and gives it back
   }
 
   // ---------------------------------------------------------------- whose turn it is
@@ -368,7 +372,9 @@ export class Coop {
 
   // ---------------------------------------------------------------- everybody's in on it
   /** the scene a friend is in: his dialogue box, live */
-  private show: { from: string; m: string; say: any; choice: any; t: number } | null = null; private showK = ''; watching: Ent | null = null;
+  private show: { from: string; m: string; say: any; choice: any; t: number } | null = null; private showK = '';
+  /** a friend's scene is going on (whether or not his box is on my screen) */
+  get hearing() { return !!this.show; }
   /** what's in my box right now goes to the others, every time it changes: the line, the page, the answers and the one I'm on */
   private tellScene() {
     const g = this.g, u = g.ui, s = u.say, c = u.choice, d: any = !this.talking || this.small || g.scene !== 'world' || g.cine ? null : { k: 'sc', m: this.mapId() }; if (d && s && !(c && c.rich)) { d.t = s.text.slice(0, 700); d.w = s.who || ''; d.p = s.page; } if (d && c && !c.rich) { d.o = c.opts.slice(0, 40).map(q => q.slice(0, 80)); d.i = c.idx; d.h = c.title || ''; }
@@ -381,14 +387,13 @@ export class Coop {
   }
   /** may a friend's box be on my screen? Not while I'm busy with something of my own: then his lines are only subtitles */
   private get idleHere() { const g = this.g; return g.scene === 'world' && !g.busy && !g.pause && !g.cine && !g.drive && !g.riding && !g.hiding && !g.ui.active && !(((g as any).flyH || 0) > 0) && !(g as any).form; }
-  /** once a frame: his words are on my screen wherever I am, and if I'm in the same street and standing still, my camera goes there too. One step and it's back with me */
+  /** once a frame: his words are on my screen wherever I am. My camera and my feet stay mine */
   private lookOn() {
     this.tellScene(); const g = this.g, w = this.show, o = w && this.others.get(w.from); if (w && (!o || this.gone(w.from) || this.at - o.last > 3)) this.show = null;
-    const on = !!this.show && !!o && this.idleHere; g.ui.mirror = on ? { say: w!.say, choice: w!.choice, by: o!.name } : null; const p = g.player as any;
-    this.watching = on && o!.here && !o!.b.hidden && w!.m === this.mapId() && this.at - this.movedT > 0.5 && !p.moving && !(p.punchT > 0) && !(p.kickT > 0) && !(p.jumpT > 0) && !((p.z || 0) > 2.5) && g.wanted < 1 ? o!.b : null;
+    g.ui.mirror = this.show && o && this.idleHere ? { say: w!.say, choice: w!.choice, by: o.name } : null;
   }
-  /** the short film a mission starts with: the others see it too, if their hands are free */
-  introToo(key: string, text: string) { this.s.toAll({ k: 'intro', key, text }); }
+  /** the short film a mission starts with is for whoever started it. The others get its name on the screen and keep their own camera */
+  introToo(key: string) { this.s.toAll({ k: 'intro', key }); }
   /** where a friend's race, tail or chase is going */
   palTarget(): { map: string; x: number; y: number } | null { for (const o of this.others.values()) if (o.job && o.goal && !this.gone(o.id) && this.at - o.last < 3 && o.map) return { map: o.map, x: o.goal[0], y: o.goal[1] }; return null; }
   /** I'm only chatting with somebody who's walking by: that's no scene for everybody (they get his lines as subtitles) */
@@ -405,7 +410,7 @@ export class Coop {
   /** my scene is over */
   release() { const was = this.talking; this.talking = this.free_ = false; this.give(); this.back.clear(); this.base = null; this.mineEnts.clear(); if (this.host) this.freeUp(this.s.me, was); else { this.flush(); this.s.toHost({ k: 'free' }); } }
   private freeUp(who: string, scene: boolean) {
-    for (const id of this.holds.get(who) || []) { const e = this.g.world.ents.find(q => q.id === id) as any; if (!e || (who === this.s.me && !e.lent)) continue; e.lent = false; e.busy = false; e.moving = false; e.x = e.fx = Math.round(e.px / T); e.y = e.fy = Math.round(e.py / T); if (!e.seat) { e.px = e.x * T; e.py = e.y * T; } } this.holds.delete(who);
+    for (const id of this.holds.get(who) || []) { const e = this.g.world.ents.find(q => q.id === id) as any; if (!e || (who === this.s.me && !e.lent)) continue; if (e.lentT) { e.lentT = 0; e.emote = e.prop = null; e.lie = 0; e.blanket = ''; } e.lent = false; e.busy = false; e.moving = false; e.x = e.fx = Math.round(e.px / T); e.y = e.fy = Math.round(e.py / T); if (!e.seat) { e.px = e.x * T; e.py = e.y * T; } } this.holds.delete(who);
     if (scene && this.lock?.who === who) { this.lock = null; this.keep(); }
   }
   /** whoever was in a scene is gone: nothing of it happened */
@@ -416,7 +421,11 @@ export class Coop {
   get driven(): Ent[] { return [...this.mineEnts]; }
   /** somebody else is in the middle of a mission (tailing, chasing, a race): arriving somewhere doesn't start the story's own again */
   othersJob() { return [...this.others.values()].some(o => o.job && !this.gone(o.id) && this.at - o.last < 3); }
-  private entRow(e: any) { return [e.id, r1(e.px), r1(e.py), DIRS.indexOf(e.dir), e.hidden ? 1 : 0, e.moving ? 1 : 0, e.bubbleT > 0 ? [e.bubble, r1(e.bubbleT)] : 0]; }
+  private entRow(e: any) { const x: any = {}; if (e.faceA !== undefined && e.faceDir === e.dir) x.f = r2(e.faceA); if (e.emote) x.e = [e.emote.id, r1(e.emote.t), e.emote.dur]; if (e.prop) x.p = e.prop.k; if (e.lie) x.l = 1; if (e.blanket) x.k = e.blanket; return [e.id, r1(e.px), r1(e.py), DIRS.indexOf(e.dir), e.hidden ? 1 : 0, e.moving ? 1 : 0, e.bubbleT > 0 ? [e.bubble, r1(e.bubbleT)] : 0, x]; }
+  /** somebody has something to do in my scene (stage.ts): then he's mine to move until it's over, and everybody sees what his hands do */
+  cast(e: Ent) { if (this.pics && (this.talking || this.free_) && e.def && !this.bodies().includes(e) && this.g.world.ents.includes(e)) this.drive(e); }
+  /** the host: a friend's scene is moving this person right now */
+  lent(e: Ent) { return this.host && ((e as any).lentT || 0) > this.at; }
   private cond(e: any) { const d = e.def; return !(this.g.anyFlag(d.hideIf) || (!!d.showIf && !this.g.anyFlag(d.showIf))); }
   /** a guest's story made people come or go: show it here at once, and tell the host */
   refresh() { for (const e of this.g.world.ents as any[]) { if (!e.def || e.local) continue; const c = this.cond(e); if (c === e.c0) continue; e.c0 = c; e.hidden = !c; e.holdT = secs() + 1.5; if (c) { e.x = e.fx = e.home.x; e.y = e.fy = e.home.y; e.px = e.x * T; e.py = e.y * T; e.dir = e.def.dir; } } this.flush(); this.s.toHost({ k: 'refresh' }); }
@@ -447,9 +456,9 @@ export class Coop {
 
   // ---------------------------------------------------------------- positions
   private sayMe() {
-    const g = this.g, p = g.bodies[g.me] as any, b = g.scene === 'brawl' ? g.brawl?.bodies.find(q => q.ctl === 'p1') : null; if (!p) return; const zb = p.z || p.zFrom ? (p.moving ? (p.zFrom || 0) + ((p.z || 0) - (p.zFrom || 0)) * Math.min(1, p.t) : p.z || 0) : 0, d: any = { k: 'p', t: r2(this.at), m: g.cine ? '' : this.mapId(), x: r1(b ? b.x - 8 : p.px), y: r1(b ? b.y - 13 : p.py), d: DIRS.indexOf(b ? b.dir : p.dir), l: this.dress() }; if (this.host) { d.T = r1(g.save.time); if (!g.cine) d.R = [this.mapId(), ...near(g).map(n => n.id)]; } { const m = score.tell(); if (m) d.mu = m; }
+    const g = this.g, p = g.bodies[g.me] as any, b = g.scene === 'brawl' ? g.brawl?.bodies.find(q => q.ctl === 'p1') : null; if (!p) return; const zb = p.z || p.zFrom ? (p.moving ? (p.zFrom || 0) + ((p.z || 0) - (p.zFrom || 0)) * Math.min(1, p.t) : p.z || 0) : 0, d: any = { k: 'p', t: r2(this.at), m: g.cine ? '' : this.mapId(), x: r1(b ? b.x - 8 : p.px), y: r1(b ? b.y - 13 : p.py), d: DIRS.indexOf(b ? b.dir : p.dir), l: this.dress() }; if (this.host) { d.T = r2(this.T); if (this.rate !== 1) d.Tr = this.rate; if (!g.cine) d.R = [this.mapId(), ...near(g).map(n => n.id)]; } { const m = score.tell(); if (m) d.mu = m; }
     { const a = g as any; if (a.flyH > 0) { d.z = r2(a.flyH); d.f = [r2(a.flyPose || 0), a.flyMove ? 1 : 0, a.flyFast ? 1 : 0, r2(a.flyDown || 0)]; } else if (zb) d.z = r2(zb); } if (p.faceA !== undefined && p.faceDir === p.dir) d.a = r2(p.faceA); if (p.moving) d.v = p.gait === 'run' ? 2 : 1; if (p.jumpT > 0) d.j = [r2(p.jumpT), p.jumpDur, p.jumpH]; if (p.rollT > 0) d.r = [r2(p.rollT), p.rollDur]; if (p.punchT > 0) d.u = [r2(p.punchT), r2(p.punchD), p.punchC]; if (p.kickT > 0) d.kk = [r2(p.kickT), r2(p.kickD)]; if (p.armT > 0 && p.arm) d.ar = p.arm; if (p.emote) d.e = [p.emote.id, r1(p.emote.t), p.emote.dur]; { const q = (window as any).__seat, on = q && q.st !== 'off' && q.st !== 'up' && q.bench ? [q.bench.x, q.bench.y, q.side] : null; if (p.sitK > 0 || on) d.s = [r2(p.sitK || 0), p.sitPose || 0, p.sitUp ? 1 : 0, ...(on || [])]; } if (p.climbing) d.c = 1; if (p.prop) d.pr = p.prop.k; if (p.lie) d.li = 1; if (p.blanket) d.bl = p.blanket; if (p.hidden) d.h = 1; if (p.crumple > 0) d.o = r1(p.crumple); if (p.downT > 0) d.dn = r2(p.downT);
-    if (b) d.b = 'fight'; else if (g.drive) d.b = 'drive'; else if (g.riding) d.b = 'ride'; else if (g.pause) d.b = 'menu'; else if (g.ui.say || g.ui.choice) d.b = 'talk'; if (g.watch || g.chase || g.guideOverride) { d.w = 1; const q = g.chase ? g.chase.ent : g.guideOverride?.(); if (q) d.q = [Math.round(q.x), Math.round(q.y)]; } this.s.toAll(d, false);
+    if (b) d.b = 'fight'; else if (g.drive) d.b = 'drive'; else if (g.riding) d.b = 'ride'; else if (g.pause) d.b = 'menu'; else if (g.ui.say || g.ui.choice) d.b = 'talk'; if ((window as any).__seat?.st === 'sit') d.sb = 1; if (g.watch || g.chase || g.guideOverride) { d.w = 1; const q = g.chase ? g.chase.ent : g.guideOverride?.(); if (q) d.q = [Math.round(q.x), Math.round(q.y)]; } this.s.toAll(d, false);
   }
   /** what I have on, as text */
   private dress() { const g = this.g, q = this.s.camp.players[g.me], w = q.party[0].gear || {}, F = (g as any).form; return [q.face || 0, w.outfit || '', w.acc || '', w.shoes || '', F ? F.id : '', w.eyes || '', w.face || '', w.skin || '', glowCode(q.party[0]), w.cloak || '', !F && WEAPONS[gearStats(q.party[0]).weapon]?.arts ? gearStats(q.party[0]).weapon : ''].join('|'); }
@@ -471,7 +480,7 @@ export class Coop {
     }
     for (const v of w.vehicles as any[]) { const row = [v.id, r1(v.x), r1(v.y), r2(v.ang), Math.round(v.speed), v.kind, v.color, (v.police ? 1 : 0) + (v.sport ? 2 : 0) + (v.stolen ? 4 : 0) + (v.pursuit ? 8 : 0) + (v.ai ? 16 : 0), v.seed ?? null, v.tag || 0, v === g.drive ? '@' + this.s.me : v.by ? '@' + v.by : v.rider ? this.lookOf({ look: v.rider }) : 0], s = JSON.stringify(row), k = 'v' + v.id; if (this.rows.get(k) !== s) { this.rows.set(k, s); V.push(row); } }
     for (const c of w.activeCars() as TCar[]) { const row = [c.id, r1(c.x), r1(c.y), c.w, c.h, DIRS.indexOf(c.dir), r2(c.ang ?? 0), Math.round(c.v || 0), c.color, c.police ? 1 : 0, c.sig || 0, c.honkT > 0.8 ? 1 : 0, c.shakeT ? r1(c.shakeT) : 0], s = JSON.stringify(row), k = 'c' + c.id; if (this.rows.get(k) !== s) { this.rows.set(k, s); C.push(row); } }
-    if (intro.length) this.s.toAll({ k: 'who', m: map, l: intro }); const d: any = { k: 'w', m: map, t: r2(this.at), T: r2(g.save.time), L: r2(w.traffic.clock), ev: g.law.evading ? 1 : 0, la: g.law.last && g.wanted >= 1 && g.law.last.map === map ? [g.law.last.x, g.law.last.y] : 0 }; if (E.length) d.E = E; if (V.length) d.V = V; if (C.length) d.C = C;
+    if (intro.length) this.s.toAll({ k: 'who', m: map, l: intro }); const d: any = { k: 'w', m: map, t: r2(this.at), L: r2(w.traffic.clock), ev: g.law.evading ? 1 : 0, la: g.law.last && g.wanted >= 1 && g.law.last.map === map ? [g.law.last.x, g.law.last.y] : 0 }; if (E.length) d.E = E; if (V.length) d.V = V; if (C.length) d.C = C;
     if (full) { d.on = on; d.vs = w.vehicles.map(v => v.id); d.cs = w.activeCars().map(c => c.id); if (w.knocked.size) d.kn = [...w.knocked].slice(0, 60); } this.s.toAll(d, false);
   }
   /** the cars on this map as a guest knows them, and any my own game has put there since the last frame (I took one from the traffic, or arrived in one): myCars() tells the host about those next */
@@ -483,7 +492,7 @@ export class Coop {
   }
   /** a guest hears about the world */
   private see(d: any) {
-    const g = this.g, w = g.world; if (d.m !== this.mapId()) return; this.world.see(d.t); const dT = d.T - g.save.time; if (Math.abs(dT) > 0.4 && !(this.at < this.tHold && Math.abs(dT) > 3)) { if (dT > 8) this.clockToast(d.T); g.save.time = this.tSeen = d.T; } this.light = { t: d.t, v: d.L }; g.law.evading = !!d.ev; if (d.la) g.law.last = { x: d.la[0], y: d.la[1], map: d.m }; else if (g.law.last?.map === d.m) g.law.last = null;
+    const g = this.g, w = g.world; if (d.m !== this.mapId()) return; this.world.see(d.t); this.light = { t: d.t, v: d.L }; g.law.evading = !!d.ev; if (d.la) g.law.last = { x: d.la[0], y: d.la[1], map: d.m }; else if (g.law.last?.map === d.m) g.law.last = null;
     const put = (k: string, x: number, y: number, a = 0) => { let q = this.tr.get(k); if (!q) this.tr.set(k, q = new Track()); const l = q.a[q.a.length - 1]; if (l && d.t - l[0] > 0.35) q.push(d.t - 0.1, l[1], l[2], l[3]); q.push(d.t, x, y, a); };   // it stood still until now
     for (const r of d.E || []) { const e = w.ents.find(q => q.id === r[0]) as any; if (e && (this.mineEnts.has(e) || e.holdT > this.at)) continue; if (!e) { if (r.length > 1 && this.at - this.asked > 1) { this.asked = this.at; this.s.toHost({ k: 'who?' }); } continue; } if (r.length === 1) { e.hidden = true; this.tr.delete(e.id); continue; }
       e.hidden = false; put(e.id, r[1], r[2]); e.dir = DIRS[r[3]]; if (r[4]) { e.faceA = r[4]; e.faceDir = e.dir; } else e.faceA = undefined; const x = r[6] || {}; e.z = e.zFrom = x.z || 0; e.act = x.a; e.sitK = x.s ? x.s[0] : 0; e.sitPose = x.s ? x.s[1] : 0; e.sitUp = x.s ? !!x.s[2] : false; e.emote = x.e ? { id: x.e[0], t: x.e[1], dur: x.e[2] } : null; e.hurtT = x.h || 0; e.downT = x.d || 0; e.chatting = !!x.c; if (x.m) e.smokeT = x.m; if (x.b) { e.bubble = x.b[0]; e.bubbleT = x.b[1]; } e.yoga = x.y; e.prop = x.p ? { k: x.p } : null; e.lie = x.l || 0; e.blanket = x.k || ''; }
@@ -501,6 +510,26 @@ export class Coop {
     if (this.light) w.traffic.clock = this.light.v + Math.max(0, t - this.light.t);
   }
 
+  // ---------------------------------------------------------------- the clock
+  /** T = what time it is for everybody (in a film, the save has the film's clock and this one goes on), and what the host last said about it */
+  private T = 0; private rate = 1; private timeAt = 0; private film_ = false; private said_: { T: number; t: number; r: number; c: Clock } | null = null; private benchT = 0; private benchTip = false; private filmT = 0;
+  /** the only place where time passes. A second is a minute; when everybody who's here sits on a bench, it flies */
+  private time_(now: number) {
+    const g = this.g, c = this.s.camp.shared, el = Math.max(0, Math.min(5, now - (this.timeAt || now))), film = !!g.cine && !(g.cine as any).street, was = this.film_; this.timeAt = now; this.film_ = film;
+    if (was && !film) c.time = this.T;   // the film is over: back to the real time, which didn't wait
+    else if (!film && Math.abs(c.time - this.T) > 0.01) { if (this.host) { const min = c.time - this.T; this.T = c.time; if (min > 0) this.later(this.s.me, min); } else if (c.time > this.T) this.s.toHost({ k: 'time', to: r2(c.time) }); }   // a scene here moved it on: a nap, the bus. The host decides, a guest waits for his answer
+    const sit = (window as any).__seat?.st === 'sit'; this.benchT = sit ? this.benchT + el : 0;
+    if (this.host) { const L = [...this.others.values()].filter(o => !this.gone(o.id)); this.rate = sit && L.every(o => o.sits && this.at - o.last < 2) ? FLIES : 1; this.T += el * this.rate; }
+    else { const s = this.said_, T0 = this.T; if (s) this.rate = s.r; this.T += el * this.rate; if (s) { const e = s.T + Math.max(0, Math.min(5, now - s.c.off - s.t)) * s.r - this.T; if (Math.abs(e) > 2 * s.r) this.T += e; else this.T = Math.max(T0, this.T + e * Math.min(1, el * 3)); } }   // a little ahead: it waits, it never runs backwards
+    if (!this.benchTip && this.benchT > 3 && this.rate === 1) { this.benchTip = true; g.ui.toast('TIME FLIES WHEN YOU ALL SIT DOWN'); }
+    if (!film) c.time = this.T; if (this.toastAt && now > this.toastAt) { this.toastAt = 0; if (!film) this.clockToast(this.T); }
+  }
+  /** it's suddenly later. The host tells everybody; a street that runs here starts afresh */
+  private later(who: string, min: number, told = false) {
+    const g = this.g; if (!told) this.s.toAll({ k: 'later', who, min: Math.round(min) }); if (who === this.s.me) return; const go = () => { if (!this.pics) { for (const w of Object.values(g.worlds)) if (!street(w).pic) (w as any).resetTraffic?.(); g.world.traffic.catchUp(6, g.player); } };
+    if (min > 30 && !g.cine) go(); if (min > 8) this.toastAt = this.at + 0.4;
+  }
+  private toastAt = 0;
   private clockToast(t: number) { const m = Math.floor(t) % 1440; this.g.ui.toast(`TIME FLIES: IT'S ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`); }
 
   // ---------------------------------------------------------------- cars
@@ -589,11 +618,12 @@ export class Coop {
   }
   /** close whatever menu or conversation is open: we're leaving */
   private free() { const g = this.g; g.pause?.close(); const s = g.ui.say, c = g.ui.choice; if (this.talking) return; if (c) { g.ui.choice = null; c.resolve(c.cancel >= 0 ? c.cancel : c.opts.length - 1); } if (s) { g.ui.say = null; s.resolve(); } (g as any).hiding && g.unhide(true); }
-  private introT = 0;
   /** the film that's running came from somebody else: it isn't passed on, or it would go round for ever */
   private shown = false;
   playFilm(n: number) { if (this.shown) return; this.s.toAll({ k: 'film', n }); }
   /** what is said in my scene, as a subtitle for the others */
+  /** somebody in the street says something about me, and it isn't a scene: whoever is near hears it */
+  heard(text: string, who: string) { this.s.toAll({ k: 'say', m: this.mapId(), text: text.slice(0, 300), who, s: 1 }); }
   said(text: string, who?: string) { if (this.talking && !this.g.cine) this.s.toAll({ k: 'say', m: this.mapId(), text: text.slice(0, 300), who, s: this.small ? 1 : 0 }); }
   /** the hero of the story is whoever is playing the scene: Mars gets the player's name */
   names(text: string) { const n = this.myName; return text.replace(/\bMars\b/g, n).replace(/\bMARS\b/g, n.toUpperCase()); }
@@ -604,8 +634,8 @@ export class Coop {
     if (this.host && d.A && LOCAL.has(d.k) && d.A !== this.mapId() && !(g as any).elsewhere) { const n = near(g).find(q => q.id === d.A); if (n) { asIf(g, n, () => this.hear(from, d)); return; } if (!ANYWAY.has(d.k)) return; }   // it's about an area next door, or about one I'm nowhere near
     switch (d.k) {
       case 'p': { const o = this.others.get(from); if (!o) return; o.last = this.at; o.mu = d.mu || null; o.muAt = this.at; if (d.mu && d.mu[0] === LOSING_WHOLE && d.m === 'mountain' && this.mapId() === 'mountain') score.moment('losing', 'mountain', 18000, d.mu[1]);   // the stone sings for everybody who's standing around
- if (h && this.alone && typeof d.T === 'number' && Math.abs(d.T - g.save.time) > 2 && !g.cine && this.at > this.tHold) { if (d.T - g.save.time > 8) this.clockToast(d.T); g.save.time = this.tSeen = d.T; } if (d.m && d.m !== o.map) { glog(`online: ${o.name} is in ${d.m}`); if (o.map && !between(g.maps, o.map, d.m)) o.tr = new Track(); if (g.riding === from && d.m !== this.mapId() && !between(g.maps, this.mapId(), d.m) && !this.go && !g.cine && g.maps[d.m]) this.go = { map: d.m, x: Math.round(d.x / T), y: Math.round(d.y / T), dir: DIRS[d.d] || 'down', who: from }; }   // a passenger goes where the car goes
-        o.map = d.m; o.busy = d.b || ''; o.job = !!d.w; o.goal = d.q || null; if (o.job && this.host && this.off.has(from)) { this.off.delete(from); this.s.send(from, { k: 'nojob' }); } o.clock.see(d.t); { const O = this.org(d.m); o.tr.push(d.t, d.x + O.x, d.y + O.y); } if (h && Array.isArray(d.R)) this.runs = new Set(d.R.map(String)); const b = o.b; b.dir = DIRS[d.d] || 'down'; b.z = b.zFrom = d.z || 0; b.flyN = d.f; b.flying = !!d.f; if (d.a !== undefined) { b.faceA = d.a; b.faceDir = b.dir; } else b.faceA = undefined; b.gait = d.v === 2 ? 'run' : ''; b.steps = d.v || 0; if (d.j) { b.jumpT = d.j[0]; b.jumpDur = d.j[1]; b.jumpH = d.j[2]; } if (d.r) { b.rollT = d.r[0]; b.rollDur = d.r[1]; } b.downT = d.dn || 0; if (d.u) { b.punchT = d.u[0]; b.punchD = d.u[1]; b.punchC = d.u[2]; } if (d.kk) { b.kickT = d.kk[0]; b.kickD = d.kk[1]; } b.arm = typeof d.ar === 'string' ? d.ar : ''; b.armT = b.arm ? 1 : 0;
+ if (d.m && d.m !== o.map) { glog(`online: ${o.name} is in ${d.m}`); if (o.map && !between(g.maps, o.map, d.m)) o.tr = new Track(); if (g.riding === from && d.m !== this.mapId() && !between(g.maps, this.mapId(), d.m) && !this.go && !g.cine && g.maps[d.m]) this.go = { map: d.m, x: Math.round(d.x / T), y: Math.round(d.y / T), dir: DIRS[d.d] || 'down', who: from }; }   // a passenger goes where the car goes
+        o.map = d.m; o.busy = d.b || ''; o.job = !!d.w; o.goal = d.q || null; if (o.job && this.host && this.off.has(from)) { this.off.delete(from); this.s.send(from, { k: 'nojob' }); } o.clock.see(d.t); o.sits = !!d.sb; if (h && Number.isFinite(d.T) && (!this.said_ || d.t > this.said_.t)) this.said_ = { T: d.T, t: d.t, r: d.Tr === FLIES ? FLIES : 1, c: o.clock }; { const O = this.org(d.m); o.tr.push(d.t, d.x + O.x, d.y + O.y); } if (h && Array.isArray(d.R)) this.runs = new Set(d.R.map(String)); const b = o.b; b.dir = DIRS[d.d] || 'down'; b.z = b.zFrom = d.z || 0; b.flyN = d.f; b.flying = !!d.f; if (d.a !== undefined) { b.faceA = d.a; b.faceDir = b.dir; } else b.faceA = undefined; b.gait = d.v === 2 ? 'run' : ''; b.steps = d.v || 0; if (d.j) { b.jumpT = d.j[0]; b.jumpDur = d.j[1]; b.jumpH = d.j[2]; } if (d.r) { b.rollT = d.r[0]; b.rollDur = d.r[1]; } b.downT = d.dn || 0; if (d.u) { b.punchT = d.u[0]; b.punchD = d.u[1]; b.punchC = d.u[2]; } if (d.kk) { b.kickT = d.kk[0]; b.kickD = d.kk[1]; } b.arm = typeof d.ar === 'string' ? d.ar : ''; b.armT = b.arm ? 1 : 0;
         b.emote = d.e ? (b.emote?.id === d.e[0] ? b.emote : { id: d.e[0], t: d.e[1], dur: d.e[2] }) : null; b.sitK = d.s ? d.s[0] : 0; b.sitPose = d.s ? d.s[1] : 0; b.sitUp = d.s ? !!d.s[2] : false; o.seat = d.s && d.s.length > 3 ? [d.s[3], d.s[4]] : null; b.seatSide = d.s?.[5] || 0; b.climbing = !!d.c; b.prop = d.pr ? { k: d.pr } : null; b.lie = d.li || 0; b.blanket = d.bl || ''; b.crumple = d.o || 0; o.hid = !!d.h; if (b.lk !== d.l) { b.lk = d.l; const q = String(d.l).split('|'); b.glow = readGlow(q[8]); b.sling = WEAPONS[q[10]]?.arts ? q[10] : ''; b.look = g.dress({ outfit: q[1], acc: q[2], shoes: q[3], eyes: q[5] || '', face: q[6] || '', skin: q[7] || '', cloak: q[9] || '' }, +q[0] || 0, q[4]); } return; }
       case 'w': if (h && this.guest && this.entered && !g.cine) this.at_(String(d.m), () => {
         const S = this.S; if (!S.pic) { if (!S.wait || !d.on || (!(g as any).elsewhere && this.tied())) return; const D = (g as any).elsewhere ? null : g.drive as any, l = S.who; S.wait = 0; S.who = []; S.pic = true; this.switchT = this.at; this.empty(); S.dead.clear(); S.deadC.clear(); S.knSent = new Set(g.world.knocked.keys()); if (D) { D.mine = false; g.world.vehicles = [D]; } this.meet(l); glog(`online: the host runs ${d.m} now`); }   // he has it: his people and cars from here on, and they stand where mine stood
@@ -633,8 +663,9 @@ export class Coop {
       case 'refresh': if (this.host) g.refreshNpcs(); return;
       case 'rebuild': if (this.host) this.s.toAll({ k: 'rebuild', m: d.m, but: from }); if (d.m === this.mapId() && d.but !== this.s.me && !g.cine && !near(g).some(n => n.id === d.m)) { const f = () => { if (d.m !== this.mapId()) return; const o = g.world; delete g.worlds[d.m]; this.swap(d.m, o); }; if (g.busy || g.scene !== 'world') this.late = f; else f(); } return;
       case 'wanted': if (this.host && Math.abs(+d.n) < 9) { const c = this.s.camp.shared; c.wanted = Math.max(0, Math.min(5, (c.wanted || 0) + d.n)); if (d.n > 0) { if (this.others.get(from)?.here) this.hunt(from); g.law.alarm(this.view(from)); } } return;
-      case 'time': if (this.host && d.add > 0 && d.add < 3000) { this.clockToast(g.save.time + d.add); g.save.time += d.add; for (const w of Object.values(g.worlds)) (w as any).resetTraffic?.(); g.world.traffic.catchUp(6, g.player); } return;
-      case 'n': if (this.host) for (const r of d.l || []) { const e = g.world.ents.find(q => q.id === r[0]) as any; if (!e) continue; const l = this.holds.get(from); if (!l) continue; if (!l.includes(e.id)) l.push(e.id); e.busy = true; if (Math.hypot(r[1] - e.px, r[2] - e.py) > 0.6) { e.px = r[1]; e.py = r[2]; e.x = e.fx = Math.round(r[1] / T); e.y = e.fy = Math.round(r[2] / T); e.moving = false; } if (!e.seat) e.dir = DIRS[r[3]] || e.dir; e.hidden = !!r[4]; if (r[6]) { e.bubble = r[6][0]; e.bubbleT = r[6][1]; } } return;
+      case 'time': if (this.host && d.to > this.T && d.to - this.T < 3000) { const min = d.to - this.T; this.T = +d.to; if (!this.film_) g.save.time = this.T; this.later(from, min); } return;   // two who sleep till ten at the same moment wake up at ten, not at ten the day after
+      case 'later': if (h) this.later(String(d.who), +d.min || 0, true); return;
+      case 'n': if (this.host) for (const r of d.l || []) { const e = g.world.ents.find(q => q.id === r[0]) as any; if (!e) continue; const l = this.holds.get(from); if (!l) continue; if (!l.includes(e.id)) l.push(e.id); e.busy = true; if (Math.hypot(r[1] - e.px, r[2] - e.py) > 0.6) { e.px = r[1]; e.py = r[2]; e.x = e.fx = Math.round(r[1] / T); e.y = e.fy = Math.round(r[2] / T); e.moving = false; } if (!e.seat) e.dir = DIRS[r[3]] || e.dir; e.hidden = !!r[4]; if (r[6]) { e.bubble = r[6][0]; e.bubbleT = r[6][1]; } const x = r[7] || {}; e.lentT = this.at + 1; if (x.f !== undefined) { e.faceA = x.f; e.faceDir = e.dir; } e.emote = x.e ? { id: String(x.e[0]), t: +x.e[1] || 0, dur: +x.e[2] || 1 } : null; e.prop = x.p ? { k: String(x.p) } : null; e.lie = x.l || 0; e.blanket = x.k || ''; } return;
       case 'gift': if (this.host) this.absent(d.d); this.got(d.d); return;
       case 'hurry': if (h) this.hurry(String(d.who)); return;
       case 'drv': { if (!this.host) return; const v = g.world.vehicles.find(q => q.id === d.id) as any; if (!v) { if (d.on) this.s.send(from, { k: 'nov', id: d.id }); return; } v.ghost = false; if (d.on) { v.by = from; v.stolen = true; v.rider = v.kind === 'car' ? null : this.others.get(from)?.b.look; this.tr.delete('v' + v.id); } else { v.by = null; v.rider = null; v.speed = 0; v.x = d.x; v.y = d.y; v.ang = d.a; this.tr.delete('v' + v.id); } return; }
@@ -665,7 +696,7 @@ export class Coop {
       case 'no': if (h) { g.ui.toast(String(d.why).slice(0, 60)); this.done(false); } return;
       case 'film': this.film = d.n; return;
       case 'sc': this.onScene(from, d); return;
-      case 'intro': { const m = MISSIONS.find(q => q.key === d.key); if (!m || g.cine) return; if (g.drive || g.riding || g.scene !== 'world' || (g as any).flyH > 0 || g.wanted >= 1) { this.chapter('NEW MISSION', m.title.toUpperCase()); return; } g.pendingIntro = { m, text: String(d.text).slice(0, 300), from: true }; this.introT = this.at + 12; return; }
+      case 'intro': { const m = MISSIONS.find(q => q.key === d.key); if (m && !g.cine) this.chapter('NEW MISSION', m.title.toUpperCase()); return; }
       case 'say': if (!g.cine && (d.m === this.mapId() || (this.others.get(from)?.here && Math.hypot(this.others.get(from)!.b.px - g.player.px, this.others.get(from)!.b.py - g.player.py) < 14 * T))) { if (d.k === 'say' && !g.ui.active && (d.s || !this.idleHere)) g.ui.bark(d.who || this.nameOf(from), d.text); (HOOKS as any).line?.(g, d.text, d.who, from); } return;
     }
   }
@@ -684,7 +715,7 @@ export class Coop {
   /** what I only half did never happened: the save goes back to before my scene (the others' own things stay) */
   private rollback() { const b = this.base, c = this.s.camp; if (!b || !this.host || !this.talking) return; c.players[this.s.me] = b.players[this.s.me]; c.shared.flags = b.shared.flags; this.base = null; }
   /** out. quick = the window is closing: there's no time left for anything */
-  close(quick = false) { if (this.left) return; this.left = true; this.g.ui.mirror = null; this.watching = null; this.g.ui.chapter = this.chapter; if (this.host && this.entered) { this.rollback(); this.keep(); const l = this.s.online().filter(id => id !== this.s.me); if (l.length > 1) this.s.handOver(l.find(id => this.others.get(id)?.here) || l[0]); } this.s.close(quick); this.done(false); }
+  close(quick = false) { if (this.left) return; this.left = true; this.g.ui.mirror = null; this.g.ui.chapter = this.chapter; if (this.host && this.entered) { this.rollback(); this.keep(); const l = this.s.online().filter(id => id !== this.s.me); if (l.length > 1) this.s.handOver(this.s.ranking().find(id => l.includes(id)) || l[0]); } this.s.close(quick); this.done(false); }
 
   // ---------------------------------------------------------------- on the screen
   hud(hi: Hi, W: number, H: number) {
@@ -695,8 +726,8 @@ export class Coop {
   }
   private title(map: string) { const n = this.g.maps[map]?.name || map; return n.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()).replace(/\bMc\b/g, 'MC'); }
   waiting(hi: Hi, W: number, H: number) {
-    hi.vec(c => { c.fillStyle = 'rgba(9,11,14,0.86)'; c.fillRect(0, 0, W, H); const l = c.createLinearGradient(0, 0, W, 0); l.addColorStop(0.2, 'rgba(255,122,31,0)'); l.addColorStop(0.5, UI_C.accent); l.addColorStop(0.8, 'rgba(255,122,31,0)'); c.fillStyle = l; c.fillRect(0, H / 2 - 8.4, W, 0.7); const k = (performance.now() / 1000) % 1.8 / 1.8; for (let i = 0; i < 3; i++) { c.globalAlpha = 0.25 + 0.75 * Math.max(0, 1 - Math.abs(k * 4 - i - 0.5)); c.fillStyle = UI_C.accent; c.fillRect(W / 2 - 7 + i * 6, H / 2 - 32, 3, 3); } c.globalAlpha = 1; }); const miss = this.s.missing().map(f => f.name), one = this.s.online().length < 2, t = one ? `Waiting for ${miss.length > 1 ? miss.slice(0, -1).join(', ') + ' or ' + miss[miss.length - 1] : miss[0]}` : 'Choosing a host';
-    hi.text(W / 2, H / 2 - 22, t, UI_C.text, 'b', 'center', undefined, W - 20, 900); const p = one ? 'The world stands still until two of you are here. Everything is saved.' : 'One moment.'; wrapW(p, 150, 'd', 500).forEach((q, i) => hi.text(W / 2, H / 2 - 4 + i * 7.4, q, UI_C.dim, 'd', 'center', undefined, undefined, 500));
+    hi.vec(c => { c.fillStyle = 'rgba(9,11,14,0.86)'; c.fillRect(0, 0, W, H); const l = c.createLinearGradient(0, 0, W, 0); l.addColorStop(0.2, 'rgba(255,122,31,0)'); l.addColorStop(0.5, UI_C.accent); l.addColorStop(0.8, 'rgba(255,122,31,0)'); c.fillStyle = l; c.fillRect(0, H / 2 - 8.4, W, 0.7); const k = (performance.now() / 1000) % 1.8 / 1.8; for (let i = 0; i < 3; i++) { c.globalAlpha = 0.25 + 0.75 * Math.max(0, 1 - Math.abs(k * 4 - i - 0.5)); c.fillStyle = UI_C.accent; c.fillRect(W / 2 - 7 + i * 6, H / 2 - 32, 3, 3); } c.globalAlpha = 1; }); const miss = this.s.missing().map(f => f.name), one = this.s.online().length < 2, t = one ? `Waiting for ${miss.length > 1 ? miss.slice(0, -1).join(', ') + ' or ' + miss[miss.length - 1] : miss[0]}` : 'Finding the best connection';
+    hi.text(W / 2, H / 2 - 22, t, UI_C.text, 'b', 'center', undefined, W - 20, 900); const p = one ? 'The world stands still until two of you are here. Everything is saved.' : 'Whoever has the steadiest line runs the game for all of you. One moment.'; wrapW(p, 150, 'd', 500).forEach((q, i) => hi.text(W / 2, H / 2 - 4 + i * 7.4, q, UI_C.dim, 'd', 'center', undefined, undefined, 500));
     const bad = [...this.s.refused].filter(([id]) => this.s.camp.founders.some(f => f.id === id)).map(([id, why]) => why === 'other-version' ? `${this.nameOf(id)} has a different version of the game. You both need the newest one.` : why === 'other-campaign' ? `${this.nameOf(id)} opened a different campaign.` : ''); bad.filter(Boolean).forEach((q, i) => hi.text(W / 2, H / 2 + 14 + i * 7, q, UI_C.red, 's', 'center', undefined, W - 20, 600));
     if (one) hi.text(W / 2, H / 2 + 30, 'Looking for them. Press {menu} for other ways to connect', UI_C.accent, 's', 'center', undefined, undefined, 800);
   }

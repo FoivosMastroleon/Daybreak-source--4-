@@ -219,7 +219,7 @@ async function finish7(g: Game) {
   await g.say('That\'s the hook. That\'s literally the hook. Somebody write that down.', NITS);
   await g.say('STEEEEEEEEL!', DRLOVE);
   await g.say('(You stay for the session. It\'s honestly very good. They pay you in cash and in something greener.)');
-  g.save.bag.kalizoap = (g.save.bag.kalizoap || 0) + 2; g.ui.toast('+2 CALI ZOAP'); sfx.play('coin');
+  g.giveAll({ kalizoap: 2 }); g.ui.toast('+2 CALI ZOAP'); sfx.play('coin');
   g.set('cg7Done'); respect(g, 2);
   await finishJob(g, 'cg7', 60);
 }

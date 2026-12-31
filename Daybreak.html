@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="daybreak" content="1798744809004"><meta name="version" content="9.0.1">
+<meta name="daybreak" content="1798752021488"><meta name="version" content="9.0.2">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Daybreak</title>
 <meta name="claude:search" content="A playable top-down RPG set around a neighborhood square in a worn-out American harbor city, with a crime-story twist. Walk around the square, talk to locals, fight real-time street brawls (2-player co-op with controllers), level up and recruit a crew. Painted top-down graphics with day and night.">
@@ -1636,6 +1636,10 @@ kbd.xa{background:#2f9e3f;color:#fff}kbd.xb{background:#d23a32;color:#fff}kbd.xx
     "playSecs",
     "btc",
     "gfStash",
+    "gfWarned",
+    "gfSnitchAt",
+    "gfCalls",
+    "metGiorgaras",
     "zoapStash",
     "zoapDay",
     "buruxiCount",
@@ -42973,9 +42977,9 @@ void gPick(vec2 P){
   function crime(g, base2) {
     const p = g.player, W4 = g.world;
     const cop = copWatching(g, p.x, p.y);
-    const eyes2 = W4.ents.filter((e) => !e.hidden && !e.id.startsWith("cop") && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) <= 7).length;
+    const eyes3 = W4.ents.filter((e) => !e.hidden && !e.id.startsWith("cop") && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) <= 7).length;
     if (!cop && rank(g) >= 3) base2 *= 0.5;
-    if (base2 > 0) g.addWanted(cop ? base2 + 0.7 : eyes2 > 1 ? base2 : eyes2 ? base2 * 0.6 : base2 * 0.25);
+    if (base2 > 0) g.addWanted(cop ? base2 + 0.7 : eyes3 > 1 ? base2 : eyes3 ? base2 * 0.6 : base2 * 0.25);
   }
   var streetCrime = crime;
   function vanish(g, e) {
@@ -57188,7 +57192,7 @@ void gPick(vec2 P){
     const v = o.v || 0, R3 = (k) => hash5(o.x, o.y, k);
     switch (o.t) {
       case "treehouse": {
-        const bark2 = std("#6a4c34", { r: 0.95 });
+        const bark3 = std("#6a4c34", { r: 0.95 });
         add2(g, memo3("thTrunk", () => {
           const q = new LatheGeometry([V2(1.55, 0), V2(1.2, 0.22), V2(0.98, 0.7), V2(0.86, 1.6), V2(0.82, 2.6), V2(0.5, 2.72), V2(0, 2.72)], 34), p = q.attributes.position;
           for (let i = 0; i < p.count; i++) {
@@ -57198,8 +57202,8 @@ void gPick(vec2 P){
           }
           q.computeVertexNormals();
           return q;
-        }), bark2, 0, 0, -0.3);
-        add2(g, cyl2(0.5, 0.78, 4.6, 18), bark2, 0.2, 4.5, -2.35, { r: [-0.08, 0, 0.04] });
+        }), bark3, 0, 0, -0.3);
+        add2(g, cyl2(0.5, 0.78, 4.6, 18), bark3, 0.2, 4.5, -2.35, { r: [-0.08, 0, 0.04] });
         for (let i = 0; i < 7; i++) {
           const a = i / 7 * 6.283 + 0.4;
           add2(g, memo3("thRoot", () => {
@@ -57212,7 +57216,7 @@ void gPick(vec2 P){
             }
             t.computeVertexNormals();
             return t;
-          }), bark2, 0, 0, -0.3, { r: [0, a, 0] });
+          }), bark3, 0, 0, -0.3, { r: [0, a, 0] });
         }
         add2(g, sph(0.5), std("#55752f", { r: 1 }), -0.75, 0.5, 0.35, { s: [1, 0.7, 0.8] });
         const H2 = 2.75, wood3 = WOOD(), dw = DARKW(), lw = LIGHTW();
@@ -57299,7 +57303,7 @@ void gPick(vec2 P){
           cr.add(q);
           add2(q, crown(k, ["#7fae4e", "#6d9c48", "#86a352", "#74a24a"][k], k % 2), foliage2());
         }
-        for (const [x, z, r] of [[-1.4, -0.4, 0.7], [1.5, -0.5, -0.7]]) add2(g, cyl2(0.2, 0.36, 2.6, 12), bark2, x, 4.9, z - 0.6, { r: [-0.25, 0, r] });
+        for (const [x, z, r] of [[-1.4, -0.4, 0.7], [1.5, -0.5, -0.7]]) add2(g, cyl2(0.2, 0.36, 2.6, 12), bark3, x, 4.9, z - 0.6, { r: [-0.25, 0, r] });
         out3.sway = cr;
         out3.anim = live(g, (t) => {
           sw.rotation.x = Math.sin(t * 1.1) * 0.12;
@@ -58977,19 +58981,19 @@ void gPick(vec2 P){
         c.position.y = 0.42;
         b.scale.setScalar(1.5);
         q.add(a, b, c);
-        const eyes2 = [];
+        const eyes3 = [];
         for (const s of [-1, 1]) {
           const e = new Mesh(memo3("elfE", () => new SphereGeometry(0.055, 12, 10)), std("#ffffff", { r: 0.1 })), p = new Mesh(memo3("elfP", () => new SphereGeometry(0.028, 8, 8)), std("#0a0612", { r: 0.1 }));
           p.position.z = 0.04;
           e.add(p);
           e.position.set(s * 0.09, 0.05, 0.3);
           q.add(e);
-          eyes2.push(e);
+          eyes3.push(e);
         }
         const h = glowSprite(16777215, 1.7, 0.4);
         q.add(h);
         g.add(q);
-        this.m.push({ q, a, b, c, body, wire, h, eyes: eyes2, i, sh: i % 6, t: i * 0.7 });
+        this.m.push({ q, a, b, c, body, wire, h, eyes: eyes3, i, sh: i % 6, t: i * 0.7 });
       }
       this.scene.add(g);
       this.G = G5;
@@ -63030,7 +63034,7 @@ void gPick(vec2 P){
         const cs = [["#ff4a9a", 12587104], ["#30c8b0", 555624], ["#ffb030", 11557376]], q = new Group();
         g.add(q);
         add2(g, rockGeo(v % 4), ROCK(), 0, 0.02, 0, { s: [0.8, 0.3, 0.7] });
-        const eyes2 = [];
+        const eyes3 = [];
         for (let i = 0; i < 3; i++) {
           const [c, e] = cs[(i + v) % 3], y = 0.6 + i * 0.78, s = 0.52 - i * 0.07, h = new Group();
           h.position.y = y;
@@ -63040,7 +63044,7 @@ void gPick(vec2 P){
             const m = new MeshStandardMaterial({ color: "#fff8e0", emissive: 16777215, emissiveIntensity: 0.1 });
             add2(h, sph(0.13), m, k * s * 0.42, 0.1, s * 0.86, { s: [1, 1, 0.4], cast: false });
             add2(h, sph(0.055), std("#0a0614"), k * s * 0.42, 0.1, s * 0.86 + 0.045, { cast: false });
-            eyes2.push(m);
+            eyes3.push(m);
           }
           add2(h, new TorusGeometry(0.15, 0.04, 6, 16, Math.PI), std("#1a0a24"), 0, i % 2 ? -0.22 : -0.08, s * 0.88, { r: [0, 0, i % 2 ? 0 : Math.PI], cast: false });
           if (i === 2) shroom(h, 0.55, 0.3, "#b060ff", { e: 6299872, ei: 0.8, dotE: 16777215 }).g.position.y = 0.3;
@@ -63050,7 +63054,7 @@ void gPick(vec2 P){
         g.add(gl);
         out3.anim = live(g, (t) => {
           const k = thump2(), on4 = o.lit ? 1 : 0;
-          eyes2.forEach((m, i) => {
+          eyes3.forEach((m, i) => {
             m.emissive.copy(HUE(i * 0.17, 0.6));
             m.emissiveIntensity = on4 ? 1.6 + 1.6 * k : 0.12;
           });
@@ -64324,7 +64328,7 @@ void gPick(vec2 P){
     const flat3 = (c, r = 0.7, o = {}) => M8(new MeshStandardMaterial({ color: c, roughness: r, ...o }));
     const k = { root, body, mats: mats2, kind: "dog", beast: L5.beast, legs: [], tail: [], wings: [], ears: [], lids: [], H: 1, fs: 1 };
     const F2 = L5.beast;
-    const eyes2 = (hd, x, y, z, r, iris, o = {}) => {
+    const eyes3 = (hd, x, y, z, r, iris, o = {}) => {
       for (const s of [-1, 1]) {
         const e = grp(hd, s * x, y, z);
         e.rotation.y = -s * (o.yaw ?? 0.12);
@@ -64409,7 +64413,7 @@ void gPick(vec2 P){
       add5(jw, S4(1, 14, 8), flat3("#d8566a", 0.5), 0, 0.02 * h, -0.1 * h * sn - 0.02 * h, { s: [0.036 * h, 0.01 * h, 0.085 * h * sn + 0.02], cast: false });
       if (F2 !== "cat") for (const s of [-1, 1]) add5(hd, memo7("fang", () => new ConeGeometry(0.011, 0.05, 8).rotateX(Math.PI)), flat3("#fbf6e8", 0.3), s * 0.034 * h, -0.095 * h, -0.17 * h - 0.15 * h * sn, { s: h, cast: false });
       add5(hd, S4(1, 16, 12), flat3(F2 === "cat" || F2 === "rat" ? "#e08a96" : "#17131a", 0.25), 0, -0.022 * h, -0.17 * h - 0.2 * h * sn, { s: [0.034 * h * (F2 === "cat" ? 0.7 : 1), 0.024 * h, 0.026 * h], cast: false });
-      eyes2(hd, { wolf: 0.068, fox: 0.066, cat: 0.074, bear: 0.062, rat: 0.072 }[F2] * h, 0.07 * h, { wolf: -0.135, fox: -0.13, cat: -0.115, bear: -0.142, rat: -0.13 }[F2] * h, { wolf: 0.062, fox: 0.058, cat: 0.07, bear: 0.05, rat: 0.058 }[F2] * h, L5.iris, { slit: F2 === "cat" || F2 === "fox", mean: F2 === "cat" ? 0.05 : F2 === "bear" ? 0.1 : 0.32 });
+      eyes3(hd, { wolf: 0.068, fox: 0.066, cat: 0.074, bear: 0.062, rat: 0.072 }[F2] * h, 0.07 * h, { wolf: -0.135, fox: -0.13, cat: -0.115, bear: -0.142, rat: -0.13 }[F2] * h, { wolf: 0.062, fox: 0.058, cat: 0.07, bear: 0.05, rat: 0.058 }[F2] * h, L5.iris, { slit: F2 === "cat" || F2 === "fox", mean: F2 === "cat" ? 0.05 : F2 === "bear" ? 0.1 : 0.32 });
       if (F2 === "bear" || F2 === "rat") for (const s of [-1, 1]) {
         const e = ear(hd, s * (F2 === "rat" ? 0.13 : 0.125) * h, (F2 === "rat" ? 0.17 : 0.13) * h, 0.03 * h, S4((F2 === "rat" ? 0.085 : 0.055) * h, 16, 12), flat3(L5.fur, 0.9), 0);
         e.children[0].scale.set(1, 1, 0.55);
@@ -64458,7 +64462,7 @@ void gPick(vec2 P){
       add5(hd, S4(1, 14, 10), by, 0, 0.012, -0.095, { s: [0.047, 0.04, 0.024], cast: false });
       k.jaw = grp(hd, 0, -0.025, -0.08);
       add5(k.jaw, S4(1, 12, 8), bk, 0, -4e-3, -0.03, { s: [0.024, 0.011, 0.04], cast: false });
-      eyes2(hd, 0.058, 0.045, -0.06, 0.047, "#f2a81e", { mean: 0.42, rest: -0.42, yaw: 0.5, tall: 1 });
+      eyes3(hd, 0.058, 0.045, -0.06, 0.047, "#f2a81e", { mean: 0.42, rest: -0.42, yaw: 0.5, tall: 1 });
       for (const s of [-1, 1]) {
         const hip = grp(body, s * 0.075, 0.34, 0.02), kn = grp(hip, 0, -0.17, 0.02), pw = grp(kn, 0, -0.165, 0);
         add5(hip, loft([[0, 0.06, 0, 0.02, 0.02], [0, 0, 0, 0.062, 0.075], [0, -0.1, 0.01, 0.045, 0.052], [0, -0.17, 0.02, 0.018, 0.018]], "y", 14, 10, (c) => c.copy(low), 0.05), fur);
@@ -64516,7 +64520,7 @@ void gPick(vec2 P){
       const hd = grp(k.neck, 0, 0.02, -0.06);
       k.head = hd;
       for (const s of [-1, 1]) add5(hd, S4(0.085, 20, 14), flat3(L5.fur, 0.35), s * 0.105, 0.125, 0);
-      eyes2(hd, 0.108, 0.14, -0.032, 0.078, "#f4c83a", { mean: 0, rest: -0.7, yaw: 0.3, tall: 1 });
+      eyes3(hd, 0.108, 0.14, -0.032, 0.078, "#f4c83a", { mean: 0, rest: -0.7, yaw: 0.3, tall: 1 });
       add5(hd, memo7("fgm", () => new TorusGeometry(0.17, 8e-3, 8, 34, 2.5).rotateZ(Math.PI + 0.32).rotateX(0.35)), flat3("#23401e", 0.5), 0, 0.06, -0.035, { cast: false });
       for (const s of [-1, 1]) add5(hd, S4(8e-3, 8, 6), flat3("#1a2a14"), s * 0.025, 0.055, -0.152, { cast: false });
       k.throat = add5(sp2, S4(0.12, 22, 14), flat3(L5.belly, 0.35), 0, -0.02, -0.2, { s: [1, 0.7, 0.8] });
@@ -64606,7 +64610,7 @@ void gPick(vec2 P){
       add5(jw, S4(1, 14, 8), flat3("#d85a6a", 0.5), 0, 5e-3, -0.45, { s: [0.1, 0.012, 0.36], cast: false });
       for (const s of [-1, 1]) for (let i = 0; i < 6; i++) add5(jw, memo7("gth2", () => new ConeGeometry(0.017, 0.06, 6)), flat3("#fbf6e4", 0.3), s * 0.14, 0.02, -0.28 - i * 0.1, { cast: false });
       for (const s of [-1, 1]) add5(hd, S4(0.1), flat3(L5.fur, 0.6), s * 0.13, 0.16, -0.05);
-      eyes2(hd, 0.13, 0.18, -0.11, 0.085, "#e8c020", { slit: true, mean: 0.3, rest: -0.5, yaw: 0.35 });
+      eyes3(hd, 0.13, 0.18, -0.11, 0.085, "#e8c020", { slit: true, mean: 0.3, rest: -0.5, yaw: 0.35 });
       for (const [sx, front2] of [[-1, 1], [1, 1], [-1, 0], [1, 0]]) {
         const hip = grp(body, sx * 0.36, 0.38, front2 ? -0.52 : 0.5), kn = grp(hip, sx * 0.12, -0.17, 0), pw = grp(kn, 0, -0.18, 0);
         add5(hip, S4(1, 18, 12), flat3(L5.fur, 0.65), sx * 0.05, -0.06, 0, { s: [0.15, 0.16, 0.16] });
@@ -71421,8 +71425,8 @@ void gPick(vec2 P){
       return q;
     }), chrome, -h - 0.02, 0.21, hw * 0.55);
     if (!o.police) add5(memo10("ant", () => new CylinderGeometry(6e-3, 0.01, 0.28, 5)), black2, cab[3] + 0.12, K.top + 0.13, -hw * 0.4, [0, 0, 0.5]);
-    const wheels = [];
-    for (const x of [K.rw, K.fw]) for (const z of [-1, 1]) wheel3(g, K.R, x, z * (hw - 0.1), !!o.sport, wheels);
+    const wheels2 = [];
+    for (const x of [K.rw, K.fw]) for (const z of [-1, 1]) wheel3(g, K.R, x, z * (hw - 0.1), !!o.sport, wheels2);
     const head = mat2("#ffffff", { e: 16773312, ei: 0.2, r: 0.15 }), tail = mat2("#7a0508", { e: 16719904, ei: 0.6, r: 0.2 }), ind = smat("ind", "#f08a1a", { r: 0.3 });
     const lens = memo10("lens", () => {
       const q = new SphereGeometry(1, 18, 12);
@@ -71434,7 +71438,7 @@ void gPick(vec2 P){
       add5(lens, ind, h - 0.2, 0.55 - (o.sport ? 0.07 : 0), z * hw * 0.87, void 0, [0.08, 0.04, 0.05]);
       add5(lens, tail, -h + 0.1, 0.63, z * hw * 0.72, void 0, kind === "van" ? [0.06, 0.13, 0.06] : [0.06, 0.06, 0.14]);
     }
-    const out3 = { g, wheels, head, tail, top: K.top };
+    const out3 = { g, wheels: wheels2, head, tail, top: K.top };
     if (kind === "van") {
       for (const z of [-0.45, 0.45]) add5(rb2(1.7, 0.03, 0.03, 0.012), chrome, -0.35, K.top + 0.09, z);
       for (const x of [-1, -0.35, 0.3]) add5(bx2(0.03, 0.03, 0.9), chrome, x, K.top + 0.075, 0);
@@ -71512,8 +71516,8 @@ void gPick(vec2 P){
         c2.receiveShadow = true;
       }
     });
-    mergeModel(g, [beam, ...wheels]);
-    for (const w2 of wheels) w2.traverse((q) => {
+    mergeModel(g, [beam, ...wheels2]);
+    for (const w2 of wheels2) w2.traverse((q) => {
       if (q.isMesh) q.castShadow = false;
     });
     return out3;
@@ -71531,7 +71535,7 @@ void gPick(vec2 P){
       return q;
     };
     const rb2 = (w2, hh, d, r) => memo10(["rb", w2, hh, d, r].join(), () => new RoundedBoxGeometry(w2, hh, d, 3, r)), sph3 = memo10("lens", () => new SphereGeometry(1, 18, 12));
-    const sc = kind === "scooter", R3 = sc ? 0.22 : 0.3, xw = sc ? 0.56 : 0.6, wheels = [];
+    const sc = kind === "scooter", R3 = sc ? 0.22 : 0.3, xw = sc ? 0.56 : 0.6, wheels2 = [];
     for (const x of [-xw, xw]) {
       const w2 = new Group();
       w2.position.set(x, R3, 0);
@@ -71559,7 +71563,7 @@ void gPick(vec2 P){
         }
         return mergeGeometries(p.map((q) => q.index ? q.toNonIndexed() : q));
       }), chrome));
-      wheels.push(w2);
+      wheels2.push(w2);
       add5(memo10("fen" + R3, () => new TorusGeometry(R3 + 0.035, 0.05, 8, 18, Math.PI * 0.75)), sc || !sport ? paint3 : black2, x, R3, 0, [0, 0, x > 0 ? 0.25 : 0.55], [1, 1, 1.35]);
     }
     if (sc) {
@@ -71639,9 +71643,9 @@ void gPick(vec2 P){
     const rider2 = new Group();
     rider2.position.set(-0.28, kind === "scooter" ? 0.42 : 0.5, 0);
     rider2.rotation.y = -Math.PI / 2;
-    mergeModel(g, wheels);
+    mergeModel(g, wheels2);
     g.add(rider2);
-    return { g, wheels, head, tail, rider: rider2 };
+    return { g, wheels: wheels2, head, tail, rider: rider2 };
   }
 
   // src/r3d/stage3d.ts
@@ -72461,7 +72465,6 @@ void gPick(vec2 P){
       this.talkP = new Vector3();
       this.talkO = null;
       this.talkHold = 0;
-      this.talkFar = false;
       try {
         const stage = document.createElement("div");
         stage.id = "stage";
@@ -74748,13 +74751,6 @@ void gPick(vec2 P){
         tz = clamp4(tz, z - south * 0.6, z + north * 0.28);
         tx = clamp4(tx, x - halfW * 0.7, x + halfW * 0.7);
       }
-      {
-        const v = game.coop?.watching;
-        if (v && Math.hypot(v.px - game.player.px, v.py - game.player.py) > 130) {
-          tx = (v.px + 8) * S_P2;
-          tz = (v.py + 9) * S_P2;
-        }
-      }
       if (!this.target.lengthSq() || game.scene === "title" || Math.hypot(tx - this.target.x, tz - this.target.z) > 30) this.target.set(tx, 0, tz);
       else {
         this.target.x += (tx - this.target.x) * Math.min(1, dt * 12);
@@ -74766,18 +74762,10 @@ void gPick(vec2 P){
       this.cam.position.set(this.target.x, camH + this.camY, this.target.z + back);
       const L5 = new Vector3(this.target.x, this.camY, this.target.z);
       {
-        const st = window.__stage?.S, vw = game.coop?.watching || null, a = vw || game.player;
+        const st = window.__stage?.S, a = game.player;
         let o = st?.focus && !st.focus.hidden && Math.hypot(st.focus.px - a.px, st.focus.py - a.py) < 90 ? st.focus : st?.last && st.last !== a ? st.last : st?.prev;
         const near6 = (q) => !!q && !q.hidden && Math.hypot(q.px - a.px, q.py - a.py) < 90, can2 = game.scene === "world" && !game.cine && !game.drive && !game.pause && !a.hidden && !(a.z > 2.5);
-        if (vw && !near6(o)) o = near6(this.talkO) ? this.talkO : a;
-        let on4 = can2 && (vw ? true : game.ui.active && near6(o));
-        const away = !!vw && Math.hypot(vw.px - game.player.px, vw.py - game.player.py) > 130;
-        if (away !== this.talkFar) {
-          this.talkFar = away;
-          this.talkK = away && on4 ? 1 : 0;
-          this.talkT = 1;
-          if (away) this.talkP.set((a.px + 8) * S_P2, 0, (a.py + 9) * S_P2);
-        }
+        let on4 = can2 && game.ui.active && near6(o);
         if (on4) {
           this.talkO = o;
           this.talkHold = 0;
@@ -74815,7 +74803,7 @@ void gPick(vec2 P){
     fades(dt) {
       var _a;
       const w3 = this.w3, c = this.cam.position, t = this.target;
-      const gm = window.game, p = gm?.coop?.watching || gm?.player, px2 = p ? (p.px + 8) * S_P2 : t.x, pz2 = p ? (p.py + 9) * S_P2 : t.z;
+      const gm = window.game, p = gm?.player, px2 = p ? (p.px + 8) * S_P2 : t.x, pz2 = p ? (p.py + 9) * S_P2 : t.z;
       const VW2 = this.views();
       for (const { w3: w32 } of VW2) for (const b of w32.blocks) b.want = 1;
       const g0 = window.game, still4 = !g0 || g0.scene === "title" || !!g0.cine;
@@ -76934,12 +76922,12 @@ void gPick(vec2 P){
       return this.dress(this.save?.party?.[0]?.gear || {}, this.save?.face || 0, F2 ? F2.id : "");
     }
     /** somebody in these clothes: `face` = which of the co-op characters (0 = Mars), `beast` = the shape he's in */
-    dress(g, face3 = 0, beast2 = "") {
-      if (beast2) {
-        let b = this.lookCache.get(beast2);
+    dress(g, face3 = 0, beast3 = "") {
+      if (beast3) {
+        let b = this.lookCache.get(beast3);
         if (!b) {
-          b = { beast: beast2, kind: "dog", skin: "#000", hair: "#000", style: "short", shirt: "#000", pants: "#000", shoes: "#000", gearKey: "beast" + beast2 };
-          this.lookCache.set(beast2, b);
+          b = { beast: beast3, kind: "dog", skin: "#000", hair: "#000", style: "short", shirt: "#000", pants: "#000", shoes: "#000", gearKey: "beast" + beast3 };
+          this.lookCache.set(beast3, b);
         }
         return b;
       }
@@ -77070,6 +77058,10 @@ void gPick(vec2 P){
       if (this.flag("endingGive")) return { open: true, name: "OPEN", cycle: cyc };
       return { open: t >= 2040 && t < 3840, name: SHOPC_NAMES[cyc % SHOPC_NAMES.length], cycle: cyc };
     }
+    /** time passes. Online there's one clock for everybody, and coop.ts moves it */
+    pass(min) {
+      if (!this.coop) this.save.time += min;
+    }
     flag(k) {
       return this.save.flags[k];
     }
@@ -77112,6 +77104,12 @@ void gPick(vec2 P){
       }
     }
     /** paid by the story: online, everybody who's there gets it, not only the one who did the talking */
+    /** what a story hands out: everybody who's playing gets the same */
+    giveAll(items) {
+      const b = this.save.bag;
+      for (const k in items) b[k] = (b[k] || 0) + items[k];
+      this.coop?.gift({ items });
+    }
     reward(n) {
       this.addMoney(n);
       const k = Math.max(0.3, Math.min(1, n / 300));
@@ -77898,6 +77896,7 @@ void gPick(vec2 P){
           await this.fadeTo(0);
           const pal2 = [...this.coop.others.values()].find((o) => o.here)?.name;
           await this.say(`${pal2 ? `${pal2} drags you out by the hood.` : "You wake up on the ground."} Everything hurts. Your wallet is $${lost} lighter.`);
+          if (trainer === "POLICE" && HOOKS.onArrest) await HOOKS.onArrest(this, lost);
           return "lose";
         }
         this.loadMap("home", 1, 4, "down");
@@ -77956,7 +77955,7 @@ void gPick(vec2 P){
         p.moving = false;
       }
       b.cam = { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 };
-      this.save.time += dt;
+      this.pass(dt);
       const guest = !!this.coop?.pics;
       this.world.fighters = b.bodies.filter((q) => !q.gone).map((q) => ({ x: q.x, y: q.y - 4 }));
       this.world.update(dt, p, false, guest ? this.coop.driven : void 0);
@@ -78006,7 +78005,7 @@ void gPick(vec2 P){
     helping(b, dt) {
       const guest = !!this.coop?.pics, p = this.player;
       this.coop.fights.mirrorFrame(dt);
-      this.save.time += dt;
+      HOOKS.brawlTick?.(this, b, dt);
       this.world.fighters = b.bodies.filter((q) => !q.gone).map((q) => ({ x: q.x, y: q.y - 4 }));
       this.world.update(dt, p, false, guest ? this.coop.driven : void 0);
       streetTick(this, dt);
@@ -78929,7 +78928,7 @@ void gPick(vec2 P){
       }
       if (this.player.rollT > 0) this.player.rollT = Math.max(0, this.player.rollT - dt);
       if (this.player.smokeT > 0) this.player.smokeT = Math.max(0, this.player.smokeT - dt);
-      this.save.time += dt * (window.__seat?.st === "sit" ? 10 : 1);
+      this.pass(dt * (window.__seat?.st === "sit" ? 10 : 1));
       this.world.policeActive = this.wanted >= 1;
       const frozen = this.busy && !this.cine || this.ui.active, guest = !!this.coop && this.coop.guest && (!this.cine || !!this.cine.street), pics2 = guest && this.coop.pics;
       nearTick(this, dt, !!this.cine || frozen && !this.coop);
@@ -78941,7 +78940,7 @@ void gPick(vec2 P){
       if (this.pendingIntro && !this.busy && !this.ui.active && this.fade === 0 && this.scene === "world") {
         const pi = this.pendingIntro;
         this.pendingIntro = null;
-        if (!pi.from) this.coop?.introToo(pi.m.key, pi.text);
+        this.coop?.introToo(pi.m.key);
         this.runScript(() => missionIntro(this, pi.m, pi.text));
         return;
       }
@@ -80516,7 +80515,7 @@ void gPick(vec2 P){
         if (this.scene === "world" && !this.cine && !this.drive && this.showNames) this.drawNames(hi2);
         if (this.scene === "world" && !this.cine && !this.drive) this.drawRoofHints(hi2);
         if (this.scene === "world" && !this.cine && !this.busy) this.drawExits(hi2);
-        if (this.scene === "world" && !this.busy && !this.coop?.watching) this.drawGuide(g, hi2, cx, cy2);
+        if (this.scene === "world" && !this.busy) this.drawGuide(g, hi2, cx, cy2);
         if ((this.scene === "world" || this.brawl?.free_) && !this.cine && !(this.pause && !this.pause.hidden)) this.hud(g, hi2);
         if (this.scene === "world" && this.chase) {
           const c = this.chase, w2 = 120;
@@ -81109,12 +81108,154 @@ void gPick(vec2 P){
     }
   };
 
+  // src/net/line.ts
+  var KEEP = 40;
+  var FORGET = 300;
+  var Ear = class {
+    constructor() {
+      this.trips = [];
+      this.jit = 0;
+      this.trip = null;
+      this.seen = [];
+      this.top = -1;
+      this.first = -1;
+      this.drops = [];
+      this.heard = 0;
+    }
+    /** his ping number n, sent at his moment t, came in at my moment now */
+    ping(n, t, now3) {
+      const d = (now3 - t) * 1e3;
+      if (this.trip !== null) this.jit += (Math.abs(d - this.trip) - this.jit) / 8;
+      this.trip = d;
+      this.heard++;
+      if (n < this.first || this.first < 0) this.first = n;
+      if (n > this.top) this.top = n;
+      this.seen.push(n);
+      if (this.seen.length > KEEP) this.seen.shift();
+    }
+    pong(ms) {
+      this.trips.push(ms);
+      if (this.trips.length > 20) this.trips.shift();
+    }
+    get rtt() {
+      return this.trips.length ? Math.min(...this.trips) : -1;
+    }
+    /** of his last pings, how many never came */
+    get loss() {
+      if (this.heard < 4) return 0;
+      const from = Math.max(this.first, this.top - KEEP + 1), n = this.top - from + 1;
+      return Math.max(0, 1 - new Set(this.seen.filter((q) => q >= from)).size / n);
+    }
+    clear() {
+      this.trip = null;
+      this.seen = [];
+      this.top = this.first = -1;
+      this.heard = 0;
+      this.trips = [];
+      this.jit = 0;
+    }
+  };
+  var Lines = class {
+    constructor(me) {
+      this.me = me;
+      this.ears = /* @__PURE__ */ new Map();
+      this.said = /* @__PURE__ */ new Map();
+      this.n = 0;
+      /** he's only reached through somebody else at the moment, and a line of his own is on its way: what we hear now says nothing about him */
+      this.detour = () => false;
+    }
+    ear(id) {
+      let e = this.ears.get(id);
+      if (!e) this.ears.set(id, e = new Ear());
+      return e;
+    }
+    /** the next ping, for everybody */
+    next(now3) {
+      return { n: this.n++, s: Math.round(now3 * 1e4) / 1e4 };
+    }
+    heard(id, n, s, now3) {
+      if (Number.isFinite(n) && Number.isFinite(s)) this.ear(id).ping(n, s, now3);
+    }
+    back(id, s, now3) {
+      const ms = (now3 - s) * 1e3;
+      if (ms >= 0 && ms < 1e4) this.ear(id).pong(ms);
+    }
+    /** the line to him broke (that's remembered for five minutes), or there's a new one */
+    broke(id, now3) {
+      const e = this.ear(id);
+      e.clear();
+      e.drops.push(now3);
+    }
+    fresh(id) {
+      this.ear(id).clear();
+    }
+    /** enough heard of him to judge? */
+    knows(id, n = 8) {
+      const e = this.ears.get(id);
+      return !!e && e.heard >= n && e.rtt >= 0;
+    }
+    /** what I tell the others */
+    mine(now3) {
+      const o = {};
+      for (const [id, e] of this.ears) {
+        if (this.detour(id) || e.heard < 12) continue;
+        while (e.drops.length && now3 - e.drops[0] > FORGET) e.drops.shift();
+        if (e.rtt >= 0) o[id] = [Math.round(e.rtt), Math.round(e.jit * 10) / 10, Math.round(e.loss * 1e3) / 1e3, e.drops.length];
+      }
+      return o;
+    }
+    told(id, l) {
+      const o = {};
+      for (const k in l || {}) {
+        const r = l[k];
+        if (Array.isArray(r) && r.length === 4 && r.every(Number.isFinite)) o[k] = r.map((v) => Math.max(0, v));
+      }
+      this.said.set(id, o);
+    }
+    /** how much his friends would suffer if this one hosted: 0 is perfect. null = we don't know enough yet */
+    cost(id, all, now3) {
+      const says = (who2) => who2 === this.me ? this.mine(now3) : this.said.get(who2) || {}, L5 = all.filter((q) => q !== id);
+      if (!L5.length) return null;
+      let sum2 = 0, worst = 0;
+      for (const q of L5) {
+        const out3 = says(q)[id];
+        if (!out3) return null;
+        const c = out3[0] + 3 * out3[1] + 2e3 * out3[2] + 60 * out3[3];
+        sum2 += c;
+        if (c > worst) worst = c;
+      }
+      return Math.round((sum2 / L5.length + worst) / 2);
+    }
+    /** everybody in `all`, the best host first. Lines that are about as good count as equal: then it's the order of `all` */
+    rank(all, now3) {
+      const C7 = new Map(all.map((id) => [id, this.cost(id, all, now3)])), v = (id) => {
+        const c = C7.get(id);
+        return c === null || c === void 0 ? 1e9 : Math.round(c / 25);
+      };
+      return [...all].sort((a, b) => v(a) - v(b) || all.indexOf(a) - all.indexOf(b));
+    }
+    text(all, name, now3) {
+      return all.map((id) => {
+        const c = this.cost(id, all, now3);
+        return `${name(id)} ${c === null ? "?" : c}`;
+      }).join(", ");
+    }
+  };
+
   // src/net/session.ts
-  var PROTO = 1;
+  var PROTO = 2;
   var BEAT = 1;
   var QUIET = 5;
   var ASK_AGAIN = 2;
   var RESEND = 1.5;
+  var LATE = 2;
+  var PROBE = 2;
+  var PROBE_MAX = 9;
+  var DETOUR = 6;
+  var PING_FAST = 0.1;
+  var PING = 0.5;
+  var WORSE = 15;
+  var STAY = 90;
   var Session = class {
     constructor(net2, store2, camp, voted, build3) {
       this.net = net2;
@@ -81141,6 +81282,15 @@ void gPick(vec2 P){
       /** somebody connected who isn't in a session yet (the lobby) */
       this.onStray = () => {
       };
+      /** the exact time (tick() only comes once a frame) */
+      this.clock = () => this.now;
+      /** the host: is this a good moment to give the hosting to somebody with a better line? */
+      this.mayMove = () => true;
+      this.pingAt = 0;
+      this.netAt = 0;
+      this.probe = -1;
+      this.bad = 0;
+      this.ledAt = -99;
       this.peers = /* @__PURE__ */ new Map();
       this.yes = /* @__PURE__ */ new Set();
       this.now = 0;
@@ -81154,10 +81304,22 @@ void gPick(vec2 P){
       this.kept = { term: 0, rev: -1 };
       this.owed = [];
       this.top = 0;
+      /** the first host of this evening: once the lines are known, the best one asks and the others give him the time to */
+      this.chosen = false;
+      /** who should host, as I see it (I don't change my mind over a trifle, and between two who are about as good the first in the campaign it is), and what the others said */
+      this.pick = null;
+      this.said = /* @__PURE__ */ new Map();
+      /** pings, and what they say. The host also watches whether somebody else has had the better line for a while */
+      this.relayed = /* @__PURE__ */ new Map();
+      /** I only host because my save was the newest */
+      this.first = false;
+      this.hosted = false;
       this.camp = camp;
       this.voted = Math.max(voted, camp.term);
       this.done = { term: camp.term, rev: camp.rev };
       this.diff = new Differ(camp);
+      this.lines = new Lines(net2.self);
+      this.lines.detour = (id) => this.relayed.has(id) && this.now - this.relayed.get(id) < DETOUR;
       if (!isFounder(camp, net2.self)) throw new Error("not-a-founder");
       this.keep();
       net2.onMessage = (from, d) => this.receive(from, d);
@@ -81188,8 +81350,21 @@ void gPick(vec2 P){
       const p = this.peers.get(id);
       return !!p && p.up && p.ok && this.now - p.heard < QUIET;
     }
-    order(id) {
-      return this.camp.founders.findIndex((f13) => f13.id === id);
+    /** everybody who's here, the best host first */
+    ranking() {
+      return this.lines.rank(this.online(), this.clock());
+    }
+    /** still trying out the lines: nobody asks yet */
+    get probing() {
+      const L5 = this.online();
+      if (L5.length < MIN_ONLINE) {
+        this.probe = -1;
+        return true;
+      }
+      if (this.probe < 0) this.probe = this.now;
+      const t = this.now - this.probe;
+      if (t >= PROBE_MAX) return false;
+      return t < PROBE || L5.some((id) => this.lines.cost(id, L5, this.now) === null);
     }
     // ---------------------------------------------------------------- people coming and going
     peer(id, up2) {
@@ -81201,7 +81376,9 @@ void gPick(vec2 P){
         }
         return;
       }
-      const p = this.peers.get(id) || { up: up2, ok: false, heard: this.now, head: { term: 0, rev: 0 }, sentAll: -99 };
+      const p = this.peers.get(id) || { up: false, ok: false, heard: this.now, head: { term: 0, rev: 0 }, sentAll: -99 };
+      if (up2 && !p.up) this.lines.fresh(id);
+      else if (!up2 && p.up) this.lines.broke(id, this.clock());
       p.up = up2;
       p.ok = up2 && p.ok;
       if (up2) p.heard = this.now;
@@ -81262,6 +81439,20 @@ void gPick(vec2 P){
         return;
       }
       p.heard = this.now;
+      if (m.t === "ping") {
+        this.lines.heard(from, +m.n, +m.s, this.clock());
+        this.tell(from, { t: "pong", s: m.s }, false);
+        return;
+      }
+      if (m.t === "pong") {
+        this.lines.back(from, +m.s, this.clock());
+        return;
+      }
+      if (m.t === "net") {
+        this.lines.told(from, m.l);
+        this.said.set(from, typeof m.b === "string" ? m.b : null);
+        return;
+      }
       switch (m.t) {
         case "ask": {
           const hearsHost = !m.moved && (this.role === "host" ? this.online().length >= MIN_ONLINE : this.now - this.heardHost < QUIET);
@@ -81295,9 +81486,9 @@ void gPick(vec2 P){
             this.role = "waiting";
             this.askAt = this.now + ASK_AGAIN * 2;
             this.onChange();
-          }
+          } else if (this.role === "asking") this.askAt = Math.min(this.askAt, this.now + 0.7 + this.wait(this.now));
           return;
-        // somebody has a newer save: let them
+        // somebody has a newer save: let them. Or he still hears the old host: he won't for long, ask again soon
         case "beat":
         case "all":
         case "ops": {
@@ -81379,7 +81570,6 @@ void gPick(vec2 P){
     // ---------------------------------------------------------------- the clock (seconds; call it every frame)
     tick(now3) {
       if (this.dead) return;
-      if (this.now === 0) this.askAt = now3 + 0.5 + this.order(this.me) * 0.7;
       const was3 = this.playable;
       this.now = now3;
       for (const [id, p] of this.peers) if (p.up && !p.ok && !this.refused.has(id) && now3 - p.heard > RESEND) {
@@ -81391,14 +81581,81 @@ void gPick(vec2 P){
         if (this.role === "host") this.all({ t: "beat", term: this.term, head: this.head, done: this.done }, false);
         else this.all({ t: "hey" }, false);
       }
+      this.listen(now3);
       if (this.role === "guest" && now3 - this.heardHost >= QUIET) {
         this.role = "waiting";
         this.hostId = null;
-        this.askAt = now3 + 0.2 + this.order(this.me) * 0.9;
+        this.askAt = now3 + 0.2 + this.wait(now3) + (this.pick === this.me ? 0 : LATE);
         this.onChange();
       }
-      if ((this.role === "waiting" || this.role === "asking") && now3 >= this.askAt && this.online().length >= MIN_ONLINE) this.ask();
+      if ((this.role === "waiting" || this.role === "asking") && now3 >= this.askAt && this.online().length >= MIN_ONLINE && (this.chosen || this.choose(now3))) this.ask();
       if (was3 !== this.playable) this.onChange();
+    }
+    choose(now3) {
+      if (this.hostId) return this.chosen = true;
+      if (this.probing) return false;
+      const L5 = this.online(), agreed = L5.every((id) => id === this.me || this.said.get(id) === this.best(now3));
+      if (!agreed && now3 - this.probe < PROBE_MAX) return false;
+      this.chosen = true;
+      const n = agreed ? this.wait(now3) : this.seat(this.me) * 1.2;
+      if (n > 0.6) {
+        this.askAt = now3 + n;
+        return false;
+      }
+      return true;
+    }
+    best(now3) {
+      const L5 = this.online(), c = (id) => id && L5.includes(id) ? this.lines.cost(id, L5, now3) : null, top2 = this.ranking()[0], t = c(top2);
+      if (t === null || L5.length < MIN_ONLINE) return this.pick = null;
+      const near6 = (id) => {
+        const v = c(id);
+        return v !== null && v <= t * 1.1 + 15;
+      };
+      const same = [this.pick, top2, ...this.said.values()].filter(near6);
+      return this.pick = same.sort((a, b) => this.seat(a) - this.seat(b))[0] ?? top2;
+    }
+    /** how long I let others go first: the best one asks at once. Never the same for two people, so if both think it's them, that doesn't go on */
+    wait(now3) {
+      return (this.best(now3) === this.me ? 0 : 1.2) + this.seat(this.me) * 0.3;
+    }
+    seat(id) {
+      return this.camp.founders.findIndex((f13) => f13.id === id);
+    }
+    listen(now3) {
+      for (const [id, p] of this.peers) {
+        const far = p.up && this.net.how?.(id) === "relayed";
+        if (far && !this.relayed.has(id)) this.relayed.set(id, now3);
+        else if (!far && this.relayed.delete(id)) this.lines.fresh(id);
+      }
+      const fast = !this.chosen && this.role !== "guest" && this.role !== "host";
+      if (now3 >= this.pingAt) {
+        this.pingAt = now3 + (fast ? PING_FAST : PING);
+        const q = this.lines.next(this.clock());
+        this.all({ t: "ping", ...q }, false);
+      }
+      if (now3 >= this.netAt) {
+        this.netAt = now3 + (fast ? 0.3 : 1);
+        this.all({ t: "net", l: this.lines.mine(now3), b: this.best(now3) }, false);
+        if (this.role === "host") this.weigh(now3);
+      }
+      if (this.role === "guest") this.chosen = this.hosted = true;
+    }
+    weigh(now3) {
+      const L5 = this.online(), best = this.ranking()[0];
+      if (L5.length < MIN_ONLINE || best === this.me || !this.lines.knows(best, 12)) {
+        this.bad = 0;
+        return;
+      }
+      const a = this.lines.cost(this.me, L5, now3), b = this.lines.cost(best, L5, now3);
+      if (a === null || b === null || a < b * 1.5 + 40) {
+        this.bad = 0;
+        return;
+      }
+      if (!this.bad) this.bad = now3;
+      const p = this.peers.get(best), early = this.first && now3 - this.ledAt < 6;
+      if (!early && (now3 - this.bad < WORSE || now3 - this.ledAt < STAY) || newer(p.head, this.head) !== 0 || !this.mayMove()) return;
+      this.bad = 0;
+      this.handOver(best);
     }
     ask() {
       const mine3 = Math.max(this.voted, this.camp.term, this.top) + 1;
@@ -81408,13 +81665,18 @@ void gPick(vec2 P){
       this.hostId = null;
       this.term = mine3;
       this.yes = /* @__PURE__ */ new Set([this.me]);
-      this.askAt = this.now + ASK_AGAIN + this.order(this.me) * 1.1;
+      this.askAt = this.now + ASK_AGAIN + this.wait(this.now);
       this.all({ t: "ask", term: mine3, head: this.head, moved: this.moved });
       this.moved = false;
       this.onChange();
     }
     /** two founders agreed: the save goes on from mine, under a new term */
     lead() {
+      this.first = !this.hosted;
+      this.hosted = true;
+      this.ledAt = this.now;
+      this.bad = 0;
+      this.chosen = true;
       this.role = "host";
       this.hostId = this.me;
       this.camp.term = this.term;
@@ -81435,7 +81697,7 @@ void gPick(vec2 P){
       if (this.role === "waiting") return;
       this.role = "waiting";
       this.hostId = null;
-      this.askAt = this.now + 0.5 + this.order(this.me) * 0.7;
+      this.askAt = this.now + 0.5 + this.wait(this.now);
       this.onChange();
     }
     sendAll(id) {
@@ -81874,11 +82136,11 @@ void gPick(vec2 P){
       const list2 = camps(disk.get("daybreak-co-list"));
       for (const r of camps(d["daybreak-co-list"] ?? null)) {
         if (typeof r?.id !== "string") continue;
-        const theirs = new Store({ get: (k) => d[k] ?? null, set: () => {
+        const theirs2 = new Store({ get: (k) => d[k] ?? null, set: () => {
         } }, r.id).load();
-        if (!theirs) continue;
+        if (!theirs2) continue;
         const st = new Store(disk, r.id), mine3 = st.load();
-        if (!mine3 || newer(theirs.camp, mine3.camp) > 0) st.save({ camp: theirs.camp, voted: Math.max(theirs.voted, mine3?.voted || 0) });
+        if (!mine3 || newer(theirs2.camp, mine3.camp) > 0) st.save({ camp: theirs2.camp, voted: Math.max(theirs2.voted, mine3?.voted || 0) });
         if (!list2.some((q) => q.id === r.id)) list2.push(r);
         n++;
       }
@@ -82068,7 +82330,15 @@ void gPick(vec2 P){
       this.heard += dt;
     }
     // ---------------------------------------------------------------- the owner
+    /** what my friends look like can change in the middle of it (an animal) */
+    looks(b) {
+      for (const q of b.bodies) if (q.net) {
+        const l = this.c.others.get(q.net)?.b.look;
+        if (l && q.look !== l) q.look = l;
+      }
+    }
     run(now3) {
+      this.looks(this.br);
       const b = this.br, c = this.c, me = b.bodies.find((q) => q.ctl === "p1");
       if (!me) return;
       for (const [id, q] of this.in) if (!c.s.online().includes(id)) {
@@ -82151,6 +82421,7 @@ void gPick(vec2 P){
       br.tw = Math.max(1, Math.floor((br.bx1 - br.bx0) / 8));
       br.th = Math.max(1, Math.floor((br.by1 - br.by0) / 8));
       br.mods = () => g.fightMods();
+      br.onForm = (id) => this.c.s.send(this.owner, { k: "ft", n: this.on, id, mods: g.fightMods() });
       this.mirror = br;
       this.owner = from;
       this.on = d.n;
@@ -82200,6 +82471,7 @@ void gPick(vec2 P){
     mirrorFrame(dt) {
       const br = this.mirror, g = this.g, now3 = secs2(), me = br?.bodies.find((b) => b.id === this.meId);
       if (!br || !me) return;
+      this.looks(br);
       const o = this.c.others.get(this.owner), t = o ? o.clock.then + 0.04 : 0;
       br.t += dt;
       br.banner = Math.max(0, br.banner - dt);
@@ -82429,6 +82701,15 @@ void gPick(vec2 P){
           else if (d.a === "cast") b.art(q, d.c === 2 ? 1 : 0);
           return true;
         }
+        case "ft": {
+          const q = mine3 && this.in.get(from);
+          if (q) {
+            q.mods = d.mods;
+            if (q.weapon.kind !== "chair") HOOKS.beast?.(q, String(d.id || ""));
+          }
+          return true;
+        }
+        // he has turned into something, or back
         case "fg": {
           const q = mine3 && this.in.get(from);
           if (!q) return true;
@@ -82623,6 +82904,7 @@ void gPick(vec2 P){
   var LOSING_WHOLE = Object.keys(SONGS).indexOf("losing") * 2 + 1;
   var DIRS3 = ["up", "down", "left", "right"];
   var DELAY = 0.14;
+  var FLIES = 10;
   var r13 = (v) => Math.round(v * 10) / 10;
   var r23 = (v) => Math.round(v * 100) / 100;
   var wrapA3 = (a) => {
@@ -82739,8 +83021,6 @@ void gPick(vec2 P){
       this.late = null;
       this.weakT = 0;
       this.wSeen = 0;
-      this.tSeen = 0;
-      this.tHold = 0;
       this.objSeen = null;
       /** somebody is about to leave the area */
       this.leaving = null;
@@ -82751,6 +83031,7 @@ void gPick(vec2 P){
       this.onEnd = () => {
       };
       this.logK = "";
+      this.toldHost = "";
       this.switchT = 0;
       /** the areas the host runs, as he last said (null = we don't know yet) */
       this.runs = null;
@@ -82773,7 +83054,6 @@ void gPick(vec2 P){
       this.back = /* @__PURE__ */ new Map();
       this.base = null;
       this.free_ = false;
-      this.wasT = -1;
       this.kept = null;
       this.toHome = false;
       this.again = 0;
@@ -82781,7 +83061,6 @@ void gPick(vec2 P){
       this.redo = false;
       this.off = /* @__PURE__ */ new Set();
       /** things scripts change that everybody shares, but that also move by themselves: only the difference is sent. And the objective, for whoever didn't start it */
-      this.preT = -1;
       this.jobsOn = null;
       /** somebody wants to talk while I'm in a scene. If nobody is at this PC, the scene goes on by itself: a line after 10 seconds, a question
        *  (one that can be refused) after 20 */
@@ -82798,7 +83077,6 @@ void gPick(vec2 P){
       /** the scene a friend is in: his dialogue box, live */
       this.show = null;
       this.showK = "";
-      this.watching = null;
       /** I'm only chatting with somebody who's walking by: that's no scene for everybody (they get his lines as subtitles) */
       this.small = false;
       this.hush = false;
@@ -82807,9 +83085,19 @@ void gPick(vec2 P){
       this.loadingMap = false;
       /** what a scene gives is given when it's over: if it never ends, nobody got anything */
       this.gifts = [];
+      // ---------------------------------------------------------------- the clock
+      /** T = what time it is for everybody (in a film, the save has the film's clock and this one goes on), and what the host last said about it */
+      this.T = 0;
+      this.rate = 1;
+      this.timeAt = 0;
+      this.film_ = false;
+      this.said_ = null;
+      this.benchT = 0;
+      this.benchTip = false;
+      this.filmT = 0;
+      this.toastAt = 0;
       /** the game as seen by a friend: his body, his car, his level, his pockets. The street and the police only need to know who they deal with */
       this.views = /* @__PURE__ */ new Map();
-      this.introT = 0;
       /** the film that's running came from somebody else: it isn't passed on, or it would go round for ever */
       this.shown = false;
       this.fights = new Fights(this, g);
@@ -82821,6 +83109,8 @@ void gPick(vec2 P){
           th(d, sure);
         };
       }
+      s.clock = secs3;
+      s.mayMove = () => this.calm;
       s.onApp = (from, d) => {
         try {
           this.hear(from, d);
@@ -82939,6 +83229,11 @@ void gPick(vec2 P){
     get now() {
       return this.at;
     }
+    /** nobody is in the middle of anything: the hosting could go to somebody with a better line now */
+    get calm() {
+      const g = this.g;
+      return this.entered && !this.lock && !this.holds.size && !this.talking && !this.free_ && g.scene === "world" && !g.busy && !g.cine && !g.brawl && g.fade === 0 && !g.watch && !g.chase && g.wanted < 1 && !this.leaving && !this.go && !this.births.length && [...this.others.values()].every((o) => this.gone(o.id) || !o.job && !["talk", "fight", "ride"].includes(o.busy));
+    }
     gone(id) {
       return !this.s.online().includes(id);
     }
@@ -82967,7 +83262,7 @@ void gPick(vec2 P){
       if (!this.entered) return;
       const me = this.s.camp.players[this.s.me];
       this.kept = { party: me.party, bag: me.bag, gearBag: me.gearBag };
-      this.wasT = this.g.cine ? -1 : this.s.camp.shared.time;
+      this.filmT = this.s.camp.shared.time;
       if (this.ran) return;
       const n = ++this.msgN;
       for (const op of this.ownOps()) {
@@ -83000,12 +83295,12 @@ void gPick(vec2 P){
         this.over();
         return;
       }
-      if (moved && this.guest && this.wasT >= 0) c.shared.time = this.wasT;
       this.asked2 = false;
       this.own.clear();
       this.ownOps();
       this.wSeen = c.shared.wanted || 0;
-      this.tSeen = c.shared.time;
+      if (this.entered) c.shared.time = this.film_ ? this.filmT : this.T;
+      else this.T = c.shared.time;
       if (!this.entered) this.objSeen = c.shared.flags.obj;
       if (!this.entered) {
         this.entered = true;
@@ -83059,6 +83354,7 @@ void gPick(vec2 P){
       const g = this.g;
       this.leaving = null;
       this.runs = null;
+      this.said_ = null;
       this.each(() => {
         const S10 = this.S;
         S10.told.clear();
@@ -83565,6 +83861,12 @@ void gPick(vec2 P){
         const on4 = this.s.online().map((id) => this.nameOf(id)).sort().join(", "), k = `${on4} | host ${this.s.hostId ? this.nameOf(this.s.hostId) : "-"} | ${this.stopped ? "waiting" : "playing"}`;
         if (k !== this.logK) {
           this.logK = k;
+          if (this.s.hostId && this.s.hostId !== this.toldHost) {
+            const L5 = this.s.online();
+            glog(`online: connections (0 is perfect): ${this.s.lines.text(L5, (id) => this.nameOf(id), now3)}`);
+            if (this.toldHost && this.entered) g.ui.toast(this.host ? "YOUR PC RUNS THE GAME NOW" : `${this.nameOf(this.s.hostId).toUpperCase()}'S PC RUNS THE GAME NOW`);
+            this.toldHost = this.s.hostId;
+          }
           glog(`online: here ${on4}; host ${this.s.hostId ? this.nameOf(this.s.hostId) : "none"}${this.host ? " (me)" : ""}; ${this.stopped ? "the world waits" : "playing"}`);
         }
       }
@@ -83574,13 +83876,14 @@ void gPick(vec2 P){
         this.s.again();
       }
       if (this.stopped) {
+        this.timeAt = now3;
         g.ui.mirror = null;
-        this.watching = null;
         g.ui.toasts = [];
         this.fights.pause(dt);
         return false;
       }
       this.liveAt = now3;
+      this.time_(now3);
       if (this.host) this.jobs();
       if (this.guest && !g.cine) {
         this.split();
@@ -83615,10 +83918,6 @@ void gPick(vec2 P){
       this.idle(dt);
       this.entering();
       this.lookOn();
-      if (this.introT && this.at > this.introT) {
-        this.introT = 0;
-        if (g.pendingIntro?.from) g.pendingIntro = null;
-      }
       if (this.go && !g.cine && g.scene === "world" && !(g.busy && this.film !== null)) this.follow();
       if (now3 - this.meT > 1 / 15) {
         this.meT = now3;
@@ -83864,20 +84163,6 @@ void gPick(vec2 P){
       const w2 = c.wanted || 0;
       if (Math.abs(w2 - this.wSeen) > 0.01) this.s.toHost({ k: "wanted", n: r23(w2 - this.wSeen) });
       this.wSeen = w2;
-      if (g.cine) {
-        if (this.preT < 0) this.preT = this.tSeen;
-        return;
-      }
-      if (this.preT >= 0) {
-        this.tSeen = c.time;
-        this.preT = -1;
-      }
-      const d = c.time - this.tSeen;
-      if (d > 3) {
-        this.s.toHost({ k: "time", add: Math.round(d) });
-        this.tHold = this.at + 2;
-      }
-      this.tSeen = c.time;
     }
     // ---------------------------------------------------------------- whose turn it is
     /** may I start this? e = who I want to talk to; free = nothing to do with the story (a shop, a passer-by), so others can be in a scene */
@@ -83990,6 +84275,10 @@ void gPick(vec2 P){
         }
       });
     }
+    /** a friend's scene is going on (whether or not his box is on my screen) */
+    get hearing() {
+      return !!this.show;
+    }
     /** what's in my box right now goes to the others, every time it changes: the line, the page, the answers and the one I'm on */
     tellScene() {
       const g = this.g, u = g.ui, s = u.say, c = u.choice, d = !this.talking || this.small || g.scene !== "world" || g.cine ? null : { k: "sc", m: this.mapId() };
@@ -84037,19 +84326,16 @@ void gPick(vec2 P){
       const g = this.g;
       return g.scene === "world" && !g.busy && !g.pause && !g.cine && !g.drive && !g.riding && !g.hiding && !g.ui.active && !((g.flyH || 0) > 0) && !g.form;
     }
-    /** once a frame: his words are on my screen wherever I am, and if I'm in the same street and standing still, my camera goes there too. One step and it's back with me */
+    /** once a frame: his words are on my screen wherever I am. My camera and my feet stay mine */
     lookOn() {
       this.tellScene();
       const g = this.g, w2 = this.show, o = w2 && this.others.get(w2.from);
       if (w2 && (!o || this.gone(w2.from) || this.at - o.last > 3)) this.show = null;
-      const on4 = !!this.show && !!o && this.idleHere;
-      g.ui.mirror = on4 ? { say: w2.say, choice: w2.choice, by: o.name } : null;
-      const p = g.player;
-      this.watching = on4 && o.here && !o.b.hidden && w2.m === this.mapId() && this.at - this.movedT > 0.5 && !p.moving && !(p.punchT > 0) && !(p.kickT > 0) && !(p.jumpT > 0) && !((p.z || 0) > 2.5) && g.wanted < 1 ? o.b : null;
+      g.ui.mirror = this.show && o && this.idleHere ? { say: w2.say, choice: w2.choice, by: o.name } : null;
     }
-    /** the short film a mission starts with: the others see it too, if their hands are free */
-    introToo(key2, text3) {
-      this.s.toAll({ k: "intro", key: key2, text: text3 });
+    /** the short film a mission starts with is for whoever started it. The others get its name on the screen and keep their own camera */
+    introToo(key2) {
+      this.s.toAll({ k: "intro", key: key2 });
     }
     /** where a friend's race, tail or chase is going */
     palTarget() {
@@ -84112,6 +84398,12 @@ void gPick(vec2 P){
       for (const id of this.holds.get(who2) || []) {
         const e = this.g.world.ents.find((q) => q.id === id);
         if (!e || who2 === this.s.me && !e.lent) continue;
+        if (e.lentT) {
+          e.lentT = 0;
+          e.emote = e.prop = null;
+          e.lie = 0;
+          e.blanket = "";
+        }
         e.lent = false;
         e.busy = false;
         e.moving = false;
@@ -84160,7 +84452,21 @@ void gPick(vec2 P){
       return [...this.others.values()].some((o) => o.job && !this.gone(o.id) && this.at - o.last < 3);
     }
     entRow(e) {
-      return [e.id, r13(e.px), r13(e.py), DIRS3.indexOf(e.dir), e.hidden ? 1 : 0, e.moving ? 1 : 0, e.bubbleT > 0 ? [e.bubble, r13(e.bubbleT)] : 0];
+      const x = {};
+      if (e.faceA !== void 0 && e.faceDir === e.dir) x.f = r23(e.faceA);
+      if (e.emote) x.e = [e.emote.id, r13(e.emote.t), e.emote.dur];
+      if (e.prop) x.p = e.prop.k;
+      if (e.lie) x.l = 1;
+      if (e.blanket) x.k = e.blanket;
+      return [e.id, r13(e.px), r13(e.py), DIRS3.indexOf(e.dir), e.hidden ? 1 : 0, e.moving ? 1 : 0, e.bubbleT > 0 ? [e.bubble, r13(e.bubbleT)] : 0, x];
+    }
+    /** somebody has something to do in my scene (stage.ts): then he's mine to move until it's over, and everybody sees what his hands do */
+    cast(e) {
+      if (this.pics && (this.talking || this.free_) && e.def && !this.bodies().includes(e) && this.g.world.ents.includes(e)) this.drive(e);
+    }
+    /** the host: a friend's scene is moving this person right now */
+    lent(e) {
+      return this.host && (e.lentT || 0) > this.at;
     }
     cond(e) {
       const d = e.def;
@@ -84292,7 +84598,8 @@ void gPick(vec2 P){
       if (!p) return;
       const zb = p.z || p.zFrom ? p.moving ? (p.zFrom || 0) + ((p.z || 0) - (p.zFrom || 0)) * Math.min(1, p.t) : p.z || 0 : 0, d = { k: "p", t: r23(this.at), m: g.cine ? "" : this.mapId(), x: r13(b ? b.x - 8 : p.px), y: r13(b ? b.y - 13 : p.py), d: DIRS3.indexOf(b ? b.dir : p.dir), l: this.dress() };
       if (this.host) {
-        d.T = r13(g.save.time);
+        d.T = r23(this.T);
+        if (this.rate !== 1) d.Tr = this.rate;
         if (!g.cine) d.R = [this.mapId(), ...near2(g).map((n) => n.id)];
       }
       {
@@ -84330,6 +84637,7 @@ void gPick(vec2 P){
       else if (g.riding) d.b = "ride";
       else if (g.pause) d.b = "menu";
       else if (g.ui.say || g.ui.choice) d.b = "talk";
+      if (window.__seat?.st === "sit") d.sb = 1;
       if (g.watch || g.chase || g.guideOverride) {
         d.w = 1;
         const q = g.chase ? g.chase.ent : g.guideOverride?.();
@@ -84433,7 +84741,7 @@ void gPick(vec2 P){
         }
       }
       if (intro.length) this.s.toAll({ k: "who", m: map, l: intro });
-      const d = { k: "w", m: map, t: r23(this.at), T: r23(g.save.time), L: r23(w2.traffic.clock), ev: g.law.evading ? 1 : 0, la: g.law.last && g.wanted >= 1 && g.law.last.map === map ? [g.law.last.x, g.law.last.y] : 0 };
+      const d = { k: "w", m: map, t: r23(this.at), L: r23(w2.traffic.clock), ev: g.law.evading ? 1 : 0, la: g.law.last && g.wanted >= 1 && g.law.last.map === map ? [g.law.last.x, g.law.last.y] : 0 };
       if (E3.length) d.E = E3;
       if (V8.length) d.V = V8;
       if (C7.length) d.C = C7;
@@ -84479,11 +84787,6 @@ void gPick(vec2 P){
       const g = this.g, w2 = g.world;
       if (d.m !== this.mapId()) return;
       this.world.see(d.t);
-      const dT = d.T - g.save.time;
-      if (Math.abs(dT) > 0.4 && !(this.at < this.tHold && Math.abs(dT) > 3)) {
-        if (dT > 8) this.clockToast(d.T);
-        g.save.time = this.tSeen = d.T;
-      }
       this.light = { t: d.t, v: d.L };
       g.law.evading = !!d.ev;
       if (d.la) g.law.last = { x: d.la[0], y: d.la[1], map: d.m };
@@ -84649,6 +84952,59 @@ void gPick(vec2 P){
         }
       }
       if (this.light) w2.traffic.clock = this.light.v + Math.max(0, t - this.light.t);
+    }
+    /** the only place where time passes. A second is a minute; when everybody who's here sits on a bench, it flies */
+    time_(now3) {
+      const g = this.g, c = this.s.camp.shared, el3 = Math.max(0, Math.min(5, now3 - (this.timeAt || now3))), film2 = !!g.cine && !g.cine.street, was3 = this.film_;
+      this.timeAt = now3;
+      this.film_ = film2;
+      if (was3 && !film2) c.time = this.T;
+      else if (!film2 && Math.abs(c.time - this.T) > 0.01) {
+        if (this.host) {
+          const min = c.time - this.T;
+          this.T = c.time;
+          if (min > 0) this.later(this.s.me, min);
+        } else if (c.time > this.T) this.s.toHost({ k: "time", to: r23(c.time) });
+      }
+      const sit2 = window.__seat?.st === "sit";
+      this.benchT = sit2 ? this.benchT + el3 : 0;
+      if (this.host) {
+        const L5 = [...this.others.values()].filter((o) => !this.gone(o.id));
+        this.rate = sit2 && L5.every((o) => o.sits && this.at - o.last < 2) ? FLIES : 1;
+        this.T += el3 * this.rate;
+      } else {
+        const s = this.said_, T0 = this.T;
+        if (s) this.rate = s.r;
+        this.T += el3 * this.rate;
+        if (s) {
+          const e = s.T + Math.max(0, Math.min(5, now3 - s.c.off - s.t)) * s.r - this.T;
+          if (Math.abs(e) > 2 * s.r) this.T += e;
+          else this.T = Math.max(T0, this.T + e * Math.min(1, el3 * 3));
+        }
+      }
+      if (!this.benchTip && this.benchT > 3 && this.rate === 1) {
+        this.benchTip = true;
+        g.ui.toast("TIME FLIES WHEN YOU ALL SIT DOWN");
+      }
+      if (!film2) c.time = this.T;
+      if (this.toastAt && now3 > this.toastAt) {
+        this.toastAt = 0;
+        if (!film2) this.clockToast(this.T);
+      }
+    }
+    /** it's suddenly later. The host tells everybody; a street that runs here starts afresh */
+    later(who2, min, told = false) {
+      const g = this.g;
+      if (!told) this.s.toAll({ k: "later", who: who2, min: Math.round(min) });
+      if (who2 === this.s.me) return;
+      const go2 = () => {
+        if (!this.pics) {
+          for (const w2 of Object.values(g.worlds)) if (!street(w2).pic) w2.resetTraffic?.();
+          g.world.traffic.catchUp(6, g.player);
+        }
+      };
+      if (min > 30 && !g.cine) go2();
+      if (min > 8) this.toastAt = this.at + 0.4;
     }
     clockToast(t) {
       const m = Math.floor(t) % 1440;
@@ -85013,6 +85369,10 @@ void gPick(vec2 P){
       this.s.toAll({ k: "film", n });
     }
     /** what is said in my scene, as a subtitle for the others */
+    /** somebody in the street says something about me, and it isn't a scene: whoever is near hears it */
+    heard(text3, who2) {
+      this.s.toAll({ k: "say", m: this.mapId(), text: text3.slice(0, 300), who: who2, s: 1 });
+    }
     said(text3, who2) {
       if (this.talking && !this.g.cine) this.s.toAll({ k: "say", m: this.mapId(), text: text3.slice(0, 300), who: who2, s: this.small ? 1 : 0 });
     }
@@ -85042,10 +85402,6 @@ void gPick(vec2 P){
           o.mu = d.mu || null;
           o.muAt = this.at;
           if (d.mu && d.mu[0] === LOSING_WHOLE && d.m === "mountain" && this.mapId() === "mountain") score.moment("losing", "mountain", 18e3, d.mu[1]);
-          if (h && this.alone && typeof d.T === "number" && Math.abs(d.T - g.save.time) > 2 && !g.cine && this.at > this.tHold) {
-            if (d.T - g.save.time > 8) this.clockToast(d.T);
-            g.save.time = this.tSeen = d.T;
-          }
           if (d.m && d.m !== o.map) {
             glog(`online: ${o.name} is in ${d.m}`);
             if (o.map && !between(g.maps, o.map, d.m)) o.tr = new Track();
@@ -85060,6 +85416,8 @@ void gPick(vec2 P){
             this.s.send(from, { k: "nojob" });
           }
           o.clock.see(d.t);
+          o.sits = !!d.sb;
+          if (h && Number.isFinite(d.T) && (!this.said_ || d.t > this.said_.t)) this.said_ = { T: d.T, t: d.t, r: d.Tr === FLIES ? FLIES : 1, c: o.clock };
           {
             const O = this.org(d.m);
             o.tr.push(d.t, d.x + O.x, d.y + O.y);
@@ -85278,12 +85636,16 @@ void gPick(vec2 P){
           }
           return;
         case "time":
-          if (this.host && d.add > 0 && d.add < 3e3) {
-            this.clockToast(g.save.time + d.add);
-            g.save.time += d.add;
-            for (const w2 of Object.values(g.worlds)) w2.resetTraffic?.();
-            g.world.traffic.catchUp(6, g.player);
+          if (this.host && d.to > this.T && d.to - this.T < 3e3) {
+            const min = d.to - this.T;
+            this.T = +d.to;
+            if (!this.film_) g.save.time = this.T;
+            this.later(from, min);
           }
+          return;
+        // two who sleep till ten at the same moment wake up at ten, not at ten the day after
+        case "later":
+          if (h) this.later(String(d.who), +d.min || 0, true);
           return;
         case "n":
           if (this.host) for (const r of d.l || []) {
@@ -85306,6 +85668,16 @@ void gPick(vec2 P){
               e.bubble = r[6][0];
               e.bubbleT = r[6][1];
             }
+            const x = r[7] || {};
+            e.lentT = this.at + 1;
+            if (x.f !== void 0) {
+              e.faceA = x.f;
+              e.faceDir = e.dir;
+            }
+            e.emote = x.e ? { id: String(x.e[0]), t: +x.e[1] || 0, dur: +x.e[2] || 1 } : null;
+            e.prop = x.p ? { k: String(x.p) } : null;
+            e.lie = x.l || 0;
+            e.blanket = x.k || "";
           }
           return;
         case "gift":
@@ -85523,13 +85895,7 @@ void gPick(vec2 P){
           return;
         case "intro": {
           const m = MISSIONS.find((q) => q.key === d.key);
-          if (!m || g.cine) return;
-          if (g.drive || g.riding || g.scene !== "world" || g.flyH > 0 || g.wanted >= 1) {
-            this.chapter("NEW MISSION", m.title.toUpperCase());
-            return;
-          }
-          g.pendingIntro = { m, text: String(d.text).slice(0, 300), from: true };
-          this.introT = this.at + 12;
+          if (m && !g.cine) this.chapter("NEW MISSION", m.title.toUpperCase());
           return;
         }
         case "say":
@@ -85632,13 +85998,12 @@ void gPick(vec2 P){
       if (this.left) return;
       this.left = true;
       this.g.ui.mirror = null;
-      this.watching = null;
       this.g.ui.chapter = this.chapter;
       if (this.host && this.entered) {
         this.rollback();
         this.keep();
         const l = this.s.online().filter((id) => id !== this.s.me);
-        if (l.length > 1) this.s.handOver(l.find((id) => this.others.get(id)?.here) || l[0]);
+        if (l.length > 1) this.s.handOver(this.s.ranking().find((id) => l.includes(id)) || l[0]);
       }
       this.s.close(quick);
       this.done(false);
@@ -85681,9 +86046,9 @@ void gPick(vec2 P){
         }
         c.globalAlpha = 1;
       });
-      const miss = this.s.missing().map((f13) => f13.name), one2 = this.s.online().length < 2, t = one2 ? `Waiting for ${miss.length > 1 ? miss.slice(0, -1).join(", ") + " or " + miss[miss.length - 1] : miss[0]}` : "Choosing a host";
+      const miss = this.s.missing().map((f13) => f13.name), one2 = this.s.online().length < 2, t = one2 ? `Waiting for ${miss.length > 1 ? miss.slice(0, -1).join(", ") + " or " + miss[miss.length - 1] : miss[0]}` : "Finding the best connection";
       hi2.text(W4 / 2, H2 / 2 - 22, t, UI_C.text, "b", "center", void 0, W4 - 20, 900);
-      const p = one2 ? "The world stands still until two of you are here. Everything is saved." : "One moment.";
+      const p = one2 ? "The world stands still until two of you are here. Everything is saved." : "Whoever has the steadiest line runs the game for all of you. One moment.";
       wrapW(p, 150, "d", 500).forEach((q, i) => hi2.text(W4 / 2, H2 / 2 - 4 + i * 7.4, q, UI_C.dim, "d", "center", void 0, void 0, 500));
       const bad = [...this.s.refused].filter(([id]) => this.s.camp.founders.some((f13) => f13.id === id)).map(([id, why]) => why === "other-version" ? `${this.nameOf(id)} has a different version of the game. You both need the newest one.` : why === "other-campaign" ? `${this.nameOf(id)} opened a different campaign.` : "");
       bad.filter(Boolean).forEach((q, i) => hi2.text(W4 / 2, H2 / 2 + 14 + i * 7, q, UI_C.red, "s", "center", void 0, W4 - 20, 600));
@@ -85943,7 +86308,7 @@ void gPick(vec2 P){
   };
 
   // src/net/lobby.ts
-  var BUILD = "8c061545d2";
+  var BUILD = "02bb8d17d1";
   var el2 = (tag2, cls = "", text3 = "") => {
     const e = document.createElement(tag2);
     if (cls) e.className = cls;
@@ -86544,6 +86909,7 @@ void gPick(vec2 P){
     return RM.py("avenue", 20.5 * T);
   } };
   var onPad = (v) => Math.hypot(v.x - PAD3.x, v.y - PAD3.y) < 40;
+  window.__pad = PAD3;
   HOOKS.extendMaps = (maps) => {
     maps.panorama.objs.push({ t: "car", x: 2, y: 22, v: 2, c: "#3e6e4a", text: "binocar" });
     maps.panorama.npcs.push(
@@ -86748,8 +87114,9 @@ void gPick(vec2 P){
   };
   function momHome(g) {
     {
-      g.set("momCarDone");
       return async () => {
+        if (f3(g, "momCarDone")) return;
+        g.set("momCarDone");
         const v = vehOf(g, "momcar") || g.drive, w2 = g.world;
         g.exitVehicle();
         await g.wait(0.3);
@@ -86799,7 +87166,7 @@ void gPick(vec2 P){
           await g.say('My baby! Not a scratch! ...Why is there a sticker that says "PROPERTY OF DUKE"?', "Pete's mom");
           await g.say("You're a good boy, Mars. Here. And take some cherry pie. Take three. You're too thin. Is it the drugs? It's the drugs.", "Pete's mom");
           g.reward(120);
-          g.save.bag.spanakopita = (g.save.bag.spanakopita || 0) + 3;
+          g.giveAll({ spanakopita: 3 });
           g.ui.toast("+3 CHERRY PIE");
           respect(g, 2);
         } finally {
@@ -86988,7 +87355,7 @@ void gPick(vec2 P){
     if (s === "active" && f3(g, "dogFound")) {
       await g.say("BISCUIT! My boy! Where were you? Skyline Park?! With the junkies?! ...He smells like a festival.", "Honey Bob");
       await g.say("Take these. And from now on your pretzel is half price. No. Full price. But I'll smile.", "Honey Bob");
-      g.save.bag.koulouri = (g.save.bag.koulouri || 0) + 3;
+      g.giveAll({ koulouri: 3 });
       await finishJob(g, "dog", 60);
       return;
     }
@@ -87504,7 +87871,8 @@ void gPick(vec2 P){
     return r0 || tick3(g, dt);
   };
   function tick3(g, dt) {
-    if (g.save.map === "petarSt" && f3(g, "momCarFree") && !f3(g, "momCarDone") && !g.drive && vehOf(g, "momcar")) return momHome(g);
+    const mine3 = wheels(g);
+    if (mine3) return mine3;
     if (g.save.party.some((m) => m.arch === "petar" || m.name === "PETE")) {
       skunkT -= dt;
       if (skunkT <= 0) {
@@ -87520,9 +87888,17 @@ void gPick(vec2 P){
         g.objective("Go to BYTE ME. Vincent is waiting.");
       };
     }
-    if (g.drive && g.save.map === "avenue" && f3(g, "raceReady") && near3(g, RM.px("avenue", 4 * T), RM.py("avenue", 13 * T), 40) && !g.watch) return () => startRace(g);
     return null;
   }
+  function wheels(g) {
+    if (f3(g, "raidRun") && g.drive && !f3(g, "raidDrove")) g.set("raidDrove");
+    if (g.save.map === "petarSt" && f3(g, "momCarFree") && !f3(g, "momCarDone") && !g.drive && vehOf(g, "momcar")) return momHome(g);
+    if (g.drive && g.save.map === "avenue" && f3(g, "raceReady") && near3(g, RM.px("avenue", 4 * T), RM.py("avenue", 13 * T), 40) && !g.watch) return async () => {
+      if (f3(g, "raceReady") && g.drive) await startRace(g);
+    };
+    return null;
+  }
+  (HOOKS.own = HOOKS.own || []).push(wheels);
   var wrapNow = (name, fn) => {
     const o = SCRIPTS[name] || (async () => {
     });
@@ -88047,7 +88423,7 @@ void gPick(vec2 P){
           await g.say("Brother. Four hundred dollars, as promised. Coming soon. And here: Paris wants you to have my glasses. I don't need them anymore. My eyes are open now.", FRANK);
           frankOwes(g, 400);
           await finishJob(g, "frank3", 0, "frankshades", 4);
-          g.save.bag.koulouri = (g.save.bag.koulouri || 0) + 2;
+          g.giveAll({ koulouri: 2 });
         };
       }
       return tick12 ? tick12(g, v) : null;
@@ -88455,7 +88831,7 @@ void gPick(vec2 P){
     await g.say("That's the hook. That's literally the hook. Somebody write that down.", NITS);
     await g.say("STEEEEEEEEL!", DRLOVE);
     await g.say("(You stay for the session. It's honestly very good. They pay you in cash and in something greener.)");
-    g.save.bag.kalizoap = (g.save.bag.kalizoap || 0) + 2;
+    g.giveAll({ kalizoap: 2 });
     g.ui.toast("+2 CALI ZOAP");
     sfx.play("coin");
     g.set("cg7Done");
@@ -88649,12 +89025,33 @@ void gPick(vec2 P){
   var FILL = 9;
   LOOKS.giorgaras = { skin: "#d8a47c", hair: "#2a2420", style: "short", shirt: "#ece6d8", pants: "#3a3a44", shoes: "#2a2a2a", mustache: true, fat: true };
   LOOKS.ferip = { skin: "#c89470", hair: "#a0a0a0", style: "cap", cap: "#22305a", shirt: "#e8e8e8", jacket: "#2a3e7a", pants: "#2a3e7a", shoes: "#f4f4f4", shades: "#1a1a1a" };
+  var bark2 = (g, who2, text3) => {
+    g.ui.bark(who2, text3);
+    g.coop?.heard(text3, who2);
+  };
   var watch = 0;
   var cool = 0;
   var halfBark = false;
   var lastSeer = null;
   var guilty = (g) => DRUGS.some((d) => (g.save.bag[d] || 0) > 0) || g.zoapT > 0 || Object.values(g.drugT).some((t) => t > 0);
+  function eyes(g) {
+    if (g.save.map !== "panorama" || g.scene !== "world" || g.cine || g.coop?.pics) return;
+    const L5 = [g.player, ...g.coop?.bodies() || []].filter((p) => !p.hidden);
+    for (const e of g.world.ents) {
+      if (e.hidden || e.moving || e.id !== "giorgaras" && e.id !== "ferip" || g.busy) continue;
+      let p = null, bd = EYES;
+      for (const q of L5) {
+        const d = Math.hypot(e.x - q.x, e.y - q.y);
+        if (d <= bd && lineOfSight(g, e.x, e.y, q.x, q.y)) {
+          bd = d;
+          p = q;
+        }
+      }
+      if (p) e.dir = Math.abs(p.x - e.x) > Math.abs(p.y - e.y) ? p.x > e.x ? "right" : "left" : p.y > e.y ? "down" : "up";
+    }
+  }
   function tick4(g, dt) {
+    eyes(g);
     const here = g.save.map === "panorama" && g.scene === "world" && !g.cine && !g.busy && !g.drive && !g.hiding && !g.player.hidden;
     if (!here) {
       watch = Math.max(0, watch - dt / 4);
@@ -88672,21 +89069,20 @@ void gPick(vec2 P){
       if (watch < 0.3) halfBark = false;
       return;
     }
-    for (const e of seers) if (!e.moving) e.dir = Math.abs(p.x - e.x) > Math.abs(p.y - e.y) ? p.x > e.x ? "right" : "left" : p.y > e.y ? "down" : "up";
     lastSeer = seers[0];
     if (!g.flag("gfWarned")) {
       g.set("gfWarned");
       g.ui.toast("BIG GUS IS WATCHING YOU");
-      g.ui.bark(GG, "...Mmmmh. I see you.");
+      bark2(g, GG, "...Mmmmh. I see you.");
       sfx.play("growl");
     }
     const rate = 1 / FILL * (guilty(g) ? 1.6 : 1) * (g.wanted > 0 ? 2 : 1) * (seers.length > 1 ? 1.25 : 1);
     watch = Math.min(1, watch + rate * dt);
     if (watch > 0.55 && !halfBark) {
       halfBark = true;
-      if (Math.random() < 0.5) g.ui.bark(FR2, pick6(["Gus. The hoodie. Again.", "He's looking at us, Gus.", "Should I get the phone?"]));
+      if (Math.random() < 0.5) bark2(g, FR2, pick6(["Gus. The hoodie. Again.", "He's looking at us, Gus.", "Should I get the phone?"]));
       else {
-        g.ui.bark(GG, pick6(["Mmmmmh. Suspicious.", "Phil. The phone.", "I don't like his eyes. Red."]));
+        bark2(g, GG, pick6(["Mmmmmh. Suspicious.", "Phil. The phone.", "I don't like his eyes. Red."]));
         sfx.play("growl");
       }
     }
@@ -88699,7 +89095,7 @@ void gPick(vec2 P){
       if (g.wanted < 2) g.addWanted(2 - Math.floor(g.wanted));
       g.ui.toast("BIG GUS CALLED THE COPS");
       sfx.play("growl");
-      g.ui.bark(GG, pick6(["HELLO. POLICE. THE HOODIE IS BACK.", "Officer. It's me. Yes. Him again. East gate.", "POLICE? Big Gus. Come. Bring the big car."]));
+      bark2(g, GG, pick6(["HELLO. POLICE. THE HOODIE IS BACK.", "Officer. It's me. Yes. Him again. East gate.", "POLICE? Big Gus. Come. Bring the big car."]));
     }
   }
   function drawBar(g, hi2) {
@@ -88823,7 +89219,7 @@ void gPick(vec2 P){
     }
     stash.money += lost;
     g.set("gfStash", stash);
-    await g.say(`(Next morning the whole street knows: Big Gus and Phil got "a little thank-you" from the station.${took ? " Your stash. " : " "}Your $${lost}. Behind their counter now.)`);
+    await g.say(`(${g.coop ? "An hour later" : "Next morning"} the whole street knows: Big Gus and Phil got "a little thank-you" from the station.${took ? " Your stash. " : " "}Your $${lost}. Behind their counter now.)`);
     await g.say("Snitches. I KNEW it. That fat... I'm going to Skyline Park.", "MARS");
   };
   var tickPrev4 = HOOKS.tick;
@@ -88831,6 +89227,7 @@ void gPick(vec2 P){
     tick4(g, dt);
     return tickPrev4 ? tickPrev4(g, dt) : void 0;
   };
+  (HOOKS.own = HOOKS.own || []).push(tick4);
   var hudPrev = HOOKS.hud;
   HOOKS.hud = (g, hi2) => {
     if (hudPrev) hudPrev(g, hi2);
@@ -89491,7 +89888,7 @@ void gPick(vec2 P){
     }
     for (let i = 0; i < 6; i++) ember(c, hx + dir * (0.8 + i % 3 * 1.1) * s, y - 2 * s + Math.floor(i / 3) * 1.3 * s + i % 2 * 0.3 * s, (i < 2 ? 0.55 : 0.38) * s);
   }
-  function eyes(c, t, a, pl) {
+  function eyes2(c, t, a, pl) {
     const n = t.n || 4;
     for (let i = 0; i < n; i++) {
       const ex = t.x + (rnd9(t.seed + i) - 0.5) * 34, ey = t.y + (rnd9(t.seed + i * 2.3) - 0.5) * 18, w2 = 4 + rnd9(t.seed + i * 5.1) * 5;
@@ -89970,7 +90367,7 @@ void gPick(vec2 P){
         c.save();
         if (t.k === "shade") shade2(c, t, a, pl);
         else if (t.k === "crawler") crawler(c, t, a);
-        else if (t.k === "eyes") eyes(c, t, a, pl);
+        else if (t.k === "eyes") eyes2(c, t, a, pl);
         else if (t.k === "sigil") sigil(c, t, a);
         else if (t.k === "hands") hands(c, t, a, pl);
         else if (t.k === "runes") runes(c, t, a);
@@ -91711,8 +92108,7 @@ void gPick(vec2 P){
       }
       await g.say("Take these. I'll send more down with the honey van. The boys who sell on your corners will have them by tonight. PREPARED ones. Tell your friends: never, ever pick your own.", THY);
       g.set("forestDone");
-      g.save.bag.amanita = (g.save.bag.amanita || 0) + 1;
-      g.save.bag.madhoney = (g.save.bag.madhoney || 0) + 1;
+      g.giveAll({ amanita: 1, madhoney: 1 });
       g.ui.toast("+1 AMANITA, +1 MAD HONEY");
       respect(g, 5);
       g.refreshNpcs();
@@ -92131,7 +92527,7 @@ void gPick(vec2 P){
     await g.say("...There WAS a man in a hat. He waved.", ME6);
     await g.say("So go back and ask him! But not through the truck entrance. Through the small door.", "Pete");
     await g.say("(He peels something off the back of his phone. A tab, with a little smiling sun on it.)");
-    g.save.bag.lsd = (g.save.bag.lsd || 0) + 1;
+    g.giveAll({ lsd: 1 });
     g.ui.toast("+1 LSD TAB");
     await g.say("One. Outside, somewhere nice. I'll be right here. Unless I see a snack.", "Pete");
     g.objective("Take the LSD tab (open your items with {items}, then USE) and talk to the man in the hat before it wears off.");
@@ -92607,6 +93003,8 @@ void gPick(vec2 P){
     const i = await g.ui.choose([...L5.map((q) => `${FORMS[q].name}  \xB7  ${FORMS[q].verb}`), "STAY HUMAN"], { cancel: L5.length, title: `CHANGE SHAPE  \xB7  ${Math.ceil(S7.e)}s OF SPIRIT` });
     if (i >= 0 && i < L5.length) change(g, L5[i]);
   }
+  var owed = (g) => HOOKS.owedForm?.(g) || null;
+  var whose2 = (g) => g.coop ? g.coop.s.camp.id + "|" + g.me : g.save;
   var pt2 = (g) => {
     const p = g.player, a = facing(p);
     return { p, a, c: Math.cos(a), s: Math.sin(a), cx: p.px + 8, cy: p.py + 8.5 };
@@ -92941,8 +93339,8 @@ void gPick(vec2 P){
   }
   var tickPrev8 = HOOKS.tick;
   var formTick = (g, dt) => {
-    if (S7.save !== g.save) {
-      S7.save = g.save;
+    if (S7.save !== whose2(g)) {
+      S7.save = whose2(g);
       S7.id = "";
       S7.dig = 0;
       S7.e = maxE(g);
@@ -92951,13 +93349,15 @@ void gPick(vec2 P){
     }
     const a = g, p = g.player;
     S7.cd = Math.max(0, S7.cd - dt);
-    if (input.hit("form") && known(g).length && !g.drive) {
+    const due = S7.id ? null : owed(g);
+    if (input.hit("form") && due && !g.drive && !g.busy) void g.runScript(due);
+    else if (input.hit("form") && known(g).length && !g.drive && !g.busy) {
       if (S7.id) {
         if (a.flyH > 0) {
           S7.tired = true;
           a.hawkTired = true;
         } else formOff(g);
-      } else if (!blocked(g)) return () => chooseForm(g);
+      } else if (!blocked(g)) void g.runScript(() => chooseForm(g));
       else {
         g.ui.toast(blocked(g));
         sfx.play("bump");
@@ -93021,24 +93421,30 @@ void gPick(vec2 P){
       }
     } else S7.e = Math.min(maxE(g), S7.e + dt * maxE(g) / 60);
     if (me.formId === S7.id) return;
+    beast(me, S7.id);
+    me.look = g.playerLook();
+    b.onForm?.(S7.id);
+  };
+  function beast(me, id) {
     if (me.formId === void 0) {
       me.w0 = me.weapon;
       me.spd0 = me.spd;
     }
-    me.formId = S7.id;
-    const f13 = S7.id ? FORMS[S7.id] : null;
+    me.formId = id;
+    const f13 = FORMS[id];
     me.weapon = f13 ? { ...WEAPONS.fists, name: f13.name, dmg: f13.fight.hit, reach: f13.fight.reach, dur: 0.26, kb: 1.2 } : me.w0;
     me.spd = me.spd0 * (f13 ? f13.fight.spd : 1);
-    me.look = g.playerLook();
-  };
+  }
+  HOOKS.beast = beast;
   HOOKS.formMods = () => S7.id ? FORMS[S7.id].fight : null;
   var hudPrev2 = HOOKS.hud;
   HOOKS.hud = (g, hi2) => {
     hudPrev2?.(g, hi2);
-    if (!known(g).length || g.cine || g.scene === "title" || closed(g) || g.drive) return;
+    const due = !S7.id && !!owed(g);
+    if (!known(g).length && !due || g.cine || g.scene === "title" || closed(g) || g.drive) return;
     const m = maxE(g);
-    if (!S7.id && S7.e >= m - 0.5 && g.scene !== "brawl") return;
-    const f13 = S7.id ? FORMS[S7.id] : null, y = LHB(g), w2 = 66, t = f13 ? `${f13.name} ${Math.ceil(S7.e)}s` : S7.e >= m - 0.5 ? `{shape}: ${FORMS[g.flag("formLast") || known(g)[0]]?.name || "SHAPE"}` : `SPIRIT ${Math.round(S7.e / m * 100)}%`;
+    if (!S7.id && !due && S7.e >= m - 0.5 && g.scene !== "brawl") return;
+    const f13 = S7.id ? FORMS[S7.id] : null, y = LHB(g), w2 = 66, t = f13 ? `${f13.name} ${Math.ceil(S7.e)}s` : due && g.scene !== "brawl" ? "{shape}: PICK A SHAPE" : S7.e >= m - 0.5 ? `{shape}: ${FORMS[g.flag("formLast") || known(g)[0]]?.name || "SHAPE"}` : `SPIRIT ${Math.round(S7.e / m * 100)}%`;
     hi2.vec((c) => {
       const k = Math.max(0, Math.min(1, S7.e / m)), P8 = (a) => {
         c.beginPath();
@@ -93456,13 +93862,13 @@ void gPick(vec2 P){
     hi2.text(x + w2 - 9, y + 19.6, "\u25BA", B2.dir > 0 ? UI_C.accent : UI_C.dim, "s", "right");
     hi2.text(cx, y - 9, "LEAN BACK TO THE MIDDLE. BREATHE", "#ffffff", "xs", "center", "rgba(0,0,0,0.6)", void 0, 800);
   };
-  async function spirit(g, beast2, lines3) {
+  async function spirit(g, beast3, lines3) {
     const p = g.player, w2 = g.world, [dx, dy] = [[2, 0], [-2, 0], [0, -2], [0, 2], [2, 1], [-2, 1]].find(([a, b]) => !w2.blocked(p.x + a, p.y + b, p)) || [2, 0];
-    const e = makeEnt("spirit_" + beast2, p.x + dx, p.y + dy, dx > 0 ? "left" : dx < 0 ? "right" : dy > 0 ? "up" : "down", { beast: beast2, kind: "dog", skin: "#000", hair: "#000", style: "short", shirt: "#000", pants: "#000", shoes: "#000" });
+    const e = makeEnt("spirit_" + beast3, p.x + dx, p.y + dy, dx > 0 ? "left" : dx < 0 ? "right" : dy > 0 ? "up" : "down", { beast: beast3, kind: "dog", skin: "#000", hair: "#000", style: "short", shirt: "#000", pants: "#000", shoes: "#000" });
     e.busy = true;
     w2.ents.push(e);
-    g.morphFx = { t: 0, c: FORMS[beast2].color };
-    sfx.play(beast2 === "hawk" ? "shriek" : beast2 === "cat" ? "whisper" : "growl");
+    g.morphFx = { t: 0, c: FORMS[beast3].color };
+    sfx.play(beast3 === "hawk" ? "shriek" : beast3 === "cat" ? "whisper" : "growl");
     await g.wait(1.2);
     for (const l of lines3) await g.say(l);
     g.morphFx = { t: 0, c: "#ffffff" };
@@ -93552,18 +93958,52 @@ void gPick(vec2 P){
     }
   };
   var TREEY = ["The birch by the gate says you walk like somebody who owes money. I told it that's private.", "I did ten years of raves. You know what a rave is? Four hundred people breathing together and not admitting it.", "My ex says I talk to trees. My ex talks to a podcast.", "I met myself once, in a warehouse in Reno. She was fine. A bit sweaty.", "You carry your shoulders like groceries. Put them down. ...No, they're back."];
-  async function chooseAnimal(g, title) {
+  async function chooseAnimal(g, title, later2 = false) {
     for (; ; ) {
-      const l = JUNIPER_FORMS.filter((q) => !known(g).includes(q)), i = await g.ui.choose(l.map((q) => `THE ${FORMS[q].name}`), { title });
+      const l = JUNIPER_FORMS.filter((q) => !known(g).includes(q)), i = await g.ui.choose([...l.map((q) => `THE ${FORMS[q].name}`), ...later2 ? ["LATER"] : []], later2 ? { title, cancel: l.length } : { title });
+      if (later2 && (i < 0 || i === l.length)) return "";
       if (i < 0 || i >= l.length) continue;
       const F2 = FORMS[l[i]];
       if (await g.ask(`The ${F2.name.toLowerCase()}. ${F2.desc} ({hit}: ${F2.verb.toLowerCase()}.)`, ["THAT'S ME", "SHOW ME ANOTHER"], JU, 1) === 0) return F2.id;
     }
   }
+  var owedJuniper = (g) => f7(g, "yogaDone") ? Math.max(0, 2 - known(g).filter((q) => JUNIPER_FORMS.includes(q)).length) : 0;
+  var owedForge = (g) => jobState(g, "dwarfs") === "done" && !known(g).some((q) => FORGE_FORMS.includes(q));
+  async function pickAnimals(g, later2 = false) {
+    const n0 = owedJuniper(g);
+    while (owedJuniper(g)) {
+      const id = await chooseAnimal(g, n0 < 2 ? "WHO ELSE WALKS WITH YOU?" : owedJuniper(g) === 2 ? "THE FIRST ONE" : "THE SECOND ONE", later2);
+      if (!id) return;
+      learn(g, id);
+      if (owedJuniper(g) || n0 < 2) g.set("formLast", id);
+      sfx.play("success");
+    }
+    if (n0) g.ui.toast(`YOU CAN BE: ${known(g).map((q) => FORMS[q].name).join(", ")} ({shape})`);
+  }
+  HOOKS.owedForm = (g) => owedJuniper(g) ? () => pickAnimals(g, true) : owedForge(g) ? async () => {
+    await forgeShape(g, true, true);
+  } : null;
+  var owedT = 0;
+  var remind = (g, dt) => {
+    if (!owedJuniper(g) && !owedForge(g)) {
+      owedT = 0;
+      return;
+    }
+    if ((owedT -= dt) > 0) return;
+    owedT = 120;
+    sfx.play("success");
+    g.ui.toast(owedJuniper(g) ? "JUNIPER HAS AN ANIMAL FOR YOU TOO. {shape}: PICK YOURS" : "THE FORGE OWES YOU A SHAPE TOO. {shape}: PICK YOURS");
+  };
   SCRIPTS.juniper = async (g, e) => {
     const st = jobState(g, "yoga"), up2 = g.save.map === M5;
     if (e) e.act = void 0;
     if (f7(g, "yogaDone")) {
+      if (owedJuniper(g)) {
+        await g.say("Yours have been waiting too. Behind you, all this time, being patient. You can carry two.", JU);
+        await pickAnimals(g);
+        await g.say("Of course. Nobody ever picks wrong. Rest, and it fills up again. Not indoors, please.", JU);
+        return;
+      }
       const i = await g.ask(pick12(["There he is. All of him, for once.", "The bear asked about you. Good things. Bear things.", "Shoes off or on, the mountain doesn't mind. I mind a little."]), ["BREATHE WITH ME (HEAL)", "SWAP AN ANIMAL", "THE KING CAPS", "JUST TALK", "BYE"], JU, 4);
       if (i === 0) {
         await g.say("In through the nose. Out through whatever's left. Again. There.", JU);
@@ -93856,9 +94296,7 @@ void gPick(vec2 P){
     if (id) {
       await g.say(`${FORMS[id].name[0]}${FORMS[id].name.slice(1).toLowerCase()}. Good wrists, for a beginner. Bring me runestones and I'll teach you the others.`, HI);
     }
-    g.save.bag.runestone = (g.save.bag.runestone || 0) + 3;
-    g.save.bag.stariron = (g.save.bag.stariron || 0) + 4;
-    g.save.bag.dwarfale = (g.save.bag.dwarfale || 0) + 2;
+    g.giveAll({ runestone: 3, stariron: 4, dwarfale: 2 });
     g.ui.toast("+3 RUNESTONES, +4 STAR IRON, +2 DWARF ALE");
     await finishJob(g, "dwarfs", 0, void 0, 6);
     const t = tripOf(g);
@@ -93872,16 +94310,16 @@ void gPick(vec2 P){
     await g.say(`You again. There's a fee for "again".`, "Mr. Grubb");
     await fightGrubb(g);
   };
-  async function forgeShape(g, free3 = false) {
+  async function forgeShape(g, free3 = false, later2 = false) {
     for (; ; ) {
       const l = FORGE_FORMS.filter((q) => !known(g).includes(q)), n = FORGE_FORMS.length - l.length, cost3 = free3 ? 0 : 5 + n * 2;
       if (!l.length) {
         await g.say("That's everything the forge knows. The rest is up to you.", HI);
         return null;
       }
-      const i = await g.ui.choose([...l.map((q) => `${FORMS[q].name}${free3 ? "" : `  \xB7  ${cost3} RUNESTONES`}`), ...free3 ? [] : ["BACK"]], { cancel: free3 ? void 0 : l.length, title: free3 ? "WHAT WILL YOU BE?" : `YOU HAVE ${g.save.bag.runestone || 0} RUNESTONES` });
+      const i = await g.ui.choose([...l.map((q) => `${FORMS[q].name}${free3 ? "" : `  \xB7  ${cost3} RUNESTONES`}`), ...free3 && !later2 ? [] : [later2 ? "LATER" : "BACK"]], { cancel: free3 && !later2 ? void 0 : l.length, title: free3 ? "WHAT WILL YOU BE?" : `YOU HAVE ${g.save.bag.runestone || 0} RUNESTONES` });
       if (i < 0 || i >= l.length) {
-        if (free3) continue;
+        if (free3 && !later2) continue;
         return null;
       }
       const F2 = FORMS[l[i]];
@@ -93929,6 +94367,11 @@ void gPick(vec2 P){
   SCRIPTS.hilda = async (g) => {
     if (!f7(g, "dwarfDone")) {
       await g.say(f7(g, "dwMet") ? pick12(["A cold forge is just a very heavy cupboard. Light those braziers.", "Don't touch the anvil. She's on strike too."]) : "Talk to the hat on the crate. I'm on strike. This is me striking.", HI);
+      return;
+    }
+    if (owedForge(g)) {
+      await g.say("You too, long one. First one's on the union.", HI);
+      await forgeShape(g, true);
       return;
     }
     const plus = g.flag("formPlus") || 0, c = 3 + plus * 2, i = await g.ask(pick12(["Iron or you? What are we hammering?", "Stand closer. Closer. There's the heat. Now, what are we making?"]), ["LEARN A SHAPE", "STAR IRON INTO GEAR", plus >= 3 ? "SPIRIT: MAX" : `STRONGER SPIRIT, +20s (${c} RUNESTONES)`, "BYE"], HI, 3);
@@ -93985,6 +94428,7 @@ void gPick(vec2 P){
   HOOKS.mainTarget = (g) => (g.save.map === D2 && !f7(g, "dwarfDone") ? dwTarget(g) : null) || (mtPrev3 ? mtPrev3(g) : null);
   var tkPrev = HOOKS.tick;
   var mountainTick = (g, dt) => {
+    remind(g, dt);
     const a = g;
     if (a.aleT > 0) a.aleT = Math.max(0, a.aleT - dt);
     if (a.flameT > 0) {
@@ -94622,10 +95066,10 @@ void gPick(vec2 P){
   var SW2 = "sewers";
   var WA = "Wanda";
   var MA = "The Mayor";
-  var beast = (b) => ({ beast: b, kind: "dog", skin: "#000", hair: "#000", style: "short", shirt: "#000", pants: "#000", shoes: "#000" });
+  var beast2 = (b) => ({ beast: b, kind: "dog", skin: "#000", hair: "#000", style: "short", shirt: "#000", pants: "#000", shoes: "#000" });
   Object.assign(LOOKS, {
-    rat: beast("rat"),
-    gator: beast("gator"),
+    rat: beast2("rat"),
+    gator: beast2("gator"),
     wanda: { female: true, skin: "#8a5a3c", hair: "#1a1210", style: "cap", cap: "#f2a020", shirt: "#f2a020", jacket: "#e8902a", pants: "#2a4a7a", shoes: "#2a5a3a", glasses: true },
     ct_mei: { female: true, skin: "#ecc8a0", hair: "#2a2424", style: "curly", shirt: "#c8302a", pants: "#2a2a34", shoes: "#1a1a1a", apron: "#f4eee0" },
     ct_walt: { skin: "#d8a47c", hair: "#8a8a88", style: "short", shirt: "#2a5a8a", pants: "#3a3a44", shoes: "#1a1a1a", apron: "#f2c230", mustache: true, fat: true },
@@ -98168,6 +98612,19 @@ void gPick(vec2 P){
     later: []
   };
   var star2 = null;
+  var theirs = /* @__PURE__ */ new Map();
+  var soon2 = (t, f13) => {
+    const who2 = star2;
+    S9.later.push({ t, f: () => {
+      const was3 = star2;
+      star2 = who2;
+      try {
+        f13();
+      } finally {
+        star2 = was3;
+      }
+    } });
+  };
   var hero = (g) => star2 || g.player;
   var ALIAS = { johnny: ["gioni"], smiley: ["chelo"], pete: ["petar"], tank: ["tamaloo"], pinky: ["morello"], vincent: ["giorgio"], nash: ["nezoski"] };
   var clean = (s) => s.toLowerCase().replace(/\s*\(sms\)\s*$/, "").replace(/^the /, "").trim();
@@ -98194,7 +98651,12 @@ void gPick(vec2 P){
     }
     return S9.last && S9.last !== hero(g) ? S9.last : S9.prev && S9.prev !== hero(g) ? S9.prev : null;
   }
-  var mine2 = (g, e) => !g.coop || e === g.player || !g.coop.pics && !g.coop.bodies().includes(e);
+  var mine2 = (g, e) => {
+    const c = g.coop;
+    if (!c || e === g.player) return true;
+    if (!star2 && e) c.cast(e);
+    return !c.bodies().includes(e) && (c.pics ? c.driven.includes(e) : !c.lent(e));
+  };
   var G4;
   var human2 = (e) => e && !e.look?.beast && e.look?.kind !== "dog" && !e.hidden;
   function act(g, e, id, dur = 2, prop) {
@@ -98216,10 +98678,10 @@ void gPick(vec2 P){
   function give(g, a, b, k) {
     act(g, a, "give", 2.4, k);
     look3(a, b);
-    S9.later.push({ t: 1.15, f: () => {
+    soon2(1.15, () => {
       if (a) hold2(a, null);
       act(g, b, "hold", 2.2, k);
-    } });
+    });
   }
   function look3(a, b) {
     if (!a || !b || a === b || !mine2(G4, a) || a.moving || a.sitK > 0 || a.climbing || a.lie || a.hidden) return;
@@ -98245,6 +98707,7 @@ void gPick(vec2 P){
     S9.later = [];
     S9.last = S9.prev = S9.focus = null;
     S9.n = 0;
+    theirs.clear();
   }
   var THINGS = [
     [/hard drive|the drive\b|usb/i, "drive"],
@@ -98394,7 +98857,7 @@ void gPick(vec2 P){
     }],
     [/slide the towel behind the beer/i, (g) => {
       act(g, hero(g), "give", 2.2, "towel");
-      S9.later.push({ t: 1.6, f: () => hold2(hero(g), null) });
+      soon2(1.6, () => hold2(hero(g), null));
     }],
     [/choosing a very loud song/i, (g, e) => {
       hold2(hero(g), "towel");
@@ -98408,17 +98871,17 @@ void gPick(vec2 P){
     [/opens his hand and BLOWS/i, (g, e) => {
       look3(e, hero(g));
       act(g, e, "blow", 2.4);
-      S9.later.push({ t: 0.7, f: () => {
+      soon2(0.7, () => {
         act(g, hero(g), "cough", 2.6);
         g.dust = { x: hero(g).px + 8, y: hero(g).py + 9, t: 1.6 };
-      } });
+      });
     }],
     [/eats it in one bite/i, (g, e) => {
       act(g, e, "eat", 2.4, "pretzel");
     }],
     [/peels something off the back of his phone/i, (g, e) => {
       act(g, e, "read", 2.2, "phone");
-      S9.later.push({ t: 1.6, f: () => give(g, e, hero(g), "tab") });
+      soon2(1.6, () => give(g, e, hero(g), "tab"));
     }],
     [/lifts his hat/i, (g, e) => act(g, e, "salute", 3)],
     [/bee lands on your sleeve/i, (g) => act(g, hero(g), "read", 3.5, "beenote")],
@@ -98441,8 +98904,8 @@ void gPick(vec2 P){
     [/tips the whole jar into his mouth/i, (g, e) => act(g, e || person2(g, "Johnny"), "drink", 4, "jar")],
     [/put the hard drive on his desk/i, (g) => {
       act(g, hero(g), "give", 2.4, "drive");
-      S9.later.push({ t: 1.7, f: () => act(g, hero(g), "give", 2.2, "handle") });
-      S9.later.push({ t: 3.6, f: () => hold2(hero(g), null) });
+      soon2(1.7, () => act(g, hero(g), "give", 2.2, "handle"));
+      soon2(3.6, () => hold2(hero(g), null));
     }],
     [/handle comes off in your hand/i, (g) => act(g, hero(g), "lookdown", 3, "handle")],
     [/takes off his cap/i, (g) => act(g, person2(g, "Smiley"), "sad", 4)],
@@ -98498,9 +98961,16 @@ void gPick(vec2 P){
     if (g.scene !== "world" || g.cine && !g.cine.street || g.drive || !g.r3d) return;
     S9.quiet = 0;
     S9.n++;
+    const own3 = { focus: S9.focus, touch: S9.touch, last: S9.last, prev: S9.prev };
+    if (from) {
+      const t = theirs.get(from);
+      S9.last = t?.last || null;
+      S9.prev = t?.prev || null;
+    }
     S9.focus = S9.touch = null;
     try {
       star2 = from ? g.coop?.others.get(from)?.b || null : null;
+      if (from && !star2) return;
       const me = star2 || g.player;
       if (who2 && /\(sms\)\s*$/i.test(who2)) {
         if (me && !me.hidden) {
@@ -98543,6 +99013,12 @@ void gPick(vec2 P){
       if (human2(e)) speech(g, e, text3, to);
     } catch (x) {
       console.warn("stage", x);
+    } finally {
+      star2 = null;
+      if (from) {
+        theirs.set(from, { last: S9.last, prev: S9.prev });
+        Object.assign(S9, own3);
+      }
     }
   }
   function tick11(g, dt) {
@@ -98560,12 +99036,12 @@ void gPick(vec2 P){
     const d = g.dust;
     if (d && (d.t -= dt) <= 0) g.dust = null;
     if (!S9.used.size && !S9.ground.length) return;
-    if (g.ui.active || g.ui.mirror?.say || g.cine?.street) {
+    if (g.ui.active || g.coop?.hearing || g.cine?.street) {
       S9.quiet = 0;
       return;
     }
     S9.quiet += dt;
-    if (S9.quiet > (g.busy || g.ui.mirror ? 1.4 : 0.25) || g.scene !== "world") clear2(g);
+    if (S9.quiet > (g.busy ? 1.4 : 0.25) || g.scene !== "world") clear2(g);
   }
   HOOKS.line = line3;
   HOOKS.stage = tick11;
