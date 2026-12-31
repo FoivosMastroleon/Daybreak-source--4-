@@ -5,13 +5,13 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import * as THREE from 'three';
 import { T, D as DETAIL, GFX } from '../core';
 import { buildGrass } from './flora';
-import { groundMaterial, surface } from './surfaces';
+import { groundMaterial, groundInfoSteps, splatChar, surface } from './surfaces';
 import { outskirts } from './outskirts';
 import { water } from './city3d';
 import { shoreline, bankMesh } from './bank';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { nearer, lively, voidBelow, islandSkirt, islandTop, forestRim } from './wild';
-import { mergeStatic, mergeModel } from './merge';
+import { mergeSteps, mergeModel } from './merge';
 import { buildingParts, frontPiece, weather, wallNormal } from './buildings';
 import { FLAT, mkCanvas, drawBuilding, drawShutter, facadeRows, objSize, OBJ } from '../gfx';
 import { grottoWalls, grottoFloor, grottoDress } from './grotto';
@@ -36,6 +36,16 @@ export const KERB = 0.11;
 (globalThis as any).__makeProp = (o, ctx) => makeProp(o, ctx);
 
 function texFrom(c: HTMLCanvasElement) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+/** the card has it: the canvas isn't needed any more (`again` paints it once more, should the card ever lose everything) */
+export function letGo(t) { if (t.source.dataReady) t.image.width = t.image.height = 1; }
+/** The parts of the ground picture with something painted on it (roads, kerbs, odd tiles), 8 x 4 tiles each. The rest is empty: the ground shader does that. This picture is
+ *  far too big to send to the graphics card in one go, so it goes in these pieces (index.ts, `ground`) */
+const PW = 8, PH = 4;
+function painted(def, W, H) {
+  const on = (x, y) => { const c = def.ground[y]?.[x]; return c !== undefined && (c === 'r' || c === 'W' || !splatChar(c)); }, m = def.mat, out = [];
+  for (let y = 0; y < H; y += PH) for (let x = 0; x < W; x += PW) { let any = !!m && m.x >= x - 2 && m.x < x + PW + 2 && m.y >= y - 2 && m.y < y + PH + 2; for (let j = -1; j <= PH && !any; j++) for (let i = -1; i <= PW && !any; i++) any = on(x + i, y + j); if (any) out.push([x, y, Math.min(PW, W - x), Math.min(PH, H - y)]); }
+  return out;
+}
 /** crop part of a canvas (logical px) into a new canvas */
 function crop(src: HTMLCanvasElement, x: number, y: number, w: number, h: number, D: number) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * D)); c.height = Math.max(1, Math.round(h * D)); c.getContext('2d').drawImage(src, Math.round(x * D), Math.round(y * D), c.width, c.height, 0, 0, c.width, c.height); return c; }
 
@@ -46,7 +56,8 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
   const group = new THREE.Group();
   const out: W3 = { group, blocks: [], lamps: [], glow: [], winMats: [], indoor: !!def.indoor, w: Wt * S_T, h: Ht * S_T, pools: [], soft: new Map(), knocked: new Set(), el: () => 0, trees: [], anims: [], loot: [] };
   // ---- ground: the painted tiles ----
-  const gt = texFrom(world.ground || world.base); gt.generateMipmaps = true; gt.minFilter = THREE.LinearMipmapLinearFilter;
+  if (GFX !== 'cur') { yield* groundInfoSteps(def); yield; }
+  const gt = texFrom(world.paint()); if (def.past && GFX !== 'cur') { gt.userData.parts = painted(def, Wt, Ht); gt.userData.w = Wt; gt.userData.again = () => world.paint(); gt.onUpdate = letGo; group.userData.gt = gt; } yield; gt.generateMipmaps = true; gt.minFilter = THREE.LinearMipmapLinearFilter;
   const splat = GFX !== 'cur', gm = splat ? groundMaterial(def, Wt, Ht, gt) : null; if (gm && def.sewer) gm.color.set('#8c8a6c');
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(Wt * S_T, Ht * S_T), gm || new THREE.MeshStandardMaterial({ map: gt, roughness: 0.92 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(Wt * S_T / 2, 0, Ht * S_T / 2); ground.receiveShadow = true; const rock = (x, y) => 'dp'.includes(def.ground[y]?.[x] || 'X'); if (def.mood === 'cave') group.add(grottoFloor(rock, Wt, Ht, out)); else if (!def.dream) group.add(ground);
@@ -60,7 +71,7 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
   if (def.dream) group.add(voidBelow(def.mood, Wt * S_T, Ht * S_T, out));
   else if (!past && def.mood === 'forest') group.add(forestRim(Wt * S_T, Ht * S_T, (def.roads[0].y + def.roads[0].h / 2) * S_T, def.high || 0));
   
-  if (def.water || def.sewer) { const wet = []; for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) if (def.ground[y][x] === (def.sewer ? 'r' : 'X')) wet.push([x, y]); const bank = def.wild && splat ? shoreline(def, Wt, Ht) : null; if (wet.length) group.add(water(wet, out, Wt, Ht, !!def.sewer, bank)); if (bank) group.add(bankMesh(def, Wt, Ht, bank, KERB)); }
+  yield; if (def.water || def.sewer) { const wet = []; for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) if (def.ground[y][x] === (def.sewer ? 'r' : 'X')) wet.push([x, y]); const bank = def.wild && splat ? shoreline(def, Wt, Ht) : null; if (wet.length) group.add(water(wet, out, Wt, Ht, !!def.sewer, bank)); if (bank) group.add(bankMesh(def, Wt, Ht, bank, KERB)); }
   if (!past && splat && !def.indoor && !def.wild) group.add(outskirts(def, Wt * S_T, Ht * S_T, out.winMats));
   const gch = (x, y) => x < 0 || y < 0 || x >= Wt || y >= Ht ? 'X' : def.ground[y][x];
   const isWall = (x, y) => gch(x, y) === 'W';
@@ -104,7 +115,8 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
     // ---- hills: a finely tessellated patch of the painted ground, pushed up ----
     for (const h of hills) {
       const step = h.r > 15 ? 0.42 : 0.22, n = Math.ceil(h.r * 2 / step) + 1, x0 = h.x - h.r, z0 = h.z - h.r, P = [], UVs = [], I = [];
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + i * step, z = z0 + j * step; P.push(x, KERB + hillAt(x, z) + 0.004, z); UVs.push(U(x), V(z)); }
+      for (let j = 0; j < n; j++) { if (j % 12 === 11) yield; for (let i = 0; i < n; i++) { const x = x0 + i * step, z = z0 + j * step; P.push(x, KERB + hillAt(x, z) + 0.004, z); UVs.push(U(x), V(z)); } }
+      yield;
       for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
         const a = j * n + i, b = a + 1, c = a + n, d2 = c + 1;
         if (Math.hypot(x0 + (i + 0.5) * step - h.x, z0 + (j + 0.5) * step - h.z) > h.r + step) continue;
@@ -115,7 +127,7 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
       { const nn = hg.attributes.normal, cols = [], L = new THREE.Vector3(-0.45, 0.75, 0.5).normalize(), v = new THREE.Vector3();
         for (let i = 0; i < nn.count; i++) { v.fromBufferAttribute(nn, i); const k = 0.72 + 0.4 * Math.max(0, v.dot(L)) + 0.1 * (P[i * 3 + 1] - KERB) / h.h; cols.push(k, k, k * 0.97); }
         hg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); }
-      const hm = new THREE.Mesh(hg, splat ? groundMaterial(def, Wt, Ht, gt, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 }) : new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 })); hm.receiveShadow = true; hm.castShadow = true; group.add(hm);
+      const hm = new THREE.Mesh(hg, splat ? groundMaterial(def, Wt, Ht, gt, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 }) : new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 })); hm.receiveShadow = true; hm.castShadow = true; group.add(hm); yield;
     }
   }
   // ---- walls ('W' tiles): back walls full height, front walls cut away low so you can see in ----
@@ -259,7 +271,7 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
   yield; let nth = 0;
   const stills = [];
   for (const o of def.objs) {
-    if (++nth % 6 === 0) yield;
+    if (nth++) yield;
     if (o.t === 'car' || o.t === 'bike' || o.t === 'scooter') continue;
     if (!OBJ[o.t]) continue;
     const p = makeProp(o, ctx); if (!p) continue;
@@ -275,18 +287,19 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
     if (p.lamp) out.lamps.push(p.lamp);
     if (p.glow) out.glow.push(...p.glow);
   }
-  yield; if (stills.length) mergeStatic(stills, group); yield;
+  yield; if (stills.length) yield* mergeSteps(stills, group); yield;
   if (def.mood === 'cave') { if (world.decor) world.decor.length = 0; } else try { group.add(buildDecor(world, out.el)); } catch (e) { console.warn('decor', e); }
   yield;
   // the pole of a street sign is as solid as any other
   for (const o of def.objs) if (o.t === 'streetsign') { const z = objSize(o); (world.decor ||= []).push({ x: (o.x + z.w / 2) * T, y: (o.y + z.h / 2) * T + (ctx.underAwning(o) ? 0.52 / S_P : 0), r: 1.1 }); }
   try { const sg = buildSignals(world, out.el); if (sg) { group.add(sg.g); out.anims.push(() => sg.upd()); } } catch (e) { console.warn('signals', e); }
+  yield;
   // real grass on the lawns and weedy patches (cinematic and sharp graphics)
   if (GFX !== 'cur' && !def.indoor) try {
     const taken = new Set<string>();
     const over = new Set(['tree', 'orange', 'pine', 'cypress', 'lamp', 'bin', 'streetsign', 'fern', 'toadstool', 'bench']);   // grass grows under these
     for (const o of def.objs) if (!over.has(o.t)) { const z = objSize(o); for (let j = 0; j < z.h; j++) for (let i = 0; i < z.w; i++) taken.add((o.x + i) + ',' + (o.y + j)); }
-    const gr = buildGrass(def, Wt, Ht, S_T, out.el, (x, y) => taken.has(x + ',' + y));
+    const gr = yield* buildGrass(def, Wt, Ht, S_T, out.el, (x, y) => taken.has(x + ',' + y));
     if (gr) { group.add(gr.mesh); out.anims.push((t) => gr.update(t)); }
   } catch (e) { console.warn('grass', e); }
   yield;

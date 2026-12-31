@@ -18,7 +18,7 @@ import { animate, newAnim, FILM } from './anim';
 import { YOGA_E, finger } from './emo';
 import { raiseRim } from './rim';
 import { Committee } from './outback3d';
-import { raiseWorld3D, buildWorld3D, W3 } from './world3d';
+import { raiseWorld3D, buildWorld3D, letGo, W3 } from './world3d';
 import { Fx, GLOW, haloTex } from './fx';
 import { powerOf } from '../enchant';
 import { ARMS } from './arms';
@@ -83,6 +83,7 @@ export class R3D {
       const stage = document.createElement('div'); stage.id = 'stage'; stage.style.cssText = 'position:relative;line-height:0';
       host.parentElement!.insertBefore(stage, host); stage.appendChild(host);
       this.canvas = document.createElement('canvas'); this.canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;border-radius:2px;box-shadow:none;pointer-events:none';
+      this.canvas.addEventListener('webglcontextrestored', () => { for (const q of this.prep) q.big = null; for (const w of this.worlds.values()) { const t = w.group.userData.gt; if (!t?.userData.again) continue; t.image = t.userData.again(); t.source.dataReady = true; t.needsUpdate = true; } });   // the driver started again: paint the roads once more
       stage.insertBefore(this.canvas, host); host.style.position = 'relative';
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, preserveDrawingBuffer: !!(window as any).__keepPicture, powerPreference: 'high-performance' });
       softShadows(GFX === 'cine' ? 8 : GFX === 'hd' ? 5 : 4, GFX === 'cine' ? 16 : GFX === 'hd' ? 11 : 6);
@@ -224,43 +225,90 @@ export class R3D {
   }
   // ---------------- one city: the areas around this one stand next to it (near.ts) ----------------
   /** the areas next door that are standing: ox, oz = where their corner is, seen from the corner of this one */
-  nb: { n: any; w3: W3; ox: number; oz: number; X: number; Y: number }[] = []; rim: any = null; private site: { world: any; it: Generator<void, any>; rim?: boolean } | null = null; private sent: any[] = [];
+  nb: { n: any; w3: W3; ox: number; oz: number; X: number; Y: number }[] = []; rim: any = null; private rimIt: Generator<void, any> | null = null;
+  /** areas that are half built: whichever is nearest goes on, and none of them loses what it had */
+  private sites = new Map<any, Generator<void, W3>>();
+  /** finished areas whose shaders and pictures are still on their way to the graphics card: they're shown when that's done */
+  private prep: { g: any; objs: any[]; tex: any[]; progs: Set<any>; big: any }[] = [];
   /** the area under a spot of this street, if it isn't this one */
   private area: any = null;
   /** ready to be seen: built now if it isn't yet, and never thrown away while it's in use */
   private raised(world: any): W3 {
     let w3 = this.worlds.get(world); if (w3) { this.worlds.delete(world); this.worlds.set(world, w3); return w3; }
-    if (this.site && this.site.world === world) { for (;;) { const q = this.site.it.next(); if (q.done) { w3 = q.value; break; } } this.site = null; } else w3 = buildWorld3D(world, { statue: (pose?: number, mat?: any) => this.statue(pose, mat) });
-    this.keep(world, w3!); return w3!;
+    const it = this.sites.get(world) || this.raise(world); this.sites.delete(world); for (;;) { const q = it.next(); if (q.done) { w3 = q.value; break; } }
+    this.keep(world, w3!); this.warm(w3!.group, true); return w3!;
   }
+  private raise(world: any) { return raiseWorld3D(world, { statue: (pose?: number, mat?: any) => this.statue(pose, mat) }); }
+  /** Ask for every shader and picture of something before anybody sees it. A shader takes the graphics card's driver a tenth of a second or more: done in the
+   *  background nobody notices, done when it's first drawn the game stands still. now = it's about to be seen (behind the black): ask for everything at once */
+  private warm(g: any, now = false) {
+    const objs: any[] = [], had = new Set<string>(), tex = new Set<any>();
+    g.traverse((o: any) => { if (!o.isMesh && !o.isPoints && !o.isLine && !o.isSprite) return; for (const m of [].concat(o.material || []) as any[]) { for (const k of TEX_KEYS) { const t = m[k]; if (t && t.isTexture && t.image) tex.add(t); }
+      const k = m.uuid + '|' + Object.keys(o.geometry?.attributes || {}).join() + (o.isInstancedMesh ? '*' : '') + (o.instanceColor ? 'c' : '') + (o.isSkinnedMesh ? 's' : '') + (o.receiveShadow ? 'r' : ''); if (!had.has(k)) { had.add(k); objs.push(o); break; } } });
+    const big = now ? null : [...tex].find(t => t.userData.parts) || null; if (big) tex.delete(big); const q = { g, objs, tex: [...tex], progs: new Set<any>(), big }; if (big) big.source.dataReady = false; g.userData.cold = !now; this.prep.push(q); if (now) { while (q.objs.length) this.shaders(q, 1e9); this.prep.pop(); }
+  }
+  /** the ground picture of an area, some of its pieces at a time. In one go it holds up the graphics card for a fifth of a second. True = all there */
+  private ground(q: { big: any }, left: () => number, px: number): number {
+    const r = this.renderer as any, gl = r.getContext() as WebGL2RenderingContext, t = q.big, P = t.userData.parts as number[][], c = t.image as HTMLCanvasElement, U = c.width / t.userData.w, n0 = px;
+    if (!t.source.dataReady && !t.userData.room) { t.userData.room = true; r.initTexture(t); if (left() < 2) return n0 - px; }   // (first only the room for it)
+    const id = r.properties.get(t).__webglTexture; if (!id) { t.source.dataReady = true; t.needsUpdate = true; q.big = null; return 0; }
+    const on = () => { r.state.activeTexture(gl.TEXTURE0); r.state.bindTexture(gl.TEXTURE_2D, id); }; on();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    while (P.length && px > 0 && left() > 0.4) { const [x, y, w, h] = P.pop()!, X = Math.round(x * U), Y = Math.round(y * U), W = Math.min(c.width - X, Math.round(w * U)), H = Math.min(c.height - Y, Math.round(h * U)); const s = this.scrap ||= document.createElement('canvas'), k = s.getContext('2d', { willReadFrequently: true })!; if (s.width !== W || s.height !== H) { s.width = W; s.height = H; } k.globalCompositeOperation = 'copy'; k.drawImage(c, X, Y, W, H, 0, 0, W, H); gl.texSubImage2D(gl.TEXTURE_2D, 0, X, c.height - Y - H, gl.RGBA, gl.UNSIGNED_BYTE, s); px -= W * H; }
+    if (!P.length) { gl.generateMipmap(gl.TEXTURE_2D); t.source.dataReady = true; q.big = null; letGo(t); } return n0 - px;
+  }
+  private faced = false; private scrap: HTMLCanvasElement | null = null;
+  /** it's right in front of you and not all there yet: the rest now */
+  private hurry(g: any) { const q = this.prep.find(p => p.g === g); if (!q) return; while (q.big) this.ground(q, () => 9, 1e9); while (q.objs.length) this.shaders(q, 1e9); this.prep.splice(this.prep.indexOf(q), 1); g.userData.cold = false; }
+  /** people and cars share a handful of shaders: one of each kind is made once, asked for, and thrown away again, before you meet the first real one. People also in the
+   *  see-through version they get when they fade away */
+  private cast: (() => void)[] | null = null;
+  private rehearse() {
+    const man = (k: string) => () => { const l = (LOOKS as any)[k]; if (!l) return; const c = makeChar(lookToCast(l, k)); this.warm(c.root, true); if (k === 'player') { const g = new THREE.Group(), b = new THREE.SphereGeometry(0.1, 6, 4); for (const m of c.mats) g.add(new THREE.Mesh(b, m)); this.warm(g, true); } /* (the same stuff on a loose piece, a hand say) */ for (const m of c.mats) if (!m.transparent) m.transparent = true; this.warm(c.root, true); freeModel(c.root); }, car = (mk: () => any) => () => { const v = mk(); this.warm(v.g, true); freeGroup(v.g); };
+    return [() => this.faceCanvas((LOOKS as any).player, 'warm'), car(() => makeCar3D('#c83030', { seed: 1 })), car(() => makeCar3D('#f4f4f2', { police: true, seed: 2 })), car(() => makeCar3D('#d0282a', { sport: true, seed: 3 })), car(() => makeCar3D('#f2c230', { taxi: true, seed: 4 })), car(() => makeBike3D('#1e1e1e', 'bike', true)), car(() => makeBike3D('#d83a3a', 'scooter', false, true)),
+      ...['player', 'cop', 'thug', 'student', 'paris', 'grandma', 'badluck', 'mtnfox', 'gator', 'madhippy'].map(man)].reverse();
+  }
+  /** the shaders of a few of its things; it asks the driver and doesn't wait */
+  private stage: any = null;
+  private shaders(q: { objs: any[]; progs: Set<any> }, ms: number) {
+    const r = this.renderer as any, S = this.scene, t0 = performance.now(), was = r.getRenderTarget(), P = r.info.programs as any[], lights = S.children.filter((o: any) => o.isLight && o.visible) as any[];
+    const st = this.stage ||= new THREE.Scene(); st.fog = S.fog; st.environment = S.environment; st.traverseVisible = (f: any) => { for (const l of lights) f(l); };   // (the lights and the air of the real one, without walking through everything in it)
+    r.setRenderTarget(this.comp.renderTarget1); try { do { const o = q.objs.pop(); if (!o) break; const n = P.length, kids = o.children; o.children = []; try { r.compile(o, this.cam, st); } finally { o.children = kids; } for (let i = n; i < P.length; i++) q.progs.add(P[i]); } while (performance.now() - t0 < ms); } catch (e) { q.objs.length = 0; console.error(e); } r.setRenderTarget(was); this.hold();
+  }
+  /** a shader once made stays: thrown away with its area it would have to be made again when you come back */
+  private held = new WeakSet<any>(); private hold() { for (const p of this.renderer.info.programs as any[]) if (!this.held.has(p)) { this.held.add(p); p.usedTimes++; } }
   private keep(world: any, w3: W3) {
     const g = w3.group; g.traverse((o: any) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o.isMesh) shadowKind(o); }); g.userData.frozen = true; this.worlds.set(world, w3);
     const q = w3 as any; q.el0 = w3.el; w3.el = (x: number, z: number) => { if (!this.nb.length || (x >= 0 && z >= 0 && x < w3.w && z < w3.h) || w3 !== this.w3) return q.el0(x, z); for (const n of this.nb) { const X = x - n.ox, Z = z - n.oz; if (X >= 0 && Z >= 0 && X < n.w3.w && Z < n.w3.h) return (n.w3 as any).el0(X, Z); } return q.el0(x, z); };
     // whatever hasn't been needed for longest gives its memory on the graphics card back (anything it shares with the others is simply sent up again when it's next drawn)
     const game = (window as any).game, use = new Set([world, game?.world, ...((game as any)?.near || []).map((n: any) => n.w), ...((game as any)?.soon || []).map((n: any) => n.w)]);
-    for (const [old, ow] of this.worlds) { if (this.worlds.size <= 6) break; if (use.has(old) || old === this.curWorld) continue; this.worlds.delete(old); this.scene.remove(ow.group); freeGroup(ow.group); }
+    for (const [old, ow] of this.worlds) { if (this.worlds.size <= 6) break; if (use.has(old) || old === this.curWorld) continue; this.worlds.delete(old); this.prep = this.prep.filter(q => q.g !== ow.group); this.scene.remove(ow.group); freeGroup(ow.group); }
   }
   /** put a finished area where it belongs. Everything in it stands still, so this is all there is to do */
   private place(w3: W3, ox: number, oz: number) { const g = w3.group; if (g.parent !== this.scene) this.scene.add(g); if (g.position.x === ox && g.position.z === oz && g.userData.put) return; g.userData.put = true; g.position.set(ox, 0, oz); g.updateMatrix(); g.updateMatrixWorld(true); for (const c of w3.trees) { c.userData.px = undefined; c.userData.fw = undefined; } (w3 as any).lampsAt = null; }
   /** the areas around you: what's near enough is shown, what's coming up is built a few milliseconds at a time */
   syncNear(game: any) {
     const L = (game.near || []) as any[], P = (game.soon || []) as any[], cur = this.w3!, dark = game.fade >= 0.9 || this.frameNo < 3 || game.scene === 'title', city = !!(game.world.beyond) && !cur.indoor;
-    const t0 = performance.now(), left = () => 3.2 - (performance.now() - t0);
+    const t0 = performance.now(), B = this.pace.cpu > 9 ? 3.2 : 6, left = () => B - (performance.now() - t0);   // (a fast processor gets more of it done, so nothing has to be finished in a hurry)
+    this.cast ||= this.rehearse(); if (this.cast.length) this.cast.pop()!();   // (in the first moments: the title, the first black)
     if (!city) { for (const q of this.nb) this.scene.remove(q.w3.group); this.nb.length = 0; if (this.rim) this.rim.group.visible = false; return; }
     // the hills and houses round the city
-    if (!this.rim && !(this.site && !this.site.rim)) { const C = (window as any).__near.city(game.maps); if (!this.site) this.site = { world: null, it: raiseRim(C.l, C.W, C.H, game.maps), rim: true }; for (;;) { const q = this.site.it.next(); if (q.done) { this.rim = q.value; this.rim.group.traverse((o: any) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o.isMesh) shadowKind(o); }); this.scene.add(this.rim.group); this.site = null; break; } if (!dark && left() < 0) break; } }
-    if (this.rim) { const C = (window as any).__near.city(game.maps), me = C.l.get(game.save.map), g = this.rim.group; g.visible = !!me; if (me && (g.position.x !== -me.x * S_T || g.position.z !== -me.y * S_T || !g.userData.put)) { g.userData.put = true; g.position.set(-me.x * S_T, 0, -me.y * S_T); g.updateMatrix(); g.updateMatrixWorld(true); } }
+    if (!this.rim) { const C = (window as any).__near.city(game.maps); const it = this.rimIt ||= raiseRim(C.l, C.W, C.H, game.maps); for (;;) { const q = it.next(); if (q.done) { this.rim = q.value; this.rim.group.traverse((o: any) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o.isMesh) shadowKind(o); }); this.warm(this.rim.group, dark); this.scene.add(this.rim.group); this.rimIt = null; break; } if (!dark && left() < 0) break; } }
+    if (this.rim) { const C = (window as any).__near.city(game.maps), me = C.l.get(game.save.map), g = this.rim.group; g.visible = !!me && !g.userData.cold; if (me && (g.position.x !== -me.x * S_T || g.position.z !== -me.y * S_T || !g.userData.put)) { g.userData.put = true; g.position.set(-me.x * S_T, 0, -me.y * S_T); g.updateMatrix(); g.updateMatrixWorld(true); } }
+    // its pictures go up to the graphics card before anybody sees it. What stands goes first: otherwise the next site takes all the time and this has to be done in one go when you're there
+    let px = 4e5; for (const q of [...this.prep]) {   // (no more than this many dots a frame: the card has to take them in as well)
+      if (q.objs.length && left() > 0.3) this.shaders(q, Math.max(0.3, left()));
+      while (q.tex.length && px > 0 && left() > 0.6) { const t = q.tex.pop(), im = t.image; if ((this.renderer as any).properties.get(t).__version === t.version) continue; px -= (im.width || 1) * (im.height || 1) * (im.depth || 1); try { this.renderer.initTexture(t); } catch { /* it goes up when it's drawn */ } }
+      if (q.big && !q.tex.length && px > 0 && left() > 0.6) px -= this.ground(q, left, px);
+      if (!q.objs.length && !q.tex.length && !q.big && [...q.progs].every((p: any) => p.isReady())) { q.g.userData.cold = false; this.prep.splice(this.prep.indexOf(q), 1); } }
     // the next site: the nearest one that isn't standing
-    if (!this.site || !this.site.rim) { const all = [...L, ...P], miss = all.filter(n => !this.worlds.has(n.w)).sort((a, b) => a.d - b.d);
-      if (this.site && !miss.some(n => n.w === this.site!.world)) this.site = null;
-      for (const n of miss) { const need = dark ? L.includes(n) : n.d < 11; if (need) { this.raised(n.w); continue; } if (left() < 0.4 || (dark && !L.includes(n))) break; if (!this.site) this.site = { world: n.w, it: raiseWorld3D(n.w, { statue: (pose?: number, mat?: any) => this.statue(pose, mat) }) }; if (this.site.world !== n.w) break;
-        for (;;) { const q = this.site.it.next(); if (q.done) { this.site = null; this.keep(n.w, q.value); this.send(q.value.group); break; } if (left() < 0) break; } break; } }
-    // its pictures go up to the graphics card before anybody sees it
-    while (this.sent.length && left() > 0.6) { const t = this.sent.pop(); try { this.renderer.initTexture(t); } catch { /* it goes up when it's drawn */ } }
-    const was = this.nb.slice(); this.nb.length = 0; for (const n of L) { const w3 = this.worlds.get(n.w); if (!w3) continue; const o = was.find(q => q.w3 === w3) || { n, w3, ox: 0, oz: 0, X: 0, Y: 0 }; o.n = n; o.ox = n.dx * S_T; o.oz = n.dy * S_T; o.X = n.dx * 16; o.Y = n.dy * 16; this.place(w3, o.ox, o.oz); this.nb.push(o); }
+    if (this.rim) { const all = [...L, ...P], miss = all.filter(n => !this.worlds.has(n.w)).sort((a, b) => a.d - b.d);
+      for (const w of this.sites.keys()) if (!miss.some(n => n.w === w)) this.sites.delete(w);
+      for (const n of miss) { const need = dark ? L.includes(n) : n.d < 11; if (need) { this.raised(n.w); continue; } if (left() < 0.4 || (dark && !L.includes(n))) break; const it = this.sites.get(n.w) || this.raise(n.w); this.sites.set(n.w, it);
+        for (;;) { const q = it.next(); if (q.done) { this.sites.delete(n.w); this.keep(n.w, q.value); this.warm(q.value.group); break; } if (left() < 0) break; } } }
+    const was = this.nb.slice(); this.nb.length = 0; for (const n of L) { const w3 = this.worlds.get(n.w); if (!w3) continue; if (w3.group.userData.cold) { if (n.d > 11 && !dark) continue; this.hurry(w3.group); } const o = was.find(q => q.w3 === w3) || { n, w3, ox: 0, oz: 0, X: 0, Y: 0 }; o.n = n; o.ox = n.dx * S_T; o.oz = n.dy * S_T; o.X = n.dx * 16; o.Y = n.dy * 16; this.place(w3, o.ox, o.oz); this.nb.push(o); }
     for (const q of was) if (!this.nb.some(o => o.w3 === q.w3) && q.w3 !== cur) this.scene.remove(q.w3.group);
   }
-  private send(g: any) { const s = new Set<any>(); g.traverse((o: any) => { for (const m of [].concat(o.material || [])) if (m) for (const k of TEX_KEYS) { const t = (m as any)[k]; if (t && t.isTexture && t.image) s.add(t); } }); this.sent = [...s]; }
   /** over the border: every number is counted from another corner now. Nothing on the screen moves */
   cross(old: any, world: any, dx: number, dy: number) {
     if (!this.ok || this.curWorld !== old) return; const w3 = this.raised(world), X = dx * S_T, Z = dy * S_T, sh = (o: any) => { if (!o) return; o.position.x -= X; o.position.z -= Z; };
@@ -640,9 +688,12 @@ export class R3D {
     const s = this.fscene!, r = this.renderer, W = j.W, H = j.H;
     if (!j.k) { j.k = makeChar(lookToCast(j.look, 'player')); j.A = newAnim(2); j.cam = new THREE.PerspectiveCamera(24, W / H, 0.05, 30); return; }
     if (!this.shotRT || this.shotRT.width !== W || this.shotRT.height !== H) { this.shotRT?.dispose(); this.shotRT = new THREE.WebGLRenderTarget(W, H, { samples: 4 }); this.shotRT.texture.colorSpace = THREE.SRGBColorSpace; }
+    if (j.need && !j.need.every((p: any) => p.isReady())) return;
     const k = j.k, look0 = j.i === j.n - 1 ? k.root : null, head = new THREE.Vector3(); s.add(k.root); j.pose(j.i, k, j.A, j.cam, head); j.cam.updateProjectionMatrix();
     const pt = r.getRenderTarget(), pc = new THREE.Color(); r.getClearColor(pc); const pa = r.getClearAlpha(), tm = r.toneMapping;
-    r.setRenderTarget(this.shotRT); r.setClearColor(0x000000, 0); r.clear(); r.render(s, j.cam); const last = ++j.i >= j.n; if (last) { this.shotQ.shift(); j.k = null; }
+    r.setRenderTarget(this.shotRT);
+    { const P = r.info.programs as any[], n = P.length; r.compile(s, j.cam); if (P.length > n) { j.need = P.slice(n); this.hold(); r.setRenderTarget(pt); s.remove(k.root); return; } }   // (new stuff on him: its shaders first, and nobody waits for them)
+    r.setClearColor(0x000000, 0); r.clear(); r.render(s, j.cam); const last = ++j.i >= j.n; if (last) { this.shotQ.shift(); j.k = null; }
     this.fetch(this.shotRT, W, H, b => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
     gradePortrait(im.data); g.putImageData(im, 0, 0); j.out.push(c); if (last && look0) freeModel(look0); });
     r.setRenderTarget(pt); r.setClearColor(pc, pa); r.toneMapping = tm; s.remove(k.root);
@@ -691,7 +742,7 @@ export class R3D {
     this.fcam.position.set(head.x - 0.18, head.y + (dog ? 0.15 : 0.05) - drop, head.z - (dog ? 1.0 * (k.fs || 1) : 1.55) * wide); this.fcam.lookAt(head.x + 0.02, head.y - (dog ? 0.04 : 0.13) - drop, head.z);
     this.fcam.updateProjectionMatrix();
     const r = this.renderer, prevT = r.getRenderTarget(), prevC = new THREE.Color(); r.getClearColor(prevC); const prevA = r.getClearAlpha(), prevTM = r.toneMapping;
-    r.setRenderTarget(this.faceRT); r.setClearColor(0x000000, 0); r.clear(); { const q = RIM.value.clone(); RIM.value.set(0.3, 0.34, 0.42); r.render(s, this.fcam); RIM.value.copy(q); }
+    r.setRenderTarget(this.faceRT); if (!this.faced) { this.faced = true; r.compile(this.fscene!, this.fcam || this.cam); this.hold(); } /* (the eyelids too, before the first blink) */ r.setClearColor(0x000000, 0); r.clear(); { const q = RIM.value.clone(); RIM.value.set(0.3, 0.34, 0.42); r.render(s, this.fcam); RIM.value.copy(q); }
     const paint = (buf: Uint8Array) => {
     if (this.faces.has(key)) return this.faces.get(key)!; const big = document.createElement('canvas'); big.width = big.height = N; const g = big.getContext('2d')!, img = g.createImageData(N, N);
     for (let y = 0; y < N; y++) img.data.set(buf.subarray((N - 1 - y) * N * 4, (N - y) * N * 4), y * N * 4);

@@ -174,11 +174,11 @@ const grassMat = () => memo('grassMat', () => { const m = new THREE.MeshStandard
 const LUSH = new THREE.Color('#6f9c46'), DRY = new THREE.Color('#a5a356'), DEEP = new THREE.Color('#4f7d3c');
 /** grass on every lawn ('.' ',') and weedy ('"') tile with nothing on it, on the turf that creeps over bare soil, and hanging over the edges of the paving.
  *  Returns { group, update(t) } */
-export function buildGrass(def, w, h, S_T, el, blocked) {
+export function* buildGrass(def, w, h, S_T, el, blocked) {
   const inf = groundInfo(def), at = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 'X' : def.ground[y][x], green = c => c === '.' || c === '"' || c === ',', G = [tuft(0, 9, 0.1, 0.2, 0.017, 0.1, 0.11), tuft(1, 11, 0.16, 0.4, 0.015, 0.17, 0.13), clover(), flower()], S: any[] = [new Map(), new Map(), new Map(), new Map()], CH = 12;
   let lawn = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (green(at(x, y))) lawn++; const den = Math.min(1, 2300 / Math.max(1, lawn)), put = (k, x, y, sc, c) => { const key = Math.floor(x / CH) + ',' + Math.floor(y / CH); let l = S[k].get(key); if (!l) S[k].set(key, l = []); l.push([x, y, sc, c]); }, c = new THREE.Color(), FL = ['#ffffff', '#ffffff', '#f6d23a', '#f4b6d6', '#ffffff', '#c8b0f4'];
   const tone = (x, y, t, tall) => { const r = inf.at(x, y, 0), a = inf.at(x, y, 3), q = c.copy(DEEP).lerp(LUSH, 0.35 + t * 0.75).lerp(DRY, cl(r * 0.55 + (tall ? t * 0.1 : 0))).multiplyScalar((0.9 + t * 0.24) * (1 - a * 0.28)); return q.getHex(); };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  yield; for (let y = 0; y < h; y++) { if (y % 3 === 2) yield; for (let x = 0; x < w; x++) {
     const g = at(x, y); if (blocked(x, y)) continue; const H = k => hash(x * 1.31 + k * 0.717, y * 1.77 + k * 0.391, k % 7);
     if (green(g)) { const weed = g === '"', n = Math.round((weed ? 15 : 17) * den) + 1;
       for (let k = 0; k < n; k++) { const X = x + H(k), Y = y + H(k + 50), t = H(k + 90), tall = weed ? t > 0.25 : t > 0.86 && H(k + 7) < 0.4 + inf.at(X, Y, 0); put(tall ? 1 : 0, X, Y, tall ? (weed ? 0.85 + t * 0.55 : 0.7 + t * 0.3) : 0.8 + t * 0.55, tone(X, Y, H(k + 130), tall)); }
@@ -186,9 +186,9 @@ export function buildGrass(def, w, h, S_T, el, blocked) {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = at(x + dx, y + dy); if (!'psund'.includes(q)) continue; for (let k = 0; k < (q === 'd' ? 3 : 6); k++) { const a = H(300 + k + dx * 9 + dy * 23), o = 0.5 + (H(330 + k + dx * 5 + dy * 13) * 0.17 - 0.09), X = x + 0.5 + dx * o + (dy ? a - 0.5 : 0), Y = y + 0.5 + dy * o + (dx ? a - 0.5 : 0); put(H(360 + k) < 0.24 ? 1 : 0, X, Y, 0.75 + a * 0.5, tone(x + 0.5, y + 0.5, a, false)); } }
     } else if (g === 'd') { for (let k = 0; k < 15; k++) { const X = x + H(k), Y = y + H(k + 50), r = inf.at(X, Y, 0); if (r > 0.52) put(H(k + 70) < 0.3 ? 1 : 0, X, Y, 0.75 + H(k + 90) * 0.5, tone(X, Y, 0.2 + H(k + 130) * 0.5, false) ); else if (H(k + 70) < 0.045) put(1, X, Y, 0.5 + H(k + 90) * 0.5, c.copy(DRY).multiplyScalar(0.7 + H(k + 3) * 0.3).getHex()); } }
     else if (g === 's' || g === 'p') { const m = inf.at(x + 0.5, y + 0.5, 0); for (let k = 0; k < 4; k++) if (H(k + 400) < 0.02 + m * 0.13) { const sl = g === 'p' ? 0.25 : 0.5, X = x + H(k + 410), Y = y + Math.round(H(k + 420) / sl) * sl; put(0, X, Y, 0.35 + H(k + 430) * 0.4, tone(X, Y, 0.6, false)); } }   // weeds in the joints
-  }
+  } }
   const out = new THREE.Group(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), p = new V3(), Y = new V3(0, 1, 0), mat = grassMat();
-  S.forEach((map, k) => { for (const l of map.values()) { const m = new THREE.InstancedMesh(G[k], mat, l.length); l.forEach(([x, y, sc, hex], i) => { const X = x * S_T, Z = y * S_T; p.set(X, el(X, Z) - 0.005, Z); q.setFromAxisAngle(Y, hash(X, Z) * 6.283); s.set(sc * 1.25, sc * (0.85 + hash(Z, X) * 0.35), sc * 1.25); M.compose(p, q, s); m.setMatrixAt(i, M); m.setColorAt(i, c.setHex(hex)); }); m.receiveShadow = true; m.castShadow = false; m.computeBoundingSphere(); m.matrixAutoUpdate = false; out.add(m); } });
+  for (let k = 0; k < S.length; k++) { for (const l of S[k].values()) { yield; const m = new THREE.InstancedMesh(G[k], mat, l.length); l.forEach(([x, y, sc, hex], i) => { const X = x * S_T, Z = y * S_T; p.set(X, el(X, Z) - 0.005, Z); q.setFromAxisAngle(Y, hash(X, Z) * 6.283); s.set(sc * 1.25, sc * (0.85 + hash(Z, X) * 0.35), sc * 1.25); M.compose(p, q, s); m.setMatrixAt(i, M); m.setColorAt(i, c.setHex(hex)); }); m.receiveShadow = true; m.castShadow = false; m.computeBoundingSphere(); m.matrixAutoUpdate = false; out.add(m); } }
   if (!out.children.length) return null;
   return { mesh: out, update: () => {} };
 }

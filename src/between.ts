@@ -338,7 +338,7 @@ HOOKS.mainTarget = (g: Game) => {
     if (!f(g, 'o2Roof') && s) return m === 'xaravgi' && (g.player.z || 0) > 2.5 || !s.lad ? { map: 'xaravgi', x: s.l.x, y: s.l.y } : { map: 'xaravgi', x: s.lad.x, y: s.lad.y };
   }
   if (hat && m === hatMap) return { map: m, x: hat.x, y: hat.y };
-  if (f(g, 'o5Start') && !f(g, 'o5String') && !f(g, 'ch6Start')) { if (m !== 'forest') return bus(g); const th = g.world.ents.find(e => e.id === 'thymios'); return { map: m, x: th?.x ?? 23, y: th?.y ?? 7 }; }
+  if (f(g, 'o5Start') && !f(g, 'o5String') && !f(g, 'ch6Start')) { if (m !== 'forest') return bus(g); const th = g.world.ents.find(e => e.id === 'thymios'); return { map: m, x: th?.x ?? 23, y: th?.y ?? 18 }; }
   if (f(g, 'o6Start') && !f(g, 'o6Done') && !f(g, 'ch7Start') && !(m === 'xaravgi' && (g.player.z || 0) > 2.5)) { const lad = ((g.maps.xaravgi as any).ladders || []).find((l: any) => l.x === 38) || (g.maps.xaravgi as any).ladders?.[0]; if (lad) return { map: 'xaravgi', x: lad.x, y: lad.y }; }
   if (m === 'forest' && !(f(g, 'forestStart') && !f(g, 'forestDone'))) return bus(g);   // nothing left to do up here: the way home
   return mtPrev ? mtPrev(g) : null;

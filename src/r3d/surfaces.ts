@@ -183,24 +183,27 @@ export function surface(name: string) {
  *  g = wear (tyre tracks, the middle of a path); b = grime (gutters, along walls); a = shade and litter under trees */
 let _nt = null; const noiseTex = () => { if (_nt) return _nt; const d = new Uint8Array(256 * 256 * 4), r = rnd(77); for (let i = 0; i < 65536; i++) { const v = Math.floor(r() * 256); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; } _nt = new THREE.DataTexture(d, 256, 256); _nt.wrapS = _nt.wrapT = THREE.RepeatWrapping; _nt.minFilter = _nt.magFilter = THREE.LinearFilter; _nt.needsUpdate = true; return _nt; };
 const INFO = 6, _info = new WeakMap();
-export function groundInfo(def) {
+export function groundInfo(def) { const it = groundInfoSteps(def); for (;;) { const q = it.next(); if (q.done) return q.value; } }
+/** the same, a few rows at a time (world3d.ts) */
+export function* groundInfoSteps(def) {
   if (_info.has(def)) return _info.get(def);
   const H = def.ground.length, W = def.ground[0].length, w = W * INFO, h = H * INFO, d = new Uint8Array(w * h * 4), ch = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? 'X' : def.ground[y][x];
   const trees = (def.objs || []).filter(o => o.t === 'tree' || o.t === 'orange' || o.t === 'pine' || o.t === 'cypress').map(o => [o.x + (o.t === 'cypress' ? 0.5 : 1), o.y + (o.t === 'cypress' ? 0.5 : 1)]);
+  const near = Array.from({ length: W * H }, () => []); for (const q of trees) for (let j = Math.max(0, Math.floor(q[1] - 2.4)); j <= Math.min(H - 1, Math.floor(q[1] + 2.4)); j++) for (let i = Math.max(0, Math.floor(q[0] - 2.4)); i <= Math.min(W - 1, Math.floor(q[0] + 2.4)); i++) near[j * W + i].push(q);   // which trees each tile is near: a wood has hundreds
   const wall = new Uint8Array(W * H); for (const b of def.blds || []) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) if (b.y + j < H && b.x + i < W) wall[(b.y + j) * W + b.x + i] = 1;
   const green = c => c === '.' || c === ',' || c === '"', sd = W * 7 + H;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  for (let y = 0; y < h; y++) { if (y % 6 === 5) yield; for (let x = 0; x < w; x++) {
     const X = (x + 0.5) / INFO, Y = (y + 0.5) / INFO, tx = Math.floor(X), ty = Math.floor(Y), c = ch(tx, ty), k = (y * w + x) * 4; let nl = 9, nw = 9, nr = 9, ns = 9;
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const q = ch(tx + i, ty + j), dx = Math.max(tx + i - X, X - tx - i - 1, 0), dy = Math.max(ty + j - Y, Y - ty - j - 1, 0), e = Math.hypot(dx, dy); if (green(q)) nl = Math.min(nl, e); if (q !== 'r' && q !== 'X') ns = Math.min(ns, e); if (q === 'r') nr = Math.min(nr, e); if (wall[(ty + j) * W + tx + i] || q === 'W') nw = Math.min(nw, e); }
     const n1 = vn(X * 0.42, Y * 0.42, sd) * 0.6 + vn(X * 1.15, Y * 1.15, sd + 1) * 0.28 + vn(X * 3.1, Y * 3.1, sd + 2) * 0.12, n2 = vn(X * 0.6 + 9, Y * 0.6, sd + 3) * 0.6 + vn(X * 2.3, Y * 2.3, sd + 4) * 0.4;
-    let r = 0, g = 0, b = 0, a = 0; for (const [ax, ay] of trees) { const e = Math.hypot(ax - X, ay - Y); if (e < 2.4) a = Math.max(a, 1 - ss(0.5, 1.1, e / 2.4)); } a *= 0.55 + 0.45 * n2;
+    let r = 0, g = 0, b = 0, a = 0; for (const [ax, ay] of near[ty * W + tx]) { const e = Math.hypot(ax - X, ay - Y); if (e < 2.4) a = Math.max(a, 1 - ss(0.5, 1.1, e / 2.4)); } a *= 0.55 + 0.45 * n2;
     if (green(c)) r = ss(0.5, 0.74, n1);
     else if (c === 'd') r = def.mood === 'desert' ? 0 : ss(0.56, 0.68, n1 + (nl < 1.3 ? (1.3 - nl) * 0.12 : 0) - a * 0.12);
     else if (c === 'p' || c === 's') { r = ss(0.42, 0.7, n2 + (nl < 0.8 ? (0.8 - nl) * 0.35 : 0) + (nw < 0.6 ? (0.6 - nw) * 0.3 : 0)) * (nl < 0.8 || nw < 0.6 ? 1 : 0.45); g = c === 'p' ? ss(0.2, 1.1, Math.min(nl, nw)) : ss(0.3, 0.9, Math.min(nl, nw, nr)); }
     if (c === 'r') { for (const q of def.roads || []) if (tx >= q.x && tx < q.x + q.w && ty >= q.y && ty < q.y + q.h) { const s = (q.dir === 'v' ? X : Y) % 1; g = Math.max(g, Math.exp(-(((Math.abs(s - 0.5) - 0.27) / 0.1) ** 2))); } b = Math.exp(-ns * 4.2) * (0.6 + 0.5 * n2); g *= 0.65 + 0.5 * n1; }
     else if (c !== 'X') b = Math.max(Math.exp(-nw * 4) * (0.5 + 0.6 * n2), c === 's' || c === 'p' ? Math.exp(-nr * 7) * 0.5 * n2 : 0);
     d[k] = cl(r) * 255; d[k + 1] = cl(g) * 255; d[k + 2] = cl(b) * 255; d[k + 3] = cl(a) * 255;
-  }
+  } }
   const o = { d, w, h, at: (X, Y, q) => { const x = Math.max(0, Math.min(w - 1, Math.floor(X * INFO))), y = Math.max(0, Math.min(h - 1, Math.floor(Y * INFO))); return d[(y * w + x) * 4 + q] / 255; } }; _info.set(def, o); return o;
 }
 const HEAD = `

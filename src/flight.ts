@@ -138,7 +138,8 @@ function flight(g: Game, dt: number): boolean {
   F.vx += (ux * sp - F.vx) * k; F.vy += (uy * sp - F.vy) * k; const s2 = Math.hypot(F.vx, F.vy);
   if (s2 < 1.5 && !held) { F.vx = F.vy = 0; p.moving = false; a.flyMove = false; a.flyFast = false; return true; }
   { const X = p.px + F.vx * dt, Y = p.py + F.vy * dt, free = (x: number, y: number) => { const i = Math.floor((x + 8) / T), j = Math.floor((y + 8) / T); return (x >= T && y >= T && x <= (w.w - 2) * T && y <= (w.h - 2) * T) || (i >= 0 && j >= 0 && i < w.w && j < w.h ? !!w.beyond && [[-1, 0], [1, 0], [0, -1], [0, 1]].every(([a, b]) => { const A = i + a * 2, B = j + b * 2; return (A >= 0 && B >= 0 && A < w.w && B < w.h) || !!w.beyond!(A, B); }) : !!w.beyond?.(i, j)); };
-    if (free(X, p.py) || !free(p.px, p.py)) p.px = X; if (free(p.px, Y) || !free(p.px, p.py)) p.py = Y; if (!w.beyond) { p.px = Math.max(T, Math.min((w.w - 2) * T, p.px)); p.py = Math.max(T, Math.min((w.h - 2) * T, p.py)); } }
+    const off = (x: number, y: number) => Math.max(T - x, x - (w.w - 2) * T, 0) + Math.max(T - y, y - (w.h - 2) * T, 0), go = (x: number, y: number) => free(x, y) || (!free(p.px, p.py) && off(x, y) < off(p.px, p.py));   // outside already (he came over a corner)? Then only back in, never further out
+    if (go(X, p.py)) p.px = X; if (go(p.px, Y)) p.py = Y; if (!w.beyond) { p.px = Math.max(T, Math.min((w.w - 2) * T, p.px)); p.py = Math.max(T, Math.min((w.h - 2) * T, p.py)); } }
   if (held) turn(p, Math.atan2(uy, ux)); p.diag = null;
   const tx = Math.round(p.px / T), ty = Math.round(p.py / T); if (tx !== p.x || ty !== p.y) p.steps++; p.x = p.fx = tx; p.y = p.fy = ty;
   // against the edge of the map, and still pushing: the next area starts here

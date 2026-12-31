@@ -7,10 +7,11 @@ export type G = CanvasRenderingContext2D;
 /** One real pixel, in logical units */
 export const PX = 1 / D;
 
-export function mkCanvas(w: number, h: number) {
+/** soft = kept in ordinary memory instead of on the graphics card: much faster to read pieces from (the ground pictures) */
+export function mkCanvas(w: number, h: number, soft = false) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w * D)); c.height = Math.max(1, Math.ceil(h * D));
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', soft ? { willReadFrequently: true } : undefined)! as CanvasRenderingContext2D;
   g.setTransform(D, 0, 0, D, 0, 0);
   g.imageSmoothingEnabled = true; (g as any).imageSmoothingQuality = 'high';
   return { c, g };

@@ -81,6 +81,20 @@ function forest(): MapDef {
       { id: 'hiker', x: 20, y: 33, dir: 'right', look: 'tourist', script: 'hiker', name: 'Lost hiker', wander: 2 },
     ] as any, roads: [{ x: 0, y: 39, w: W, h: 2, dir: 'h' }], crossings: [], carLanes: [], locked: { '23,4': 'Old Hank\'s hut. A handwritten sign: "KNOCK. THE BEES WILL OPEN."' }, mood: 'forest', wild: true } as any;
 }
+/** the woods behind the hut, up to where the city ends (rows 0 to n - 1, added in widen.ts): a round trip along the top, a clearing with a view, and trees as thick as everywhere else. The trees that used to stand along the old edge make room where the trails come through */
+export function northWoods(m: MapDef, n: number) {
+  const W = m.w, R = rng(9191), G = m.ground, way = new Set<string>(), used = new Set<string>(), k = (x: number, y: number) => x + ',' + y, big = (t: string) => t === 'pine' || t === 'tree';
+  for (let y = 0; y < n; y++) for (let x = 0; x < W; x++) { const v = Math.sin(x * 0.55 + 1.3) * Math.cos((y - n) * 0.43) + Math.sin((x + y - n) * 0.27 + 2) * 0.8; G[y][x] = v > 0.75 ? '"' : v > -0.35 ? '.' : 'd'; }
+  const spot = (cx: number, cy: number, r: number, ch: string, low = n + 4) => { for (let y = 1; y < low; y++) for (let x = 1; x < W - 1; x++) if (Math.hypot(x - cx, y - cy) <= r) { way.add(k(x, y)); if (y < n || ch === 'd') if (!m.blds.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)) G[y][x] = ch; } };
+  const trail = (p: [number, number][]) => { for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1], l = Math.ceil(Math.hypot(c - a, d - b) * 2); for (let q = 0; q <= l; q++) spot(a + (c - a) * q / l + Math.sin(q * 0.31 + i) * 0.5, b + (d - b) * q / l, 1.7, 'd', n + 12); } };
+  spot(24, 5.5, 4.4, '.'); spot(8, 6, 3.2, '"'); spot(38, 6, 3.2, '"'); trail([[7, n + 9], [7, n + 2], [8, 6], [16, 4.5], [24, 6], [31, 4.5], [38, 6], [39, n + 1], [39, n + 7]]); trail([[17, n + 5], [17, n], [21, 7]]); trail([[29, n + 5], [29, n], [26, 7]]);
+  m.objs = m.objs.filter((o: any) => { const s = big(o.t) ? 2 : 1; if (!big(o.t) && !['rock', 'stump', 'bush', 'log', 'toadstool', 'fern'].includes(o.t) || o.id || (o.t === 'log' || o.t === 'rock' || o.t === 'stump') && o.y > n + 3) return true; for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) if (way.has(k(o.x + i, o.y + j))) return false; return true; });
+  for (const o of m.objs as any[]) { const s = big(o.t) ? 2 : 1; for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) used.add(k(o.x + i, o.y + j)); }
+  const put = (t: string, x: number, y: number, e: any = {}) => { m.objs.push({ t, x, y, ...e } as any); const s = big(t) ? 2 : 1; for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) used.add(k(x + i, y + j)); };
+  put('log', 22, 4); put('log', 26, 4, { v: 1 }); put('stump', 24, 3); put('rock', 6, 5, { v: 2 }); put('rock', 40, 5, { v: 1 }); put('toadstool', 9, 8, { v: 1 }); put('toadstool', 36, 8, { v: 2 });
+  const ok = (x: number, y: number, s: number) => { for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) if (x + i >= W || y + j > n || way.has(k(x + i, y + j)) || used.has(k(x + i, y + j))) return false; return true; };
+  for (let y = 0; y < n; y++) for (let x = 0; x < W; x++) { const r = R(), edge = x < 2 || x > W - 4 || y < 2, grove = Math.sin(x * 0.42 + 0.7) * Math.cos((y - n) * 0.37 + 1.1) > 0.25; if (r < (edge ? 0.85 : grove ? 0.5 : 0.1) && ok(x, y, 2)) put(R() < 0.8 ? 'pine' : 'tree', x, y); else if (r > 0.975 && ok(x, y, 1)) put(pick2(R, ['rock', 'stump', 'bush', 'log', 'toadstool']), x, y, { v: Math.floor(R() * 3) }); else if (r > 0.84 && ok(x, y, 1)) put('fern', x, y, { v: Math.floor(R() * 3) }); }
+}
 const pick2 = (R: () => number, a: string[]) => a[Math.floor(R() * a.length)];
 /** an island floating in the void: X is nothing at all */
 export function island(id: Kind, W: number, H: number, ch: string, seed: number, name: string): { m: MapDef; free: (x: number, y: number, w?: number, h?: number) => boolean; put: (t: string, x: number, y: number, o?: any) => void; R: () => number } {
@@ -324,7 +338,7 @@ HOOKS.mainTarget = (g: Game) => {
   if (t && (m === 'dream' || m === 'moon')) { const w = near((t.mission ? wisps(g) : nodes(g)).filter(o => !o.gone)); if (w && (!t.mission || t.got < t.need)) return at(m, w.x, w.y); const k = g.world.def.objs.find(o => o.t === 'pigeonking' || o.t === 'moonqueen')!; return at(m, k.x, k.y + 2); }
   if (f(g, 'forestStart') && !f(g, 'forestDone')) {
     if (m !== 'forest') { const b = (g.world.def as any).bus; return b ? at(m, b.x, b.y) : Tg('xaravgi', 22, 4); }
-    const th = g.world.ents.find(e => e.id === 'thymios'); return at(m, th?.x ?? 23, th?.y ?? 7);
+    const th = g.world.ents.find(e => e.id === 'thymios'); return at(m, th?.x ?? 23, th?.y ?? 18);
   }
   return mtPrev ? mtPrev(g) : null;
 };

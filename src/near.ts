@@ -3,7 +3,7 @@
 // simply becomes "the map": the numbers change by the distance between the two corners, nothing you can see does. No fade, no loading.
 //
 // Everything outdoors that hangs together is on one sheet (worldmap.ts). n.dx / n.dy: a tile (x, y) of the neighbour is tile (x + dx, y + dy) here.
-import { T } from './core';
+import { T, LW, LH } from './core';
 import type { Game } from './game';
 import type { MapDef } from './maps';
 import { World, Ent } from './world';
@@ -30,9 +30,14 @@ export const seamless = (maps: Record<string, MapDef>, from: string, to: string)
 export function joinCity(maps: Record<string, MapDef>) {
   const C = city(maps).l; for (const [id, a] of C) { const m = maps[id];
     (m as any).cityAt = [a.x, a.y]; (m as any).past = (x: number, y: number) => { const X = a.x + x, Y = a.y + y; for (const q of C.values()) if (X >= q.x && Y >= q.y && X < q.x + q.w && Y < q.y + q.h) return maps[q.id].ground[Y - q.y][X - q.x]; return ''; };
+    (m as any).road = (x: number, y: number): boolean | '' => { const X = a.x + x, Y = a.y + y; for (const q of C.values()) if (X >= q.x && Y >= q.y && X < q.x + q.w && Y < q.y + q.h) { const d = maps[q.id], u = X - q.x, v = Y - q.y; return d.ground[v][u] === 'r' && !d.blds.some(b => u >= b.x && u < b.x + b.w && v >= b.y && v < b.y + b.h); } return ''; };   // can a car be there? '' = out of the city
     for (const w of m.warps) { const b = C.get(w.to); if (!b) continue; const X = a.x + w.x + (w.dir === 'left' ? -1 : w.dir === 'right' ? 1 : 0), Y = a.y + w.y + (w.dir === 'up' ? -1 : w.dir === 'down' ? 1 : 0); if (X >= b.x && Y >= b.y && X < b.x + b.w && Y < b.y + b.h) w.seam = true; }
     // where a street goes over, that's the way; the step of pavement beside it isn't worth a sign
     const on = (w: any) => m.ground[w.y][w.x] === 'r' && maps[w.to].ground[w.ty]?.[w.tx] === 'r', way = (w: any) => w.to + w.dir, roads = new Set(m.warps.filter(w => w.seam && on(w)).map(way)); m.warps = m.warps.filter(w => !w.seam || on(w) || !roads.has(way(w))); }
+  // a lane that scrapes along a house for a few tiles moves over a little, by no more than half a tile, to where it's free
+  for (const [id] of C) { const m = maps[id] as any, road = m.road, done = new Map<string, number>();
+    const best = (dir: string, at: number) => { const k = dir + at; let v = done.get(k); if (v !== undefined) return v; const h = dir === 'left' || dir === 'right', L = h ? m.w : m.h, M = (h ? m.h : m.w) - 1; let top = -1; v = at; for (const s of [0, 0.125, -0.125, 0.25, -0.25, 0.375, -0.375, 0.5, -0.5]) { const q = at + s; if (q < 0 || q > M) continue; const a = Math.floor(q + 0.125), b = Math.floor(q + 0.875); let n = 0; for (let i = -3; i < L + 3; i++) if ((h ? road(i, a) : road(a, i)) && (a === b || (h ? road(i, b) : road(b, i)))) n++; if (n > top) { top = n; v = q; } } done.set(k, v); return v; };
+    for (const l of [...(m.lanes || []), ...(m.carLanes || [])]) l.at = best(l.dir, l.at); }
 }
 const SHOW = 24, SOON = 46;   // tiles: awake and drawn / being built
 const S = { last: 0, t: 0 };
@@ -47,19 +52,19 @@ export function asIf<R>(g: Game, n: Near, f: () => R): R {
 /** the areas around the one you're in: built when you come near, put to sleep when you leave them behind */
 export function around(g: Game, now = false) {
   const C = city(g.maps), me = C.l.get(g.save.map), L = near(g), old = g.world as any;
-  if (!me || g.world.def.indoor) { L.length = 0; (g as any).soon = []; if (old) old.beyond = null; return; }
+  if (!me || g.world.def.indoor) { L.length = 0; (g as any).soon = []; if (old) old.beyond = old.sides = null; return; }
   const b = g.brawl?.bodies.find((q: any) => q.ctl === 'p1'), px = (g.drive ? g.drive.x : b ? b.x : g.player.px + 8) / T, py = (g.drive ? g.drive.y : b ? b.y : g.player.py + 8) / T, fly = (g as any).flyH > 0 ? 6 : 0;
   const want: Near[] = [];
   for (const p of C.l.values()) {
     if (p.id === me.id) continue; const dx = p.x - me.x, dy = p.y - me.y, d = Math.max(dx - px, px - dx - p.w, dy - py, py - dy - p.h, 0); if (d > SOON + fly) continue;
     let w = g.worlds[p.id]; const born = !w; if (!w) { if (!now && d > SHOW + fly && g.clock - S.last < 0.4) continue; S.last = g.clock; w = g.makeWorld(p.id); }
-    const was = L.find(q => q.w === w), n: Near = was || { id: p.id, w, dx, dy, d }; n.dx = dx; n.dy = dy; n.d = d; want.push(n); if (born) asIf(g, n, () => g.settleWorld(true));
+    const was = L.find(q => q.w === w), n: Near = was || { id: p.id, w, dx, dy, d }; n.dx = dx; n.dy = dy; n.d = d; want.push(n); if (born) (w as any).raw = true; if ((w as any).raw && (!born || now || d <= SHOW + fly)) { (w as any).raw = false; asIf(g, n, () => g.settleWorld(true)); }   // (its people come a moment after its streets)
   }
   want.sort((p, q) => p.d - q.d); g.keepWorlds(want.map(n => n.id));
   const was = new Set(L.map(n => n.w)), awake = want.filter(n => n.d <= SHOW + fly + (was.has(n.w) ? 5 : 0)); for (const n of L) if (!awake.includes(n)) { (n.w as any).leftAt = g.clock; g.coop?.asleep(n); } L.length = 0;
-  for (const n of awake) { L.push(n); (n.w as any).beyond = null; if (!was.has(n.w)) wake(g, n); }
+  for (const n of awake) { L.push(n); (n.w as any).beyond = (n.w as any).sides = null; if (!was.has(n.w)) wake(g, n); }
   (g as any).soon = want.filter(n => !awake.includes(n));
-  old.beyond = (x: number, y: number) => { for (const n of L) { const X = x - n.dx, Y = y - n.dy; if (X >= 0 && Y >= 0 && X < n.w.w && Y < n.w.h) return { w: n.w, x: X, y: Y, n }; } return null; };
+  old.sides = L; old.beyond = (x: number, y: number) => { for (const n of L) { const X = x - n.dx, Y = y - n.dy; if (X >= 0 && Y >= 0 && X < n.w.w && Y < n.w.h) return { w: n.w, x: X, y: Y, n }; } return null; };
 }
 /** you're coming back to a street you left a while ago: it has lived on */
 function wake(g: Game, n: Near) { const q = n.w as any, away = g.clock - (q.leftAt ?? g.clock); if (away > 90) asIf(g, n, () => g.settleWorld(true)); q.leftAt = undefined; }
@@ -77,7 +82,7 @@ export function nearTick(g: Game, dt: number, still: boolean) {
   const mine = boxes(g.world); (g.world as any).foreign = [];
   for (const n of L) { const X = n.dx * T, Y = n.dy * T, W = n.w.w * T, H = n.w.h * T; const F: any[] = []; for (const b of mine) { const x = b.x - X, y = b.y - Y; if (x > -90 && y > -90 && x < W + 90 && y < H + 90 && (x < 60 || y < 60 || x > W - 60 || y > H - 60)) F.push({ ...b, x, y }); } (n.w as any).foreign = F;
     const M = g.world.w * T, N = g.world.h * T; for (const b of boxes(n.w)) { const x = b.x + X, y = b.y + Y; if (x > -90 && y > -90 && x < M + 90 && y < N + 90) (g.world as any).foreign.push({ ...b, x, y }); } }
-  for (const n of L) { n.w.traffic.seen = g.world.traffic.seen; n.w.mates = g.world.mates.length ? g.world.mates.filter(e => !e.hidden).map(e => { const q = Object.create(e) as any; q.px = e.px - n.dx * T; q.py = e.py - n.dy * T; q.x = e.x - n.dx; q.y = e.y - n.dy; q.moving = false; return q; }) : []; n.w.update(dt, ghostOf(g, n), false, pic(g, n.w) ? [] : undefined); }
+  for (const n of L) { n.w.traffic.seen = g.world.traffic.seen; { const f = (g.world as any).fighters; (n.w as any).fighters = f ? f.map((q: any) => ({ x: q.x - n.dx * T, y: q.y - n.dy * T })) : null; } n.w.mates = g.world.mates.length ? g.world.mates.filter(e => !e.hidden).map(e => { const q = Object.create(e) as any; q.px = e.px - n.dx * T; q.py = e.py - n.dy * T; q.x = e.x - n.dx; q.y = e.y - n.dy; q.moving = false; return q; }) : []; n.w.update(dt, ghostOf(g, n), false, pic(g, n.w) ? [] : undefined); }
   if ((S.t -= dt) <= 0) { S.t = 1; for (const n of L) if (!pic(g, n.w)) asIf(g, n, () => { g.refreshNpcs(); idleCops(g, n.id); }); if (!g.coop?.pics) idleCops(g, g.save.map); }
   for (const n of L) if (!pic(g, n.w)) asIf(g, n, () => HOOKS.lifeOver?.(g, dt));
 }
@@ -95,11 +100,16 @@ Traffic.over = (w: World, c: TCar): boolean => {
   const list: { w: World; dx: number; dy: number }[] = me ? L : (() => { const n = L.find(q => q.w === w); if (!n) return []; return [{ w: g.world, dx: -n.dx, dy: -n.dy }, ...L.filter(q => q !== n).map(q => ({ w: q.w, dx: q.dx - n.dx, dy: q.dy - n.dy }))]; })();
   for (const n of list) {
     const X = cx - n.dx * T, Y = cy - n.dy * T; if (X < 0 || Y < 0 || X >= n.w.w * T || Y >= n.w.h * T) continue; if (pic(g, n.w)) return false; const id0 = c.id;
-    const h = c.dir === 'left' || c.dir === 'right', tr = n.w.traffic; if (!tr.started) tr.build(); const lane = tr.lanes.filter(l => l.dir === c.dir).map(l => ({ l, d: Math.abs(l.lane + 8 - (h ? Y : X)) })).sort((a, b) => a.d - b.d)[0]; if (!lane || lane.d > 24) return false;
+    const h = c.dir === 'left' || c.dir === 'right', tr = n.w.traffic; if (!tr.started) tr.build(); const lane = tr.lanes.filter(l => l.dir === c.dir).map(l => ({ l, d: Math.abs(l.lane + 8 - (h ? Y : X)) })).sort((a, b) => a.d - b.d)[0]; if (!lane || lane.d > 24) return false; { const q = tr.span(c.dir, lane.l.lane, h ? X : Y), at = h ? X : Y; if (at < q.lo || at > q.hi) return false; }   // never into a house
     const i = w.cars.indexOf(c); if (i < 0) return false; w.cars.splice(i, 1); for (const j of w.traffic.junctions) j.in.delete(c); c.x -= n.dx * T; c.y -= n.dy * T; c.off = Math.round((h ? c.y : c.x) - lane.l.lane); c.want = 0; c.lane = c.hlane = lane.l.lane; c.hdir = c.dir; if (Math.abs(c.off) < 2) { c.off = 0; if (h) c.y = c.lane; else c.x = c.lane; }
     c.plan = null; c.grant = null; c.blockT = 0; c.who = null; if (n.w.cars.some(o => o.id === c.id)) c.id = Math.max(200, ...n.w.cars.map(o => o.id)) + 1; n.w.cars.push(c); if (g.coop?.host) { const nm = (q: World) => q === g.world ? g.save.map : L.find(o => o.w === q)?.id || ''; g.coop.went('c', nm(w), nm(n.w), id0, c.id); } return true;
   }
   return false;
+};
+/** could anybody see this spot? You by what the camera shows, friends by how far off they are */
+Traffic.inView = (w: World, x: number, y: number): boolean => {
+  const g = (window as any).game as Game; if (!g || g.scene !== 'world') return false; const n = w === g.world ? null : near(g).find(q => q.w === w); if (w !== g.world && !n) return false; const X = x + (n ? n.dx * T : 0), Y = y + (n ? n.dy * T : 0);
+  if (g.world.mates.some(m => !m.hidden && Math.hypot(m.px - X, m.py - Y) < 26 * T)) return true; if (!g.r3d) return false; const vx = LW, vy = LH, q = g.r3d.proj(X, Y, 8); return q.z < 1 && q.x > -vx * 0.06 && q.x < vx * 1.06 && q.y > -vy * 0.04 && q.y < vy * 1.1;
 };
 /** is somebody awake on the far side of this edge? Then nobody may pop up there out of nothing */
 Traffic.live = (w: World, x: number, y: number): boolean => { const g = (window as any).game as Game; if (!g) return false; const L = near(g); if (!L.length) return false; const n = L.find(q => q.w === w), ox = n ? n.dx : 0, oy = n ? n.dy : 0, X = x / T + ox, Y = y / T + oy; if (n && X >= 0 && Y >= 0 && X < g.world.w && Y < g.world.h) return true; return L.some(q => q !== n && X >= q.dx && Y >= q.dy && X < q.dx + q.w.w && Y < q.dy + q.w.h); };
@@ -115,7 +125,7 @@ export function cross(g: Game, n: Near) {
   for (const v of [...old.vehicles]) if (real && v.pursuit && Math.hypot(v.x - X - cx, v.y - Y - cy) < 20 * T) { v.x -= X; v.y -= Y; old.vehicles.splice(old.vehicles.indexOf(v), 1); w.vehicles.push(v); g.coop?.went('v', from, n.id, v.id); }
   if (old.policeActive) { w.policeActive = true; }
   HOOKS.crossed?.(g, from, n.id, dx, dy); shifted(X, Y); g.law.crossed(from, n.id, dx, dy); g.coop?.crossing(from, n.id, dx, dy);
-  g.world = n.w; g.save.map = n.id; g.save.x = p.x; g.save.y = p.y; old.leftAt = undefined; old.beyond = null; w.leftAt = undefined; w.noGo = undefined;
+  g.world = n.w; g.save.map = n.id; g.save.x = p.x; g.save.y = p.y; old.leftAt = undefined; old.beyond = old.sides = null; w.leftAt = undefined; w.noGo = undefined;
   g.r3d?.cross(old, n.w, dx, dy); near(g).length = 0; around(g, false);
   g.coop?.crossed(from, n.id); g.refreshNpcs(); g.ui.location(g.world.def.name); if (SCRIPTS.onEnter && !g.busy && !g.watch && !g.chase) void g.runScript(() => g.entered(), 'free'); else if (SCRIPTS.onEnter) g.runLater(() => g.entered());
 }

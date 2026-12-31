@@ -1,5 +1,6 @@
 // Street crime and the police: wanted stars, cops on foot, patrol cars that chase you, losing them,
 // carjacking cars out of traffic, and people on the street you can chat to, rob or fight.
+import { Traffic } from './traffic';
 import { RM } from './widen';
 import { T, Dir, DX, DY, clamp } from './core';
 import type { Game } from './game';
@@ -372,6 +373,7 @@ function spawnPatrol(g: Game, last: { x: number; y: number }) {
     const ang = r.dir === 'h' ? (x < tx ? 0 : Math.PI) : (y < ty ? Math.PI / 2 : -Math.PI / 2);
     cand.push({ x, y, ang });
   }
+  const away = cand.filter(c => !Traffic.inView?.(W, c.x * T + 8, c.y * T + 8)); if (away.length) cand.splice(0, cand.length, ...away);   // never out of thin air in front of you
   for (let k = 0; k < 20 && cand.length; k++) {
     const c = cand.splice(Math.floor(Math.random() * cand.length), 1)[0];
     const v = newVehicle({ kind: 'car', x: c.x * T + 8, y: c.y * T + 8, ang: c.ang, color: '#f2f2f0', police: true }) as PV;

@@ -36,10 +36,11 @@ export const PERCH: Record<string, number> = { bench: 0.37, hedge: 1.0, bin: 0.9
 /** how high a prop is under this very spot (stands have steps; two containers on top of each other are out of reach) */
 export const topOf = (s: { t: string; y0: number; o?: any }, fy: number): number => s.t === 'bleachers' ? 0.46 + 0.42 * Math.max(0, Math.min(3, Math.round(((fy - (s.o.y + 1) * T) * 1.5 / T + 0.95) / 0.62))) : s.t === 'container' && !((s.o?.v || 0) % 2) ? 0 : PERCH[s.t] || 0;
 
+const NONE: { w: World; dx: number; dy: number }[] = [];
 export class World {
   /** set when the 3D renderer is active: skip painting props/buildings into 2D layers */
   static mode3d = false;
-  ground?: HTMLCanvasElement;
+
   crossTiles = new Set<string>(); warpTiles = new Set<string>();
   def: MapDef; w: number; h: number;
   solid: Uint8Array; low: Uint8Array; soft: Uint8Array; perch: Float32Array; knocked = new Map<number, number>(); base!: HTMLCanvasElement; over!: HTMLCanvasElement;
@@ -101,16 +102,15 @@ export class World {
     }
   }
 
-  build() {
-    const { def, w, h } = this;
-    const base = mkCanvas(w * T, h * T), over = World.mode3d ? mkCanvas(1, 1) : mkCanvas(w * T, h * T);
-    const g = base.g;
+  /** the ground picture. In 3D it's painted when the area is being built there, and let go once the graphics card has it (world3d.ts): it's 50 to 80 MB */
+  paint(): HTMLCanvasElement {
+    const { def, w, h } = this, base = mkCanvas(w * T, h * T, World.mode3d && GFX !== 'cur' && !!(def as any).past), g = base.g;
     const splat = World.mode3d && GFX !== 'cur';   // the 3D ground shader paints the surfaces; this canvas then only carries markings, kerbs and mats
     if (!splat) R(g, 0, 0, w * T, h * T, '#101014');
     const gr = def.ground;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const ch = gr[y][x];
-      if (ch === 'W') { drawWall(g, x * T, y * T, y, def.wall || '#e8dcc0', x); this.solid[y * w + x] = 1; if (!def.indoor) this.perch[y * w + x] = 1.4; }
+      if (ch === 'W') { drawWall(g, x * T, y * T, y, def.wall || '#e8dcc0', x); }
       else if ((!splat || !splatChar(ch)) && !(splat && (def as any).dream && ch === 'X')) drawGroundTile(g, (def as any).dream && ch === 'X' ? ((def as any).mood === 'moon' ? 'M' : (def as any).mood === 'dwarfs' ? 'd' : 'T') : ch, x * T, y * T, x, y);
     }
     if (!splat) groundVariation(g, gr, w, h);
@@ -127,7 +127,6 @@ export class World {
     }
     // lane markings (skip intersections and crossings)
     const crossTiles = this.crossTiles;
-    for (const c of def.crossings) for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) crossTiles.add((c.x + i) + ',' + (c.y + j));
     for (const r of def.roads) {
       if (r.dir === 'v') {
         const cx = ((r as any).mid ?? r.x + r.w / 2) * T; if (cx < 2 || cx > w * T - 2) continue;
@@ -156,6 +155,14 @@ export class World {
       if (c.dir === 'v') for (let px = c.x * T + 2; px < (c.x + c.w) * T - 1; px += 5) roadPaint(g, px, c.y * T + 2, 3, c.h * T - 4, px);
       else for (let py = c.y * T + 2; py < (c.y + c.h) * T - 1; py += 5) roadPaint(g, c.x * T + 2, py, c.w * T - 4, 3, py);
     }
+    return base.c;
+  }
+
+  build() {
+    const { def, w, h } = this;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (def.ground[y][x] === 'W') { this.solid[y * w + x] = 1; if (!def.indoor) this.perch[y * w + x] = 1.4; }
+    for (const c of def.crossings) for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) this.crossTiles.add((c.x + i) + ',' + (c.y + j));
+    const base = World.mode3d ? mkCanvas(1, 1).c : this.paint(), over = World.mode3d ? mkCanvas(1, 1) : mkCanvas(w * T, h * T), g = base.getContext('2d')!;
     // soft ground shadows: silhouettes on their own layer, composited once with a blur
     if (!World.mode3d) {
       const sh = mkCanvas(w * T, h * T);
@@ -203,8 +210,7 @@ export class World {
     this.buildShapes();
     if (!def.indoor && GFX !== 'cur') for (const o of roofItems(def)) if (o.solid) for (let i = 0; i < (o.w || 1); i++) { this.perch[o.y * w + o.x + i] = 0; if (o.t !== 'plants' && o.t !== 'ac') this.roofTall.add(o.y * w + o.x + i); }   // water heaters, stair huts, chimneys: you go round them
     if (!World.mode3d) draws.sort((a, b) => a.y - b.y).forEach(d => d.f());
-    else this.ground = base.c;
-    this.base = base.c; this.over = over.c;
+    this.base = base; this.over = over.c;
   }
 
   /** turn the measured footprints into walking rules: which tile centres are free, and which steps between them are cut */
@@ -214,18 +220,19 @@ export class World {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (def.ground[y][x] === 'W') this.full[y * w + x] = 1;
     for (const b of def.blds) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) this.full[(b.y + j) * w + b.x + i] = 1;
     if (!World.mode3d) { for (let k = 0; k < w * h; k++) if (this.solid[k]) this.full[k] = 1; return; }   // flat fallback: whole tiles
-    const near = new Set<number>();
+    const near = new Set<number>(), wide = new Set<number>();   // wide = the tiles next to a thing that is bigger than its own tiles
     for (const o of def.objs) {
       const d = OBJ[o.t]; if (!d || o.t === 'car' || o.t === 'bike' || o.t === 'scooter' || (!d.solid && o.t !== 'railing' && o.t !== 'gate')) continue; const z = objSize(o);
       const fh = F.has((o.x - 1) + ',' + o.y) || F.has((o.x + 1) + ',' + o.y), fv = F.has(o.x + ',' + (o.y - 1)) || F.has(o.x + ',' + (o.y + 1));
       for (const s of shapesOf(o, z.w, z.h, !!d.solid, SOFT.has(o.t), w, { h: fh || !fv, v: fv, l: F.has((o.x - 1) + ',' + o.y), r: F.has((o.x + 1) + ',' + o.y), u: F.has(o.x + ',' + (o.y - 1)), d: F.has(o.x + ',' + (o.y + 1)) } as any)) {
-        this.shapes.push(s); if (o.t !== 'railing' && o.t !== 'gate') for (const k of s.tiles) near.add(k);
+        this.shapes.push(s); if (o.t !== 'railing' && o.t !== 'gate') { for (const k of s.tiles) near.add(k); for (let y = Math.max(0, Math.floor(s.y0 / T)); y <= Math.min(h - 1, Math.floor(s.y1 / T)); y++) for (let x = Math.max(0, Math.floor(s.x0 / T)); x <= Math.min(w - 1, Math.floor(s.x1 / T)); x++) if (!near.has(y * w + x)) wide.add(y * w + x); }
         for (let y = Math.max(0, Math.floor((s.y0 - 1) / T)); y <= Math.min(h - 1, Math.floor((s.y1 + 1) / T)); y++) for (let x = Math.max(0, Math.floor((s.x0 - 1) / T)); x <= Math.min(w - 1, Math.floor((s.x1 + 1) / T)); x++) this.shapeAt[y * w + x].push(s);
       }
     }
     // (benches, hedges, fences and so on keep blocking their tile when their body really covers the middle of it)
     for (const k of near) if (!this.full[k]) { const x = k % w, y = (k - x) / w; this.solid[k] = this.hitShapes(x * T + 8, y * T + 8.5, BODY_R) ? 1 : 0; if (!this.solid[k]) this.low[k] = 0; }
     // a free step from tile to tile must not pass through anything (a trunk on the corner, the slide between two tiles)
+    for (const k of wide) if (!near.has(k) && !this.full[k] && !this.solid[k]) { const x = k % w, y = (k - x) / w; if (this.hitShapes(x * T + 8, y * T + 8.5, BODY_R, true)) this.solid[k] = 1; near.add(k); }
     if (!this.fenceTile) this.buildFences();
     const cut = (x0: number, y0: number, x1: number, y1: number) => { for (let i = 1; i < 8; i++) if (this.hitShapes((x0 + (x1 - x0) * i / 8) * T + 8, (y0 + (y1 - y0) * i / 8) * T + 8.5, BODY_R - 0.5, true)) return true; return false; };
     const seen = new Set<string>();
@@ -245,9 +252,13 @@ export class World {
     return false;
   }
   /** is a round body (feet at px, py) inside anything solid? One test for fights, dodges and knockbacks */
-  hits(px: number, py: number, r = BODY_R, people = true): boolean {
+  hits(px: number, py: number, r = BODY_R, people = true): boolean { return this.hits_(px, py, r, people, true) || this.next(px, py, r).some(n => n.w.hits_(px - n.dx * T, py - n.dy * T, r, people, false)); }
+  /** the areas next door that a body here touches (near.ts) */
+  sides: { w: World; dx: number; dy: number }[] | null = null;
+  next(px: number, py: number, r: number): { w: World; dx: number; dy: number }[] { const m = r + 24; if (!this.sides?.length || (px > m && py > m && px < this.w * T - m && py < this.h * T - m)) return NONE; return this.sides.filter(n => px > n.dx * T - m && py > n.dy * T - m && px < (n.dx + n.w.w) * T + m && py < (n.dy + n.w.h) * T + m); }
+  private hits_(px: number, py: number, r: number, people: boolean, home: boolean): boolean {
     for (let y = Math.floor((py - r) / T); y <= Math.floor((py + r) / T); y++) for (let x = Math.floor((px - r) / T); x <= Math.floor((px + r) / T); x++) {
-      const out = x < 0 || y < 0 || x >= this.w || y >= this.h; if ((out ? this.shut(x, y) : this.full[y * this.w + x] || this.def.ground[y][x] === 'X') && circleRect(px, py, r, x * T, y * T, x * T + T, y * T + T)) return true;
+      const out = x < 0 || y < 0 || x >= this.w || y >= this.h; if (out && (!home || this.beyond?.(x, y))) continue; if ((out || this.full[y * this.w + x] || this.def.ground[y][x] === 'X') && circleRect(px, py, r, x * T, y * T, x * T + T, y * T + T)) return true;
     }
     if (this.hitShapes(px, py, r)) return true;
     for (const v of this.vehicles) if (touchesBody(v, px, py, r)) return true;

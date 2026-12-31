@@ -11,6 +11,8 @@ import { turn } from './walk';
 type P = { x: number; y: number };
 /** what you can sit on: how wide it is, which way you face, how high the seat is */
 const wide = (b: any) => b.w || ({ beanbag: 1, sofa: 2, bench: 2 } as Record<string, number>)[b.t] || (window as any).objSize?.(b)?.w || 2, up = (b: any) => b.t === 'sofa' && b.v === 1, one = (b: any) => b.t === 'beanbag' || b.t === 'throne', lift = (b: any) => b.t === 'throne' ? 0.16 : b.t === 'swings' ? 0.2 : 0, deep = (b: any) => (window as any).objSize?.(b)?.h || 1;
+/** how far forward on the seat: the knees go over the front edge, not through the cushion */
+export const sink = (b: any) => b.t === 'beanbag' ? 1.4 : b.t === 'sofa' && !up(b) ? 1 : -1.5;
 const S = { side: -1, sw: 0, st: 'off' as 'off' | 'walk' | 'down' | 'sit' | 'up', way: [] as P[], k: 0, bench: null as any, exit: null as null | { x: number; y: number }, map: '', roll: false, hint: false, pose: 0, poseT: 0, busy: false, heal: 0, /** on a swing: where it hangs when it's still (the camera looks there, or everything would swing) */ swing: undefined as number | undefined };
 export const seat = S;
 const taken = (g: Game) => !!(HOOKS as any).sitter?.(g.world, S.bench);
@@ -23,7 +25,7 @@ const pal = (g: Game) => g.follower && !one(S.bench) && !taken(g) && !mates(g).l
  *  moment does somebody move (the one with the higher id), so both PCs always agree */
 const half = (g: Game) => { if (one(S.bench)) return; const m = mates(g)[0]; if (!m) { if (taken(g)) S.side = -1; return; } const his = m.b.seatSide; if (!his || his !== S.side) return; const me = S.st === 'sit' || S.st === 'down', him = m.b.sitK > 0; if (me === him ? String((g.coop as any).s.me) > String(m.id) : him) S.side = -his; };
 /** half a bench each when there are two of you */
-const place = (g: Game, side: number) => ({ x: S.bench.x * T + (wide(S.bench) * T) / 2 - 8 + (S.bench.t === 'swings' ? (side * S.side > 0 ? -1 : 1) * 10.2 : side * -S.side * (two(g) ? 7 : 0)), y: (S.bench.y + (deep(S.bench) - 1) / 2) * T - 1.5 });
+const place = (g: Game, side: number) => ({ x: S.bench.x * T + (wide(S.bench) * T) / 2 - 8 + (S.bench.t === 'swings' ? (side * S.side > 0 ? -1 : 1) * 10.2 : side * -S.side * (two(g) ? 7 : 0)), y: (S.bench.y + (deep(S.bench) - 1) / 2) * T + sink(S.bench) });
 const face = (): Dir => up(S.bench) ? 'up' : 'down', front = () => up(S.bench) ? S.bench.y * T - 10 : (S.bench.y + deep(S.bench) - 1) * T + (S.bench.t === 'bench' || S.bench.t === 'swings' ? 6.5 : S.bench.t === 'sofa' ? 9 : 11);
 
 /** sit down on this bench (roll = light one up once seated) */

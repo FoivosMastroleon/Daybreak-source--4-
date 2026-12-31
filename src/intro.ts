@@ -1,6 +1,7 @@
 // The opening film for a new game and the short films between chapters: letterboxed shots on the real maps, filmed with a
 // camera down on the street (r3d filmCam), rain, a sepia flashback, prison bars, the narration as subtitles. Z = next shot, ENTER = skip.
 import { HOOKS } from './story';
+import { sink } from './seat';
 import { RM } from './widen';
 import { T, LW, LH, Dir, hash } from './core';
 import type { Game } from './game';
@@ -111,7 +112,7 @@ async function film(g: Game, c: Cine, s: Shot, n: number, old: Ent[]): Promise<E
       const e = makeEnt('cine' + i, RM.x(s.map, m.x), RM.y(s.map, m.y), m.dir, m.look === 'player' ? g.playerLook() : LOOKS[m.look]) as any; e.voiceName = NAMES[m.look]; e.chatting = !!m.talk;
       if (m.act) e.emote = { id: m.act, t: 0, dur: 99, stage: true }; if (m.prop) e.prop = { k: m.prop }; if (m.pack) e.blanket = 'pack';
       if (m.bench) { const b = g.world.def.objs.filter(o => o.t === 'bench').sort((p, q) => Math.hypot(p.x - e.x, p.y - e.y) - Math.hypot(q.x - e.x, q.y - e.y))[0]; if (b) { e.px = b.x * T + (typeof m.bench === 'number' ? 8 + m.bench * 6.5 : 15); e.py = b.y * T - 1.5; e.sitK = 1; e.sitPose = 2; e.busy = true; } }
-      if (m.look === 'player' && s.map === 'home') { const b = g.world.def.objs.find(o => o.t === 'sofa'); if (b) { e.px = b.x * T + 14; e.py = b.y * T + 1; e.sitK = 1; e.sitPose = 0; e.busy = true; } }
+      if (m.look === 'player' && s.map === 'home') { const b = g.world.def.objs.find(o => o.t === 'sofa'); if (b) { e.px = b.x * T + 14; e.py = b.y * T + sink(b); e.sitK = 1; e.sitPose = 0; e.busy = true; } }
       g.world.ents.push(e); return e; });
   }
   const k = s.cam, mid = cast.map(e => [e.px / T + 0.5, e.py / T + 0.55] as [number, number]);

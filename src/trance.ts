@@ -16,10 +16,10 @@ import type { Game } from './game';
 import type { MapDef } from './maps';
 
 const M = 'mountain', CV = 'cave', HP = 'Mad Hippy', DJ = 'DJ Stalactite';
-reg('cavemouth', 4, 3, true, '#3a3440', (_o, W, H) => [[0, 0, W, H - 14], [0, H - 14, 12, H - 2], [W - 12, H - 14, W, H - 2]]); reg('mandala', 4, 1, false, '#b050ff'); reg('lasers', 1, 1, false, '#ffffff'); reg('webs', 3, 2, false, '#ff70d0');
+reg('cavemouth', 4, 3, true, '#3a3440', (_o, W, H) => [[0, 0, W, H - 14], [-12, -12, 12, 14], [W - 12, -12, W + 10, 14], [-4, 12, 14, H - 15], [W - 14, 12, W + 4, H - 15], [2, H - 15, 15, H - 11], [W - 15, H - 15, W - 2, H - 11]]); reg('mandala', 4, 1, false, '#b050ff'); reg('lasers', 1, 1, false, '#ffffff'); reg('webs', 3, 2, false, '#ff70d0');
 // the furniture of the cave (r3d/grotto.ts)
-reg('grotpool', 3, 3, true, '#2ad0e0', (_o, W, H) => [[4, 10, W - 4, H - 5]]); reg('booth', 2, 1, true, '#2c2440'); reg('stack', 1, 1, true, '#3c2a4c', () => [[1, 2, 15, 13]]); reg('tent', 2, 2, true, '#e8604a', (_o, W, H) => [[4, 6, W - 4, H - 5]]); reg('chaistall', 2, 1, true, '#7a5236'); reg('roundrug', 4, 3, false, '#7a1e4a'); reg('teatable', 1, 1, true, '#5a3826', () => [[2, 3, 14, 13]]);
-reg('drums', 1, 1, true, '#a8482a', () => [[2, 3, 14, 14]]); reg('geode', 1, 1, true, '#8a5c86'); reg('orrery', 1, 1, true, '#d0a050', () => [[3, 3, 13, 13]]); reg('lightstone', 1, 1, true, '#8078a8', () => [[3, 4, 13, 12]]); reg('dripstone', 1, 1, true, '#5a5064', () => [[3, 3, 13, 13]]);
+reg('grotpool', 3, 3, true, '#2ad0e0', (_o, W, H) => [[0, 11, W + 1, H - 6], [9, 4, W - 9, H - 1]]); reg('booth', 2, 1, true, '#2c2440', (_o, W) => [[-4, 3, W + 4, 15]]); reg('stack', 1, 1, true, '#3c2a4c', () => [[1, 2, 15, 13]]); reg('tent', 2, 2, true, '#e8604a', (_o, W, H) => [[1, 8, W - 1, H - 4], [5, 3, W - 5, H - 1]]); reg('chaistall', 2, 1, true, '#7a5236'); reg('roundrug', 4, 3, false, '#7a1e4a'); reg('teatable', 1, 1, true, '#5a3826', () => [[2, 3, 14, 13]]);
+reg('drums', 1, 1, true, '#a8482a', () => [[2, 3, 14, 14]]); reg('geode', 1, 1, true, '#8a5c86', () => [[-3, 5, 20, 15], [0, 1, 16, 16]]); reg('orrery', 1, 1, true, '#d0a050', () => [[3, 3, 13, 13]]); reg('lightstone', 1, 1, true, '#8078a8', () => [[3, 4, 13, 12]]); reg('dripstone', 1, 1, true, '#5a5064', () => [[3, 3, 13, 13]]);
 reg('totem', 1, 1, true, '#ff4a9a', () => [[2, 3, 14, 14]]); reg('pedestal', 1, 1, true, '#5a5064', () => [[3, 3, 13, 13]]); reg('stalag', 1, 1, true, '#5a5064', () => [[3, 3, 13, 13]]);
 
 // ------------------------------------------------------------------ who's who

@@ -3,6 +3,7 @@
 // after them shifts. Story code keeps its original coordinates; RM converts them (old tile/px -> new).
 import { T } from './core';
 import type { MapDef } from './maps';
+import { NORTH } from './net/campaign';
 
 interface Ins { at: number; k: number }
 const REMAP: Record<string, { xs: Ins[]; ys: Ins[] }> = {};
@@ -26,6 +27,8 @@ export function widenMaps(maps: Record<string, MapDef>) {
     }
     REMAP[id] = { xs: [...xs].map(([at, k]) => ({ at, k })).sort((a, b) => a.at - b.at), ys: [...ys].map(([at, k]) => ({ at, k })).sort((a, b) => a.at - b.at) };
   }
+  // Pinewood Ridge reaches as far north as the mountain and the flats beside it: new rows on top, everything else moves down (otherside.ts, `northWoods`, plants them)
+  if (REMAP.forest) REMAP.forest.ys.unshift({ at: 0, k: NORTH });
   // pass 2: rebuild each map
   for (const id in maps) {
     const d = maps[id], R = REMAP[id];

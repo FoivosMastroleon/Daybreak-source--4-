@@ -9,7 +9,7 @@ import { Meet, newRoom, readRoom, roomOf } from './meet';
 import { collect, restore } from './backup';
 import { disk, desk } from '../disk';
 import { Coop } from './coop';
-import { Campaign, Founder, MAX_FOUNDERS, found, isFounder, sameCampaign } from './campaign';
+import { fitNorth, Campaign, Founder, MAX_FOUNDERS, found, isFounder, sameCampaign } from './campaign';
 import { FACES } from '../r3d/chars';
 import { PadNav } from './padnav';
 
@@ -70,7 +70,7 @@ export class Lobby {
     for (const q of all.slice(1)) this.net!.send(q.id, { lobby: 'start', camp: c }, true); this.play(c);
   }
   private play(given: Campaign) {
-    const st = new Store(disk, given.id), had = st.load(), use = had && sameCampaign(had.camp, given) ? had : { camp: given, voted: given.term }, n = this.line(); let s: Session; try { s = new Session(n, st, use.camp, use.voted, BUILD); } catch { this.say('This campaign belongs to other players.'); return; }
+    const st = new Store(disk, given.id), had = st.load(), use = had && sameCampaign(had.camp, given) ? had : { camp: given, voted: given.term }, n = this.line(); let s: Session; try { s = new Session(n, st, fitNorth(use.camp), use.voted, BUILD); } catch { this.say('This campaign belongs to other players.'); return; }
     this.remember(use.camp); const c = this.g.coop = new Coop(this.g, s); n.onNote = (id, w) => { if (w === 'failed' && !this.box.hidden) this.say('No direct connection. Some networks block it: try another internet connection. If a PC gets its internet through a phone, connect it straight to the router or the Wi-Fi.'); void id; };
     s.onStray = (from, m) => { if (m.lobby !== 'me') return; if (m.build !== BUILD) n.send(from, { lobby: 'sorry', why: 'You two have different versions of the game. You both need the newest one. The Windows game gets it when you close it and open it again.' }, true); else if (!isFounder(s.camp, from)) n.send(from, { lobby: 'sorry', why: 'This campaign belongs to ' + s.camp.founders.map(f => f.name).join(' and ') + '. Nobody else can join it.' }, true); else n.send(from, { lobby: 'start', camp: s.camp }, true); };
     const was = s.onChange; let here = s.online().length; s.onChange = () => { was(); const k = s.online().length; if (k > here && !this.box.hidden) this.hide(); here = k; };

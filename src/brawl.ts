@@ -39,6 +39,8 @@ const SOLID_TILES = new Set(['X', 'W']);
 let nextId = 1;
 
 const ANCH = [0, 2, -2, 3.9, -3.9].flatMap(y => [0, 2, -2, 3.9, -3.9].map(x => [x, y])).sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+/** how far from where it started a fight in the street goes, in px */
+const LEASH = 18 * T;
 export class Brawl {
   bodies: Body[] = []; proj: Proj[] = []; zones: Zone[] = []; floaters: Floater[] = [];
   queue: Fighter[] = []; t = 0; shake = 0; endT = -1; outcome: 'win' | 'lose' | 'run' | null = null;
@@ -80,8 +82,9 @@ export class Brawl {
     const W = world.w * T, H = world.h * T;
     // the arena: the screen in 2D; a slightly smaller box in 2.5D so everyone stays in view
     const ox = (LW - size.w) / 2, oy = (LH - size.h) / 2;
-    this.bx0 = Math.floor(Math.max(0, cam.x + ox) / 8) * 8; this.by0 = Math.floor(Math.max(0, cam.y + oy) / 8) * 8;
-    this.bx1 = Math.min(W, cam.x + ox + size.w); this.by1 = Math.min(H, cam.y + oy + size.h);
+    // (where the city goes on past the edge of this map, so does the area of the fight: near.ts)
+    const on = !!world.beyond && size.w > LW; this.bx0 = Math.floor((on ? cam.x + ox : Math.max(0, cam.x + ox)) / 8) * 8; this.by0 = Math.floor((on ? cam.y + oy : Math.max(0, cam.y + oy)) / 8) * 8;
+    this.bx1 = on ? this.bx0 + size.w : Math.min(W, cam.x + ox + size.w); this.by1 = on ? this.by0 + size.h : Math.min(H, cam.y + oy + size.h);
     this.tw = Math.max(1, Math.floor((this.bx1 - this.bx0) / 8)); this.th = Math.max(1, Math.floor((this.by1 - this.by0) / 8));
   }
 
@@ -122,9 +125,9 @@ export class Brawl {
   }
   /** the open street: keep the area the gang can move in centred on you; whoever is left behind has lost you */
   follow(dt: number) {
-    const me = this.bodies.find(b => b.ctl === 'p1' && !b.gone); if (!me) return; const W = this.world.w * T, H = this.world.h * T, m = 96;
-    if ((me.x - this.bx0 < m && this.bx0 > 0) || (this.bx1 - me.x < m && this.bx1 < W) || (me.y - this.by0 < m && this.by0 > 0) || (this.by1 - me.y < m && this.by1 < H)) {
-      const w = this.bx1 - this.bx0, h = this.by1 - this.by0, x = clamp(me.x - w / 2, 0, Math.max(0, W - w)), y = clamp(me.y - h / 2, 0, Math.max(0, H - h));
+    const me = this.bodies.find(b => b.ctl === 'p1' && !b.gone); if (!me) return; const W = this.world.w * T, H = this.world.h * T, m = 96, on = !!this.world.beyond;
+    if ((me.x - this.bx0 < m && (on || this.bx0 > 0)) || (this.bx1 - me.x < m && (on || this.bx1 < W)) || (me.y - this.by0 < m && (on || this.by0 > 0)) || (this.by1 - me.y < m && (on || this.by1 < H))) {
+      const w = this.bx1 - this.bx0, h = this.by1 - this.by0, x = on ? me.x - w / 2 : clamp(me.x - w / 2, 0, Math.max(0, W - w)), y = on ? me.y - h / 2 : clamp(me.y - h / 2, 0, Math.max(0, H - h));
       if (Math.abs(x - this.bx0) > 8 || Math.abs(y - this.by0) > 8) { this.bx0 = Math.floor(x / 8) * 8; this.by0 = Math.floor(y / 8) * 8; this.bx1 = this.bx0 + w; this.by1 = this.by0 + h; this.ok = null; this.fields.clear(); for (const b of this.bodies) if (!b.gone && b !== me && b.ctl !== 'net' && !this.inBox(b.x, b.y)) { if (b.side === 'foe') b.gone = (b as any).lost = true; else { const q = this.nearestFree(me.x - DX[me.dir] * 14, me.y - DY[me.dir] * 14); b.x = q.x; b.y = q.y; } } }
     }
     const near = this.alive('foe').some(b => Math.hypot(b.x - me.x, b.y - me.y) < 150); this.farT = near || me.state === 'down' ? 0 : this.farT + dt;
@@ -137,7 +140,7 @@ export class Brawl {
   cx(i: number) { return this.bx0 + (i + 0.5) * 8; } cy(j: number) { return this.by0 + (j + 0.5) * 8; }
   /** the best place to stand inside each cell (not always its middle: a passage one tile wide is only free along its centre line). Worked out once per map */
   anchor(i: number, j: number): [number, number] | null {
-    const w = this.world as any, n = this.world.knocked.size; if (!w.anchors || w.anchorsN !== n || w.anchorsK !== this.k3) { w.anchors = new Map(); w.links = new Map(); w.anchorsN = n; w.anchorsK = this.k3; }
+    const w = this.world as any, L = this.world.sides, n = this.world.knocked.size + (L ? L.reduce((s, q) => s + q.w.knocked.size + 1000, 0) : 0); if (!w.anchors || w.anchorsN !== n || w.anchorsK !== this.k3) { w.anchors = new Map(); w.links = new Map(); w.anchorsN = n; w.anchorsK = this.k3; }
     const x = this.cx(i), y = this.cy(j), k = (Math.round(y / 8 - 0.5)) * 4096 + Math.round(x / 8 - 0.5); let a = w.anchors.get(k);
     if (a === undefined) { a = null; for (const [dx, dy] of ANCH) if (this.room(x + dx, y + dy)) { a = [x + dx, y + dy]; break; } w.anchors.set(k, a); }
     return a;
@@ -248,9 +251,9 @@ export class Brawl {
 
   // ---------- collision ----------
   /** what stops a bullet or a card: walls, cars, tall things (they fly over hedges, benches and fences) */
-  solidAt(px: number, py: number) {
-    const w = this.world, tx = Math.floor(px / T), ty = Math.floor(py / T);
-    if (tx < 0 || ty < 0 || tx >= w.w || ty >= w.h) return true;
+  solidAt(px: number, py: number, w: World = this.world): boolean {
+    const tx = Math.floor(px / T), ty = Math.floor(py / T);
+    if (tx < 0 || ty < 0 || tx >= w.w || ty >= w.h) { const q = w.beyond?.(tx, ty); return !q || this.solidAt(px - q.n.dx * T, py - q.n.dy * T, q.w); }
     if (w.full[ty * w.w + tx] || SOLID_TILES.has(w.def.ground[ty][tx])) return true;
     for (const s of w.shapeAt[ty * w.w + tx]) if (s.tall && !w.knocked.has(s.tiles[0]) && px > s.x0 && px < s.x1 && py > s.y0 && py < s.y1) return true;
     for (const c of w.activeCars()) if (px >= c.x && px < c.x + c.w && py >= c.y && py < c.y + c.h) return true;
@@ -259,9 +262,13 @@ export class Brawl {
   }
   /** what a body standing here would be inside of: 1 = walls and props, 2 = cars, 4 = people, 8 = outside the area of the fight. The same body, shapes and sizes as on the street (walk.ts) */
   bits(x: number, y: number): number {
-    const w = this.world; let b = x < this.bx0 + 5 || x > this.bx1 - 5 || y < this.by0 + 14 || y > this.by1 - 2 ? 8 : 0; if (!this.room(x, y)) b |= 1;
+    let b = x < this.bx0 + 5 || x > this.bx1 - 5 || y < this.by0 + 14 || y > this.by1 - 2 ? 8 : 0; if (!this.room(x, y)) b |= 1;
     const fy = y + (this.k3 < 1 ? -4.5 : 1), r = this.k3 < 1 ? BODY_R : 4.5;
-    for (const v of w.vehicles) if (touchesBody(v, x, fy, r)) { b |= 2; break; }
+    b |= this.moving(this.world, x, fy, r); for (const n of this.world.next(x, fy, r)) b |= this.moving(n.w, x - n.dx * T, fy - n.dy * T, r);
+    return b;
+  }
+  private moving(w: World, x: number, fy: number, r: number) {
+    let b = 0; for (const v of w.vehicles) if (touchesBody(v, x, fy, r)) { b |= 2; break; }
     if (!(b & 2)) for (const c of w.activeCars()) if (circleRect(x, fy, r, c.x, c.y, c.x + c.w, c.y + c.h)) { b |= 2; break; }
     for (const e of w.ents) if (!e.hidden && !(e as any).seat && (e.px + 8 - x) ** 2 + (e.py + 8.5 - fy) ** 2 < 39) { b |= 4; break; }
     return b;
@@ -270,9 +277,9 @@ export class Brawl {
   /** room for a whole body here, arms and all, next to walls, props and flower pots (b.y is 4.5px below the feet you see: that's where walls have to be checked) */
   room(x: number, y: number) {
     const w = this.world, fy = y + (this.k3 < 1 ? -4.5 : 1); if (this.k3 >= 1) return !w.hits(x, fy, 4.5, false);
-    for (let v = Math.floor((fy - BODY_R) / T); v <= Math.floor((fy + BODY_R) / T); v++) for (let u = Math.floor((x - BODY_R) / T); u <= Math.floor((x + BODY_R) / T); u++) if ((u < 0 || v < 0 || u >= w.w || v >= w.h || w.full[v * w.w + u] || w.def.ground[v][u] === 'X') && circleRect(x, fy, BODY_R, u * T, v * T, u * T + T, v * T + T)) return false;
-    if (w.hitShapes(x, fy, BODY_R)) return false;
-    for (const d of w.decor) if ((d.x - x) ** 2 + (d.y - fy) ** 2 < (d.r + 1.6) ** 2) return false; return true;
+    for (let v = Math.floor((fy - BODY_R) / T); v <= Math.floor((fy + BODY_R) / T); v++) for (let u = Math.floor((x - BODY_R) / T); u <= Math.floor((x + BODY_R) / T); u++) { if (!circleRect(x, fy, BODY_R, u * T, v * T, u * T + T, v * T + T)) continue; const out = u < 0 || v < 0 || u >= w.w || v >= w.h, q = out ? w.beyond?.(u, v) : { w, x: u, y: v }; if (!q || q.w.full[q.y * q.w.w + q.x] || q.w.def.ground[q.y][q.x] === 'X') return false; }
+    const things = (a: World, X: number, Y: number) => a.hitShapes(X, Y, BODY_R) || a.decor.some(d => (d.x - X) ** 2 + (d.y - Y) ** 2 < (d.r + 1.6) ** 2);
+    return !things(w, x, fy) && !w.next(x, fy, BODY_R).some(n => things(n.w, x - n.dx * T, fy - n.dy * T));
   }
   /** move somebody without the picture jumping: what you see glides over (see ox, oy in the renderer) */
   put(b: Body, x: number, y: number) { const q = b as any, d = Math.hypot(x - b.x, y - b.y); if (d < 40) { q.ox = (q.ox || 0) + b.x - x; q.oy = (q.oy || 0) + b.y - y; } else { q.ox = q.oy = 0; } b.x = x; b.y = y; }
@@ -398,7 +405,7 @@ export class Brawl {
     if (this.heavy(att)) dmg = Math.max(1, Math.round(dmg * (0.33 + 0.28 * this.tune.grit) * [1, 1.08, 1.18][(att as any).phase || 0]));
     if (def.side === 'foe') dmg = Math.min(dmg, Math.max(3, Math.round(def.max * (this.heavy(def) ? MOST.boss * ((def as any).tired > 0 ? 1.5 : 1) : MOST.body))));
     if (this.heavy(def) && (def as any).calm > 0) dmg = Math.max(1, Math.round(dmg * 0.4));
-    def.f.hp = Math.max(0, def.f.hp - dmg); (def as any).hurtBy = att; if (PA.weapon) this.touched(att, def, dmg);
+    def.f.hp = Math.max(0, def.f.hp - dmg); (def as any).hurtBy = att; (def as any).hurtAt = this.t; if (PA.weapon) this.touched(att, def, dmg);
     if (def.f.hp <= 0 && def.side === 'ally' && PD.again && !(def as any).rose) { (def as any).rose = true; def.f.hp = Math.max(1, Math.round(def.max * 0.35)); def.inv = 1.2; this.ring(def.x, def.y, 'dream', 34); this.floaters.push({ x: def.x, y: def.y - 32, text: 'NOT TODAY', color: EL.dream.color, t: 1.2 }); }
     if (def.effects.has('thorns') && att.f.hp > 1) { const back = Math.min(att.f.hp - 1, Math.max(1, Math.round(dmg * 0.2))); att.f.hp -= back; this.floaters.push({ x: att.x, y: att.y - 26, text: String(back), color: '#c8d0dc', t: 0.6 }); }
     if (att.effects.has('vamp') && att.f.hp < att.max) att.f.hp = Math.min(att.max, att.f.hp + Math.max(1, Math.round(dmg * 0.12)));
@@ -525,7 +532,7 @@ export class Brawl {
       return;
     }
     if ((this.checkT -= dt) <= 0) { this.checkT = this.free_ ? 2.5 : 0.8; if (!this.free_ || this.alive('foe').some(b => { const me = this.bodies.find(q => q.ctl === 'p1'); return !!me && Math.hypot(b.x - me.x, b.y - me.y) < 120; })) this.untangle(); }
-    if (this.free_) this.follow(dt);
+    if (this.free_) { this.follow(dt); if (!this.home) { const me = this.bodies.find(b => b.ctl === 'p1'); if (me) this.home = { x: me.x, y: me.y }; } }
     const engaged = this.bodies.filter(b => b.side === 'foe' && (b.state === 'windup' || b.state === 'attack' || b.state === 'aim')).length;
     let tokens = 1 + this.players + (this.tune.grit > 0.45 && this.alive('foe').length > 3 ? 1 : 0) + (this.helpers() > 1 ? 1 : 0) - engaged;   // each player more, one enemy more dares to attack
     for (const b of this.bodies) {
@@ -612,7 +619,7 @@ export class Brawl {
       if (d > 0 && d < sep) { const p = (sep - d) / 2; if (a.ctl !== 'net') this.move(a, -dx / d * p, -dy / d * p); if (b.ctl !== 'net') this.move(b, dx / d * p, dy / d * p); }
     }
     // reinforcements
-    if (this.queue.length && this.alive('foe').length < 3) { this.addFoe(this.queue.shift()!); }
+    if (this.queue.length && this.alive('foe').length < 3) { const me = this.bodies.find(b => b.ctl === 'p1' && !b.gone); if (me && this.home && Math.hypot(me.x - this.home.x, me.y - this.home.y) > LEASH) this.home = { x: me.x, y: me.y }; this.addFoe(this.queue.shift()!); }
     // end conditions
     if (this.free_ && this.endT < 0 && this.alive('ally').length && (this.farT > 2.2 || (this.farT > 0 && !this.alive('foe').length && !this.queue.length && this.bodies.some(b => (b as any).lost)))) { this.outcome = 'run'; this.endT = 0.05; return; }
     if (!this.alive('foe').length && !this.queue.length && this.bodies.every(b => b.side !== 'foe' || b.gone || b.state === 'down')) { this.outcome = 'win'; this.endT = this.free_ ? 0.9 : 1.6; }
@@ -845,6 +852,14 @@ export class Brawl {
     if (pads.used) yBubble(hi, x, y, w, t); else { const n = 'Call ' + r.f.name, W = Hi.width(n, 's', 800) + 21, X = LW - W - 5; hi.vec(c => { c.fillStyle = 'rgba(12,14,17,0.84)'; c.beginPath(); c.moveTo(X + 2.5, y); c.lineTo(X + W, y); c.lineTo(X + W, y + 11); c.lineTo(X, y + 11); c.closePath(); c.fill(); }); cap(hi, X + 5, y + 1.7, 'V'); hi.text(X + 16, y + 2.5, n, UI_C.gold, 's', 'left', undefined, undefined, 800); }
     if (more) hi.text(LW - 7, y + 12.5, 'Hold to choose', UI_C.dim, 'xs', 'right', 'rgba(0,0,0,0.6)', undefined, 600);
   }
+  /** where the fight is. Nobody chases you through half the city: past LEASH he turns back, and if you don't come after him you got away */
+  home: { x: number; y: number } | null = null;
+  private goHome(b: Body, tg: Body, d: number, dt: number): boolean {
+    const h = this.home, q = b as any; if (!h || !this.free_ || b.side !== 'foe') return false; const far = Math.hypot(b.x - h.x, b.y - h.y), hisTurn = this.t - (q.hurtAt ?? -9) < 3 && d < 60;
+    if (q.back ? hisTurn || Math.hypot(tg.x - h.x, tg.y - h.y) < LEASH - 32 : !hisTurn && far > LEASH && d > 24) q.back = !q.back; if (!q.back) return false;
+    if (far < LEASH * 0.4) { b.state = 'idle'; this.faceTo(b, tg.x, tg.y); this.go(b, 0, 0, dt); return true; }
+    const st = this.unstick(b, this.steer(b, h.x, h.y), dt), sp = T * 3.6 * this.pace(b); this.go(b, st.x * sp, st.y * sp, dt); this.faceVec(b, st); b.state = 'walk'; q.fast = false; return true;
+  }
   aiThink(b: Body, dt: number, tokens: number): number {
     if ((b as any).tripT > 0 && !this.heavy(b)) { this.tripping(b, dt); return tokens; }
     if ((b as any).leaving > 0) { const q = b as any, me = this.bodies.find(o => o !== b && o.side === 'ally' && o.ctl !== 'ai') || b, k = b.x < me.x ? -1 : 1; q.leaving -= dt; b.inv = 1; this.faceVec(b, { x: k, y: 0 }); this.go(b, k * T * 6, 0, dt); b.state = 'walk'; q.fast = true; if (q.leaving <= 0) { b.gone = true; this.balance(); } return tokens; }
@@ -852,7 +867,7 @@ export class Brawl {
     const tg = this.mark(b, enemySide);
     if (!tg) { b.state = 'idle'; return tokens; }
     const dx = tg.x - b.x, dy = tg.y - b.y, d = Math.hypot(dx, dy) || 1;
-    const far = d > 46, sp = T * (far ? (b.side === 'ally' ? 5.2 : 4.7) : b.side === 'ally' ? 3.9 : 3.3) * this.pace(b); (b as any).fast = far;
+    const far = d > 46, sp = T * (far ? (b.side === 'ally' ? 5.2 : 4.7) : b.side === 'ally' ? 3.9 : 3.3) * this.pace(b); (b as any).fast = far; if (this.goHome(b, tg, d, dt)) return tokens;
     b.think -= dt; if (this.react(b, tg, d)) return tokens; const big = this.heavy(b), Q = b as any, G = this.tune.grit;
     // somebody who throws or shoots doesn't let you stand next to him
     if (b.side === 'foe' && b.ai !== 'melee' && d < 19 && this.t - (Q.slipT ?? -9) > 2.4 - G && Math.random() < dt * (3 + 4 * G)) { Q.slipT = this.t; this.slip(b, tg, true); return tokens; }

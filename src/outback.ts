@@ -12,12 +12,13 @@ import { Hi, panel, UI_C } from './ui';
 import { sfx } from './sfx';
 import type { Game } from './game';
 import type { MapDef } from './maps';
+import { NORTH } from './net/campaign';
 
 const f = (g: Game, k: string) => g.flag(k), ME = 'MARS', LK = 'lake', FL = 'flats', PW = 'Pearl', DP = 'Dr. Placebo', DT = 'Dot';
 const rng = (s: number) => () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
 // ------------------------------------------------------------------ things (3D: r3d/outback3d.ts)
 reg('lonedoor', 1, 1, true, '#7a3a2a', () => [[1, 5, 15, 11]]); reg('stepstone', 1, 1, false, '#a29d94'); reg('mist', 1, 1, false, '#dfe8ee'); reg('lakesign', 3, 1, true, '#8a5a34', (_o, W) => [[2, 5, 8, 11], [W - 8, 5, W - 2, 11]]); reg('bottles', 2, 1, true, '#8ad0e8', (_o, W, H) => [[2, 3, W - 2, H - 2]]); reg('waterstand', 2, 1, true, '#e8e0d0', (_o, W, H) => [[1, 3, W - 1, H - 2]]); reg('reeds', 1, 1, false, '#6a8a4a'); reg('rowboat', 2, 1, true, '#8a5a34'); reg('ledger', 1, 1, true, '#6a4a2a', () => [[3, 4, 13, 12]]);
-reg('bigdish', 6, 6, true, '#e8e8ec', (_o, W, H) => [[W / 2 - 22, H / 2 - 20, W / 2 + 22, H / 2 + 20]]); reg('relay', 1, 1, true, '#c8ccd4', () => [[3, 3, 13, 13]]); reg('cactus', 1, 1, true, '#4a8a4a', () => [[4, 5, 12, 12]]); reg('impact', 6, 6, false, '#6a4a34'); reg('meteorite', 2, 2, true, '#3a3440', (_o, W, H) => [[6, 8, W - 6, H - 6]]); reg('ufosign', 2, 1, true, '#8ad0c0', (_o, W) => [[W / 2 - 4, 4, W / 2 + 4, 12]]); reg('pieboard', 4, 1, true, '#e8d8b0', (_o, W) => [[4, 5, 10, 11], [W - 10, 5, W - 4, 11]]); reg('tumble', 1, 1, false, '#a88a54'); reg('mesa', 4, 3, true, '#b8683a', (_o, W, H) => [[3, 5, W - 3, H - 5]]); reg('deadsat', 2, 2, true, '#c8a040', (_o, W, H) => [[5, 8, W - 5, H - 5]]); reg('console', 2, 1, true, '#6a7078', (_o, W, H) => [[1, 3, W - 1, H - 2]]);
+reg('bigdish', 6, 6, true, '#e8e8ec', (_o, W, H) => [[W / 2 - 26, H / 2 - 17, W / 2 + 26, H / 2 + 17], [W / 2 - 17, H / 2 - 26, W / 2 + 17, H / 2 + 26]]); reg('relay', 1, 1, true, '#c8ccd4', () => [[3, 3, 13, 13]]); reg('cactus', 1, 1, true, '#4a8a4a', () => [[4, 5, 12, 12]]); reg('impact', 6, 6, false, '#6a4a34'); reg('meteorite', 2, 2, true, '#3a3440', (_o, W, H) => [[6, 8, W - 6, H - 6]]); reg('ufosign', 2, 1, true, '#8ad0c0', (_o, W) => [[W / 2 - 4, 4, W / 2 + 4, 12]]); reg('pieboard', 4, 1, true, '#e8d8b0', (_o, W) => [[4, 5, 10, 11], [W - 10, 5, W - 4, 11]]); reg('tumble', 1, 1, false, '#a88a54'); reg('mesa', 4, 3, true, '#b8683a', (_o, W, H) => [[-1, 6, W + 1, H - 5], [6, 1, W - 6, H]]); reg('deadsat', 2, 2, true, '#c8a040', (_o, W, H) => [[5, 8, W - 5, H - 5], [-5, 17, 6, H - 6], [W - 8, 3, W + 3, 17]]); reg('console', 2, 1, true, '#6a7078', (_o, W, H) => [[1, 3, W - 1, H - 2]]);
 
 // ------------------------------------------------------------------ who's who
 const ROBE = (c = '#f4f0e6') => ({ top: { kind: 'jacket', color: c, inner: '#e8c8b0', long: true } });
@@ -111,7 +112,7 @@ HOOKS.cityMaps = (maps: Record<string, MapDef>) => {
   // and from the flats into Overlook Drive, between two villas
   { const t = OV.objs.find(o => o.t === 'villapool' && o.x === 23); if (t) t.x = 15; OV.objs = OV.objs.filter(o => o === t || !hit(o, 21, 0, 6, 10)); for (let y = 0; y < 10; y++) for (let x = 23; x < 26; x++) OV.ground[y][x] = 'r'; OV.roads = OV.roads.filter(r => !(r.dir === 'v' && r.h < 3)); OV.roads.push({ x: 23, y: 0, w: 3, h: 10, dir: 'v' }); }
   const way = (a: MapDef, b: MapDef, dir: string, back: string, l: [number, number, number, number][]) => { for (const [x, y, tx, ty] of l) { a.warps.push({ x, y, dir, to: b.id, tx, ty, face: dir } as any); b.warps.push({ x: tx, y: ty, dir: back, to: a.id, tx: x, ty: y, face: back } as any); } };
-  way(A, MT, 'right', 'left', [[31, RY, 0, RY], [31, RY + 1, 0, RY + 1]]); way(A, HO, 'down', 'up', [0, 1, 2].map(x => [x, 55, x, 0] as [number, number, number, number])); way(FO, B, 'right', 'left', [[FO.w - 1, 39, 0, RY], [FO.w - 1, 40, 0, RY + 1]]); way(B, OV, 'down', 'up', [14, 15, 16].map(x => [x, 55, x + 9, 0] as [number, number, number, number]));
+  way(A, MT, 'right', 'left', [[31, RY, 0, RY], [31, RY + 1, 0, RY + 1]]); way(A, HO, 'down', 'up', [0, 1, 2].map(x => [x, 55, x, 0] as [number, number, number, number])); way(FO, B, 'right', 'left', [[FO.w - 1, 39 + NORTH, 0, RY], [FO.w - 1, 40 + NORTH, 0, RY + 1]]); way(B, OV, 'down', 'up', [14, 15, 16].map(x => [x, 55, x + 9, 0] as [number, number, number, number]));
 };
 
 // ------------------------------------------------------------------ job one: No Known Side Effects

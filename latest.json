@@ -1,14 +1,41 @@
 {
- "time": 1798277299728,
- "version": "7.0.0",
+ "time": 1798744809004,
+ "version": "9.0.1",
  "game": {
-  "sha256": "11026f5471dbd4829a213cc6a7fcf70db2b0d8ec63d0c1388ee28ff86abb18f8",
-  "size": 3375008
+  "sha256": "244e8ba6d4a8aa8e4b9538e3af45cc987ff82f1c57303d322019ae8ad8bc5721",
+  "size": 20930664
  },
  "notes": [
-  "Full screen: the picture fills your whole screen",
-  "The game now updates itself when you open it",
-  "The whole story can be played online with friends",
-  "Smoother online play on a bad connection"
+  "Walking, driving or flying into a new area no longer makes the game stop for a moment. The next street is made ready bit by bit while you're on your way",
+  "Pinewood Ridge is bigger and closes up with Signal Flats. The hole you could fly out of is gone",
+  "Cars come and go where you can't see it, at the end of a road, never out of a wall. They don't get stuck any more",
+  "A fight can go over the line into the next area, without invisible walls. The others chase you for a while and then turn back",
+  "Couches, beanbags, rocks, the mouth of the Echo Cave and a lot of other things: you bump into what you see, and nothing else",
+  "Mars sits on the couch in the film, not in it",
+  "One city, no loading: walk, run, drive or fly from one area into the next. No black screen, no door, nothing stops",
+  "The streets are wide and they all connect now. You can drive round the whole city, and so can everybody else",
+  "Next to every street you see the next one: its people, its cars, its lights. The police follow you over the line too",
+  "New area: Lake Placebo, left of the mountain. A wellness retreat, a doctor in a bathrobe and a nurse with binoculars. New job: No Known Side Effects",
+  "New area: Signal Flats, right of the forest. Red desert, a giant dish, a diner, and people who listen to the sky. New job: Please Hold",
+  "There's something out on the lake that shouldn't be there. And something fell from the sky behind the red rocks. No arrow for either",
+  "New: DMT. Forty seconds. The world opens up, the Committee is very happy to see you, and in a fight everybody else is slow",
+  "New special weapon: the Starcaller. A star on a chain that jumps from one to the next, and calls down a few more",
+  "Online: all of it, for everybody. Friends stay on your screen when they cross into another area, in a car too, and you can ride along",
+  "Online: when you split up and meet again, the street goes on exactly as it was. Your friends see the special weapon on your back",
+  "The map shows one connected city, without the arrows between areas",
+  "The Echo Cave is rebuilt: layered rock, crystals, giant mushrooms, a waterfall with a glowing pool, a real stage, a tea stall, a lounge, a camp by the fire",
+  "Every corner of the cave has its own light, and the lights move with the song. The more you wake the cave up, the more it shines",
+  "Something is hanging in a far corner of Mount Mercy. No mission, no arrow, nobody talks about it. Whoever walks that far keeps it",
+  "The Nightwatch Cloak: real cloth that trails, lifts and settles as you move. It goes over any clothes",
+  "Emberguard: black armor with the fire still in it, a rogue's hood and the cloak. A look for you and your friends, nobody else wears it",
+  "Online every player finds his own, and everybody sees it on you",
+  "Settings on the title screen: sound, picture and controls before you start",
+  "The button hint on the title screen no longer hides behind the menu",
+  "Hit with the weapon you carry anywhere in the street: bat, machete, sledgehammer, all of them. Jump and press hit: a flying kick, outside fights too",
+  "The swings really swing now, and so does everything else that had stopped moving: the seesaw, the spring horse, the turntables, the fountain",
+  "Online: a friend who sits down never moves you to the other swing or the other half of the bench",
+  "Online: a job or a mission one of you takes is on everybody's screen, with the arrow and the line at the bottom",
+  "Online: everybody sees the mission scenes. The same words, the same answers, and your camera goes there while you stand still. One step and it's back with you",
+  "Online: the bus goes everywhere for everybody, and you can walk, fly, drive or take a car while a friend is talking"
  ]
 }

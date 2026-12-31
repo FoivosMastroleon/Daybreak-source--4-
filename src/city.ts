@@ -11,6 +11,8 @@ import type { Bld } from './gfx';
 import { OBJ } from './gfx';
 import { FOOT } from './shapes';
 import { HOOKS } from './story';
+import { northWoods } from './otherside';
+import { NORTH } from './net/campaign';
 
 type Side = 'L' | 'R' | 'T' | 'B';
 const DIR = { L: 'left', R: 'right', T: 'up', B: 'down' } as const;
@@ -134,7 +136,7 @@ HOOKS.cityMaps = (maps: Record<string, MapDef>) => {
   grow(PE, 22, 20, 's'); roadM(PE, 0, 17, 20, 3, 'h'); fillM(PE, 20, 15, 2, 5, 's'); PE.objs.push({ t: 'tree', x: 3, y: 15 }, { t: 'bench', x: 8, y: 15 }, { t: 'bin', x: 12, y: 15 }); PE.roads.push({ x: 17, y: 17, w: 3, h: 3, dir: 'v' });
   grow(PA, 36, 20, 's'); { const r = PA.roads.find(q => q.dir === 'h')!; r.w = 34; fillM(PA, 30, r.y, 4, 3, 'r'); } roadM(PA, 31, 0, 3, 20, 'v'); PA.objs.push({ t: 'tree', x: 34, y: 3 }, { t: 'tree', x: 34, y: 14 });
   cut(KR, o => hits(o, 18, 11, 5, 6)); roadM(KR, 19, 11, 3, 6, 'v'); fillM(KR, 22, 11, 1, 6, 's'); fillM(KR, 18, 11, 1, 6, 's'); KR.roads[KR.roads.length - 1].y = 8; KR.roads[KR.roads.length - 1].h = 9;
-  if (F) { cut(F, o => hits(o, 21, 41, 5, 4) && o.t !== 'busstop'); roadM(F, 22, 42, 3, 3, 'v'); F.roads[F.roads.length - 1].y = 39; F.roads[F.roads.length - 1].h = 6; F.carLanes = [{ dir: 'left', at: 39, start: 30, speed: 60, color: '#6a7a5a' }, { dir: 'right', at: 41, start: 6, speed: 60, color: '#e8e8e8' }] as any; }
+  if (F) { const n = NORTH; northWoods(F, n); cut(F, o => hits(o, 21, 41 + n, 5, 4) && o.t !== 'busstop'); roadM(F, 22, 42 + n, 3, 3, 'v'); F.roads[F.roads.length - 1].y = 39 + n; F.roads[F.roads.length - 1].h = 6; F.carLanes = [{ dir: 'left', at: 39 + n, start: 30, speed: 60, color: '#6a7a5a' }, { dir: 'right', at: 41 + n, start: 6, speed: 60, color: '#e8e8e8' }] as any; }
   if (MT) { MT.ground.length = 56; MT.h = 56; MT.objs = MT.objs.filter(o => o.y < 56); MT.carLanes = [{ dir: 'left', at: 50, start: 40, speed: 58, color: '#8a5a3a' }, { dir: 'right', at: 52, start: 8, speed: 58, color: '#2a5aa8' }] as any; }
 
   // ---- the joins. World position of each map's corner: see the drawing at the top
@@ -142,7 +144,7 @@ HOOKS.cityMaps = (maps: Record<string, MapDef>) => {
   join(maps, 'kormazSt', 'R', 10, 12, 'overlook', 0); join(maps, 'overlook', 'B', 24, 26, 'stadium', 5); join(maps, 'xaravgi', 'R', 5, 7, 'stadium', 0); join(maps, 'stadium', 'B', 53, 55, 'paliatzi', -22);
   join(maps, 'paliatzi', 'B', 31, 33, 'rustworks', 16); join(maps, 'petarSt', 'B', 17, 19, 'rustworks', -6); join(maps, 'avenue', 'R', 10, 15, 'rustworks', 0); join(maps, 'xaravgi', 'R', 49, 51, 'petarSt', -32);
   join(maps, 'xaravgi', 'L', 49, 51, 'canal', -39); join(maps, 'kritisSt', 'R', 8, 10, 'canal', 0); join(maps, 'panorama', 'B', 45, 47, 'canal', -28); join(maps, 'canal', 'B', 17, 19, 'harbor', 28); join(maps, 'kritisSt', 'B', 19, 21, 'harbor', 1); join(maps, 'avenue', 'L', 10, 15, 'harbor', -4);
-  join(maps, 'xaravgi', 'L', 21, 23, 'panorama', -1); if (F) join(maps, 'kormazSt', 'T', 10, 12, 'forest', 12); if (F && MT) join(maps, 'forest', 'L', 39, 41, M, 11);
+  join(maps, 'xaravgi', 'L', 21, 23, 'panorama', -1); if (F) join(maps, 'kormazSt', 'T', 10, 12, 'forest', 12); if (F && MT) join(maps, 'forest', 'L', 39 + NORTH, 41 + NORTH, M, 11 - NORTH);
   // the street signs people put up before the city was finished
   for (const [m, a, b] of [['avenue', /SKYLINE PARK/, 'RUSTWORKS \u2192'], ['panorama', /GRAND AVE/, 'HOLLOW PINES \u2191']] as [string, RegExp, string][]) for (const o of maps[m].objs) if (o.t === 'streetsign' && a.test(o.text || '')) o.text = b;
 };

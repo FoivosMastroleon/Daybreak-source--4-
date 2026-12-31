@@ -68,6 +68,9 @@ export function found(id: string, founders: Founder[], start: (f: Founder, i: nu
   const solo = founders.map((f, i) => fromFlat(start(f, i), f.id, f.name));
   return { v: 3, id, founders: founders.map(f => ({ id: f.id, name: f.name })), created: now, term: 0, rev: 0, shared: solo[0].shared, players: Object.fromEntries(founders.map((f, i) => [f.id, solo[i].players[f.id]])) };
 }
+/** 9.1: Pinewood Ridge got this many rows of woods in the north (widen.ts), so everything in it moved down. A place saved before that moves along, once */
+export const NORTH = 11;
+export function fitNorth(c: Campaign) { if ((c.shared.wide || 1) >= 2) return c; if (c.shared.map === 'forest') for (const id in c.players) c.players[id].y += NORTH; c.shared.wide = 2; return c; }
 export const isFounder = (c: Campaign, id: string) => c.founders.some(f => f.id === id);
 /** is this the same campaign, with the same people? */
 export const sameCampaign = (a: Campaign, b: Campaign) => a.id === b.id && a.created === b.created && JSON.stringify(a.founders) === JSON.stringify(b.founders);

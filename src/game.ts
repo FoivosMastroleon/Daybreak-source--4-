@@ -42,7 +42,7 @@ export interface Save {
   v: 1; name: string; map: string; x: number; y: number; dir: Dir;
   money: number; respect: number; party: Fighter[]; bag: Record<string, number>;
   flags: Record<string, any>; time: number; wanted?: number; gearBag?: Record<string, number>;
-  /** set once positions use the wider-street maps */
+  /** 1: positions use the wider-street maps. 2: and Pinewood Ridge with its northern woods */
   wide?: number;
 }
 export const SAVE_KEY = "xaravgi-save-v2";
@@ -51,7 +51,7 @@ export const SHOPC_NAMES = ['FLOWER SHOP', 'VAPE SHOP', 'CREPERIE', 'PHONES & CA
 import { R3D } from './r3d/index';
 import { drawHud } from './hud';
 import type { Coop } from './net/coop';
-import { Campaign, SOLO, fromFlat, saveView } from './net/campaign';
+import { Campaign, SOLO, NORTH, fromFlat, saveView } from './net/campaign';
 import { findMission, missionIntro } from './missions';
 import { near, around, nearTick, city, joinCity, cross } from './near';
 import { widenMaps, RM, tidyStreets, broaden, openUp } from './widen';
@@ -353,7 +353,7 @@ export class Game {
   // ---------------- state ----------------
   newSave() { score.reset(); this.save = this.freshSave(); }
   freshSave(): Save {
-    return { v: 1, wide: 1, name: 'MARS', map: 'home', x: 1, y: 3, dir: 'down', money: 20, respect: 0, party: [{ ...makeFighter('rookie', 5, 'MARS'), gear: { outfit: 'hoodie' } }], bag: { koulouri: 3 }, flags: { v50: true }, time: 10 * 60, wanted: 0, gearBag: {} };
+    return { v: 1, wide: 2, name: 'MARS', map: 'home', x: 1, y: 3, dir: 'down', money: 20, respect: 0, party: [{ ...makeFighter('rookie', 5, 'MARS'), gear: { outfit: 'hoodie' } }], bag: { koulouri: 3 }, flags: { v50: true }, time: 10 * 60, wanted: 0, gearBag: {} };
   }
   get hour() { return (this.save.time / 60) % 24; }
   get night() { const h = this.hour; return h >= 20.5 || h < 6; }
@@ -544,7 +544,8 @@ export class Game {
   migrate() {
     syncCrew(this.save.party); for (const f of this.save.party) f.hp = Math.min(f.hp, statOf(f, 'hp'));
     if ((this.save.map === 'moon' || this.save.map === 'dream' || this.save.map === 'dwarfs') && !this.save.flags.trip) { this.save.map = 'home'; this.save.x = 1; this.save.y = 4; }
-    if (!this.save.wide) { this.save.x = RM.x(this.save.map, this.save.x); this.save.y = RM.y(this.save.map, this.save.y); this.save.wide = 1; }
+    if (!this.save.wide) { this.save.x = RM.x(this.save.map, this.save.x); this.save.y = RM.y(this.save.map, this.save.y); this.save.wide = 2; }
+    if (this.save.wide! < 2) { if (this.save.map === 'forest') this.save.y += NORTH; this.save.wide = 2; }
     for (const f of this.save.party) for (const id of [f.gear?.acc]) if (id && SLOT_OF[id] && f.gear) { const s = SLOT_OF[id]; if (!f.gear[s]) { f.gear[s] = id; if (f.gearLv?.acc) { f.gearLv[s] = f.gearLv.acc; delete f.gearLv.acc; } } delete f.gear.acc; }   // glasses and masks have their own slots now
     for (const f of this.save.party) if (f.name === 'BUDDY') { f.name = 'TANK'; f.arch = 'tamaloo'; delete f.look; this.set('tamalooJoined'); }
     // v5.0: the story moved to Port Mercy, so old saves learn the new names (every flag and map id stayed the same)
@@ -694,12 +695,12 @@ export class Game {
     br.settle();
     const res = await br.run(); this.coop?.fights.finish(res.outcome);
     for (const b of br.bodies as any[]) if (b.chair) { const mate = b.net && this.coop?.others.get(b.net)?.b; if (b.ctl === 'p1' && b.state !== 'down' && b.chair.held === b) { (p as any).heldChair = b.chair; b.chair.held = p; } else if (mate && b.state !== 'down' && b.chair.held === b) { b.chair.held = mate; mate.heldChair = b.chair; } else br.dropChair(b, true); b.chair = null; if (b.wpn0) b.weapon = b.wpn0; }   // a friend keeps his chair too
-    if (!open && !this.coop?.pics) this.world.traffic.reopen(); (this.world as any).fighters = null;
+    if (!open && !this.coop?.pics) this.world.traffic.reopen(); for (const w of [this.world, ...near(this).map(n => n.w)]) (w as any).fighters = null;
     this.scene = 'world'; this.brawl = null;
     for (const e of ents) { const d = e.def; e.hidden = !!d && (this.anyFlag(d.hideIf) || (!!d.showIf && !this.anyFlag(d.showIf))); }
-    for (const b of res.foes) if (open && b.ent && (b.ent.def as any)?.ped !== undefined) { const q = b.ent, tx = Math.floor(b.x / T), ty = Math.floor((b.y - 4) / T); if (!this.world.solid[ty * this.world.w + tx] && !this.world.warpTiles.has(tx + ',' + ty)) { q.x = q.fx = tx; q.y = q.fy = ty; q.px = tx * T; q.py = ty * T; q.moving = false; } }   // they end up where the fight ended
+    for (const b of res.foes) if (open && b.ent && (b.ent.def as any)?.ped !== undefined) { const q = b.ent, tx = Math.floor(b.x / T), ty = Math.floor((b.y - 4) / T); if (tx < 0 || ty < 0 || tx >= this.world.w || ty >= this.world.h) { this.moveOver(q, tx, ty); continue; } if (!this.world.solid[ty * this.world.w + tx] && !this.world.warpTiles.has(tx + ',' + ty)) { q.x = q.fx = tx; q.y = q.fy = ty; q.px = tx * T; q.py = ty * T; q.moving = false; } }   // they end up where the fight ended
     const a = res.allies[0];
-    if (a && open) { p.px = a.x - 8; p.py = a.y - 13; p.x = Math.round(p.px / T); p.y = Math.round(p.py / T); p.dir = a.dir; (p as any).faceA = undefined; }
+    if (a && open) { p.px = a.x - 8; p.py = a.y - 13; p.x = Math.round(p.px / T); p.y = Math.round(p.py / T); p.dir = a.dir; (p as any).faceA = undefined; HOOKS.seam?.(this); }   // (over a border by now? Then that's where he is)
     else if (a) { let best: number[] | null = null, bd = 1e9; const cx = Math.floor(a.x / T), cy = Math.floor((a.y + 4) / T);   // the nearest free tile to where he's standing
       for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const d = Math.hypot((cx + i) * T + 8 - a.x, (cy + j) * T + 8.5 - a.y - 5); if (d < bd && !this.world.blocked(cx + i, cy + j, p)) { bd = d; best = [cx + i, cy + j]; } }
       if (best) { p.x = best[0]; p.y = best[1]; p.px = p.x * T; p.py = p.y * T; } p.dir = a.dir; }
@@ -738,11 +739,16 @@ export class Game {
     await this.rewards(res.foes.map(b => b.f), crew.map(b => b.f), trainer, money, open);
     return 'win';
   }
+  /** the fight took somebody over the border: from now on he lives over there (online only the host moves people between areas) */
+  private moveOver(e: Ent, tx: number, ty: number) {
+    const q = this.world.beyond?.(tx, ty) as any; if (!q || this.coop?.pics || q.w.net?.pic || q.w.solid[q.y * q.w.w + q.x]) return; const i = this.world.ents.indexOf(e); if (i < 0) return;
+    this.world.ents.splice(i, 1); e.x = e.fx = q.x; e.y = e.fy = q.y; e.px = q.x * T; e.py = q.y * T; e.moving = false; (e as any).walk = undefined; e.roam = undefined; if (e.home) { e.home.x -= q.n.dx; e.home.y -= q.n.dy; } q.w.ents.push(e); this.coop?.went('e', this.save.map, q.n.id, e.id);
+  }
   /** a fight out in the street: the camera and the clock stay with you, and everybody else gets on with their evening */
   openFight(b: Brawl, dt: number) {
     b.update(dt); const me = b.bodies.find(q => q.ctl === 'p1'), p = this.player; if (me) { p.px = me.x - 8; p.py = me.y - 13; p.x = p.fx = Math.round(p.px / T); p.y = p.fy = Math.round(p.py / T); p.dir = me.dir; p.moving = false; }
     b.cam = { x: p.px + 8 - LW / 2, y: p.py + 8 - LH / 2 }; this.save.time += dt; const guest = !!this.coop?.pics; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
-    this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); if (me && Math.random() < dt * 0.7) scatter(this, me.x, me.y, 70);
+    this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); nearTick(this, dt, false); if (me && Math.random() < dt * 0.7) scatter(this, me.x, me.y, 70);
   }
   private grew(f: Fighter) { sfx.play('success'); this.ui.toast(`${f.name}: LEVEL ${f.level}`); if (f === this.save.party[0] && f.level % 5 === 0) this.ui.toast('SKILL POINT! MENU > CREW > SKILLS'); }
   /** somebody else in the group won a fight of the story */
@@ -758,7 +764,7 @@ export class Game {
   /** somebody else's fight, with me in it: the street goes on around us */
   helping(b: Brawl, dt: number) {
     const guest = !!this.coop?.pics, p = this.player; this.coop!.fights.mirrorFrame(dt); this.save.time += dt; (this.world as any).fighters = b.bodies.filter(q => !q.gone).map(q => ({ x: q.x, y: q.y - 4 }));
-    this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); if (!guest && Math.random() < dt * 0.7) scatter(this, p.px + 8, p.py + 8, 70);
+    this.world.update(dt, p, false, guest ? this.coop!.driven : undefined); streetTick(this, dt); looseTick(this.world, dt); nearTick(this, dt, false); if (!guest && Math.random() < dt * 0.7) scatter(this, p.px + 8, p.py + 8, 70);
   }
   async rewards(foes: Fighter[], allies: Fighter[], trainer: string | undefined, money: number, quick = false) {
     const tell = async (long: string, short: string) => { if (quick) this.ui.toast(short); else await this.say(long); };   // in the street the news comes as a note: no stopping
@@ -1109,7 +1115,7 @@ export class Game {
   resume(save: Save) {
     this.ui.choice = null; this.ui.say = null; this.busy = false;
     score.reset(); this.save = save; this.migrate(); this.scene = 'world'; this.worlds = {};
-    this.loadMap(save.map, save.x, save.y, save.dir);
+    this.loadMap(this.save.map, this.save.x, this.save.y, this.save.dir);
     this.fade = 0; this.fadeTarget = 0;
   }
 
@@ -1403,14 +1409,8 @@ export class Game {
   }
   exitVehicle() {
     const v = this.drive!; const p = this.player;
-    const cx = Math.floor(v.x / T), cy = Math.floor(v.y / T);
     sfx.play('door', 0.8); v.speed = 0; v.rider = null; this.drive = null; // stop counting as "driven" before testing tiles
-    let best: { x: number; y: number } | null = null, bd = 1e9;
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-      const x = cx + dx, y = cy + dy;
-      if (this.world.blocked(x, y, p)) continue;
-      const d = Math.hypot(x * T + 8 - v.x, y * T + 8 - v.y); if (d < bd) { bd = d; best = { x, y }; }
-    }
+    const at = this.spot(v.x, v.y, 2), best = at && { x: at[0], y: at[1] };
     if (!best) { this.drive = v; v.rider = v.kind === 'car' ? null : this.playerLook(); this.ui.toast('NO ROOM TO GET OUT'); return; }
     p.x = best.x; p.y = best.y; p.px = p.x * T; p.py = p.y * T; p.hidden = false; p.moving = false;
     this.coop?.left_(v); this.placeFollower();
@@ -1662,9 +1662,14 @@ export class Game {
     if (this.busy || this.ui.active || this.fade > 0) return; if (input.hit('a')) { if (v && Math.abs(v.speed) < 35) this.getOut(v); else this.ui.toast('NOT WHILE IT\'S MOVING'); return; }
     if (input.hit('start')) this.runScript(() => this.startMenu()); else if (input.hit('map')) this.runScript(() => this.openMap()); else if (input.hit('inv')) this.runScript(() => this.openInventory());
   }
+  /** where you stand when you get out at X, Y: the nearest free spot on this side of the wall or the fence */
+  private spot(X: number, Y: number, R: number): number[] | null {
+    const W = this.world, cx = Math.floor(X / T), cy = Math.floor(Y / T); let best: number[] | null = null, bd = 1e9; const shut = (x: number, y: number) => { for (let k = 1; k < 8; k++) { const qx = X + (x * T + 8 - X) * k / 8, qy = Y + (y * T + 8.5 - Y) * k / 8; if (W.full[Math.floor(qy / T) * W.w + Math.floor(qx / T)] || W.hitShapes(qx, qy, 1.5)) return true; } return false; };
+    for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) { if (x < 0 || y < 0 || x >= W.w || y >= W.h || W.blocked(x, y, this.player) || W.warpTiles.has(x + ',' + y)) continue; const d = Math.hypot(x * T + 8 - X, y * T + 8 - Y) + (shut(x, y) ? 999 : 0); if (d < bd) { bd = d; best = [x, y]; } }
+    return best;
+  }
   getOut(v: Vehicle | null) {
-    const p = this.player, cx = v ? Math.floor(v.x / T) : p.x, cy = v ? Math.floor(v.y / T) : p.y; this.riding = null; let best: number[] | null = null, bd = 1e9;
-    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= this.world.w || y >= this.world.h || this.world.blocked(x, y, p) || this.world.warpTiles.has(x + ',' + y)) continue; const d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = [x, y]; } }
+    const p = this.player; this.riding = null; const best = this.spot(v ? v.x : p.px + 8, v ? v.y : p.py + 8.5, 4);
     if (best) { p.x = p.fx = best[0]; p.y = p.fy = best[1]; p.px = p.x * T; p.py = p.y * T; } p.hidden = false; p.moving = false; p.z = p.zFrom = 0;
   }
   updateWatch(dt: number) {

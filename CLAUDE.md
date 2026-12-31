@@ -1,6 +1,6 @@
 # Daybreak: read this first
 
-State: version 9.0.0, 31 December 2026. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
+State: version 9.0.1, 31 December 2026. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
 
 ## The owner
 - Foivos. Short, informal English ("bro", "go"). Often away from the screen.
@@ -64,25 +64,26 @@ The playing tests need `pip install playwright pillow` and Chrome. They find Chr
 - Walking over a border only changes numbers (`cross()`). Anything new that stores a position must be moved there too, or it jumps at the border.
 - `asIf(g, n, f)` runs code as if you were in the area next door: `game.world`, `game.save.map` and `game.player` are swapped while it runs. Never `await` inside it.
 - A `warp` with `seam` is an open street, not a door.
+- Fights cross borders too (`nearTick` runs in a fight). Enemies turn back `LEASH` tiles from where it began (`brawl.ts`).
+- Pinewood Ridge got 11 rows on top in 9.0.1. Saves without `wide: 2` are moved down once in `migrate()`.
+- What you bump into is `FOOT` in `shapes.ts`, for people and players. A new prop bigger than a tile needs a footprint there.
 - **Online:** the host runs his area and the awake ones around him. A guest runs the areas the host is far from. What a PC knows about an area hangs on its world (`Street` in `coop.ts`). When they meet, the street is handed over as it is (`offer`, `take_`, `toReal`). A new message about people or cars of one area must be added to `LOCAL`.
 - Everybody online needs exactly the same file. Any change means everybody updates.
 
 ## Job number one: make it run faster
-Nobody has measured this on a real graphics card yet. **Measure first, change one thing, measure again, keep it only if it helped.**
+Measured on the owner's kind of card (RTX 3060) in 9.0.1: 57 to 60 pictures a second across the city, longest wait between two pictures 67 ms (was 750). **Measure first, change one thing, measure again, keep it only if it helped.**
 
 How to measure:
 1. Menu > Settings > `Speed readout`: pictures per second, slowest picture, processor ms, graphics card ms. Under 16.6 ms each is the goal. The log also gets one line per area.
 2. Drive across the city along the wide streets and note where it stutters. Then Chrome's Performance panel on that spot.
 3. `perf90.py` (draw calls, triangles, update time in six places), `hitch90.py` (the slowest steps while you cross the city), `mem90.py` (memory). `HTML=older.html` compares with an older build.
 
-What is known (measured WITHOUT a graphics card, so only the order counts, not the numbers):
-- A normal frame costs the same as before 9.0: about 600 draws and 1.6 million triangles in the square by day, 0.5 ms of game logic.
-- The stutters come from **getting the next area ready**. Most expensive first:
-  1. **The ground picture of an area** goes to the graphics card in one go. It's 80 px per tile, up to 5040×3040, 50 to 80 MB each. Ideas: send it in strips over several frames, or a smaller one until you're close.
-  2. **Single build steps that are too long** (`raiseWorld3D` in `world3d.ts` only pauses at a `yield`). The worst: Signal Flats step 34, Mount Mercy 14, 16, 81 and 83, Overlook Drive 11. Add a `yield` inside them.
-  3. **`makeWorld` + `settleWorld`** (`game.ts`) build the 2D side of an area in one frame, 20 to 40 ms. Split it, or do it earlier.
-  4. **Shaders that are compiled the first time something is seen.** Try `renderer.compileAsync` while an area is being built.
-- Memory: about 450 MB more than 8.11, because up to ten areas are alive. The drawn canvases stay in memory after they're on the card.
+What is known (RTX 3060, window 1200x880, first visit):
+- A normal frame takes 6 to 10 ms of processor time while driving.
+- The next area is made ready in `syncNear` (`r3d/index.ts`): build steps, shaders, then the ground picture in pieces, 3 to 6 ms a frame. It's `cold` (not drawn) until all of it is there. Every long step belongs in a generator with a `yield`.
+- Never let a shader be made while drawing: that's 100 to 700 ms. `warm(group)` asks for it ahead of time, `rehearse` does people and cars at the start.
+- What's left, 20 to 45 ms each: a person seen for the first time (`makeChar`, about 20 ms), `makeWorld` + `settleWorld` (15 + 10 ms, already in two frames), a few build steps (xaravgi 65 and 79).
+- Memory: about 450 MB more than 8.11, because up to ten areas are alive. The ground pictures are thrown away once they're on the card (`letGo`).
 - The page is not minified (`minify: false` in `build.mjs`). Minified it would start faster, but check that nothing depends on names.
 
 Don't make it faster by making it uglier. `pace.ts` already lowers sharpness by itself on a weak card.
@@ -94,7 +95,7 @@ Don't make it faster by making it uglier. `pace.ts` already lowers sharpness by 
 4. It works for a guest online, not only for the host.
 5. An old save still opens.
 
-These tests fail by chance now and then, `run.py` writes LUCK next to them: react "gets back in", co21 "Bob is held", co23 car and police, moves "throw" and "jump kick", chairs "Pick up", fishing needle.
+These tests fail by chance now and then, `run.py` writes LUCK next to them: co21 "Bob is held", co23 car and police, moves "throw" and "jump kick", chairs "Pick up", fishing needle.
 
 ## A release (he uploads it)
 1. Raise `version` in `app/package.json`. Put the new lines on top of `app/notes.txt` (the launcher shows them). Add a section on top of `README.md` and correct this file if something here changed.
@@ -105,8 +106,8 @@ These tests fail by chance now and then, `run.py` writes LUCK next to them: reac
 Repo: https://github.com/FoivosMastroleon/Daybreak-source--4- (public)
 
 ## Open
-- Real speed on the RTX 3060, and sound on real speakers: never measured.
+- Sound on real speakers, and the speed at full screen 1080p with a controller in a real evening of play: never measured.
 - Online in 9.0 was only tested with 2 and 3 players on one PC, not over the internet.
 - The moon song: he said the moon "maybe needs some editing in terms of level". Too loud, too quiet or the wrong song? Ask him.
-- The installer on GitHub is older than the code in `app/` (it closes instead of restarting when you change the graphics style). It works. A new one is optional.
+- The installer in the 9.0.1 release is new. It isn't in `latest.json`, so people who have the program keep their old one (it closes instead of restarting when you change the graphics style; it works). `node app/release.mjs` without `game` would send everybody the new one.
 - Later: Steam.

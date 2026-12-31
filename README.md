@@ -2,6 +2,17 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.0.1: the city closes up, honest collisions, no stops at a new area
+
+- **Pinewood Ridge** has 11 more rows on top (`northWoods` in `otherside.ts`, `NORTH` and `fitNorth` in `net/campaign.ts`), so it meets Signal Flats. Saves from before are moved down once (`wide: 2` in the save, `migrate()`); an older friend's street too. Flying: `flight.ts` stops at the edge of the city, not of an area.
+- **Cars** (`traffic.ts`): they appear and disappear out of sight (`Traffic.inView`) at the end of a lane, never in a wall; `Traffic.over` hands one to the next area on the right lane; one that can't go on finds its way back to the road; going round somebody it looks whether the other lane goes on. Police (`law.ts`, `spawnPatrol`) prefer a place you can't see too.
+- **Fights** (`brawl.ts`): they can cross a border, the areas next door stay awake (`nearTick` runs in a fight). Enemies turn back `LEASH` = 18 tiles from where it began. Getting out of a car takes the nearest free spot on your side of a wall (`spot` in `game.ts`).
+- **Shapes** (`shapes.ts` `FOOT`, `world.ts` `buildShapes`): the footprints were compared with the models. New or better: rocks, boulders, beanbag, tables, racks, the cave's mouth, pool, booth, tents, the big dish, mesas. A thing bigger than its tile closes the tiles it really covers. People and players use the same ones. `seat.ts` `sink()` = how deep you sit.
+- **Getting an area ready** (`r3d/index.ts` `syncNear`): `sites` (every site keeps its progress), then `prep`: `warm` asks for the shaders, `ground` sends the ground picture in pieces of 8 x 4 tiles (only the painted ones, `painted` in `world3d.ts`), other pictures up to 0.4 million dots a frame. An area is `cold` (not drawn) until that's done; `hurry` finishes it if you're there first. Shaders are kept for good (`hold`). `rehearse` makes one of each kind of car and person at the start. The ground canvas sits in ordinary memory (`mkCanvas(..., true)`): six times faster to send. `World.paint()` makes it when the area is built in 3D, `letGo` throws it away once the card has it.
+- `groundInfoSteps`, `mergeSteps`, `buildGrass` are generators now.
+- Measured on an RTX 3060, first visit, across the city: longest wait between two pictures 750 ms before, 67 ms now; none over 100 ms, before 22. Memory is the same as in 9.0.
+- Tests: `seam2.py`, `coll.py`, `co90.py`.
+
 ## v9.0: one city
 
 - **`src/near.ts`** makes the outdoor areas one city. Every area keeps its own map and its own coordinates (story, saves and the net code count on them); the ones within 24 tiles are awake (people, traffic, schedule, police) and drawn at an offset, the ones within 46 are being built, a few milliseconds a frame. Over a border `cross()` only changes the numbers: camera, bodies, cars, effects are shifted by the distance between the two corners. `asIf(g, n, f)` runs code as if we were in a neighbouring area. A warp with `seam` is an open street, not a door.

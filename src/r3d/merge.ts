@@ -20,9 +20,11 @@ export function mergeModel(root, keep = []) {
   for (const l of by.values()) { if (l.length < 2 || l.some(m => m.children.length)) continue; const m = new THREE.Mesh(bake(l, inv), l[0].material); m.castShadow = l[0].castShadow; m.receiveShadow = true; m.renderOrder = l[0].renderOrder; for (const q of l) q.parent.remove(q); root.add(m); }
 }
 /** merge many still objects of a map into chunks (so whole streets off screen are skipped) */
-export function mergeStatic(objs, into, size = 21) {
+export function mergeStatic(objs, into, size = 21) { for (const _ of mergeSteps(objs, into, size)); }
+/** the same, a piece at a time */
+export function* mergeSteps(objs, into, size = 21) {
   const by = new Map(), id = new THREE.Matrix4();
-  for (const r of objs) { r.updateMatrixWorld(true); const cx = Math.floor(r.position.x / size), cz = Math.floor(r.position.z / size); r.traverse(m => { if (!plain(m)) return; const k = [cx, cz, m.material.uuid, m.castShadow, m.renderOrder].join(); (by.get(k) || by.set(k, []).get(k)).push(m); }); }
-  for (const l of by.values()) { const m = new THREE.Mesh(bake(l, id), l[0].material); m.castShadow = l[0].castShadow; m.receiveShadow = l[0].receiveShadow; m.renderOrder = l[0].renderOrder; m.matrixAutoUpdate = false; into.add(m); }
-  for (const r of objs) { const dead = []; r.traverse(m => { if (plain(m)) dead.push(m); }); for (const m of dead) m.parent.remove(m); if (r.children.length === 0 && r.parent) r.parent.remove(r); }
+  let n = 0; for (const r of objs) { if (++n % 40 === 0) yield; r.updateMatrixWorld(true); const cx = Math.floor(r.position.x / size), cz = Math.floor(r.position.z / size); r.traverse(m => { if (!plain(m)) return; const k = [cx, cz, m.material.uuid, m.castShadow, m.renderOrder].join(); (by.get(k) || by.set(k, []).get(k)).push(m); }); }
+  for (const l of by.values()) { const m = new THREE.Mesh(bake(l, id), l[0].material); m.castShadow = l[0].castShadow; m.receiveShadow = l[0].receiveShadow; m.renderOrder = l[0].renderOrder; m.matrixAutoUpdate = false; into.add(m); yield; }
+  for (const r of objs) { if (++n % 80 === 0) yield; const dead = []; r.traverse(m => { if (plain(m)) dead.push(m); }); for (const m of dead) m.parent.remove(m); if (r.children.length === 0 && r.parent) r.parent.remove(r); }
 }
