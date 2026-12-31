@@ -6,7 +6,7 @@ import { circleRect } from './shapes';
 import { noises } from './noises';
 import { punch, streetTick, scatter, kick } from './punch';
 import { looseOf, resetLoose, nearChair, putDown, looseTick, CHAIR, CHAIR_HITS, tipNear, Loose } from './loose';
-import { WorldMap, PLACES, Pin } from './worldmap';
+import { WorldMap, PLACES, Pin, layout } from './worldmap';
 import { isFull } from './screen';
 import { T, LW, LH, NARROW, setWide, Dir, DX, DY, OPP, input, input2, pads, pollPads, clamp, ri, pick } from './core';
 import { mkCanvas, R, P, doorTile, objSize, OBJ } from './gfx';
@@ -53,7 +53,8 @@ import { drawHud } from './hud';
 import type { Coop } from './net/coop';
 import { Campaign, SOLO, fromFlat, saveView } from './net/campaign';
 import { findMission, missionIntro } from './missions';
-import { widenMaps, RM, tidyStreets, broaden } from './widen';
+import { near, around, nearTick, city, joinCity, cross } from './near';
+import { widenMaps, RM, tidyStreets, broaden, openUp } from './widen';
 import { addBarriers, addBusStops, stashSigns, placeSigns, addLamps } from './streets';
 import { addRoofs, clearEntrances, lootNow } from './roofs';
 import { PeopleView, meet } from './people';
@@ -64,9 +65,9 @@ const BAD_NAMES = ['It Wears A Face', 'The Thing Under Grand Avenue', 'Not Your 
 const LSD_NAMES = ['Lizard King', 'The Melting Man', 'Captain Bourbon', 'Mr. Pigeon', 'Your Third Uncle', 'Sentient Brisket', 'Ancient Spirit', 'Cyber Grandma', 'Bob From Before', 'The Moon\'s Cousin', 'Santa (Off Duty)', 'Tax Inspector', 'A Very Tall Cat', 'Lincoln Jr.'];
 
 interface Act { x: number; y: number; h: number; verb: string; run: () => void }
-const VERB: Record<string, string> = { bench: 'Sit', sofa: 'Sit', beanbag: 'Sit', throne: 'Sit', manhole: 'Climb', treehouse: 'Climb', container: 'Open', dumpster: 'Search', scrap: 'Search', beehive: 'Listen', wildhive: 'Take', amanita: 'Pick', kingcap: 'Pick', glassnode: 'Take', fishspot: 'Fish', vending: 'Buy', kiosk: 'Buy', busstop: 'Ride', telescope: 'Look', shelter: 'Look', mascot: 'Look', lighthouse: 'Look', lander: 'Look', moonqueen: 'Talk', pigeonking: 'Talk', forge: 'Forge', valve: 'Turn', cage: 'Play', dwarfhut: 'Knock', yogamat: 'Yoga', campfire: 'Warm up', prayerflags: 'Look', swings: 'Swing', slide: 'Slide', pizza: 'Eat', tv: 'Watch', pc: 'Look', laptop: 'Look', minecart: 'Look', traincar: 'Look', outflow: 'Look', sewergate: 'Look', bong: 'Smoke', bed: 'Sleep', stash: 'Look', weed: 'Look', lavalamp: 'Look', alebarrel: 'Drink', ctable: 'Look', fortunebox: 'Play', ballot: 'Vote', brazier: 'Look', sunstone: 'Pose', nightpost: 'Look', grotpool: 'Look', stack: 'Look', tent: 'Look', geode: 'Look', orrery: 'Look', lightstone: 'Look', teatable: 'Look', drums: 'Play', booth: 'Talk', chaistall: 'Talk', cavemouth: 'Go in', goldleaf: 'Take', auntie: 'Look', totem: 'Look', pedestal: 'Look', mandala: 'Look', decks: 'Play', backdoor: 'Open' };
+const VERB: Record<string, string> = { lonedoor: 'Knock', ledger: 'Read', bottles: 'Look', relay: 'Tune', deadsat: 'Look', meteorite: 'Touch', cactus: 'Look', bench: 'Sit', sofa: 'Sit', beanbag: 'Sit', throne: 'Sit', manhole: 'Climb', treehouse: 'Climb', container: 'Open', dumpster: 'Search', scrap: 'Search', beehive: 'Listen', wildhive: 'Take', amanita: 'Pick', kingcap: 'Pick', glassnode: 'Take', fishspot: 'Fish', vending: 'Buy', kiosk: 'Buy', busstop: 'Ride', telescope: 'Look', shelter: 'Look', mascot: 'Look', lighthouse: 'Look', lander: 'Look', moonqueen: 'Talk', pigeonking: 'Talk', forge: 'Forge', valve: 'Turn', cage: 'Play', dwarfhut: 'Knock', yogamat: 'Yoga', campfire: 'Warm up', prayerflags: 'Look', swings: 'Swing', slide: 'Slide', pizza: 'Eat', tv: 'Watch', pc: 'Look', laptop: 'Look', minecart: 'Look', traincar: 'Look', outflow: 'Look', sewergate: 'Look', bong: 'Smoke', bed: 'Sleep', stash: 'Look', weed: 'Look', lavalamp: 'Look', alebarrel: 'Drink', ctable: 'Look', fortunebox: 'Play', ballot: 'Vote', brazier: 'Look', sunstone: 'Pose', nightpost: 'Look', grotpool: 'Look', stack: 'Look', tent: 'Look', geode: 'Look', orrery: 'Look', lightstone: 'Look', teatable: 'Look', drums: 'Play', booth: 'Talk', chaistall: 'Talk', cavemouth: 'Go in', goldleaf: 'Take', auntie: 'Look', totem: 'Look', pedestal: 'Look', mandala: 'Look', decks: 'Play', backdoor: 'Open' };
 /** people and things that only do business with one person: online, others can be in a scene meanwhile */
-const FREE = new Set(['kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander', 'sofa', 'beanbag', 'throne', 'pizza', 'yogamat', 'decks', 'kiosk', 'pc', 'nightpost']);
+const FREE = new Set(['kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander', 'sofa', 'beanbag', 'throne', 'pizza', 'yogamat', 'decks', 'kiosk', 'pc', 'nightpost', 'lonedoor', 'deadsat', 'relay', 'waterstand', 'lakesign', 'pieboard', 'cactus', 'meteorite', 'bigdish']);
 export class Game {
   cv: HTMLCanvasElement; dg: CanvasRenderingContext2D;
   low = mkCanvas(LW, LH); ovl = mkCanvas(LW, LH); s = 3;
@@ -258,9 +259,9 @@ export class Game {
     return lk;
   }
   // ---------------- other substances found on roofs ----------------
-  drugT = { coke: 0, crash: 0, lsd: 0, pey: 0 }; healAcc = 0;
-  drugMax = { coke: 45, crash: 25, lsd: 75, pey: 90 };
-  async takeDrug(kind: 'coke' | 'lsd' | 'pey'): Promise<boolean> {
+  drugT = { coke: 0, crash: 0, lsd: 0, pey: 0, dmt: 0 }; healAcc = 0;
+  drugMax = { coke: 45, crash: 25, lsd: 75, pey: 90, dmt: 40 };
+  async takeDrug(kind: 'coke' | 'lsd' | 'pey' | 'dmt'): Promise<boolean> {
     HOOKS.formOff?.(this);
     if (this.drive) { await this.say('(Not while driving.)'); return false; }
     if (this.drugT[kind] > 15) { await this.say('(You\'re still riding the last one. Patience.)'); return false; }
@@ -269,18 +270,19 @@ export class Game {
     const lines = {
       coke: '(A key, a bump, a sniff. Your heart starts tapping out techno. You could balance the federal budget right now. Alone.)',
       lsd: '(The tab goes on your tongue. Nothing... nothing... then the sidewalk starts breathing, very politely.)',
+      dmt: this.flag('dmtMet') ? '(One breath. The street folds in half, politely, along the dotted line. They\'re already waving.)' : '(One breath. It tastes like a burning shower curtain. You have time to think: well, that\'s not so ba)',
       pey: '(Bitter, like chewing an old shoe. Then the wind starts talking. It knows where things are hidden.)',
     };
     await this.say(lines[kind]);
     this.drugT[kind] = this.drugMax[kind]; if (kind === 'coke') this.drugT.crash = 0;
-    this.ui.toast(kind === 'coke' ? 'COCAINE: FAST AND FURIOUS FOR 45s' : kind === 'lsd' ? 'LSD: NO PAIN FOR 75s' : 'PEYOTE: SPIRIT SIGHT FOR 90s');
+    this.ui.toast(kind === 'coke' ? 'COCAINE: FAST AND FURIOUS FOR 45s' : kind === 'lsd' ? 'LSD: NO PAIN FOR 75s' : kind === 'dmt' ? 'DMT: THE COMMITTEE WILL SEE YOU NOW. 40s' : 'PEYOTE: SPIRIT SIGHT FOR 90s'); if (kind === 'dmt') { this.flash = 0.9; this.wait(0.12).then(() => { this.flash = 0; }); this.shakeT = 0.3; sfx.play('drone', 0.8); if (!this.flag('dmtMet')) { this.set('dmtMet'); await this.wait(2.2); for (const l of ['WELCOME! WELCOME! YOU MADE IT! LOOK WHAT WE MADE! LOOK! LOOK! NO, LOOK!', 'WE ARE THE COMMITTEE! WE POINT AT THINGS! FOLLOW THE ARROW!']) await this.say(l, 'THE COMMITTEE'); } }
     sfx.play('success');
     return true;
   }
   /** 0..1 strength of each trip (eased in and out), for the post effect */
   tripAmts() {
     const r = (t: number, max: number) => t > 0 ? Math.min(1, (max - t) / 4, t / 6) : 0;
-    return { zo: r(this.zoapT, this.zoapMax), co: r(this.drugT.coke, this.drugMax.coke), ls: Math.max(r(this.drugT.lsd, this.drugMax.lsd), (this as any).warpK || 0, (this.world?.def as any)?.mood === 'dream' ? 0.16 : (this.world?.def as any)?.mood === 'cave' ? 0.05 + 0.03 * ((window as any).__psy?.layers || 0) : 0, (window as any).__morph?.t > 0 && (window as any).__morph.kind === 'dream' ? 0.22 : 0), pe: r(this.drugT.pey, this.drugMax.pey), bt: (this as any).badK || 0 };   // (other worlds add their own touch below)
+    return { zo: r(this.zoapT, this.zoapMax), co: r(this.drugT.coke, this.drugMax.coke), ls: Math.max(r(this.drugT.lsd, this.drugMax.lsd), (this as any).warpK || 0, (this.world?.def as any)?.mood === 'dream' ? 0.16 : (this.world?.def as any)?.mood === 'cave' ? 0.05 + 0.03 * ((window as any).__psy?.layers || 0) : 0, (window as any).__morph?.t > 0 && (window as any).__morph.kind === 'dream' ? 0.22 : 0), pe: r(this.drugT.pey, this.drugMax.pey), dm: this.drugT.dmt > 0 ? Math.min(1, (this.drugMax.dmt - this.drugT.dmt) / 1.6, this.drugT.dmt / 5) : 0, bt: (this as any).badK || 0 };   // (other worlds add their own touch below)
   }
   /** Kali Zoap: seconds of superpowers left (colours, speed, super jump, heavy hits) */
   zoapT = 0; zoapMax = 90;
@@ -331,7 +333,7 @@ export class Game {
     addStreetSigns(this.maps);
     addTheMap(this.maps); addKritis(this.maps); addVending(this.maps);
     if (HOOKS.extendMaps) HOOKS.extendMaps(this.maps);
-    widenMaps(this.maps); HOOKS.cityMaps?.(this.maps); broaden(this.maps, objSize); stashSigns(this.maps); tidyStreets(this.maps, objSize); addRoofs(this.maps, objSize); dressPanorama(this.maps, objSize); clearEntrances(this.maps, objSize); addBarriers(this.maps, objSize); addBusStops(this.maps, objSize); placeSigns(this.maps, objSize); addLamps(this.maps, objSize);
+    widenMaps(this.maps); HOOKS.cityMaps?.(this.maps); broaden(this.maps, objSize); { const L = layout(this.maps), x0 = Math.min(...L.map(p => p.x)), y0 = Math.min(...L.map(p => p.y)); openUp(this.maps, L.map(p => ({ ...p, x: p.x - x0, y: p.y - y0 })), objSize); } stashSigns(this.maps); tidyStreets(this.maps, objSize); addRoofs(this.maps, objSize); dressPanorama(this.maps, objSize); clearEntrances(this.maps, objSize); addBarriers(this.maps, objSize); addBusStops(this.maps, objSize); placeSigns(this.maps, objSize); addLamps(this.maps, objSize);
     // long fences (one object several tiles long) were drawn in 3D as a single panel: the rest was an invisible wall.
     // Split them into one fence per tile so every blocked tile has a fence you can see.
     for (const m of Object.values(this.maps)) {
@@ -340,6 +342,7 @@ export class Game {
       m.objs = out;
     } (window as any).RM = RM;
     for (const p of PLACES) { p.x = RM.x(p.map, p.x); p.y = RM.y(p.map, p.y); }
+    joinCity(this.maps);
     Traffic.onHit = (c, v, dx, dy) => this.vehicleHit(c, v, dx, dy);
     this.newSave();
     this.loadMap('xaravgi', RM.x('xaravgi', 22), RM.y('xaravgi', 20), 'down');
@@ -386,13 +389,8 @@ export class Game {
   loadMap(id: string, x: number, y: number, dir: Dir, keepDrive = false) {
     if (this.drive && !keepDrive) { this.drive.rider = null; this.drive.speed = 0; this.drive = null; }
     if (this.world) (this.world as any).leftAt = this.clock; this.coop?.before(id);
-    const def = this.maps[id];
-    if (!this.worlds[id]) this.worlds[id] = new World({ ...def, objs: def.objs.filter(o => !(o.hide && this.anyFlag(o.hide)) && (!o.show || this.anyFlag(o.show))) });
-    // painted maps are big: keep only the few most recently visited in memory
-    this.worldLRU = [id, ...this.worldLRU.filter(m => m !== id)];
-    for (const m of this.worldLRU.slice(4)) delete this.worlds[m];
-    this.worldLRU = this.worldLRU.slice(0, 4);
-    this.world = this.worlds[id];
+    if (this.world) (this.world as any).beyond = null;
+    this.world = this.worlds[id] || this.makeWorld(id); near(this).length = 0; (this as any).soon = []; this.keepWorlds([]);
     this.world.ents = this.world.ents.filter(e => !e.id.startsWith('cop'));
     this.player = makeEnt('player', x, y, dir, this.playerLook());
     this.climb = null;
@@ -400,26 +398,36 @@ export class Game {
     { const w = this.world, bad = (a: number, b: number) => a < 0 || b < 0 || a >= w.w || b >= w.h || !!w.solid[b * w.w + a] || 'XW'.includes(w.tile(a, b)); if (bad(x, y) && !((w.perch[y * w.w + x] || 0) > 2.5)) find: for (let r = 1; r < 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!bad(x + i, y + j) && !w.warpTiles.has((x + i) + ',' + (y + j))) { x += i; y += j; const p = this.player; p.x = p.fx = x; p.y = p.fy = y; p.px = x * T; p.py = y * T; break find; } }
     if (!this.world.def.indoor && this.world.solid[y * this.world.w + x] && this.world.perch[y * this.world.w + x] > 2.5) this.player.z = this.player.zFrom = this.world.perch[y * this.world.w + x];
     this.save.map = id; this.save.x = x; this.save.y = y; this.save.dir = dir;
+    this.settleWorld(this.clock - ((this.world as any).leftAt ?? -1e9) > 90);
+    this.placeFollower();
+    if (this.drive) this.player.hidden = true;
+    this.world.traffic.catchUp(5, this.player);
+    HOOKS.arrived?.(this);
+    this.coop?.moved(id, x, y, dir); around(this, true);
+  }
+  makeWorld(id: string) { const def = this.maps[id]; return this.worlds[id] = new World({ ...def, objs: def.objs.filter(o => !(o.hide && this.anyFlag(o.hide)) && (!o.show || this.anyFlag(o.show))) }); }
+  /** painted maps are big: only the one you're in, the ones around you (near.ts) and the few you came from stay in memory */
+  keepWorlds(ids: string[]) {
+    const id = this.save.map, use = [Object.keys(this.worlds).find(k => this.worlds[k] === this.world) || id, ...ids]; this.worldLRU = [...use, ...this.worldLRU.filter(m => !use.includes(m) && this.worlds[m])]; const n = Math.max(6, use.length + 1);
+    for (const m of this.worldLRU.slice(n)) delete this.worlds[m]; this.worldLRU = this.worldLRU.slice(0, n);
+  }
+  /** everybody who belongs in this street, where they should be at this hour, and the traffic moving */
+  settleWorld(fresh: boolean) {
     // NPCs back to their spots, hide those whose condition fails
-    this.world.ents = this.world.ents.filter(e => !!e.def && !!e.home);
-    const away = this.clock - ((this.world as any).leftAt ?? -1e9), fresh = away > 90;
+    this.world.ents = this.world.ents.filter(e => !!e.def && !!e.home && !e.id.startsWith('cop'));
     this.world.resetTraffic(this.drive, fresh);   // new traffic every time you come into a street
     if (fresh || !(this.world as any).loose) resetLoose(this.world); else for (const c of looseOf(this.world)) if (c.held) { c.held = null; [c.x, c.y, c.ang] = c.home; c.tip = 0; }   // the chairs: back at their tables after a while
     for (const e of this.world.ents) { e.x = e.home.x; e.y = e.home.y; e.px = e.x * T; e.py = e.y * T; e.moving = false; e.dir = e.def!.dir; e.busy = false; }
     spawnPeds(this);
     this.refreshNpcs();
     HOOKS.placeAll?.(this);   // everyone where they should be at this hour (schedule.ts)
-    this.placeFollower();
-    if (this.drive) this.player.hidden = true;
-    this.world.traffic.catchUp(5, this.player);
-    HOOKS.arrived?.(this);
-    this.coop?.moved(id, x, y, dir);
+    if ((this as any).elsewhere) this.world.traffic.catchUp(5, this.player);
   }
   dressing() { return HOOKS.dress ? HOOKS.dress(this) : []; } dressTick() { HOOKS.dressTick?.(this); }
   anyFlag(expr?: string) { return !!expr && expr.split('|').some(f => this.flag(f)); }
   /** Show/hide characters according to story flags */
   refreshNpcs() {
-    if (this.coop?.pics && !this.coop.settling) { this.coop.refresh(); return; }
+    if (this.coop?.pics && !this.coop.settling && !(this as any).elsewhere) { this.coop.refresh(); return; }
     for (const e of this.world.ents) {
       const d = e.def; if (!d) continue;
       e.hidden = this.anyFlag(d.hideIf) || (!!d.showIf && !this.anyFlag(d.showIf)) || !!(e as any).away;
@@ -639,17 +647,17 @@ export class Game {
   }
 
   camera() {
-    const W = this.world.w * T, H = this.world.h * T, snap = this.r3d ? (v: number) => v : Math.round;   // 3D: sub-pixel camera, no stepping
+    const C = (this.world as any).beyond ? city(this.maps) : null, me = C?.l.get(this.save.map), X0 = me ? -me.x * T : 0, Y0 = me ? -me.y * T : 0, W = (C ? C.W : this.world.w) * T, H = (C ? C.H : this.world.h) * T, snap = this.r3d ? (v: number) => v : Math.round;   // 3D: sub-pixel camera, no stepping
     if (!this.drive) { this.camLead.x *= 0.9; this.camLead.y *= 0.9; }
     const lx = this.camLead.x, ly = this.camLead.y;
     return {
-      x: W <= LW ? Math.round((W - LW) / 2) : clamp(snap(this.player.px + 8 + lx - LW / 2), 0, W - LW),
-      y: H <= LH ? Math.round((H - LH) / 2) - 8 : clamp(snap(this.player.py + 8 + ly - LH / 2), 0, H - LH),
+      x: W <= LW ? Math.round((W - LW) / 2) : clamp(snap(this.player.px + 8 + lx - LW / 2), X0, X0 + W - LW),
+      y: H <= LH ? Math.round((H - LH) / 2) - 8 : clamp(snap(this.player.py + 8 + ly - LH / 2), Y0, Y0 + H - LH),
     };
   }
   /** Real-time street brawl on the current screen. `ents` = NPCs who step in as the first fighters. */
   /** what I'm on, for a fight */
-  fightMods() { const z = this.zoapT > 0, c = this.drugT.coke > 0, l = this.drugT.lsd > 0; const F = HOOKS.formMods?.() || { dmg: 1, kb: 1, taken: 1, haste: 1 }, al = (this as any).aleT > 0 ? 1.35 : 1; return { dmg: (z ? 1.8 : 1) * (c ? 1.25 : 1) * F.dmg * al, kb: (z ? 1.9 : 1) * F.kb, taken: (z ? 0.55 : 1) * (l ? 0.5 : 1) * (c ? 1.15 : 1) * F.taken, haste: (c ? 0.6 : 1) * F.haste, crew: rank(this) >= 4 ? 1.15 : 1 }; }
+  fightMods() { const z = this.zoapT > 0, c = this.drugT.coke > 0, d = this.drugT.dmt > 0, l = this.drugT.lsd > 0 || d; const F = HOOKS.formMods?.() || { dmg: 1, kb: 1, taken: 1, haste: 1 }, al = (this as any).aleT > 0 ? 1.35 : 1; return { dmg: (z ? 1.8 : 1) * (c ? 1.25 : 1) * F.dmg * al, kb: (z ? 1.9 : 1) * F.kb, taken: (z ? 0.55 : 1) * (l ? 0.5 : 1) * (c ? 1.15 : 1) * F.taken, haste: (c ? 0.6 : d ? 0.8 : 1) * F.haste, crew: rank(this) >= 4 ? 1.15 : 1 }; }
   beforeFight() { HOOKS.seatOff?.(this); HOOKS.flightOff?.(this); (this.player as any).emote = null; }
   async startBattle(team: [string, number][], trainer?: string, money = 0, ents: Ent[] = [], opts: { allies?: [string, number][]; street?: boolean; foe?: (f: Fighter, i: number) => void } = {}): Promise<BattleResult> {
     HOOKS.seatOff?.(this); HOOKS.flightOff?.(this);
@@ -677,7 +685,7 @@ export class Game {
     foes.forEach((f, i) => { if (ents[i]) { const e = ents[i]; br.addFoe(f, { x: e.px + 8, y: e.py + 13, ent: e }); e.hidden = true; } });
     br.queueFoes(foes.slice(ents.length), Math.max(0, 3 - ents.length));
     this.brawlHidden = ents;
-    br.mods = () => { const z = this.zoapT > 0, c = this.drugT.coke > 0, l = this.drugT.lsd > 0; const F = HOOKS.formMods?.() || { dmg: 1, kb: 1, taken: 1, haste: 1 }, al = (this as any).aleT > 0 ? 1.35 : 1; return { dmg: (z ? 1.8 : 1) * (c ? 1.25 : 1) * F.dmg * al, kb: (z ? 1.9 : 1) * F.kb, taken: (z ? 0.55 : 1) * (l ? 0.5 : 1) * (c ? 1.15 : 1) * F.taken, haste: (c ? 0.6 : 1) * F.haste, crew: rank(this) >= 4 ? 1.15 : 1 }; };
+    br.slow = () => this.drugT.dmt > 0 ? 0.55 : 1; br.mods = () => { const z = this.zoapT > 0, c = this.drugT.coke > 0, d = this.drugT.dmt > 0, l = this.drugT.lsd > 0 || d; const F = HOOKS.formMods?.() || { dmg: 1, kb: 1, taken: 1, haste: 1 }, al = (this as any).aleT > 0 ? 1.35 : 1; return { dmg: (z ? 1.8 : 1) * (c ? 1.25 : 1) * F.dmg * al, kb: (z ? 1.9 : 1) * F.kb, taken: (z ? 0.55 : 1) * (l ? 0.5 : 1) * (c ? 1.15 : 1) * F.taken, haste: (c ? 0.6 : d ? 0.8 : 1) * F.haste, crew: rank(this) >= 4 ? 1.15 : 1 }; };
     for (const b of br.bodies) if (b.f === this.save.party[0]) b.look = this.playerLook();
     if (this.r3d) br.k3 = 0.62;
     // traffic makes room: cars inside the arena drive off, the others wait outside until it's over
@@ -877,7 +885,7 @@ export class Game {
   /** forget everything that belongs to the moment and not to the save: trips, chases, the car you're in... */
   clean() {
     HOOKS.seatOff?.(this); HOOKS.flightOff?.(this); if (this.drive) { this.drive.rider = null; this.drive.speed = 0; this.drive = null; }
-    this.zoapT = this.dizzyT = this.speedT = 0; this.drugT = { coke: 0, crash: 0, lsd: 0, pey: 0 }; const a = this as any; a.buruxiT = 0; a.badK = 0;
+    this.zoapT = this.dizzyT = this.speedT = 0; this.drugT = { coke: 0, crash: 0, lsd: 0, pey: 0, dmt: 0 }; const a = this as any; a.buruxiT = 0; a.badK = 0;
     this.chase = null; this.watch = null; this.guideOverride = null; this.pendingIntro = null; this.hiding = null; this.climb = null; this.fclimb = null; this.brawl = null; this.law = new Law(); this.shakeT = 0; this.flash = 0;
     this.ui.toasts = []; this.ui.obj = null; this.ui.objSeen = ''; this.ui.objNew = false; this.ui.objT = 0; this.ui.loc = null; this.ui.barkMsg = null;
   }
@@ -1160,7 +1168,7 @@ export class Game {
     if (this.scene === 'brawl') return 'fight';
     return 'game';
   }
-  update(dt: number) { this.asMe(() => { const c = this.coop; if (c && !c.frame(dt)) { this.clock += dt; this.ui.t += dt; score.update(dt, this, 'menu'); music.update(dt, 'menu'); if (c.wantsInvite()) this.openLobby('invite'); return; } if (c) this.world.mates = c.host ? c.bodies() : []; this.updateMe(dt); HOOKS.tips?.(this, dt); }); }
+  update(dt: number) { this.asMe(() => { const c = this.coop; if (c && !c.frame(dt)) { this.clock += dt; this.ui.t += dt; score.update(dt, this, 'menu'); music.update(dt, 'menu'); if (c.wantsInvite()) this.openLobby('invite'); return; } if (c) this.world.mates = c.host ? c.bodies() : []; this.updateMe(dt); if (this.scene === 'world') HOOKS.seam?.(this); HOOKS.tips?.(this, dt); }); }
   /** opens the co-op window (net/lobby.ts sets this) */
   openLobby: (page: string) => void = () => {};
   async filmFor(n: number) { if (n >= 0) return HOOKS.film(this, n); await playIntro(this); if (this.coop) await this.coop.home(); }
@@ -1203,9 +1211,9 @@ export class Game {
     for (const q of [this.player, ...this.world.vehicles] as any[]) if (q.shakeT > 0) q.shakeT = Math.max(0, q.shakeT - dt);
     if (this.dizzyT > 0) this.dizzyT = Math.max(0, this.dizzyT - dt);
     if (this.zoapT > 0 && !this.ui.active && !this.pause) { this.zoapT = Math.max(0, this.zoapT - dt); if (this.zoapT === 0) this.ui.toast('THE ZOAP WORE OFF. MUNCHIES INCOMING'); }
-    for (const k of ['coke', 'crash', 'lsd', 'pey'] as const) if (this.drugT[k] > 0 && !this.ui.active && !this.pause) {
+    for (const k of ['coke', 'crash', 'lsd', 'pey', 'dmt'] as const) if (this.drugT[k] > 0 && !this.ui.active && !this.pause) {
       this.drugT[k] = Math.max(0, this.drugT[k] - dt);
-      if (this.drugT[k] === 0) { if (k === 'coke') { this.drugT.crash = 25; this.ui.toast('COMEDOWN: EVERYTHING IS SLOW AND SAD'); } else this.ui.toast(k === 'lsd' ? 'THE WALLS STOP BREATHING' : k === 'pey' ? 'THE SPIRITS GO QUIET' : 'BACK TO NORMAL. ALMOST.'); }
+      if (this.drugT[k] === 0) { if (k === 'coke') { this.drugT.crash = 25; this.ui.toast('COMEDOWN: EVERYTHING IS SLOW AND SAD'); } else this.ui.toast(k === 'lsd' ? 'THE WALLS STOP BREATHING' : k === 'pey' ? 'THE SPIRITS GO QUIET' : k === 'dmt' ? 'THE COMMITTEE WAVES. EVERYTHING UNFOLDS' : 'BACK TO NORMAL. ALMOST.'); }
     }
     if (this.drugT.pey > 0) { this.healAcc += dt; if (this.healAcc > 0.4) { this.healAcc = 0; for (const f of this.save.party) f.hp = Math.min(statOf(f, 'hp'), f.hp + Math.max(1, Math.round(statOf(f, 'hp') / 160))); } }
     if (this.climb) this.updateClimb(dt);
@@ -1218,6 +1226,7 @@ export class Game {
     this.save.time += dt * ((window as any).__seat?.st === 'sit' ? 10 : 1);   // 1 real second = 1 game minute: a day lasts 24 minutes. On a bench the time flies
     this.world.policeActive = this.wanted >= 1;
     const frozen = (this.busy && !this.cine) || this.ui.active, guest = !!this.coop && this.coop.guest && (!this.cine || !!(this.cine as any).street), pics = guest && this.coop!.pics;   // (a film has a world of its own, a mission's intro happens right here) together, the world goes on while one of you talks or reads a menu
+    nearTick(this, dt, !!this.cine || (frozen && !this.coop));
     this.world.update(dt, this.player, frozen && !this.coop, pics ? this.coop!.driven : undefined);
     if (this.cine) { cineUpdate(this, this.cine, dt, input.hit('a'), input.hit('start')); return; }
     if (this.pendingIntro && !this.busy && !this.ui.active && this.fade === 0 && this.scene === 'world') { const pi = this.pendingIntro; this.pendingIntro = null; if (!pi.from) this.coop?.introToo(pi.m.key, pi.text); this.runScript(() => missionIntro(this, pi.m, pi.text)); return; }
@@ -1225,7 +1234,7 @@ export class Game {
     if (fo && fo.jumpT && fo.jumpT > 0) fo.jumpT = Math.max(0, fo.jumpT - dt);
     if (fo && fo.moving && !this.fclimb) { fo.t = fo.t + dt * fo.speed; if (fo.t >= 1) { (fo as any).carry = Math.min(0.05, (fo.t - 1) / fo.speed); fo.t = 1; fo.moving = false; } fo.px = (fo.fx + (fo.x - fo.fx) * fo.t) * T; fo.py = (fo.fy + (fo.y - fo.fy) * fo.t) * T; }
     (this.world as any).crew = this.follower && !this.follower.hidden ? [this.follower] : []; carried(this); trail(this, dt); streetTick(this, dt); noises(this, dt);
-    if (!pics && !(frozen && !this.coop) && this.fade === 0 && !(this.world.def as any).dream) { const q = this.coop && !guest ? this.coop.prey(frozen) : this; if (q) this.law.tick(q, dt); }
+    if (!pics && !(frozen && !this.coop) && this.fade === 0 && !(this.world.def as any).dream) { const q = this.coop && !guest ? this.coop.prey(frozen) : this; if (q && this.coop && !guest) this.coop.police(q, dt); else if (q) { (this.law as any).on = undefined; this.law.tick(q, dt); } }
     if (this.chase && !frozen && this.fade === 0) this.updateChase(dt);
     if (!frozen && this.fade === 0) for (const v of this.world.vehicles) if (v.ai && (pics ? (v as any).mine : !(v as any).by)) {
       // AI drivers (race rivals, Nio, the courier) can't drive through you or parked vehicles: they get held up behind
@@ -1238,6 +1247,7 @@ export class Game {
     }
     if (this.watch && !frozen && this.fade === 0) this.updateWatch(dt);
     if (!frozen && this.fade === 0) respectTick(this);
+    if (guest && !pics && !this.cine && this.fade === 0) HOOKS.lifeOver?.(this, dt);   // (a street I run myself: its people have a day to get through)
     if (guest) { if (!frozen && this.fade === 0) for (const f of HOOKS.own || []) { const h = f(this, dt); if (h) { this.runScript(h, 'story'); break; } } }
     else if (HOOKS.tick && !frozen && this.fade === 0 && this.scene === 'world') { const h = HOOKS.tick(this, dt); if (h && !this.coop) this.runScript(h); else if (h) this.beat = this.beat || h; }
     if (this.beat && !this.busy && !frozen && this.fade === 0 && (!this.coop || !this.coop.lock)) { const h = this.beat; this.beat = null; if (!guest) this.runScript(h, 'story'); }
@@ -1410,7 +1420,12 @@ export class Game {
   /** How deep a vehicle at (x, y, ang) is pushed into walls / other vehicles / traffic (sum over its outline, px),
    *  and what it hit. Checked both ways: our corners inside them and their corners inside us. */
   vehPen(v: Vehicle, x: number, y: number, ang: number, pad = 0.5) {
-    const W = this.world, pts = outline(v, x, y, ang, pad), me = { ...v, x, y, ang } as Vehicle;
+    const r = this.penIn(this.world, v, x, y, ang, pad); for (const n of this.around(x, y)) { const q = this.penIn(n.w, v, x - n.dx * T, y - n.dy * T, ang, pad); r.wall += q.wall; r.veh += q.veh; r.car += q.car; r.total += q.total; r.hitV = r.hitV || q.hitV; r.hitC = r.hitC || q.hitC; } return r;
+  }
+  /** the areas next door that something this close to the border could touch */
+  private around(x: number, y: number) { const w = this.world, m = 48; if (!(w as any).beyond || (x > m && y > m && x < w.w * T - m && y < w.h * T - m)) return []; return near(this).filter(n => x > n.dx * T - m && y > n.dy * T - m && x < (n.dx + n.w.w) * T + m && y < (n.dy + n.w.h) * T + m); }
+  private penIn(W: World, v: Vehicle, x: number, y: number, ang: number, pad: number) {
+    const pts = outline(v, x, y, ang, pad), me = { ...v, x, y, ang } as Vehicle;
     let wall = 0, veh = 0, car = 0, hitV: Vehicle | null = null, hitC: any = null;
     const hard = (tx: number, ty: number) => { if (tx < 0 || ty < 0 || tx >= W.w || ty >= W.h) return false; return !!W.full[ty * W.w + tx] || W.def.ground[ty][tx] === 'X'; };
     for (const q of pts) {
@@ -1461,11 +1476,11 @@ export class Game {
     if (rotating) return null;
     const pts = outline(v, x, y, ang, 0.5), inR = (q: { x: number; y: number }, r: { x: number; y: number; w: number; h: number }) => q.x >= r.x && q.x < r.x + r.w && q.y >= r.y && q.y < r.y + r.h;
     const startPts = outline(v, v.x, v.y, v.ang, 0.5);
-    for (const e of W.ents) {
-      if (e.hidden || (e as any).downT > 0) continue;
-      const r = { x: e.px + 3, y: e.py + 3, w: 10, h: 10 };
-      const hitNow = startPts.some(q => inR(q, r)) || insideVeh(v, e.px + 8, e.py + 8);
-      if (!hitNow && (pts.some(q => inR(q, r)) || insideVeh({ ...v, x, y, ang } as Vehicle, e.px + 8, e.py + 8))) return { kind: 'ent', ent: e };
+    for (const [L, X, Y] of [[W.ents, 0, 0], ...this.around(x, y).map(n => [n.w.ents, n.dx * T, n.dy * T])] as [Ent[], number, number][]) for (const e of L) {
+      if (e.hidden || (e as any).downT > 0) continue; const ex = e.px + X, ey = e.py + Y; if (Math.abs(ex + 8 - x) > 60 || Math.abs(ey + 8 - y) > 60) continue;
+      const r = { x: ex + 3, y: ey + 3, w: 10, h: 10 };
+      const hitNow = startPts.some(q => inR(q, r)) || insideVeh(v, ex + 8, ey + 8);
+      if (!hitNow && (pts.some(q => inR(q, r)) || insideVeh({ ...v, x, y, ang } as Vehicle, ex + 8, ey + 8))) return { kind: 'ent', ent: e };
     }
     return null;
   }
@@ -1546,9 +1561,10 @@ export class Game {
     const dx = Math.cos(v.ang) * v.speed * dt, dy = Math.sin(v.ang) * v.speed * dt;
     // street exits: drive off the edge of the map
     const nb = box(v, v.x + dx, v.y + dy, v.ang, 1), MW = W.w * T, MH = W.h * T;
-    const side = nb.x < 0 ? 'left' : nb.x + nb.w > MW ? 'right' : nb.y < 0 ? 'up' : nb.y + nb.h > MH ? 'down' : null;
+    const over = !!(W as any).beyond && outline(v, v.x + dx, v.y + dy, v.ang, 1).every(q => { const i = Math.floor(q.x / T), j = Math.floor(q.y / T); return (i >= 0 && j >= 0 && i < W.w && j < W.h) || !!(W as any).beyond(i, j); });   // the street goes on: near.ts
+    const side = over ? null : nb.x < 0 ? 'left' : nb.x + nb.w > MW ? 'right' : nb.y < 0 ? 'up' : nb.y + nb.h > MH ? 'down' : null;
     // already hanging over the edge? moving back in is always fine
-    const cb = box(v, v.x, v.y, v.ang, 1), out = (b: any) => Math.max(0, -b.x) + Math.max(0, b.x + b.w - MW) + Math.max(0, -b.y) + Math.max(0, b.y + b.h - MH);
+    const cb = box(v, v.x, v.y, v.ang, 1), out = (b: any) => over ? 0 : Math.max(0, -b.x) + Math.max(0, b.x + b.w - MW) + Math.max(0, -b.y) + Math.max(0, b.y + b.h - MH);
     // wedged against something with the stick held: shuffle the car round, the way you would with ten tiny turns
     if (mag > 0.3 && Math.abs(v.speed) < 9 && !brake) this.wedgeT += dt; else if (Math.abs(v.speed) > 16) this.wedgeT = 0;
     if (this.wedgeT > 0.8 && mag > 0.3 && this.driveMode !== 'classic') {
@@ -1558,7 +1574,7 @@ export class Game {
     }
     if (side && !(out(cb) > 0 && out(nb) <= out(cb))) {
       const tx = Math.max(0, Math.min(W.w - 1, Math.floor(v.x / T))), ty = Math.max(0, Math.min(W.h - 1, Math.floor(v.y / T)));
-      const w = W.def.warps.find(w => w.dir === side && !w.cond && !this.maps[w.to]?.indoor && (side === 'left' || side === 'right' ? w.y === ty && w.x === (side === 'left' ? 0 : W.w - 1) : w.x === tx && w.y === (side === 'up' ? 0 : W.h - 1)));
+      const w = W.def.warps.find(w => w.dir === side && !w.seam && !w.cond && !this.maps[w.to]?.indoor && (side === 'left' || side === 'right' ? w.y === ty && w.x === (side === 'left' ? 0 : W.w - 1) : w.x === tx && w.y === (side === 'up' ? 0 : W.h - 1)));
       if (w) { this.runScript(() => this.driveWarp(w), 'free'); return; }
       v.speed = 0; return;
     }
@@ -1641,7 +1657,7 @@ export class Game {
   /** next to a friend in his car */
   ride(id: string) { this.riding = id; this.rideT = 0; this.player.hidden = true; this.player.moving = false; sfx.play('open'); this.ui.toast('{use}: GET OUT WHEN HE STOPS'); }
   private updateRide(dt: number) {
-    const v = this.coop?.carOf(this.riding!), p = this.player; p.hidden = true; if (v) { this.rideT = 0; p.px = v.x - 8; p.py = v.y - 8; p.x = Math.max(0, Math.min(this.world.w - 1, Math.floor(v.x / T))); p.y = Math.max(0, Math.min(this.world.h - 1, Math.floor(v.y / T))); p.dir = dir4(v.ang); p.moving = false; } else if (!this.coop || this.coop.gone(this.riding!) || (this.rideT += dt) > (this.coop.others.get(this.riding!)?.here && this.coop.others.get(this.riding!)!.busy !== 'drive' ? 2.5 : 15)) {   // (his PC may still be loading the street)
+    let v = this.coop?.carOf(this.riding!); if (!v && !this.busy) { const n = this.coop?.carNear(this.riding!); if (n) { cross(this, n); v = this.coop!.carOf(this.riding!); } } const p = this.player; p.hidden = true; if (v) { this.rideT = 0; p.px = v.x - 8; p.py = v.y - 8; p.x = Math.max(0, Math.min(this.world.w - 1, Math.floor(v.x / T))); p.y = Math.max(0, Math.min(this.world.h - 1, Math.floor(v.y / T))); p.dir = dir4(v.ang); p.moving = false; } else if (!this.coop || this.coop.gone(this.riding!) || (this.rideT += dt) > (this.coop.others.get(this.riding!)?.here && this.coop.others.get(this.riding!)!.busy !== 'drive' ? 2.5 : 15)) {   // (his PC may still be loading the street)
       this.getOut(null); return; }
     if (this.busy || this.ui.active || this.fade > 0) return; if (input.hit('a')) { if (v && Math.abs(v.speed) < 35) this.getOut(v); else this.ui.toast('NOT WHILE IT\'S MOVING'); return; }
     if (input.hit('start')) this.runScript(() => this.startMenu()); else if (input.hit('map')) this.runScript(() => this.openMap()); else if (input.hit('inv')) this.runScript(() => this.openInventory());
@@ -2086,7 +2102,7 @@ export class Game {
     drawHud(this, hi);   // weapon, time & money, minimap, portrait, burning-blunt health (hud.ts)
     { let y0 = this.speedT > 0 ? 43.5 : 34.5;
       const hue = (this.clock * 120) % 360;
-      const pills: [string, number, string, string][] = [['OTHER WORLD', HOOKS.tripLeft ? HOOKS.tripLeft(this) : 0, `hsla(${hue},80%,62%,0.92)`, '#140a1e'], ['THE CITY CHANGED', (window as any).__morph?.t || 0, `hsla(${(hue + 120) % 360},80%,62%,0.92)`, '#140a1e'], ['DWARF ALE', (this as any).aleT || 0, 'rgba(224,150,50,0.94)', '#1a0e04'], ['FLAME', (this as any).flameT || 0, 'rgba(255,120,40,0.95)', '#1a0804'], ['CALI ZOAP', this.zoapT, `hsla(${hue},85%,55%,0.92)`, '#140a1e'], ['COCAINE', this.drugT.coke, 'rgba(240,244,255,0.92)', '#101420'], ['STOGIE: SLOW', (this as any).buruxiT || 0, 'rgba(120,170,90,0.94)', '#0c1408'], ['COMEDOWN', this.drugT.crash, 'rgba(90,96,110,0.92)', '#e8e8f0'], (this as any).badK > 0.3 ? ['BAD TRIP', this.drugT.lsd, `rgba(${150 + Math.round(60 * Math.abs(Math.sin(this.clock * 2.7)))},8,16,0.94)`, '#ffd8d8'] : ['LSD', this.drugT.lsd, `hsla(${(hue * 2) % 360},95%,60%,0.92)`, '#140a1e'], ['PEYOTE', this.drugT.pey, 'rgba(210,140,60,0.92)', '#1e1008'], ['STOGIE', (this as any).buruxiT || 0, 'rgba(96,176,64,0.92)', '#0a1a06']];
+      const pills: [string, number, string, string][] = [['OTHER WORLD', HOOKS.tripLeft ? HOOKS.tripLeft(this) : 0, `hsla(${hue},80%,62%,0.92)`, '#140a1e'], ['THE CITY CHANGED', (window as any).__morph?.t || 0, `hsla(${(hue + 120) % 360},80%,62%,0.92)`, '#140a1e'], ['DWARF ALE', (this as any).aleT || 0, 'rgba(224,150,50,0.94)', '#1a0e04'], ['FLAME', (this as any).flameT || 0, 'rgba(255,120,40,0.95)', '#1a0804'], ['CALI ZOAP', this.zoapT, `hsla(${hue},85%,55%,0.92)`, '#140a1e'], ['COCAINE', this.drugT.coke, 'rgba(240,244,255,0.92)', '#101420'], ['STOGIE: SLOW', (this as any).buruxiT || 0, 'rgba(120,170,90,0.94)', '#0c1408'], ['DMT', this.drugT.dmt, `hsla(${(hue * 3) % 360},95%,66%,0.94)`, '#14081e'], ['COMEDOWN', this.drugT.crash, 'rgba(90,96,110,0.92)', '#e8e8f0'], (this as any).badK > 0.3 ? ['BAD TRIP', this.drugT.lsd, `rgba(${150 + Math.round(60 * Math.abs(Math.sin(this.clock * 2.7)))},8,16,0.94)`, '#ffd8d8'] : ['LSD', this.drugT.lsd, `hsla(${(hue * 2) % 360},95%,60%,0.92)`, '#140a1e'], ['PEYOTE', this.drugT.pey, 'rgba(210,140,60,0.92)', '#1e1008'], ['STOGIE', (this as any).buruxiT || 0, 'rgba(96,176,64,0.92)', '#0a1a06']];
       for (const [n, t, bg, fg] of pills) if (t > 0) { tag(hi, 4, y0, `${n}  ${Math.ceil(t)}s`, { bg, fg, h: 7 }); y0 += 8.5; }
       const wp = this.flag('wp') as { label: string } | null; HOOKS.formHudY?.(y0 + (wp ? 10 : 0));
       if (wp) { let t = wp.label; while (t.length > 6 && Hi.width(t, 'xs', 800) > 92) t = t.slice(0, -2); tag(hi, 4, y0, t === wp.label ? t : t.trim() + '..', { h: 7, sign: 'goal' }); } }

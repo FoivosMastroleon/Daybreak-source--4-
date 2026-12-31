@@ -16,7 +16,9 @@ import { windTick } from './flora';
 import { makeChar, lookToCast, setLookRefs, CAST3D } from './chars';
 import { animate, newAnim, FILM } from './anim';
 import { YOGA_E, finger } from './emo';
-import { buildWorld3D, W3 } from './world3d';
+import { raiseRim } from './rim';
+import { Committee } from './outback3d';
+import { raiseWorld3D, buildWorld3D, W3 } from './world3d';
 import { Fx, GLOW, haloTex } from './fx';
 import { powerOf } from '../enchant';
 import { ARMS } from './arms';
@@ -103,9 +105,9 @@ export class R3D {
     this.tx = tilt(new THREE.Vector2(1, 0)); this.ty = tilt(new THREE.Vector2(0, 1)); this.comp.addPass(this.tx); this.comp.addPass(this.ty);
     // Kali Zoap: wobble, colour fringes, a rolling hue shift and a rainbow edge
     // trips: Kali Zoap (hue roll, rainbow edges), LSD (swirl, breathing, heavy colour), peyote (warm desert haze), cocaine (cold, sharp, heartbeat)
-    this.trip = new ShaderPass({ uniforms: { tDiffuse: { value: null }, zo: { value: 0 }, ls: { value: 0 }, pe: { value: 0 }, co: { value: 0 }, bt: { value: 0 }, time: { value: 0 }, faces: { value: null }, fready: { value: 0 } },
+    this.trip = new ShaderPass({ uniforms: { tDiffuse: { value: null }, zo: { value: 0 }, ls: { value: 0 }, pe: { value: 0 }, co: { value: 0 }, bt: { value: 0 }, dm: { value: 0 }, time: { value: 0 }, faces: { value: null }, fready: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse, faces; uniform float zo, ls, pe, co, bt, time, fready; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tDiffuse, faces; uniform float zo, ls, pe, co, bt, dm, time, fready; varying vec2 vUv;
         vec3 hue(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
         void main(){
           vec2 uv = vUv;
@@ -167,6 +169,18 @@ export class R3D {
               c += col * ln * vis * 0.13 * ls;
             }
           }
+          // DMT: the picture folds towards its rim like cut paper, a tunnel of lattice runs outwards, and petals open and close. The middle stays clear enough to walk
+          if (dm > 0.0) {
+            vec2 p = (vUv - 0.5) * vec2(1.36, 1.0); float rr = length(p), an = atan(p.y, p.x), seg = 6.2831 / 12.0, br = 0.5 + 0.5 * sin(time * 1.4);
+            float rim = smoothstep(0.2 + 0.05 * br, 0.56, rr) * dm, af = abs(mod(an + time * 0.09, seg) - seg * 0.5), kr = rr * (0.62 + 0.1 * sin(time * 0.6));
+            vec2 kp = vec2(cos(af + time * 0.13), sin(af + time * 0.13)) * kr; vec3 k = texture2D(tDiffuse, 0.5 + kp / vec2(1.36, 1.0)).rgb;
+            k = hue(k, time * 0.7 + rr * 7.0); c = mix(c, k * 1.15, rim * 0.9);
+            float z = 0.24 / (rr + 0.03) + time * 0.55; vec3 pal = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.3, 0.62) + z * 0.17 + an * 0.3183 - time * 0.07));
+            float l1 = smoothstep(0.93, 1.0, abs(sin(z * 7.0))), l2 = smoothstep(0.95, 1.0, abs(sin(an * 9.0 + z * 2.2))), l3 = smoothstep(0.95, 1.0, abs(sin(an * 9.0 - z * 2.2)));
+            c = mix(c, c * 0.5 + pal * 0.62, rim * 0.55); c += pal * max(l1, max(l2, l3)) * rim * 0.9;
+            for (int i = 0; i < 3; i++) { float fi = float(i), R = 0.25 + 0.13 * fi + 0.025 * sin(time * 1.1 + fi * 2.0), w = R * (1.0 + 0.16 * cos(an * (6.0 + fi * 6.0) + time * (mod(fi, 2.0) * 2.0 - 1.0) * 0.8)), ln = smoothstep(0.0075, 0.0, abs(rr - w) - 0.0016); c += (0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + fi * 0.21 + time * 0.23))) * ln * dm * (0.34 + 0.2 * br); }
+            float l0 = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l0), c, 1.0 + 0.55 * dm); c *= 1.0 + 0.05 * dm * sin(time * 2.8);
+          }
           c = mix(c, c * vec3(1.18, 0.98, 0.72) + vec3(0.04, 0.015, 0.0), pe * 0.75);
           c = mix(c, c * vec3(0.55, 0.32, 0.18), pe * smoothstep(0.35, 0.8, r) * 0.8);
           c = mix(c, (c - 0.5) * 1.25 + 0.5, co * 0.7); c = mix(c, c * vec3(0.92, 0.98, 1.1), co * 0.6);
@@ -203,20 +217,60 @@ export class R3D {
 
   // ---------------- world ----------------
   setWorld(world: any) {
-    if (world === this.curWorld) return;
+    if (world === this.curWorld) return; for (const q of this.nb) this.scene.remove(q.w3.group);
     if (this.w3) this.scene.remove(this.w3.group);
-    let w3 = this.worlds.get(world);
-    if (!w3) {
-      w3 = buildWorld3D(world, { statue: (pose?: number, mat?: any) => this.statue(pose, mat) });
-      this.worlds.set(world, w3);
-      // keep a few maps; free the textures of the rest
-      // keep a few maps; the oldest one gives its memory on the graphics card back (anything it shares with the others is simply sent up again when it's next drawn)
-      if (this.worlds.size > 4) { const [old, ow] = this.worlds.entries().next().value; this.worlds.delete(old); freeGroup(ow.group); }
-    }
-    this.w3 = w3; this.curWorld = world; this.scene.add(w3.group);
-    if (!w3.group.userData.frozen) { w3.group.updateMatrixWorld(true); w3.group.traverse((o: any) => { o.matrixAutoUpdate = false; if (o.isMesh) shadowKind(o); }); w3.group.userData.frozen = true; }
-    for (const v of this.vinsts.values()) { this.scene.remove(v.g); freeGroup(v.g); } this.vinsts.clear();
+    this.w3 = this.raised(world); this.curWorld = world; this.place(this.w3, 0, 0);
+    for (const v of this.vinsts.values()) { this.scene.remove(v.g); freeGroup(v.g); } this.vinsts.clear(); this.nb.length = 0; this.area = null;
   }
+  // ---------------- one city: the areas around this one stand next to it (near.ts) ----------------
+  /** the areas next door that are standing: ox, oz = where their corner is, seen from the corner of this one */
+  nb: { n: any; w3: W3; ox: number; oz: number; X: number; Y: number }[] = []; rim: any = null; private site: { world: any; it: Generator<void, any>; rim?: boolean } | null = null; private sent: any[] = [];
+  /** the area under a spot of this street, if it isn't this one */
+  private area: any = null;
+  /** ready to be seen: built now if it isn't yet, and never thrown away while it's in use */
+  private raised(world: any): W3 {
+    let w3 = this.worlds.get(world); if (w3) { this.worlds.delete(world); this.worlds.set(world, w3); return w3; }
+    if (this.site && this.site.world === world) { for (;;) { const q = this.site.it.next(); if (q.done) { w3 = q.value; break; } } this.site = null; } else w3 = buildWorld3D(world, { statue: (pose?: number, mat?: any) => this.statue(pose, mat) });
+    this.keep(world, w3!); return w3!;
+  }
+  private keep(world: any, w3: W3) {
+    const g = w3.group; g.traverse((o: any) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o.isMesh) shadowKind(o); }); g.userData.frozen = true; this.worlds.set(world, w3);
+    const q = w3 as any; q.el0 = w3.el; w3.el = (x: number, z: number) => { if (!this.nb.length || (x >= 0 && z >= 0 && x < w3.w && z < w3.h) || w3 !== this.w3) return q.el0(x, z); for (const n of this.nb) { const X = x - n.ox, Z = z - n.oz; if (X >= 0 && Z >= 0 && X < n.w3.w && Z < n.w3.h) return (n.w3 as any).el0(X, Z); } return q.el0(x, z); };
+    // whatever hasn't been needed for longest gives its memory on the graphics card back (anything it shares with the others is simply sent up again when it's next drawn)
+    const game = (window as any).game, use = new Set([world, game?.world, ...((game as any)?.near || []).map((n: any) => n.w), ...((game as any)?.soon || []).map((n: any) => n.w)]);
+    for (const [old, ow] of this.worlds) { if (this.worlds.size <= 6) break; if (use.has(old) || old === this.curWorld) continue; this.worlds.delete(old); this.scene.remove(ow.group); freeGroup(ow.group); }
+  }
+  /** put a finished area where it belongs. Everything in it stands still, so this is all there is to do */
+  private place(w3: W3, ox: number, oz: number) { const g = w3.group; if (g.parent !== this.scene) this.scene.add(g); if (g.position.x === ox && g.position.z === oz && g.userData.put) return; g.userData.put = true; g.position.set(ox, 0, oz); g.updateMatrix(); g.updateMatrixWorld(true); for (const c of w3.trees) { c.userData.px = undefined; c.userData.fw = undefined; } (w3 as any).lampsAt = null; }
+  /** the areas around you: what's near enough is shown, what's coming up is built a few milliseconds at a time */
+  syncNear(game: any) {
+    const L = (game.near || []) as any[], P = (game.soon || []) as any[], cur = this.w3!, dark = game.fade >= 0.9 || this.frameNo < 3 || game.scene === 'title', city = !!(game.world.beyond) && !cur.indoor;
+    const t0 = performance.now(), left = () => 3.2 - (performance.now() - t0);
+    if (!city) { for (const q of this.nb) this.scene.remove(q.w3.group); this.nb.length = 0; if (this.rim) this.rim.group.visible = false; return; }
+    // the hills and houses round the city
+    if (!this.rim && !(this.site && !this.site.rim)) { const C = (window as any).__near.city(game.maps); if (!this.site) this.site = { world: null, it: raiseRim(C.l, C.W, C.H, game.maps), rim: true }; for (;;) { const q = this.site.it.next(); if (q.done) { this.rim = q.value; this.rim.group.traverse((o: any) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o.isMesh) shadowKind(o); }); this.scene.add(this.rim.group); this.site = null; break; } if (!dark && left() < 0) break; } }
+    if (this.rim) { const C = (window as any).__near.city(game.maps), me = C.l.get(game.save.map), g = this.rim.group; g.visible = !!me; if (me && (g.position.x !== -me.x * S_T || g.position.z !== -me.y * S_T || !g.userData.put)) { g.userData.put = true; g.position.set(-me.x * S_T, 0, -me.y * S_T); g.updateMatrix(); g.updateMatrixWorld(true); } }
+    // the next site: the nearest one that isn't standing
+    if (!this.site || !this.site.rim) { const all = [...L, ...P], miss = all.filter(n => !this.worlds.has(n.w)).sort((a, b) => a.d - b.d);
+      if (this.site && !miss.some(n => n.w === this.site!.world)) this.site = null;
+      for (const n of miss) { const need = dark ? L.includes(n) : n.d < 11; if (need) { this.raised(n.w); continue; } if (left() < 0.4 || (dark && !L.includes(n))) break; if (!this.site) this.site = { world: n.w, it: raiseWorld3D(n.w, { statue: (pose?: number, mat?: any) => this.statue(pose, mat) }) }; if (this.site.world !== n.w) break;
+        for (;;) { const q = this.site.it.next(); if (q.done) { this.site = null; this.keep(n.w, q.value); this.send(q.value.group); break; } if (left() < 0) break; } break; } }
+    // its pictures go up to the graphics card before anybody sees it
+    while (this.sent.length && left() > 0.6) { const t = this.sent.pop(); try { this.renderer.initTexture(t); } catch { /* it goes up when it's drawn */ } }
+    const was = this.nb.slice(); this.nb.length = 0; for (const n of L) { const w3 = this.worlds.get(n.w); if (!w3) continue; const o = was.find(q => q.w3 === w3) || { n, w3, ox: 0, oz: 0, X: 0, Y: 0 }; o.n = n; o.ox = n.dx * S_T; o.oz = n.dy * S_T; o.X = n.dx * 16; o.Y = n.dy * 16; this.place(w3, o.ox, o.oz); this.nb.push(o); }
+    for (const q of was) if (!this.nb.some(o => o.w3 === q.w3) && q.w3 !== cur) this.scene.remove(q.w3.group);
+  }
+  private send(g: any) { const s = new Set<any>(); g.traverse((o: any) => { for (const m of [].concat(o.material || [])) if (m) for (const k of TEX_KEYS) { const t = (m as any)[k]; if (t && t.isTexture && t.image) s.add(t); } }); this.sent = [...s]; }
+  /** over the border: every number is counted from another corner now. Nothing on the screen moves */
+  cross(old: any, world: any, dx: number, dy: number) {
+    if (!this.ok || this.curWorld !== old) return; const w3 = this.raised(world), X = dx * S_T, Z = dy * S_T, sh = (o: any) => { if (!o) return; o.position.x -= X; o.position.z -= Z; };
+    const keep = new Set<any>([this.sun, this.sun.target, this.hemi, this.rim?.group, ...[...this.worlds.values()].map(w => w.group)]); for (const o of this.scene.children) if (!keep.has(o)) { sh(o); if (!o.matrixAutoUpdate) o.updateMatrix(); }
+    for (const it of this.insts.values()) { it.x -= X; it.z -= Z; const q = it as any; if (q.ox !== undefined) { q.ox -= X; q.oz -= Z; } it.k.cloak?.shift?.(X, Z); }
+    this.target.x -= X; this.target.z -= Z; this.talkP.x -= X; this.talkP.z -= Z; const m = (window as any).__morph; if (m && m.t > 0 && m.map === old.def.id) m.map = world.def.id;
+    this.w3 = w3; this.curWorld = world; this.nb.length = 0; this.place(w3, 0, 0); (this as any).looseWorld = world; this.syncNear((window as any).game);
+  }
+  /** everything that stands, and where: this area first */
+  private views(): { w3: W3; ox: number; oz: number }[] { return [{ w3: this.w3!, ox: 0, oz: 0 }, ...this.nb]; }
   statue(pose = -1, mat?: any) { const k = makeChar({ ...CAST3D.marmito, raw: 1, cap: null, hairStyle: 'curly', hair: '#ece8df', skin: '#ece8df', top: { kind: 'tee', color: '#ece8df' }, pants: '#ece8df', shoe: '#ece8df', sole: '#ece8df', beard: '#ece8df', freckles: false, iris: '#d8d4cc' }); const sm = mat || new THREE.MeshStandardMaterial({ color: 0xece8df, roughness: 0.35 }); k.root.traverse((o: any) => { if (o.isMesh) o.material = sm; });
     if (pose === 1) { k.shoulders[1].rotation.x = -1.2; k.shoulders[0].rotation.x = 1.3; k.elbows[0].rotation.x = 0.8; k.hips[0].rotation.x = 0.9; k.knees[0].rotation.x = -1.0; k.hips[1].rotation.x = -0.4; k.spine.rotation.x = 0.15; }
     else if (pose === 2) { k.shoulders[1].rotation.x = 1.9; k.elbows[1].rotation.x = 2.4; k.shoulders[1].rotation.z = 0.35; k.neck.rotation.x = 0.35; k.spine.rotation.x = 0.25; k.shoulders[0].rotation.x = 0.5; k.elbows[0].rotation.x = 1.2; }
@@ -272,6 +326,7 @@ export class R3D {
   /** the colour of what he kicks up: dust, wet asphalt, grass */
   private kick(world: any, x: number, y: number) { const t = world.def.indoor ? '' : world.tile(Math.floor(x / 16), Math.floor(y / 16)); return t === 'r' ? 0xb4b6be : t === '.' || t === '"' ? 0x8f9a62 : t === 'd' ? 0xa88a62 : 0x9c907e; }
   private seen(it: any, dt: number) { const vx = it.x - (it.ox ?? it.x), vz = it.z - (it.oz ?? it.z), l = Math.hypot(vx, vz); it.ox = it.x; it.oz = it.z; it.sp = (it.sp || 0) + ((l / Math.max(dt, 0.004)) - (it.sp || 0)) * Math.min(1, dt * 14); return { vx: l ? vx / l : 0, vz: l ? vz / l : 0, speed: Math.min(12, it.sp) }; }
+  elves: any = null;
   morph: any = new Morph(); morphK = 0;
   trip!: ShaderPass; tripT = 0;
   // ---------------- changing shape, digging, stomping, carrying fire ----------------
@@ -300,7 +355,7 @@ export class R3D {
   }
   /** Marmito smoking (arm to mouth or leaning over the bong, then an exhale) and the sparkles while the Kali Zoap lasts */
   smokeFx(game: any, dt: number) {
-    this.smokeOne(game, game.player, dt); if (game.scene === 'world') for (const e of game.world.ents) if (!e.hidden && ((e.smokeT || 0) > 0 || e.act === 'smoke')) this.smokeOne(game, e, dt);
+    this.smokeOne(game, game.player, dt); if (game.scene === 'world') for (const w of [game.world, ...this.nb.map(n => n.n.w)]) for (const e of w.ents) if (!e.hidden && ((e.smokeT || 0) > 0 || e.act === 'smoke')) this.smokeOne(game, e, dt);
   }
   smokeOne(game: any, p: any, dt: number) {
     const it = this.insts.get(p);
@@ -337,8 +392,8 @@ export class R3D {
   private draw(game: any, cx: number, cy: number) {
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     FILM.on = !!game.cine; this.frameNo++; this.shotTick();
-    const world = game.world; this.setWorld(world);
-    const w3 = this.w3!;
+    const world = game.world; this.setWorld(world); this.syncNear(game);
+    const w3 = this.w3!, NB = game.cine && !(game.cine as any).street ? [] : this.nb, O = new Map<any, any>();
     this.size(game.cv.width, game.cv.height);
     const shot = game.cine?.shot3d;
     if (shot && shot.kind === 'portrait') { this.portrait(shot, game.cine, dt); return; }
@@ -347,11 +402,13 @@ export class R3D {
     const showPlayer = game.scene === 'world' && !game.player.hidden;
     const people = world.ents.filter((e: any) => !e.hidden).concat(extras.filter((e: any) => !e.hidden));
     if (showPlayer) people.push(game.player);
+    for (const n of NB) for (const e of n.n.w.ents) if (!e.hidden) { people.push(e); O.set(e, n); }
     // nobody is drawn (or moved, bone by bone) who is well out of the picture; and when a street fills up, the ones you can't see yet wait their turn
     const ext = this.extents(this.dist), all = !!game.cine || !!shot; let fresh = 0;
     for (const e of people) {
+      const nb = O.get(e), Ex = nb ? nb.X : 0, Ey = nb ? nb.Y : 0;
       if (e !== game.player && !all) {
-        const have = this.insts.has(e), m = have ? 8 : 5, dx = Math.abs(e.px * S_P - this.target.x), dz = e.py * S_P - this.target.z; if (dx > ext.halfW * 1.2 + m || dz < -ext.north - m - 2 || dz > ext.south + m) continue;
+        const have = this.insts.has(e), m = have ? 8 : 5, dx = Math.abs((e.px + Ex) * S_P - this.target.x), dz = (e.py + Ey) * S_P - this.target.z; if (dx > ext.halfW * 1.2 + m || dz < -ext.north - m - 2 || dz > ext.south + m) continue;
         if (!have && this.frameNo > 3 && (dx > ext.halfW * 1.15 + 1 || dz < -ext.north - 1 || dz > ext.south + 1) && ++fresh > 1) continue;
       }
       const it = this.charFor(e, e.look, e.id), ln2 = { x: 0, y: 0 };
@@ -367,16 +424,16 @@ export class R3D {
       let box: any = null; if (e.act === 'box' && !e.moving && !e.busy && !e.walk) { const u = (now / 1000 + (e.x % 7)) % 2.4; box = u < 1.08 ? { m: 'attack', t: u % 0.36, c: 1 + Math.floor(u / 0.36) } : { m: 'guard', t: u, c: 1 }; }   // shadow boxing
       if (roll) { it.A.t = e.rollDur - e.rollT; it.A.dur = e.rollDur; }
       const ln = e === game.player && game.leanCur ? game.leanCur : { x: 0, y: 0 };
-      if (!w3.indoor && !(e.z > 0) && !e.sitK) { const nd = world.nudge(e.px + 8, e.py + 8.5), q = e as any; q.ndx = (q.ndx || 0) + (nd.x - (q.ndx || 0)) * Math.min(1, dt * 10); q.ndy = (q.ndy || 0) + (nd.y - (q.ndy || 0)) * Math.min(1, dt * 10); if (nd.x || nd.y || Math.abs(q.ndx) + Math.abs(q.ndy) > 0.05) { ln2.x = ln.x + q.ndx; ln2.y = ln.y + q.ndy; } else { ln2.x = ln.x; ln2.y = ln.y; } } else { ln2.x = ln.x; ln2.y = ln.y; }
+      if (!w3.indoor && !(e.z > 0) && !e.sitK) { const nd = (nb ? nb.n.w : world).nudge(e.px + 8, e.py + 8.5), q = e as any; q.ndx = (q.ndx || 0) + (nd.x - (q.ndx || 0)) * Math.min(1, dt * 10); q.ndy = (q.ndy || 0) + (nd.y - (q.ndy || 0)) * Math.min(1, dt * 10); if (nd.x || nd.y || Math.abs(q.ndx) + Math.abs(q.ndy) > 0.05) { ln2.x = ln.x + q.ndx; ln2.y = ln.y + q.ndy; } else { ln2.x = ln.x; ln2.y = ln.y; } } else { ln2.x = ln.x; ln2.y = ln.y; }
       const fa = e.faceA !== undefined && e.faceDir === e.dir && !e.sitK ? e.faceA : null, dg = e.diag && e.moving ? e.diag : null, yawE = fa !== null ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : dg ? Math.atan2(-dg.dx, -dg.dy) : DIRYAW[e.dir];
-      this.drive(it, e.px + 8 + ln2.x, e.py + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 || e.lie ? 'down' : e.hurtT > 0 ? 'hurt' : e.kickT > 0 ? 'jkick' : e.punchT > 0 && !e.heldChair ? (e.armT > 0 && e.arm ? armMode(WEAPONS[e.arm]) : 'attack') : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + 8 + ln2.x) * S_P - it.x, (e.py + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
+      this.drive(it, e.px + Ex + 8 + ln2.x, e.py + Ey + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 || e.lie ? 'down' : e.hurtT > 0 ? 'hurt' : e.kickT > 0 ? 'jkick' : e.punchT > 0 && !e.heldChair ? (e.armT > 0 && e.arm ? armMode(WEAPONS[e.arm]) : 'attack') : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + Ex + 8 + ln2.x) * S_P - it.x, (e.py + Ey + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
       if (e.kickT > 0) { it.A.t = e.kickD - e.kickT; it.A.dur = e.kickD; } else if (e.punchT > 0) { it.A.t = e.punchD - e.punchT; it.A.dur = e.punchD; it.A.combo = e.punchC || 1; } else if (e.hurtT > 0) { it.A.t = 0.35 - e.hurtT; it.A.dur = 0.35; }
       if (e.yoga || e.act === 'yoga') { it.A.combo = e.yoga || 1 + Math.floor((now / 9000 + (e.x % 3)) % 3); (it.A as any).wob = e.yoga ? e.wob || 0 : 0; }
       if (e.emote && !e.moving) { it.A.t = e.emote.t; it.A.dur = e.emote.dur; if (YOGA_E[e.emote.id]) { it.A.combo = YOGA_E[e.emote.id]; (it.A as any).wob = 0; } else (it.A as any).emo = e.emote.id; }
       if (it.k.wrists) finger(it.k, !!(e.emote && !e.moving && e.emote.id === 'finger'));
       if (box) { it.A.t = box.t; it.A.dur = 0.36; it.A.combo = box.c; }
       if (roll) { it.A.t = e.rollDur - e.rollT; }
-      if (e === game.player) this.sling(it, !game.form && !game.cine && !(game.flyH > 0) && !(e.armT > 0) ? WEAPONS[gearStats(game.save.party[0]).weapon] : null, now / 1000, dt);
+      if (e === game.player) this.sling(it, !game.form && !game.cine && !(game.flyH > 0) && !(e.armT > 0) ? WEAPONS[gearStats(game.save.party[0]).weapon] : null, now / 1000, dt); else if (e.sling || (it as any).slung) this.sling(it, e.sling && !e.flying && !(e.armT > 0) ? WEAPONS[e.sling] : null, now / 1000, dt);
       if (e.lie) it.A.t = 1; holdProp(it, e.prop?.k); if (e.blanket || (it as any).blan) { blanket(it, e.blanket); const b = (it as any).bee; if (b && e.blanket === 'bee') { b.position.z = -0.3 - 0.012 * Math.abs(Math.sin(now / 90)); b.position.x = 0.06 + 0.05 * Math.sin(now / 900); } }
       if (e.shakeT > 0) { const k = e.shakeT; it.k.root.position.x += Math.sin(now * 0.08) * 0.07 * k; it.k.root.position.z += Math.cos(now * 0.097) * 0.05 * k; }
       if (e === game.player && game.flyH > 0) {   // flying: up in the air, arms out, a shadow far below
@@ -402,7 +459,7 @@ export class R3D {
     this.rift(game.rift, w3, dt);
     if (this.fx) this.fx.flyers(game.brawl ? game.brawl.proj : [], (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }), now / 1000);
     if (game.brawl) this.fx.rings(game.brawl.floaters, (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }));
-    { if (!this.fx) this.fx = new Fx(this.scene); if (this.frameNo > 5 && !game.pause && dt > 0) for (const e of people) { const it: any = this.insts.get(e); if (!it || it.k.kind === 'dog' || e.climbing || e.sitK > 0 || e.flying) continue; const me = e === game.player, v = this.seen(it, dt), z0 = e.z || 0; this.fx.person(e, { x: it.x, y: (it.el || 0) + z0, z: it.z, jump: e.jumpT > 0 && e.jumpH > 0 ? 1 - e.jumpT / e.jumpDur : -1, h: e.jumpH || 0, phase: it.A.phase, color: this.kick(world, e.px + 8, e.py + 9), indoor: !!w3.indoor, me: me && !game.cine, from: me ? null : { x: (game.player.px + 8) * S_P, z: (game.player.py + 9) * S_P }, ...v }); } }
+    { if (!this.fx) this.fx = new Fx(this.scene); if (this.frameNo > 5 && !game.pause && dt > 0) for (const e of people) { const it: any = this.insts.get(e); if (!it || it.k.kind === 'dog' || e.climbing || e.sitK > 0 || e.flying) continue; const me = e === game.player, v = this.seen(it, dt), z0 = e.z || 0; this.fx.person(e, { x: it.x, y: (it.el || 0) + z0, z: it.z, jump: e.jumpT > 0 && e.jumpH > 0 ? 1 - e.jumpT / e.jumpDur : -1, h: e.jumpH || 0, phase: it.A.phase, color: this.kick(O.get(e)?.n.w || world, e.px + 8, e.py + 9), indoor: !!w3.indoor, me: me && !game.cine, from: me ? null : { x: (game.player.px + 8) * S_P, z: (game.player.py + 9) * S_P }, ...v }); } }
     for (const s of SWINGS) { const a = swingAt(s.x, s.y, s.side); if (a === null && Math.abs(s.pv.rotation.x) < 0.004) continue; s.pv.rotation.x += ((a === null ? 0 : -a) - s.pv.rotation.x) * Math.min(1, dt * (a !== null ? 40 : 2)); s.pv.updateMatrix(); s.pv.updateMatrixWorld(true); }
     // --- brawl fighters ---
     if (game.brawl) for (const b of game.brawl.bodies) {
@@ -415,7 +472,7 @@ export class R3D {
         case 'attack': mode = wk === 'fist' || wk === 'knuckles' ? 'attack' : wk === 'throw' ? 'throw' : wk === 'gun' ? 'aim' : 'swing'; break;   // (a chair is swung too)
         case 'hurt': mode = 'hurt'; break; case 'down': mode = 'down'; break; case 'dodge': mode = 'dodge'; break;
         case 'special': mode = 'special'; break; case 'windup': mode = 'windup'; break; case 'aim': mode = 'aim'; break;
-        case 'cast': { const id = b.weapon?.arts?.[(b.combo || 1) - 1]; mode = id === 'smoke' || id === 'bloom' ? 'emote' : 'throw'; (it.A as any).emo = id === 'smoke' ? 'blow' : 'cheer'; if (id === 'bloom') t += 0.35; break; }
+        case 'cast': { const id = b.weapon?.arts?.[(b.combo || 1) - 1]; mode = id === 'smoke' || id === 'bloom' || id === 'meteor' ? 'emote' : 'throw'; (it.A as any).emo = id === 'smoke' ? 'blow' : 'cheer'; if (id === 'bloom' || id === 'meteor') t += 0.35; break; }
         case 'jkick': mode = 'jkick'; break; case 'held': mode = 'held'; break; case 'thrown': mode = 'thrown'; break; case 'floor': mode = 'floor'; break;
         case 'grab': mode = (b as any).held ? ((b as any).kneeT > 0.12 ? 'knee' : 'grab') : (b as any).threw && b.t < 0.32 ? 'throw' : 'grab'; break;
       }
@@ -449,14 +506,15 @@ export class R3D {
       if (v.blue) { const on = siren && Math.floor(now / 160) % 2 === 0; v.blue.emissiveIntensity = siren ? (on ? 5 : 0.4) : 0.3; v.red.emissiveIntensity = siren ? (on ? 0.4 : 5) : 0.3; }
       return v;
     };
-    for (const v of world.vehicles) {
-      const vv = sync(v, () => v.kind === 'car' ? makeCar3D(v.color, { police: v.police, sport: v.sport, taxi: v.tag === 'taxi' || v.color === '#f2c230', seed: v.seed ?? (v.tag ? 0 : v.id) }) : makeBike3D(v.color, v.kind, v.sport, v.tag === 'arman'), v.x, v.y, v.ang, v.speed, !!v.police, !!(v.police && (v.stolen || v.pursuit)), v.shakeT);
+    const AR = [{ w: world, X: 0, Y: 0 }, ...NB.map((n: any) => ({ w: n.n.w, X: n.X, Y: n.Y }))], seeV = (x: number, y: number) => all || (Math.abs(x * S_P - this.target.x) < ext.halfW * 1.3 + 10 && y * S_P - this.target.z > -ext.north - 14 && y * S_P - this.target.z < ext.south + 10);
+    for (const A of AR) for (const v of A.w.vehicles) {
+      if (A.w !== world && (v === game.drive || !seeV(v.x + A.X, v.y + A.Y))) continue; const vv = sync(v, () => v.kind === 'car' ? makeCar3D(v.color, { police: v.police, sport: v.sport, taxi: v.tag === 'taxi' || v.color === '#f2c230', seed: v.seed ?? (v.tag ? 0 : v.id) }) : makeBike3D(v.color, v.kind, v.sport, v.tag === 'arman'), v.x + A.X, v.y + A.Y, v.ang, v.speed, !!v.police, !!(v.police && (v.stolen || v.pursuit)), v.shakeT);
       if (v.kind !== 'car') {
         if (v.rider) { const it = this.charFor(v, v.rider, 'rider' + v.id); if (it.k.root.parent !== vv.rider) { vv.rider.add(it.k.root); } it.k.root.position.set(0, 0, 0); it.k.root.rotation.set(0, 0, 0); it.A.mode = 'ride'; animate(it.k, it.A, dt); if (it.blob) it.blob.visible = false; }
       }
     }
-    for (const c of world.activeCars()) {
-      const vv = sync(c, () => makeCar3D(c.police ? '#f4f4f2' : c.color, { police: c.police, taxi: c.color === '#f2c230', seed: c.id }), c.x + c.w / 2, c.y + c.h / 2, c.ang ?? 0, c.v ?? c.speed, !!c.police, !!c.police, c.shakeT);
+    for (const A of AR) for (const c of A.w.activeCars()) {
+      if (A.w !== world && !seeV(c.x + A.X, c.y + A.Y)) continue; const vv = sync(c, () => makeCar3D(c.police ? '#f4f4f2' : c.color, { police: c.police, taxi: c.color === '#f2c230', seed: c.id }), c.x + c.w / 2 + A.X, c.y + c.h / 2 + A.Y, c.ang ?? 0, c.v ?? c.speed, !!c.police, !!c.police, c.shakeT);
       // the body leans back on the gas, dips when braking and rolls out of the corner
       const g3 = vv.g, ka = Math.max(-1, Math.min(1, (c.a || 0) / 120)), da = c.turn ? Math.sign(c.turn.p1.x - c.turn.p0.x || c.turn.p1.y - c.turn.p0.y) : 0; void da;
       vv.pit = (vv.pit || 0) + (ka * 0.022 - (vv.pit || 0)) * Math.min(1, dt * 6); g3.rotation.order = 'YXZ'; g3.rotation.z = vv.pit;
@@ -469,7 +527,7 @@ export class R3D {
     // riders that were released from the pool stay attached to bikes: fix parenting
     for (const [owner, it] of this.insts) if (owner && owner.kind && owner.kind !== 'car' && it.k.root.parent && it.k.root.parent.parent !== this.vinsts.get(owner)?.g) { /* handled by sync */ }
     // --- street furniture knocked over by cars ---
-    for (const [k, ang] of world.knocked) {
+    for (const [wd, w3] of [[world, this.w3!], ...NB.map((n: any) => [n.n.w, n.w3])] as [any, W3][]) for (const [k, ang] of wd.knocked) {
       if (w3.knocked.has(k)) continue; w3.knocked.add(k);
       const o = w3.soft.get(k); if (!o) continue;
       const fx = Math.cos(ang), fz = Math.sin(ang);
@@ -478,17 +536,18 @@ export class R3D {
       o.updateMatrix(); o.updateMatrixWorld(true);
     }
     // --- rooftop stashes: hide the ones already picked up ---
-    for (const l of w3.loot) { const now = game.lootNow ? game.lootNow(l.def) : null; l.setItem(now ? now.item : null); }
+    const VW = this.views(); for (const { w3 } of VW) for (const l of w3.loot) { const now = game.lootNow ? game.lootNow(l.def) : null; l.setItem(now ? now.item : null); }
     // --- animated props (lava lamp, haze) and smoke ---
-    { const tt = now / 1000; focus.x = this.target.x; focus.z = this.target.z; (focus as any).px = game.player.px * S_P; (focus as any).pz = game.player.py * S_P; for (const f of w3.anims) f(tt); this.morphK = this.morph.update(this.scene, world, w3, (window as any).__morph, dt, tt); }
+    { const tt = now / 1000; for (const q of VW.slice().reverse()) { focus.x = this.target.x - q.ox; focus.z = this.target.z - q.oz; (focus as any).px = game.player.px * S_P - q.ox; (focus as any).pz = game.player.py * S_P - q.oz; for (const f of q.w3.anims) f(tt); } this.morphK = this.morph.update(this.scene, world, w3, (window as any).__morph, dt, tt); }
     windTick(now / 1000, (focus as any).px + 8 * S_P, (focus as any).pz + 9 * S_P);
+    { const m = this.insts.get(game.player), k = game.scene === 'world' && !game.cine && !game.player.hidden && game.drugT?.dmt > 0 ? Math.min(1, game.drugT.dmt / 4) : 0; if (k > 0 || this.elves) { this.elves = this.elves || new Committee(this.scene); this.elves.update(k, m ? m.x : this.target.x, (m ? (m.el || 0) : 0) + this.playerZ, m ? m.z : this.target.z, now / 1000, dt); } }
     this.smokeFx(game, dt); this.stepPuffs(dt); this.fx?.step(game.pause ? 0 : dt);
     // --- wind in the trees ---
     // --- under a tree: its crown turns glassy so you can see where you're going ---
     if (game.scene !== 'title' && !game.cine) { const b = game.brawl && game.brawl.bodies.find((q: any) => q.ctl === 'p1'), hx = (b ? b.x : game.player.px + 8) * S_P, hz = (b ? b.y - 4 : game.player.py + 9) * S_P, low = !(game.flyH > 3) && !((game.player.z || 0) > 2.5);
-      for (const c of w3.trees) { const u: any = c.userData; if (!u.px) { const v = c.getWorldPosition(new THREE.Vector3()); u.px = v.x; u.pz = v.z; u.k = 1; } const dx = Math.abs(hx - u.px), dz = hz - u.pz, want = low && dx < (u.fade?.[0] ?? 1.9) && dz > (u.fade?.[1] ?? -4.2) && dz < (u.fade?.[2] ?? 1.7) ? 0.24 : 1; if (Math.abs(u.k - want) < 0.01) continue; u.k += (want - u.k) * Math.min(1, dt * 7);
+      for (const { w3 } of VW) for (const c of w3.trees) { const u: any = c.userData; if (!u.px) { const v = c.getWorldPosition(new THREE.Vector3()); u.px = v.x; u.pz = v.z; u.k = 1; } const dx = Math.abs(hx - u.px), dz = hz - u.pz, want = low && dx < (u.fade?.[0] ?? 1.9) && dz > (u.fade?.[1] ?? -4.2) && dz < (u.fade?.[2] ?? 1.7) ? 0.24 : 1; if (Math.abs(u.k - want) < 0.01) continue; u.k += (want - u.k) * Math.min(1, dt * 7);
         c.traverse((m: any) => { if (!m.isMesh) return; if (!m.userData.own) { m.userData.solid = m.material; m.material = m.userData.own = m.material.clone(); m.material.alphaToCoverage = false; m.userData.test = m.material.alphaTest; } const f = u.k > 0.985; m.material = f ? m.userData.solid : m.userData.own; if (!f) { m.material.transparent = true; m.material.opacity = u.k; m.material.alphaTest = m.userData.test * u.k; m.material.depthWrite = false; } m.castShadow = m.userData.cast ??= m.castShadow; }); } }
-    { const tt = now / 1000; for (let i = 0; i < w3.trees.length; i++) { const c = w3.trees[i]; c.rotation.z = Math.sin(tt * 0.9 + i * 1.7) * 0.025; c.rotation.x = Math.cos(tt * 0.7 + i * 2.3) * 0.018; c.updateMatrix(); c.updateMatrixWorld(true); } }
+    { const tt = now / 1000; for (const { w3 } of VW) for (let i = 0; i < w3.trees.length; i++) { const c = w3.trees[i]; if (c.userData.px !== undefined && (Math.abs(c.userData.px - this.target.x) > ext.halfW + 14 || Math.abs(c.userData.pz - this.target.z) > ext.north + 14)) continue; c.rotation.z = Math.sin(tt * 0.9 + i * 1.7) * 0.025; c.rotation.x = Math.cos(tt * 0.7 + i * 2.3) * 0.018; c.updateMatrix(); c.updateMatrixWorld(true); } }
     // --- light, camera, fades ---
     this.lights(game, w3);
     this.camera(game, cx, cy, dt);
@@ -497,12 +556,12 @@ export class R3D {
     { const film = !!shot && !w3.indoor; if (film && !this.sky) this.sky = new FilmSky(this.scene); this.sky?.show(film, this.cam.position, Math.min(1, this.night * 1.25)); if (film) { const f = this.scene.fog as THREE.Fog; f.near = 16; f.far = 92; } }
     this.fades(dt);
     // --- shop shutter / sign ---
-    if (w3.shop) { const sh = game.shopC(), key = (sh.open ? 'o' : 'c') + sh.name; if (key !== w3.shop.key) { w3.shop.key = key; w3.shop.draw(sh.open, sh.name); } }
+    for (const { w3 } of VW) if (w3.shop) { const sh = game.shopC(), key = (sh.open ? 'o' : 'c') + sh.name; if (key !== w3.shop.key) { w3.shop.key = key; w3.shop.draw(sh.open, sh.name); } }
     this.rp.camera = this.cam;
     this.rp.scene = this.scene;
     this.tx.enabled = this.ty.enabled = this.tiltOn && this.blurOk && !shot; { const wet = (game.world.def.water || game.world.def.sewer) && !shot ? 0.4 : 1, k = this.tx.uniforms.soft; k.value = this.ty.uniforms.soft.value = wet; }   // where there's water it lies at the bottom of the picture: that has to stay sharp
     { const T0 = game.tripAmts ? game.tripAmts() : { zo: 0, ls: 0, pe: 0, co: 0 }, u = this.trip.uniforms, k = Math.min(1, dt * 3); let any = 0;
-      for (const key of ['zo', 'ls', 'pe', 'co', 'bt']) { if (T0[key] === undefined) T0[key] = 0; const v = u[key].value + (T0[key] - u[key].value) * k; u[key].value = v < 0.005 && T0[key] === 0 ? 0 : v; any += u[key].value; }
+      for (const key of ['zo', 'ls', 'pe', 'co', 'bt', 'dm']) { if (T0[key] === undefined) T0[key] = 0; const v = u[key].value + (T0[key] - u[key].value) * k; u[key].value = v < 0.005 && T0[key] === 0 ? 0 : v; any += u[key].value; }
       this.trip.enabled = any > 0.002 && !face; u.time.value = now / 1000;
       u.fready.value = 0; }   // faces in the trip: switched off (too much)
     const away = this.hideAway(); this.comp.render(dt); for (const g of away) { g.visible = true; delete (g as any).updateMatrixWorld; }
@@ -709,7 +768,7 @@ export class R3D {
     else if (kind === 'knuckles') { g = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 6, 12), m('#f2c94c', { m: 1, r: 0.3 })); g.position.set(0, -0.07, -0.03); }
     if (el) {   // enchanted: the metal itself glows, and there's light round it
       const c = GLOW[el], G0 = new THREE.Group(); if (g) { G0.userData.tick = g.userData.tick; g.traverse((q: any) => { if (q.isMesh && !g!.userData.tick) { q.material = q.material.clone(); if (q.material.emissive) { q.material.emissive.setHex(c); q.material.emissiveIntensity = 0.35 + 0.13 * n; } } }); G0.add(g); }
-      const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: c, transparent: true, depthWrite: false, opacity: 0.34 + 0.045 * Math.min(8, n) })), long = ['club', 'chain', 'bat', 'golf', 'hammer', 'machete', 'nunchaku', 'knife', 'pan', 'blunt', 'sceptre'].includes(kind); h.position.set(0, -0.08, long ? -0.34 : -0.02); h.scale.setScalar((long ? 0.95 : 0.5) + 0.035 * n); h.renderOrder = 5; G0.add(h); g = G0;
+      const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: c, transparent: true, depthWrite: false, opacity: 0.34 + 0.045 * Math.min(8, n) })), long = ['club', 'chain', 'bat', 'golf', 'hammer', 'machete', 'nunchaku', 'knife', 'pan', 'blunt', 'sceptre', 'starcaller'].includes(kind); h.position.set(0, -0.08, long ? -0.34 : -0.02); h.scale.setScalar((long ? 0.95 : 0.5) + 0.035 * n); h.renderOrder = 5; G0.add(h); g = G0;
     }
     if (g && it.k.hand) { it.k.hand.add(g); it.wmesh = g; }
   }
@@ -727,20 +786,21 @@ export class R3D {
     // the other worlds (and a city that's busy turning into one) have their own light
     { const md = (w3 as any).mood, mk = md === 'dream' || md === 'moon' || md === 'dwarfs' ? 1 : md === 'forest' || !this.morphK ? 0 : this.morphK * 0.92, moon = mk > 0 && (md === 'moon' || (md !== 'dream' && this.morph.kind === 'moon')), c = (x: string) => new THREE.Color(x), fog = this.scene.fog as THREE.Fog, mx = (v: number, to: number) => v + (to - v) * mk;
       if (mk > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 2600); this.sun.color.lerp(c(moon ? '#ffffff' : '#ffc4a4'), mk); this.sun.intensity = mx(this.sun.intensity, moon ? 3.6 : 1.9); this.hemi.color.lerp(c(moon ? '#5a6694' : '#d88cff').lerp(c(moon ? '#5a6694' : '#7ab8ff'), pu), mk); this.hemi.groundColor.lerp(c(moon ? '#2a2c3a' : '#2a8a8a'), mk); this.hemi.intensity = mx(this.hemi.intensity, moon ? 0.6 : 1.3); this.scene.environmentIntensity = mx(this.scene.environmentIntensity, 0.16); this.night = mx(this.night, moon ? 0.12 : 0.4); fog.color.lerp(c(moon ? '#05060a' : '#4a1a6a'), mk); o.haze.value.lerp(c(moon ? '#0a0c14' : '#5a2a8a'), mk); hz = mx(hz, moon ? 0 : 0.34); cloud *= 1 - mk; glow *= 1 - mk; ex = mx(ex, moon ? 1.0 : 1.12); if (md === 'moon') dir.set(-0.72, 0.58, 0.39).normalize(); if (md === 'dwarfs') { this.sun.color.set('#ffc890'); this.sun.intensity = 2.1; this.hemi.color.set('#7a90d8'); this.hemi.groundColor.set('#7a4a30'); this.hemi.intensity = 0.95; this.scene.environmentIntensity = 0.12; this.night = 0.75; fog.color.set('#0c0e18'); o.haze.value.set('#2a2c50'); hz = 0.3; ex = 1.12; dir.set(-0.54, 0.65, 0.49).normalize(); } }
-      else if (md === 'forest') { this.hemi.color.lerp(c('#cfe8b8'), 0.4); this.hemi.groundColor.lerp(c('#4a4a2a'), 0.5); this.sun.color.lerp(c('#ffe8b0'), 0.35); } }
+      this.woodK += ((md === 'forest' ? 1 : 0) - this.woodK) * (this.woodW === w3.group || this.nb.length ? 0.02 : 1); this.woodW = w3.group; const wk = this.woodK; if (mk <= 0 && wk > 0.01) { this.hemi.color.lerp(c('#cfe8b8'), 0.4 * wk); this.hemi.groundColor.lerp(c('#4a4a2a'), 0.5 * wk); this.sun.color.lerp(c('#ffe8b0'), 0.35 * wk); } }
     const n = this.night; this.fitSun(game, w3); this.rp.sunDir.copy(dir); this.rp.mAO.uniforms.sunK.value = this.sun.intensity > 0.4 ? 1 : 0;
     RIM.value.copy(this.hemi.color).multiplyScalar(indoor ? 0.34 : 0.62 - n * 0.22);
     { const film = !!game.cine?.shot3d, far = this.cam.position.y / Math.max(0.3, -this.cam.getWorldDirection(V4).y);   // haze begins behind what you look at, however high you fly
       if (!film) { fog.near = Math.max(60, far * 1.5); fog.far = fog.near + 80; } o.hz.value.set(far + 1, film ? 0.028 : 0.075, Math.min(0.75, hz * (film ? 2.2 : Math.min(1, 26 / far) ** 2)), 0); } if (game.cine?.shot3d) o.hz.value.x = 8; o.cloud.value = game.cine?.shot3d ? 0 : cloud; o.time.value = performance.now() / 1000;
     g.ex.value = ex * (GFX === 'cur' && !indoor ? 0.84 : 1); g.night.value = n; g.glow.value.set(0.16, 0.075, 0.025, L.side > 0 ? 1 : 0); g.glow.value.x *= glow; g.glow.value.y *= glow; g.glow.value.z *= glow;
-    for (const m of w3.winMats) (m as any).emissiveIntensity = n * 1.25; if (w3.dayMats) for (const [m, k] of w3.dayMats) if (m.isMeshBasicMaterial) m.opacity = k * (1 - n) ** 2; else m.emissiveIntensity = k * (0.06 + 0.94 * (1 - n)); WATER_T.value = performance.now() / 1000 % 3600;
+    const VW = this.views(); if (this.rim) for (const m of this.rim.winMats) m.emissiveIntensity = n * 1.25; for (const { w3 } of VW) { for (const m of w3.winMats) (m as any).emissiveIntensity = n * 1.25; if (w3.dayMats) for (const [m, k] of w3.dayMats) if (m.isMeshBasicMaterial) m.opacity = k * (1 - n) ** 2; else m.emissiveIntensity = k * (0.06 + 0.94 * (1 - n)); WATER_T.value = performance.now() / 1000 % 3600;
     for (const m of w3.glow) if ((m as any).emissive) (m as any).emissiveIntensity = Math.max((m as any).userData?.base ?? 0.4, 0.35 + n * 1.7);
-    for (const p of w3.pools) (p.material as any).opacity = n * 0.5;
+    for (const p of w3.pools) (p.material as any).opacity = n * 0.5; }
     // nearest street lamps become real lights at night
-    const near = w3.lamps.slice().sort((p, q) => (p.x - t.x) ** 2 + (p.z - t.z) ** 2 - ((q.x - t.x) ** 2 + (q.z - t.z) ** 2)), edge = near[8] && (near[8] as any).hex ? Math.hypot(near[8].x - t.x, near[8].z - t.z) : 0, bt = 1 - ((window as any).__psy?.beat || 0) % 1;
+    const near = VW.flatMap(q => q.ox || q.oz ? (q.w3 as any).lampsAt ||= q.w3.lamps.map((l: any) => { const c = l.clone(); c.x += q.ox; c.z += q.oz; c.hex = l.hex; c.k = l.k; c.pulse = l.pulse; return c; }) : q.w3.lamps).sort((p, q) => (p.x - t.x) ** 2 + (p.z - t.z) ** 2 - ((q.x - t.x) ** 2 + (q.z - t.z) ** 2)), edge = near[8] && (near[8] as any).hex ? Math.hypot(near[8].x - t.x, near[8].z - t.z) : 0, bt = 1 - ((window as any).__psy?.beat || 0) % 1;
     this.lampLights.forEach((l, i) => { const p = near[i]; if (p && n > 0.05) { l.position.copy(p); const q = p as any; l.color.set(q.hex || 0xffc880); l.intensity = n * 15 * (q.k ?? 1) * (1 + (q.pulse || 0) * (bt * bt - 0.35)) * (edge ? clamp((edge - Math.hypot(p.x - t.x, p.z - t.z)) / 3, 0, 1) : 1); } else l.intensity = 0; });
     this.bloom.strength = 0.14 + n * 0.3;
   }
+  private woodK = 0; private woodW: any = null;
   sunDir = new THREE.Vector3(0, 1, 0); sunBox = 0; private sv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion()] as any[];
   /** the shadow map covers what the camera sees and no more: sharper shadows, and nobody three streets away is drawn into it.
    *  It moves in steps of whole dots, so that edges stand still while you walk */
@@ -786,8 +846,9 @@ export class R3D {
     let tx = (cx + LW / 2) * S_P, tz = (cy + LH / 2 - 6) * S_P - this.viewUp;
     const { halfW, north, south, camH, back } = this.extents(d);
     const mw = w3.w, mh = w3.h, m = w3.indoor ? 0.5 : -1.0;
-    tx = mw <= halfW * 2 - m * 2 ? mw / 2 : clamp(tx, halfW - m - 1.5, mw - halfW + m + 1.5);
-    tz = mh <= north + south - m * 2 ? (mh / 2 + (north - south) / 2) : clamp(tz, north - m - 2, mh - south + m + 1);
+    const CT = game.world.beyond && !w3.indoor ? (window as any).__near.city(game.maps) : null, me0 = CT?.l.get(game.save.map);   // the city ends somewhere; an area doesn't
+    if (me0) { const x0 = -me0.x * S_T, z0 = -me0.y * S_T; tx = clamp(tx, x0 + halfW - m - 1.5, x0 + CT.W * S_T - halfW + m + 1.5); tz = clamp(tz, z0 + north - m - 2, z0 + CT.H * S_T - south + m + 1); } else tx = mw <= halfW * 2 - m * 2 ? mw / 2 : clamp(tx, halfW - m - 1.5, mw - halfW + m + 1.5);
+    if (!me0) tz = mh <= north + south - m * 2 ? (mh / 2 + (north - south) / 2) : clamp(tz, north - m - 2, mh - south + m + 1);
     // up high near the edge of the map the clamp above would leave him out of the picture: he always stays in it
     if (game.scene === 'world' && !w3.indoor && !game.drive && !game.cine && this.playerZ > 0.5) { const p = game.player, x = (p.px + 8) * S_P, z = (p.py + 9) * S_P; tz = clamp(tz, z - south * 0.6, z + north * 0.28); tx = clamp(tx, x - halfW * 0.7, x + halfW * 0.7); }
     { const v = game.coop?.watching; if (v && Math.hypot(v.px - game.player.px, v.py - game.player.py) > 130) { tx = (v.px + 8) * S_P; tz = (v.py + 9) * S_P; } }
@@ -816,14 +877,14 @@ export class R3D {
   fades(dt: number) {
     const w3 = this.w3!, c = this.cam.position, t = this.target;
     const gm = (window as any).game, p = gm?.coop?.watching || gm?.player, px = p ? (p.px + 8) * S_P : t.x, pz = p ? (p.py + 9) * S_P : t.z;
-    for (const b of w3.blocks) b.want = 1;
+    const VW = this.views(); for (const { w3 } of VW) for (const b of w3.blocks) b.want = 1;
     const g0 = (window as any).game, still = !g0 || g0.scene === 'title' || !!g0.cine;   // title/films: no see-through flicker
     const who: number[][] = [[px, pz, 1 + this.playerZ + this.playerEl]]; if (g0?.brawl) for (const b of g0.brawl.bodies) if (!b.gone && b.ctl !== 'p1' && Math.abs(b.x * S_P - px) < 9 && Math.abs(b.y * S_P - pz) < 9) who.push([b.x * S_P, (b.y - 4) * S_P, 1 + w3.el(b.x * S_P, (b.y - 4) * S_P)]);   // and whoever you're fighting
     if (!w3.indoor && !still) for (const [px, pz, y0] of who) {
       const dx = c.x - px, dy = c.y - y0, dz = c.z - pz, n = Math.hypot(dx, dy, dz), ux = dx / n, uy = dy / n, uz = dz / n;
       for (const side of [-1.2, 0, 1.2]) for (let s = 0.5; s < 40; s += 0.6) {
         const x = px + ux * s + side, y = y0 + uy * s, z = pz + uz * s; if (y > 13 + y0) break;
-        for (const b of w3.blocks) if (y < b.h && x > b.rect.x0 && x < b.rect.x1 && z > b.rect.z0 && z < b.rect.z1) b.want = 0.22;
+        for (const q of VW) { const X = x - q.ox, Z = z - q.oz; if (X < -1 || Z < -1 || X > q.w3.w + 1 || Z > q.w3.h + 1) continue; for (const b of q.w3.blocks) if (y < b.h && X > b.rect.x0 && X < b.rect.x1 && Z > b.rect.z0 && Z < b.rect.z1) b.want = 0.22; }
       }
     }
     if ((this as any).filmTr?.length && !(g0?.cine?.shot3d)) { for (const q of (this as any).filmTr) q.visible = true; (this as any).filmTr = []; }
@@ -840,7 +901,7 @@ export class R3D {
       if (s3) for (const b of F.filmHid) if (b.g.visible) { b.g.visible = false; (F.filmOff = F.filmOff || []).push(b); }   // gone altogether: a camera inside a glass house sees a haze
       for (const b of w3.blocks) { b.want = F.filmHid.has(b) ? 0.03 : 1; if (b.want < 1 && b.fade > 0.1) b.fade = 0.1; }
     }
-    for (const b of w3.blocks) {
+    for (const { w3 } of VW) for (const b of w3.blocks) {
       if (Math.abs(b.fade - b.want) < 0.005) continue;
       b.fade += (b.want - b.fade) * Math.min(1, dt * 8);
       const tr = b.fade < 0.98;

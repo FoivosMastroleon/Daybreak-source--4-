@@ -14,17 +14,21 @@ export function dressPanorama(maps: Record<string, MapDef>, sizeOf: (o: any) => 
 
   // ---- Skyline Drive: a real street along the park's east side, where the cars from Daybreak Square come in. The park gives up a strip for it:
   // five tiles of pavement along the fence, three of road, and nothing in front of you when you arrive
-  const FX = 53, RX = 59, RW = 3; {
+  const FX = 53, RX = 59, RW = W - RX;   // (its fifth lane-width lies in the next area)
+  let N0 = 8, W0 = 4; {
     for (const b of m.blds) if (b.x + b.w > RX - 1 && b.y > 20) b.w = RX - 1 - b.x;   // a step of pavement round the corner house too
-    const east = m.roads.filter(r => r.dir === 'v' && r.x >= W - 6), inB = (x: number, y: number) => m.blds.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h), top = m.roads.find(r => r.dir === 'h' && r.y < 8)!, bot = m.roads.find(r => r.dir === 'h' && r.y > 30)!;
+    const west = m.roads.find(r => r.dir === 'v' && r.x === 0), east = m.roads.filter(r => r.dir === 'v' && r.x >= W - 6), inB = (x: number, y: number) => m.blds.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h), top = m.roads.find(r => r.dir === 'h' && r.y < 8)!, bot = m.roads.find(r => r.dir === 'h' && r.y > 30)!;
     m.roads = m.roads.filter(r => !east.includes(r)); m.crossings = m.crossings.filter(c => !(c.x >= W - 6 && c.w <= 5));
     for (let y = 0; y < H; y++) for (let x = FX + 1; x < W; x++) { const onH = (y >= top.y && y < top.y + top.h) || (y >= bot.y && y < bot.y + bot.h); if (inB(x, y)) continue; if (x >= RX && x < RX + RW && y >= top.y && y < bot.y + bot.h) G[y][x] = 'r'; else if (!onH || (x >= RX + RW && y >= bot.y)) G[y][x] = 's'; }
-    bot.w = RX + RW - bot.x; m.roads.push({ x: RX, y: top.y, w: RW, h: bot.y + bot.h - top.y, dir: 'v' });
+    bot.w = RX + RW - bot.x; m.roads.push({ x: RX, y: top.y, w: RW, h: bot.y + bot.h - top.y, dir: 'v', mid: RX + 2.5, wide: 5 } as any);
+    { const X = maps.xaravgi; for (let y = 0; y < top.y + 1; y++) if (X && X.ground[y][0] === 'r') X.ground[y][0] = 's'; }   // (nothing of it sticks out past the crossroads)
+    // the park keeps a pavement outside its railing, however wide the streets are
+    N0 = Math.max(8, top.y + top.h + 1); if (west) W0 = Math.max(4, west.x + west.w + 1); for (let x = W0 - 1; x <= FX; x++) for (let y = top.y + top.h; y < N0; y++) if (!inB(x, y) && G[y][x] !== 'r') G[y][x] = 's'; for (let y = top.y + top.h; y < bot.y; y++) for (let x = west ? west.x + west.w : 0; x < W0; x++) if (!inB(x, y) && G[y][x] !== 'r') G[y][x] = 's';
     const rows = m.warps.filter(q => q.x === W - 1 && q.dir === 'right' && q.y > 12 && q.y < 30).map(q => q.y); for (const y of rows) G[y][W - 1] = 'r';
     const strip = (o: any) => { const z = sizeOf(o); return o.x + z.w > FX && o.y + z.h > 8 && o.y < bot.y && !inB(o.x, o.y) && !(o.x + z.w <= RX && o.y > 25); };
     for (const o of m.objs) if (strip(o) || (o.x >= RX && o.y < bot.y + bot.h && o.y >= top.y)) { const z = sizeOf(o); for (let j = 0; j < z.h; j++) for (let i = 0; i < z.w; i++) taken.delete(`${o.x + i},${o.y + j}`); (o as any).off = 1; } m.objs = m.objs.filter(o => !(o as any).off);
     for (const n of m.npcs) if (n.x >= FX && n.y > 7 && n.y < bot.y) { taken.delete(`${n.x},${n.y}`); n.x = FX - 2; taken.add(`${n.x},${n.y}`); }
-    m.crossings.push({ x: RX, y: 24, w: RW, h: 2, dir: 'v' }); (m.carLanes = m.carLanes || []).push({ dir: 'down', at: RX + 0.25, start: 12, speed: 52, color: '#d8a23a' }, { dir: 'up', at: RX + 1.75, start: 28, speed: 54, color: '#5a7a9a' });
+    m.crossings.push({ x: RX, y: 24, w: RW, h: 2, dir: 'v' }); (m.carLanes = m.carLanes || []).push({ dir: 'down', at: RX + 0.75, start: 12, speed: 52, color: '#d8a23a' }, { dir: 'up', at: RX + 3, start: 28, speed: 54, color: '#5a7a9a' });
   }
 
   // ---- the hill: a grassy mound in the west lawn, a paved path up to the top ----
@@ -41,9 +45,9 @@ export function dressPanorama(maps: Record<string, MapDef>, sizeOf: (o: any) => 
   // ---- iron railing round the park, open gates where the paths come in; no gaps ----
   // runs: [x0, y0, x1, y1, side] where side = the tile edge that faces the pavement (n, s, w, e)
   const runs: [number, number, number, number, string][] = [
-    [4, 8, FX, 8, 'n'], [4, 32, 41, 32, 's'], [4, 8, 4, 32, 'w'], [FX, 8, FX, 25, 'e'], [41, 26, 41, 32, 'e'], [42, 25, FX, 25, 's'],
+    [W0, N0, FX, N0, 'n'], [W0, 32, 41, 32, 's'], [W0, N0, W0, 32, 'w'], [FX, N0, FX, 25, 'e'], [41, 26, 41, 32, 'e'], [42, 25, FX, 25, 's'],
   ];
-  const gates: [number, number, number, 'n' | 's' | 'w' | 'e'][] = [[30, 8, 2, 'n'], [30, 32, 2, 's'], [4, 20, 1, 'w'], [FX, 20, 1, 'e']];
+  const gates: [number, number, number, 'n' | 's' | 'w' | 'e'][] = [[30, N0, 2, 'n'], [30, 32, 2, 's'], [W0, 20, 1, 'w'], [FX, 20, 1, 'e']];
   const gateTiles = new Set<string>();
   for (const [x, y, n, side] of gates) for (let k = 0; k < n; k++) gateTiles.add(side === 'n' || side === 's' ? `${x + k},${y}` : `${x},${y + k}`);
   const sides = new Map<string, string>();
@@ -58,7 +62,7 @@ export function dressPanorama(maps: Record<string, MapDef>, sizeOf: (o: any) => 
   }
   const gaps: string[] = [];
   for (const [k, sd] of sides) { const [x, y] = k.split(',').map(Number); if (!put('railing', x, y, { c: sd })) gaps.push(k); }
-  if (gaps.length) console.warn('park railing gaps at', gaps.join(' '));
+  (globalThis as any).__railGaps = gaps;
   for (const [x, y, n, side] of gates) m.objs.push({ t: 'gate', x, y, w: side === 'n' || side === 's' ? n : 1, h: side === 'w' || side === 'e' ? n : 1, c: side });
 
   // ---- Big Gus' kiosk on the wide pavement by the east gate, out of the way of the cars

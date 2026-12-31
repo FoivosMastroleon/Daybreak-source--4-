@@ -32,21 +32,22 @@ function waves() {
   WV = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); WV.wrapS = WV.wrapT = THREE.RepeatWrapping; WV.magFilter = THREE.LinearFilter; WV.minFilter = THREE.LinearMipmapLinearFilter; WV.generateMipmaps = true; WV.anisotropy = 8; WV.needsUpdate = true; return WV;
 }
 /** how far from the shore, in quarters of a tile, as a small smooth picture of the whole map */
-function shore(cells, W, H) {
+function shore(cells, W, H, bank = null) {
+  if (bank) { const w = W * 4, h = H * 4, D = new Uint8Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const f = (bank.F[j * bank.w + i] + bank.F[j * bank.w + i + 1] + bank.F[(j + 1) * bank.w + i] + bank.F[(j + 1) * bank.w + i + 1]) / 4; D[j * w + i] = Math.max(0, Math.min(255, (bank.TH - f) * 1.15 * 255)); } const t = new THREE.DataTexture(D, w, h, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; }   // a lake with a soft shore (bank.ts)
   const Q = 4, w = W * Q, h = H * Q, wet = new Uint8Array(W * H), D = new Uint8Array(w * h), R = 3; for (const [x, y] of cells) wet[y * W + x] = 1; const land = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !wet[y * W + x];   // (over the edge of the map it goes on)
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const px = (i + 0.5) / Q, py = (j + 0.5) / Q, tx = Math.floor(px), ty = Math.floor(py); if (!wet[ty * W + tx]) continue; let d = R; for (let y = ty - R; y <= ty + R; y++) for (let x = tx - R; x <= tx + R; x++) if (land(x, y)) d = Math.min(d, Math.hypot(Math.max(x - px, 0, px - x - 1), Math.max(y - py, 0, py - y - 1))); D[j * w + i] = Math.round(d / R * 255); }
   const t = new THREE.DataTexture(D, w, h, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
 }
 /** size = the map in tiles, unit = how big a tile is. sludge = the sewers: thick, dark, with scum and bubbles */
-export function openWater(cells, W, H, unit, sludge) {
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: sludge ? 0.3 : 0.14, metalness: 0 }), u = { wv: { value: waves() }, sh: { value: shore(cells, W, H) }, time: WATER_T, sky: WATER_SKY, day: WATER_DAY, map1: { value: new THREE.Vector3(1 / (W * unit), 1 / (H * unit), 1 / unit) } };
+export function openWater(cells, W, H, unit, sludge, bank = null) {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: sludge ? 0.3 : 0.14, metalness: 0 }), u = { wv: { value: waves() }, sh: { value: shore(cells, W, H, bank) }, time: WATER_T, sky: WATER_SKY, day: WATER_DAY, map1: { value: new THREE.Vector3(1 / (W * unit), 1 / (H * unit), 1 / unit) } };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, { wv: u.wv, wsh: u.sh, wtime: u.time, wsky: u.sky, wday: u.day, wmap: u.map1 });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec2 vM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz; vM = position.xz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; uniform sampler2D wv, wsh; uniform float wtime, wday; uniform vec3 wsky, wmap; float wRough; vec2 wSlope;
+      varying vec3 vW; varying vec2 vM; uniform sampler2D wv, wsh; uniform float wtime, wday; uniform vec3 wsky, wmap; float wRough; vec2 wSlope;
       vec2 turn(vec2 p){ return vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8); }`)
       .replace('#include <color_fragment>', sludge ? `#include <color_fragment>
-      vec2 p = vW.xz * wmap.z, q = turn(p); float t = wtime; float sd = texture2D(wsh, vW.xz * wmap.xy).r * 3.0;
+      vec2 p = vM * wmap.z, q = turn(p); float t = wtime; float sd = texture2D(wsh, vM * wmap.xy).r * 3.0;
       vec4 a = texture2D(wv, p * 0.11 + vec2(t * 0.0045, t * 0.002)), b = texture2D(wv, q * 0.23 + vec2(-t * 0.004, t * 0.005)), c = texture2D(wv, p * 0.62 + vec2(t * 0.012, -t * 0.007));
       wSlope = (a.xy - 0.5) * 0.9 + (b.xy - 0.5) * 0.7 + (c.xy - 0.5) * 0.3; float h = a.z * 0.55 + b.z * 0.45;
       vec3 col = mix(vec3(0.012, 0.022, 0.006), vec3(0.052, 0.078, 0.016), smoothstep(0.25, 0.75, h)); col *= mix(0.45, 1.0, smoothstep(0.0, 0.5, sd));
@@ -59,7 +60,7 @@ export function openWater(cells, W, H, unit, sludge) {
       vec2 bc = p * 1.7, bi = floor(bc), bf = fract(bc) - 0.5; float r1 = fract(sin(dot(bi, vec2(127.1, 311.7))) * 43758.5), r2 = fract(r1 * 57.3), r3 = fract(r1 * 131.7), life = fract(t * (0.10 + 0.12 * r2) + r3), br = 0.17 * smoothstep(0.0, 0.7, life) * (0.45 + r2 * 0.55) * step(r1, 0.16), bd = length(bf - (vec2(r2, r3) - 0.5) * 0.5), aa = fwidth(bd) + 0.004;
       float ring = (1.0 - smoothstep(br, br + aa, bd)) * smoothstep(br - 0.05 - aa, br - 0.02, bd) * step(life, 0.95); col = mix(col, vec3(0.19, 0.21, 0.08), ring * 0.8 * step(0.01, br)); col += vec3(0.25, 0.28, 0.14) * (1.0 - smoothstep(0.02, 0.02 + aa, length(bf - (vec2(r2, r3) - 0.5) * 0.5 - vec2(-0.35, -0.35) * br))) * step(0.03, br) * step(life, 0.95);
       wSlope *= mix(1.0, 0.45, scum); wRough = mix(0.24, 0.78, scum); diffuseColor.rgb = col;` : `#include <color_fragment>
-      vec2 p = vW.xz * wmap.z, q = turn(p); float t = wtime; float sd = texture2D(wsh, vW.xz * wmap.xy).r * 3.0;
+      vec2 p = vM * wmap.z, q = turn(p); float t = wtime; float sd = texture2D(wsh, vM * wmap.xy).r * 3.0;
       vec4 a = texture2D(wv, p * 0.085 + vec2(t * 0.0085, t * 0.005)), b = texture2D(wv, q * 0.21 + vec2(-t * 0.013, t * 0.010)), c = texture2D(wv, p.yx * 0.55 + vec2(t * 0.024, -t * 0.019));
       wSlope = (a.xy - 0.5) * 1.0 + (b.xy - 0.5) * 0.95 + (c.xy - 0.5) * 0.7; float h = a.z * 0.5 + b.z * 0.3 + c.z * 0.2;
       // deep in the middle, clearer over the ledge along the quay

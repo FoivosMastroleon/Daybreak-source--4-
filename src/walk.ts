@@ -24,10 +24,14 @@ const at = (w: World, fx: number, fy: number) => { const x = Math.floor(fx / T),
 /** the car (one that drives) under this spot; ahead = where it will be in that many seconds */
 export function carAt(w: World, fx: number, fy: number, ahead = 0): any { for (const c of w.activeCars() as any[]) { const s = ahead && !c.turn && (c.v || 0) > 3 ? c.v * ahead : 0, x = c.x + DX[c.dir as Dir] * s, y = c.y + DY[c.dir as Dir] * s; if (fx > x + 1 && fx < x + c.w - 1 && fy > y + 1 && fy < y + c.h - 1) return c; } return null; }
 let lead = 0;
+/** the same spot, in the area it really lies in: past the edge of this one comes the next (near.ts) */
+const over = (w: World, fx: number, fy: number): { w: World; fx: number; fy: number } | null => { const q = w.beyond?.(Math.floor(fx / T), Math.floor(fy / T)); return q ? { w: q.w, fx: fx - q.n.dx * T, fy: fy - q.n.dy * T } : null; };
+/** the areas a body here touches, besides his own */
+const sides = (g: Game, fx: number, fy: number, r: number) => { const w = g.world, m = r + 24; if (!w.beyond || (fx > m && fy > m && fx < w.w * T - m && fy < w.h * T - m)) return []; return ((g as any).near as any[] || []).filter(n => fx > n.dx * T - m && fy > n.dy * T - m && fx < (n.dx + n.w.w) * T + m && fy < (n.dy + n.w.h) * T + m); };
 /** roofs count by their tile; a bench, a hedge or a car only where it really is */
-const roofAt = (w: World, fx: number, fy: number) => { const k = at(w, fx, fy); return k < 0 ? 0 : w.perch[k]; };
+const roofAt = (w: World, fx: number, fy: number): number => { const k = at(w, fx, fy); if (k < 0) { const q = over(w, fx, fy); return q ? roofAt(q.w, q.fx, q.fy) : 0; } return w.perch[k]; };
 export function topAt(w: World, fx: number, fy: number): number {
-  const k = at(w, fx, fy); if (k < 0) return 0; const h = w.perch[k]; if (h > 2.5 || (h > 0 && w.full[k])) return h; if (w.def.ground[Math.floor(fy / T)][Math.floor(fx / T)] === 'X') return 0;   // water, or a hole: there is nothing to stand on, whatever floats there
+  const k = at(w, fx, fy); if (k < 0) { const q = over(w, fx, fy); return q ? topAt(q.w, q.fx, q.fy) : 0; } const h = w.perch[k]; if (h > 2.5 || (h > 0 && w.full[k])) return h; if (w.def.ground[Math.floor(fy / T)][Math.floor(fx / T)] === 'X') return 0;   // water, or a hole: there is nothing to stand on, whatever floats there
   let top = 0; for (const s of w.shapeAt[k]) if (!(s.soft && w.knocked.has(s.tiles[0])) && fx > s.x0 - 1.5 && fx < s.x1 + 1.5 && fy > s.y0 - 1.5 && fy < s.y1 + 1.5) top = Math.max(top, topOf(s, fy)); if (top) return top;
   for (const v of w.vehicles) if (v.kind === 'car' && Math.abs(v.speed) < 1 && !(v as any).ai && touchesBody(v, fx, fy, 0.5)) return 1.33;
   if (carAt(w, fx, fy, lead)) return 1.33;   // and the ones that drive
@@ -38,7 +42,7 @@ const DYN = 4, PEOPLE = 8;
 /** in the air: is there something too high to pass over? (h = how high he gets). Things he can stand on don't count until he's right over them: he lands on those */
 function barred(w: World, fx: number, fy: number, h: number): boolean {
   for (let y = Math.floor((fy - 2.6) / T); y <= Math.floor((fy + 2.6) / T); y++) for (let x = Math.floor((fx - 2.6) / T); x <= Math.floor((fx + 2.6) / T); x++) {
-    if (x < 0 || y < 0 || x >= w.w || y >= w.h) { if (circleRect(fx, fy, 2.6, x * T, y * T, x * T + T, y * T + T)) return true; continue; }
+    if (x < 0 || y < 0 || x >= w.w || y >= w.h) { if (!circleRect(fx, fy, 2.6, x * T, y * T, x * T + T, y * T + T)) continue; const q = w.beyond?.(x, y); if (!q || barred(q.w, fx - q.n.dx * T, fy - q.n.dy * T, h)) return true; continue; }
     const k = y * w.w + x; if (w.full[k] && circleRect(fx, fy, 2.6, x * T, y * T, x * T + T, y * T + T)) return true;
     for (const s of w.shapeAt[k]) { if (s.soft && w.knocked.has(s.tiles[0])) continue; const top = topOf(s, fy), fence = s.t === 'railing' || s.t === 'gate'; if (!fence && (top ? top : s.tall ? 9 : 1) < h) continue; if (circleRect(fx, fy, top && !fence ? 0.6 : 2.6, s.x0, s.y0, s.x1, s.y1)) return true; }
   }
@@ -46,10 +50,11 @@ function barred(w: World, fx: number, fy: number, h: number): boolean {
 }
 let ghost = 0;
 /** what a body standing here would be inside of (bits). low = heights below this don't count (while jumping over them) */
-export function inside(g: Game, fx: number, fy: number, r = BODY_R, over = 0): number {
-  const w = g.world; let b = 0;
+export function inside(g: Game, fx: number, fy: number, r = BODY_R, over = 0): number { let b = part(g.world, fx, fy, r, over, true); for (const n of sides(g, fx, fy, r)) b |= part(n.w, fx - n.dx * T, fy - n.dy * T, r, over, false); return b; }
+function part(w: World, fx: number, fy: number, r: number, over: number, home: boolean): number {
+  let b = 0;
   for (let y = Math.floor((fy - r) / T); y <= Math.floor((fy + r) / T); y++) for (let x = Math.floor((fx - r) / T); x <= Math.floor((fx + r) / T); x++) {
-    const out = x < 0 || y < 0 || x >= w.w || y >= w.h, k = y * w.w + x;
+    const out = x < 0 || y < 0 || x >= w.w || y >= w.h, k = y * w.w + x; if (out && (!home || w.beyond?.(x, y))) continue;
     if ((out || w.full[k] || w.def.ground[y][x] === 'X') && !(over && !out && w.full[k] && w.perch[k] > 0 && w.perch[k] < over) && circleRect(fx, fy, r, x * T, y * T, x * T + T, y * T + T)) b |= FULL;
     if (out) continue;
     for (const s of w.shapeAt[k]) { if (s.soft && w.knocked.has(s.tiles[0])) continue; if (over && (over > 4 || (!s.tall && s.t !== 'railing' && s.t !== 'gate'))) continue; if (circleRect(fx, fy, r, s.x0, s.y0, s.x1, s.y1)) b |= SHAPE; }
@@ -64,13 +69,14 @@ export function inside(g: Game, fx: number, fy: number, r = BODY_R, over = 0): n
 export const roofFits = (w: World, fx: number, fy: number, z: number, m = 3) => [[-m, 0], [m, 0], [0, m], [0, -m], [-m * 0.7, -m * 0.7], [m * 0.7, -m * 0.7], [-m * 0.7, m * 0.7], [m * 0.7, m * 0.7]].every(([a, b]) => Math.abs(roofAt(w, fx + a, fy + b) - z) < 0.6) && !w.ents.some(e => !e.hidden && (e.z || 0) > 2.5 && (e.px + 8 - fx) ** 2 + (e.py + 8.5 - fy) ** 2 < 36);
 /** the walls and props a body here overlaps, one by one (only asked when he is already stuck in something) */
 function stuckIn(g: Game, fx: number, fy: number, r = BODY_R): Set<any> {
-  const w = g.world, out = new Set<any>();
+  const out = new Set<any>(); for (const [w, X, Y] of [[g.world, 0, 0], ...sides(g, fx, fy, r).map(n => [n.w, n.dx * T, n.dy * T])] as [World, number, number][]) stuckPart(w, fx - X, fy - Y, r, out, w === g.world); return out;
+}
+function stuckPart(w: World, fx: number, fy: number, r: number, out: Set<any>, home: boolean) {
   for (let y = Math.floor((fy - r) / T); y <= Math.floor((fy + r) / T); y++) for (let x = Math.floor((fx - r) / T); x <= Math.floor((fx + r) / T); x++) {
-    const o = x < 0 || y < 0 || x >= w.w || y >= w.h, k = y * w.w + x;
-    if ((o || w.full[k] || w.def.ground[y][x] === 'X') && circleRect(fx, fy, r, x * T, y * T, x * T + T, y * T + T)) out.add(o ? 'out' : k);
+    const o = x < 0 || y < 0 || x >= w.w || y >= w.h, k = y * w.w + x; if (o && (!home || w.beyond?.(x, y))) continue;
+    if ((o || w.full[k] || w.def.ground[y][x] === 'X') && circleRect(fx, fy, r, x * T, y * T, x * T + T, y * T + T)) out.add(o ? 'out' : home ? k : w.def.id + k);
     if (o) continue; for (const s of w.shapeAt[k]) if (!(s.soft && w.knocked.has(s.tiles[0])) && circleRect(fx, fy, r, s.x0, s.y0, s.x1, s.y1)) out.add(s);
   }
-  return out;
 }
 /** may he be there, at the height he's at now? */
 function fits(g: Game, px: number, py: number, cur: number, from?: Set<any>): boolean {
@@ -107,7 +113,7 @@ export function walk(g: Game, dt: number): void {
     const dirs: Dir[] = []; if (v.y) dirs.push(v.y < 0 ? 'up' : 'down'); if (v.x) dirs.push(v.x < 0 ? 'left' : 'right');
     // doors, exits and ladders: you go through when you head for them, not when you brush past
     if (z === 0) for (const d of dirs) {
-      const q = w.def.warps.find(q => q.x === p.x && q.y === p.y && q.dir === d), L = d === 'up' ? g.ladderAt(p.x, p.y) : null; if (!q && !L) continue;
+      const q = w.def.warps.find(q => !q.seam && q.x === p.x && q.y === p.y && q.dir === d), L = d === 'up' ? g.ladderAt(p.x, p.y) : null; if (!q && !L) continue;
       const rim = (d === 'left' && p.x === 0) || (d === 'right' && p.x === w.w - 1) || (d === 'up' && p.y === 0) || (d === 'down' && p.y === w.h - 1); if (dirs.length > 1 && !rim) continue;
       const along = (p.px - p.x * T) * DX[d] + (p.py - p.y * T) * DY[d], bits = inside(g, p.px + 8, p.py + 8.5); if (along < -1 && fits(g, p.px + DX[d] * 1.5, p.py + DY[d] * 1.5, bits)) continue;
       vx = vy = 0; turn(p, dirAngle(d)); if (q) { if (g.useWarp(q, d)) return; } else if (Math.abs(p.px - L!.x * T) < 7.5) { g.startClimb(L!, false); return; }
@@ -183,8 +189,8 @@ function plan0(g: Game): Plan {
     const nom = held ? (run ? 44 : 30) + (zp ? 14 : 0) + (ck ? 30 : 0) + (form === 'frog' ? 34 : 0) : 0, max = ck || form === 'frog' ? 150 : zp || form === 'cat' || form === 'wolf' ? 88 : (run ? 66 : 54) + (a_(g).fxJump ? 14 : 0), up = form === 'cat' || form === 'frog' ? 7 : zp ? 4.6 : 2.4; let edge = 0, last = 0;
     const go = (d: number, h: number): Plan => ({ d, a, z: h, dur: Math.max(0.42, d / (ck ? 130 : run ? 90 : 74)) + Math.max(0, h - z) * 0.08, h: 0.7 + d * 0.009 + Math.max(0, h - z) * 0.6 + (zp ? 0.8 : 0), kind: 'roof' });
     for (let d = 1; d <= max; d++) {
-      const [x, y] = P(d), k = at(w, x, y); if (k < 0) break; const h = w.perch[k], same = Math.abs(h - z) < 0.6;
-      if (!edge) { if (same) { if (roofFits(w, x, y, h)) last = d; if (nom ? d >= nom && last >= nom : d > 11) return nom ? go(nom, roofAt(w, ...P(nom))) : hop; continue; } if (w.roofTall.has(k)) return last > 7 && nom ? go(last, z) : hop; edge = d; }
+      const [x, y] = P(d), q0 = at(w, x, y) < 0 ? over(w, x, y) : null, w1 = q0 ? q0.w : w, k = q0 ? at(q0.w, q0.fx, q0.fy) : at(w, x, y); if (k < 0) break; const h = w1.perch[k], same = Math.abs(h - z) < 0.6;
+      if (!edge) { if (same) { if (roofFits(w, x, y, h)) last = d; if (nom ? d >= nom && last >= nom : d > 11) return nom ? go(nom, roofAt(w, ...P(nom))) : hop; continue; } if (w1.roofTall.has(k)) return last > 7 && nom ? go(last, z) : hop; edge = d; }
       if (h > 2.5 && h - z > up) break;                                            // a wall too high to get over
       if (h > 2.5 && roofFits(w, x, y, h)) { const f = [6, 4, 2, 0].find(q => { const [X, Y] = P(d + q); return roofFits(w, X, Y, h); })!; return go(d + f, h); }
     }
@@ -238,6 +244,8 @@ export function roll(g: Game) {
 }
 
 // ------------------------------------------------------------------ your partner follows in your footsteps
+/** he's in the next area now, and everything is counted from another corner: his partner's trail and the car under his feet too */
+export function shifted(X: number, Y: number) { for (const q of tr.pts) { q.x -= X; q.y -= Y; } tr.x -= X; tr.y -= Y; ride.c = null; ride.x -= X; ride.y -= Y; }
 const tr = { f: null as any, pts: [] as { x: number; y: number; z: number; s: number }[], s: 0, x: 0, y: 0, hold: 0 };
 /** any car or scooter, parked or driving, under a body here */
 const carBody = (w: World, x: number, y: number, r: number) => w.vehicles.some(v => touchesBody(v, x, y, r)) || w.activeCars().some(c => circleRect(x, y, r, c.x, c.y, c.x + c.w, c.y + c.h));

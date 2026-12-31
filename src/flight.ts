@@ -19,12 +19,12 @@ const DY: Record<Dir, number> = { up: -1, down: 1, left: 0, right: 0 };
 
 /** how he was flying when he left the last area: he goes on like that in the next one */
 interface Carry { to: string; px: number; py: number; vx: number; vy: number; ang?: number; clock: number }
-const F = { st: 'off' as 'off' | 'up' | 'fly' | 'down', h: 0, base: 0, top: 10, land: 0, t: 0, map: '', target: null as null | { x: number; y: number; z: number }, hint: 0, hold: false, push: 0, carry: null as null | Carry, bank: 0, v: 0, vx: 0, vy: 0 };
+const F = { st: 'off' as 'off' | 'up' | 'fly' | 'down', h: 0, base: 0, top: 10, land: 0, t: 0, map: '', target: null as null | { x: number; y: number; z: number }, hint: 0, hold: false, push: 0, carry: null as null | Carry, bank: 0, v: 0, vx: 0, vy: 0, goal: 0 };
 
 /** how many different substances are working right now */
 export function highCount(g: Game) {
   const a = g as any;
-  return [g.zoapT > 0, g.drugT.coke > 0, g.drugT.lsd > 0, g.drugT.pey > 0, (a.buruxiT || 0) > 0].filter(Boolean).length;
+  return [g.zoapT > 0, g.drugT.coke > 0, g.drugT.lsd > 0, g.drugT.pey > 0, g.drugT.dmt > 0, (a.buruxiT || 0) > 0].filter(Boolean).length;
 }
 
 const ease = (u: number) => u * u * (3 - 2 * u);
@@ -107,6 +107,7 @@ function flight(g: Game, dt: number): boolean {
   F.t += dt; p.flying = true;
   // height: up to above the rooftops, a slow bob up there, down onto the landing spot
   if (F.st === 'up') { const u = Math.min(1, F.t / (hawk ? 1.5 : 2.6)); F.h = F.base + (F.top - F.base) * ease(u); if (u >= 1) { F.st = 'fly'; if (!F.hint) { F.hint = 1; g.ui.toast('{run}: FASTER  ·  {use}: LAND (ROOFS TOO)'); } } }
+  if (F.goal) { F.top += (F.goal - F.top) * Math.min(1, dt * 1.2); if (Math.abs(F.goal - F.top) < 0.02) F.goal = 0; }
   if (F.st === 'fly') F.h = F.top + Math.sin(F.t * 1.6) * 0.35;
   if ((F.st === 'up' || F.st === 'fly') && n < 3) {
     F.st = 'down'; F.t = 0; F.vx = F.vy = 0; a.flyMove = false; F.target = landingSpot(g, p.x, p.y); F.land = F.target.z;
@@ -136,17 +137,19 @@ function flight(g: Game, dt: number): boolean {
   const run = input.isHeld('b') || input.isHeld('run'), sp = T * (run ? 8 : 5) * (hawk ? 1.35 : 1) * (F.st === 'up' ? 0.6 : 1), k = 1 - Math.exp(-dt * (held ? 7 : 4));
   F.vx += (ux * sp - F.vx) * k; F.vy += (uy * sp - F.vy) * k; const s2 = Math.hypot(F.vx, F.vy);
   if (s2 < 1.5 && !held) { F.vx = F.vy = 0; p.moving = false; a.flyMove = false; a.flyFast = false; return true; }
-  p.px = Math.max(T, Math.min((w.w - 2) * T, p.px + F.vx * dt)); p.py = Math.max(T, Math.min((w.h - 2) * T, p.py + F.vy * dt));
+  { const X = p.px + F.vx * dt, Y = p.py + F.vy * dt, free = (x: number, y: number) => { const i = Math.floor((x + 8) / T), j = Math.floor((y + 8) / T); return (x >= T && y >= T && x <= (w.w - 2) * T && y <= (w.h - 2) * T) || (i >= 0 && j >= 0 && i < w.w && j < w.h ? !!w.beyond && [[-1, 0], [1, 0], [0, -1], [0, 1]].every(([a, b]) => { const A = i + a * 2, B = j + b * 2; return (A >= 0 && B >= 0 && A < w.w && B < w.h) || !!w.beyond!(A, B); }) : !!w.beyond?.(i, j)); };
+    if (free(X, p.py) || !free(p.px, p.py)) p.px = X; if (free(p.px, Y) || !free(p.px, p.py)) p.py = Y; if (!w.beyond) { p.px = Math.max(T, Math.min((w.w - 2) * T, p.px)); p.py = Math.max(T, Math.min((w.h - 2) * T, p.py)); } }
   if (held) turn(p, Math.atan2(uy, ux)); p.diag = null;
   const tx = Math.round(p.px / T), ty = Math.round(p.py / T); if (tx !== p.x || ty !== p.y) p.steps++; p.x = p.fx = tx; p.y = p.fy = ty;
   // against the edge of the map, and still pushing: the next area starts here
-  { const e0 = 1.02 * T, side = held && F.st === 'fly' ? (p.px <= e0 && ux < -0.45 ? 'L' : p.px >= (w.w - 2) * T - 1 && ux > 0.45 ? 'R' : p.py <= e0 && uy < -0.45 ? 'T' : p.py >= (w.h - 2) * T - 1 && uy > 0.45 ? 'B' : null) : null, ex = side ? skyExit(g, side as Exit['side']) : null;
+  { const e0 = 1.02 * T, side = held && F.st === 'fly' ? (p.px <= e0 && ux < -0.45 ? 'L' : p.px >= (w.w - 2) * T - 1 && ux > 0.45 ? 'R' : p.py <= e0 && uy < -0.45 ? 'T' : p.py >= (w.h - 2) * T - 1 && uy > 0.45 ? 'B' : null) : null, ex = side && !w.beyond ? skyExit(g, side as Exit['side']) : null;
     if (ex && !g.chase && !a.watch) { F.push += dt; if (F.push > 0.3 && across(g, ex)) return true; } else F.push = Math.min(0, F.push + dt); }
   a.flyMove = s2 > sp * 0.25; a.flyFast = run && a.flyMove;
   void T;
   return true;
 }
 
+HOOKS.crossed = (g: Game, _a: string, b: string, dx: number, dy: number) => { if (F.st === 'off') return; const w = g.worlds[b]; F.map = (w.def as any).id || w.def.name; if (F.target) F.target = { ...F.target, x: F.target.x - dx, y: F.target.y - dy }; let top = 0; for (let i = 0; i < w.perch.length; i++) top = Math.max(top, w.perch[i]); F.goal = Math.max(10, top + 4); };
 HOOKS.skyExit = skyExit; HOOKS.flight = flight; HOOKS.flyNow = () => { F.hold = false; };
 /** a fight or a script needs him on the ground, now */
 (HOOKS as any).flightOff = (g: Game) => { if (F.st === 'off') return; const a = g as any, p = g.player as any; F.st = 'off'; F.h = 0; a.flyH = a.flyK = a.flyPose = 0; p.flying = false; p.z = p.zFrom = 0; const q = landingSpot(g, p.x, p.y); p.x = q.x; p.y = q.y; p.px = q.x * T; p.py = q.y * T; p.moving = false; if (q.z > 2.5) p.z = p.zFrom = q.z; };

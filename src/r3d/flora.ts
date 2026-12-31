@@ -165,9 +165,9 @@ const flower = () => memo('flower2', () => { const P = [], C = [], N = [], I = [
 const grassMat = () => memo('grassMat', () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
   m.onBeforeCompile = sh => { sh.uniforms.uTime = WIND.uTime; sh.uniforms.uMe = WIND.uMe;
     sh.vertexShader = 'uniform float uTime; uniform vec2 uMe;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vec4 wp = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); float hy = position.y * position.y * 9.0;
+      vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); vec4 wq = modelMatrix * wp; float hy = position.y * position.y * 9.0;
       float gust = sin(uTime * 0.7 + wp.x * 0.21 + wp.z * 0.16) * 0.5 + 0.5, sway = (sin(uTime * 1.7 + wp.x * 0.8 + wp.z * 0.55) * 0.05 + sin(uTime * 3.3 + wp.x * 2.3) * 0.018) * (0.5 + gust);
-      vec2 away = wp.xz - uMe; float dd = length(away), push = smoothstep(0.72, 0.12, dd) * 0.26;`)
+      vec2 away = wq.xz - uMe; float dd = length(away), push = smoothstep(0.72, 0.12, dd) * 0.26;`)
       .replace('#include <project_vertex>', `vec4 gw = modelMatrix * instanceMatrix * vec4(transformed, 1.0); gw.xz += (vec2(sway, sway * 0.6) + away / max(dd, 0.05) * push) * hy; gw.y -= push * hy * 0.55; vec4 mvPosition = viewMatrix * gw; gl_Position = projectionMatrix * mvPosition;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); nonPerturbedNormal = normal;'); };
   m.userData.noAO = true; m.customProgramCacheKey = () => 'xgGrass'; return m; });

@@ -76,7 +76,7 @@ export class World {
   constructor(def: MapDef) {
     this.def = def; this.w = def.w; this.h = def.h;
     this.solid = new Uint8Array(this.w * this.h); this.low = new Uint8Array(this.w * this.h); this.soft = new Uint8Array(this.w * this.h); this.perch = new Float32Array(this.w * this.h);
-    for (const w of def.warps) this.warpTiles.add(w.x + ',' + w.y);
+    for (const w of def.warps) if (!w.seam) this.warpTiles.add(w.x + ',' + w.y);
     this.build();
     for (const n of def.npcs) this.ents.push(makeEnt(n.id, n.x, n.y, n.dir, typeof n.look === 'string' ? LOOKS[n.look] : n.look, n));
     for (const o of def.objs) {
@@ -116,7 +116,7 @@ export class World {
     if (!splat) groundVariation(g, gr, w, h);
     if (def.mat) drawMat(g, def.mat.x * T, def.mat.y * T, splat && splatChar(def.floor || 'w') ? '' : def.floor || 'w', def.mat.x, def.mat.y);
     // curbs where pavement meets road
-    const isRoad = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && gr[y][x] === 'r';
+    const past = (def as any).past as ((x: number, y: number) => string) | undefined, isRoad = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h ? gr[y][x] === 'r' : past?.(x, y) === 'r';
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (gr[y][x] === 'r' || gr[y][x] === 'X') continue;
       const X = x * T, Y = y * T;
@@ -130,24 +130,24 @@ export class World {
     for (const c of def.crossings) for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) crossTiles.add((c.x + i) + ',' + (c.y + j));
     for (const r of def.roads) {
       if (r.dir === 'v') {
-        const cx = (r.x + r.w / 2) * T;
+        const cx = ((r as any).mid ?? r.x + r.w / 2) * T; if (cx < 2 || cx > w * T - 2) continue;
         for (let y = r.y; y < r.y + r.h; y++) {
-          if (isRoad(r.x - 1, y) || isRoad(r.x + r.w, y) || crossTiles.has(r.x + ',' + y)) continue;
+          if ((r.x > 0 && isRoad(r.x - 1, y)) || (r.x + r.w < w && isRoad(r.x + r.w, y)) || crossTiles.has(r.x + ',' + y)) continue;
           roadPaint(g, cx - 0.8, y * T + 3, 1.6, 10, r.x * 131 + y);
         }
-      } else if (r.h >= 5) {
+      } else if (r.h >= 7) {
         // boulevard: dashed lane lines and a double centre line
         for (let x = r.x; x < r.x + r.w; x++) {
           if (crossTiles.has(x + ',' + r.y)) continue;
-          const q = r.h / 4, mid = (r.y + r.h / 2) * T;
+          const q = r.h / 4, mid = ((r as any).mid ?? r.y + r.h / 2) * T;
           roadPaint(g, x * T + 3, (r.y + q) * T - 0.6, 10, 1.2, x * 7);
           roadPaint(g, x * T + 3, (r.y + 3 * q) * T - 0.6, 10, 1.2, x * 9);
           roadPaint(g, x * T, mid - 1.6, T, 1, x * 11); roadPaint(g, x * T, mid + 0.6, T, 1, x * 13);
         }
       } else {
-        const cy = (r.y + r.h / 2) * T;
+        const cy = ((r as any).mid ?? r.y + r.h / 2) * T; if (cy < 2 || cy > h * T - 2) continue;
         for (let x = r.x; x < r.x + r.w; x++) {
-          if (isRoad(x, r.y - 1) || isRoad(x, r.y + r.h) || crossTiles.has(x + ',' + r.y)) continue;
+          if ((r.y > 0 && isRoad(x, r.y - 1)) || (r.y + r.h < h && isRoad(x, r.y + r.h)) || crossTiles.has(x + ',' + r.y)) continue;
           roadPaint(g, x * T + 3, cy - 0.8, 10, 1.6, x * 131 + r.y);
         }
       }
@@ -247,7 +247,7 @@ export class World {
   /** is a round body (feet at px, py) inside anything solid? One test for fights, dodges and knockbacks */
   hits(px: number, py: number, r = BODY_R, people = true): boolean {
     for (let y = Math.floor((py - r) / T); y <= Math.floor((py + r) / T); y++) for (let x = Math.floor((px - r) / T); x <= Math.floor((px + r) / T); x++) {
-      const out = x < 0 || y < 0 || x >= this.w || y >= this.h; if ((out || this.full[y * this.w + x] || this.def.ground[y][x] === 'X') && circleRect(px, py, r, x * T, y * T, x * T + T, y * T + T)) return true;
+      const out = x < 0 || y < 0 || x >= this.w || y >= this.h; if ((out ? this.shut(x, y) : this.full[y * this.w + x] || this.def.ground[y][x] === 'X') && circleRect(px, py, r, x * T, y * T, x * T + T, y * T + T)) return true;
     }
     if (this.hitShapes(px, py, r)) return true;
     for (const v of this.vehicles) if (touchesBody(v, px, py, r)) return true;
@@ -256,10 +256,14 @@ export class World {
     if (people) for (const e of this.ents) if (!e.hidden && (e.px + 8 - px) ** 2 + (e.py + 8.5 - py) ** 2 < (r + 3) ** 2) return true;
     return false;
   }
+  /** what lies past the edge (near.ts): the area next door, and the same tile over there */
+  beyond: ((x: number, y: number) => { w: World; x: number; y: number; n: { dx: number; dy: number } } | null) | null = null;
+  /** no way through on that tile past the edge: nothing there, or a wall, a tree, water */
+  shut(x: number, y: number) { const q = this.beyond?.(x, y); return !q || !!q.w.solid[q.y * q.w.w + q.x] || q.w.def.ground[q.y][q.x] === 'X'; }
   /** walls, props and the edge of the map, for a body as wide as it looks (r for tall things, a bit less for a hedge or a bench) */
   bulky(px: number, py: number, r: number): boolean {
     for (let y = Math.floor((py - r) / T); y <= Math.floor((py + r) / T); y++) for (let x = Math.floor((px - r) / T); x <= Math.floor((px + r) / T); x++) {
-      if (x < 0 || y < 0 || x >= this.w || y >= this.h) { if (circleRect(px, py, 3.3, x * T, y * T, x * T + T, y * T + T)) return true; continue; }
+      if (x < 0 || y < 0 || x >= this.w || y >= this.h) { if (this.shut(x, y) && circleRect(px, py, 3.3, x * T, y * T, x * T + T, y * T + T)) return true; continue; }
       const k = y * this.w + x, pit = this.def.ground[y][x] === 'X';
       if ((this.full[k] || pit) && circleRect(px, py, pit ? 3.6 : r, x * T, y * T, x * T + T, y * T + T)) return true;
       for (const s of this.shapeAt[k]) if (!(s.soft && this.knocked.has(s.tiles[0])) && circleRect(px, py, s.tall ? Math.min(r, 5.6) : Math.min(r, 4.8), s.x0, s.y0, s.x1, s.y1)) return true;

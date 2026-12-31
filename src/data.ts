@@ -167,7 +167,7 @@ export const ARCH: Record<string, Arch> = {
 
 /** heal: HP for one crew member · party: heals everybody to full · speed: seconds of faster running · stars: wanted stars removed
  *  icon/color: how it's drawn in the inventory · brawl: false = can't be eaten mid-fight with V */
-export interface Item { name: string; price: number; zoap?: boolean; drug?: 'coke' | 'lsd' | 'pey'; trip?: 'dream' | 'moon' | 'dwarfs'; heal?: number; party?: boolean; speed?: number; stars?: number; recruit?: boolean; desc: string; icon: string; color: string; brawl?: boolean }
+export interface Item { name: string; price: number; zoap?: boolean; drug?: 'coke' | 'lsd' | 'pey' | 'dmt'; trip?: 'dream' | 'moon' | 'dwarfs'; heal?: number; party?: boolean; speed?: number; stars?: number; recruit?: boolean; desc: string; icon: string; color: string; brawl?: boolean }
 export const ITEMS: Record<string, Item> = {
   koulouri: { name: 'Pretzel', price: 2, heal: 40, desc: 'Salt, twist, regret. The breakfast of Port Mercy. +40 HP.', icon: 'ring', color: '#c8904a' },
   spanakopita: { name: 'Cherry Pie', price: 5, heal: 110, desc: 'Still warm. Somebody\'s mother made it. +110 HP.', icon: 'pie', color: '#d8a850' },
@@ -222,6 +222,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
   nunchaku: { name: 'Nunchaku', dmg: 10, reach: 21, dur: 0.21, kb: 1, kind: 'chain', mesh: 'nunchaku' },
   taser: { name: 'Shock Gloves', dmg: 9, reach: 16, dur: 0.24, kb: 0.5, kind: 'knuckles', mesh: 'taser', stun: 0.25 },
   blunt: { name: 'Giant Blunt', dmg: 18, reach: 24, dur: 0.4, kb: 2.1, kind: 'club', mesh: 'blunt', arts: ['leaf', 'smoke'] },
+  starcaller: { name: 'Starcaller', dmg: 19, reach: 27, dur: 0.46, kb: 2.1, kind: 'chain', mesh: 'starcaller', arts: ['comet', 'meteor'] },
   sceptre: { name: 'Hoffman\'s Sceptre', dmg: 17, reach: 23, dur: 0.36, kb: 1.8, kind: 'club', mesh: 'sceptre', arts: ['blot', 'bloom'] },
   gun: { name: 'Pistol', dmg: 15, reach: 0, dur: 0.2, kb: 1.5, kind: 'gun', proj: 'bullet' },
 };
@@ -239,6 +240,7 @@ export const GEAR: Record<string, Gear> = {
   hammer: { name: 'Sledgehammer', slot: 'weapon', weapon: 'hammer', atk: 10, spd: -5, price: 1600, lvl: 45, desc: 'It takes a while to arrive. Nobody is there when it leaves.' },
   // ---- not for sale: somebody has to trust you with these
   bigblunt: { name: 'Giant Blunt', slot: 'weapon', weapon: 'blunt', atk: 9, price: 0, desc: 'Eleven years to grow, one night to roll. It hits like a fence post. {art1}: leaves. {art2}: smoke.' },
+  starcaller: { name: 'Starcaller', slot: 'weapon', weapon: 'starcaller', atk: 11, price: 0, desc: 'A fist of star iron on a chain. It fell on a satellite and won. {art1}: the comet, from one to the next. {art2}: falling stars.' },
   sceptre: { name: 'Hoffman\'s Sceptre', slot: 'weapon', weapon: 'sceptre', atk: 8, spd: 3, price: 0, desc: 'It\'s never the same thing twice, and it never asks first. {art1}: blotters. {art2}: kaleidoscope.' },
   kevlar: { name: 'Quiet Vest', slot: 'outfit', def: 14, spd: -1, effect: 'tough', price: 950, lvl: 30, desc: 'It says NOT A COP on the back. That helps nobody.' },
   velvet: { name: 'Velvet Tracksuit', slot: 'outfit', def: 9, atk: 6, spd: 5, effect: 'runner', price: 1500, lvl: 42, desc: 'Purple. Soft. You could rob a bank in it and they\'d ask where you bought it.' },

@@ -2,6 +2,7 @@
 // The two special weapons in somebody's hand. They point away from the hand (-z), like everything in WEAPON_PARTS (index.ts).
 // A group with userData.tick(time, dt, fx) is asked once a frame: the blunt smokes, the sceptre becomes something else.
 import * as THREE from 'three';
+import { starHead } from './outback3d';
 import { S_P } from './props';
 
 const cache = new Map(), memo = (k, f) => { let q = cache.get(k); if (!q) cache.set(k, q = f()); return q; };
@@ -66,5 +67,16 @@ export function sceptre() {
   };
   g.userData.tick(0.01, 0, null); now = -1; g.scale.setScalar(1.5); g.position.set(0, -0.08, 0); return g;
 }
-export const ARMS = { blunt: giantBlunt, sceptre };
+// ------------------------------------------------------------------ the Starcaller: a star on a chain. It hangs, it swings, it glows brighter when it moves
+export function starcaller() {
+  const g = new THREE.Group(), ir = M('#7c8496', { r: 0.35, m: 0.8 }); put(g, cyl(0.026, 0.03, 0.3), M('#4a2c1c', { r: 0.9 }), 0, 0, 0.02); for (const z of [-0.12, 0.16]) put(g, tor(0.034, 0.01, 16), M('#e0a040', { r: 0.25, m: 0.9 }), 0, 0, z);
+  const N = 9, L = Array.from({ length: N }, (_, i) => put(g, memo('slnk', () => new THREE.TorusGeometry(0.034, 0.011, 6, 12).scale(1, 1.35, 1)), ir, 0, 0, 0)), h = starHead(); h.scale.setScalar(1.05); g.add(h); const A = new THREE.Vector3(), B = new THREE.Vector3(), P = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion(); let fresh = true, last = 0, acc = 0; const pos = new THREE.Vector3(), vel = new THREE.Vector3();
+  g.userData.tick = (t, dt, fx) => {   // the head has a mind of its own: it follows the hand on 0.62 of chain
+    g.updateWorldMatrix(true, false); const s = g.matrixWorld.getMaxScaleOnAxis(), len = 0.44 * s; A.set(0, 0, -0.14).applyMatrix4(g.matrixWorld); B.set(0, 0, -1).transformDirection(g.matrixWorld);
+    if (fresh || pos.distanceTo(A) > 3) { fresh = false; pos.copy(A).addScaledVector(B, len * 0.7); pos.y -= len * 0.4; vel.set(0, 0, 0); } const d = Math.min(0.05, dt || 0); vel.y -= 14 * d; vel.addScaledVector(W.copy(A).addScaledVector(B, len).sub(pos), 60 * d); vel.multiplyScalar(Math.exp(-5 * d)); const was = P.copy(pos).clone(); pos.addScaledVector(vel, d); W.copy(pos).sub(A); const l = W.length() || 1e-4; pos.copy(A).addScaledVector(W, len / l); if (d > 0) vel.copy(pos).sub(was).divideScalar(d).clampLength(0, 22);
+    const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), e = pos.clone().applyMatrix4(inv), a0 = new THREE.Vector3(0, 0, -0.14), dir = e.clone().sub(a0); Q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize()); L.forEach((q, i) => { q.position.copy(a0).addScaledVector(dir, (i + 0.4) / (N + 1.6)); q.quaternion.copy(Q); q.rotateY(i % 2 ? 1.5708 : 0); }); h.position.copy(e); h.rotation.set(t * 0.8, t * 1.1, 0); const v = vel.length(); h.userData.glow.emissiveIntensity = 1.3 + Math.min(3, v * 0.22) + 0.3 * Math.sin(t * 3);
+    if (fx && v > 4) { acc += dt * Math.min(40, v * 4); while (acc > 1) { acc--; fx.ember(pos.x, pos.y, pos.z); } } last = t; };
+  g.userData.tick(0.01, 0, null); fresh = true; g.scale.setScalar(1.4); g.position.set(0, -0.08, 0); void last; return g;
+}
+export const ARMS = { blunt: giantBlunt, sceptre, starcaller };
 void S_P;

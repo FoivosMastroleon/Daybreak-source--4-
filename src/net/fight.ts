@@ -8,6 +8,7 @@ import { ITEMS, healOf } from '../data';
 import { CHAIR, looseOf } from '../loose';
 import { sfx } from '../sfx';
 import type { Coop, Other } from './coop';
+import { near, cross } from '../near';
 
 const NEAR = 150, FAR = 240, r1 = (v: number) => Math.round(v * 10) / 10, r2 = (v: number) => Math.round(v * 100) / 100, secs = () => performance.now() / 1000;
 const DIRS = ['up', 'down', 'left', 'right'] as const, STATES = ['idle', 'walk', 'attack', 'hurt', 'down', 'dodge', 'special', 'windup', 'aim', 'enter', 'jkick', 'grab', 'held', 'thrown', 'floor', 'cast', 'guard'] as const;
@@ -33,6 +34,8 @@ export class Fights {
     if (br || g.scene !== 'world' || g.busy || g.drive || g.riding || g.cine || g.hiding || g.climb || g.pause || g.fade > 0 || now - this.awayT < 5 || now - this.askT < 1) return;
     const p = g.bodies[g.me] as any; if (!p || p.hidden || (p.z || 0) > 0.5 && (p.z > 16 || p.zFrom !== p.z) || p.sitK > 0 || (g as any).flyH > 0) return;
     for (const [id, a] of this.ann) if (now - a.at < 1.2 && a.m === c.mapId() && (!a.open || Math.hypot(a.x - p.px - 8, a.y - p.py - 8) < NEAR)) { this.askT = now; this.join(id, a, p); break; }
+    // the fight is a step over the border: I'm on that side then
+    for (const [, a] of this.ann) if (now - a.at < 1.2 && a.open && a.m !== c.mapId()) { const n = near(g).find(q => q.id === a.m); if (!n) continue; const x = p.px + 8 - n.dx * T, y = p.py + 8 - n.dy * T, out = Math.max(-x, -y, x - n.w.w * T, y - n.w.h * T); if (out < 3 * T && Math.hypot(a.x - x, a.y - y) < NEAR * 0.8) { cross(g, n); break; } }
     void dt;
   }
 

@@ -311,7 +311,9 @@ export class Brawl {
     if (!held && Math.hypot(q.mx, q.my) < 5) { q.mx = q.my = 0; return; } this.move(b, q.mx * dt, q.my * dt, held);
   }
   /** quick or slow on his feet: who he is, what he's wearing, his skills. Never his level: at level 100 you still run like a person */
-  pace(b: Body) { const q = b as any; return Math.max(0.8, Math.min(1.45, q.pace0 * (b.spd / Math.max(1, q.spdK)))) * (q.slowT > 0 ? 0.55 : 1); }
+  pace(b: Body) { const q = b as any; return Math.max(0.8, Math.min(1.45, q.pace0 * (b.spd / Math.max(1, q.spdK)))) * (q.slowT > 0 ? 0.55 : 1) * (b.side === 'foe' ? this.slow() : 1); }
+  /** time goes slower for them (the player is somewhere else at the moment) */
+  slow: () => number = () => 1;
   /** which way he looks, as a vector */
   look(b: Body): [number, number] { const a = (b as any).ang; if (a !== undefined) { const c = Math.cos(a), s = Math.sin(a); if (c * DX[b.dir] + s * DY[b.dir] > 0.5) return [c, s]; } return [DX[b.dir], DY[b.dir]]; }
 
@@ -451,7 +453,7 @@ export class Brawl {
   art(b: Body, i: number): boolean {
     const id = b.weapon.arts?.[i], q = b as any; if (!id) return false; const A = ARTS[id]; q.artCd = q.artCd || [0, 0];
     if (q.artCd[i] > 0 && b.ctl !== 'net') { if (b.ctl === 'p1') sfx.play('bump'); return false; }
-    q.artCd[i] = A.cd * (b.effects.has('meter') ? 0.75 : 1); q.artDone = false; b.state = 'cast'; b.t = 0; b.dur = A.cast; b.combo = i + 1; b.comboT = 0; b.inv = Math.max(b.inv, 0.15); b.vx = b.vy = 0; q.mx = q.my = 0; sfx.play(id === 'leaf' || id === 'blot' ? 'swing' : 'whisper'); return true;
+    q.artCd[i] = A.cd * (b.effects.has('meter') ? 0.75 : 1); q.artDone = false; b.state = 'cast'; b.t = 0; b.dur = A.cast; b.combo = i + 1; b.comboT = 0; b.inv = Math.max(b.inv, 0.15); b.vx = b.vy = 0; q.mx = q.my = 0; sfx.play(id === 'leaf' || id === 'blot' || id === 'comet' ? 'swing' : 'whisper'); return true;
   }
   private casting(b: Body, dt: number) {
     const q = b as any, id = b.weapon.arts?.[b.combo - 1], A = id ? ARTS[id] : null;
@@ -468,6 +470,12 @@ export class Brawl {
       let d = 26; while (d > 6 && !this.clearLine(b.x, b.y, b.x + fx * d, b.y + fy * d)) d -= 5; const r = 27 * k, z: Zone = { x: b.x + fx * d, y: b.y + fy * d, vx: fx * 5, vy: fy * 5, r, t: 3.4, by: b, seen: new Set() }; this.zones.push(z);
       this.floaters.push({ x: z.x, y: z.y, text: `\u200bsmoke${Math.round(r)}`, color: '', t: 0.45 }); this.shake = Math.max(this.shake, 0.06); sfx.play('whisper'); return;
     }
+    if (id === 'comet') { this.proj.push({ x: b.x + fx * 8, y: b.y - 8 + fy * 8, vx: fx * 215, vy: fy * 215, dmg: b.weapon.dmg * 0.95, kb: 1.5, side: b.side, kind: 'comet', life: 0.62 * k, from: b, was: new Set(), left: 3 } as any); this.shake = Math.max(this.shake, 0.08); sfx.play('swing'); return; }
+    if (id === 'meteor') {   // one for each of them, the rest near by. A ring on the ground says where, a moment before
+      const L = this.bodies.filter(o => o.side !== b.side && !o.gone && o.state !== 'down' && Math.hypot(o.x - b.x, o.y - b.y) < 120 * k).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y));
+      for (let i = 0; i < 5; i++) { const o = L[i % Math.max(1, L.length)], j = i < L.length ? 5 : 26, x = (o ? o.x + o.vx * 0.2 : b.x + fx * 40) + (Math.random() - 0.5) * j, y = (o ? o.y + o.vy * 0.2 : b.y + fy * 40) + (Math.random() - 0.5) * j; this.rocks.push({ x, y, t: 0.55 + i * 0.17, by: b, said: false }); }
+      this.shake = Math.max(this.shake, 0.1); sfx.play('drone', 0.7); return;
+    }
     const R = 44 * k; this.floaters.push({ x: b.x, y: b.y, text: `\u200bbloom${Math.round(R)}`, color: '', t: 0.45 }); this.shake = Math.max(this.shake, 0.22); sfx.play('start', 0.7);
     for (const o of this.bodies) {
       if (o.side === b.side || o.gone || o.state === 'down' || Math.hypot(o.x - b.x, o.y - b.y) > R) continue; o.inv = 0; this.damage(b, o, b.weapon.dmg * 0.9, 1.9, b.x, b.y); if (o.f.hp <= 0) continue;
@@ -481,7 +489,12 @@ export class Brawl {
     if (fresh) { if (o.state === 'windup' || o.state === 'aim') { o.state = 'idle'; } o.cd = Math.max(o.cd, 0.35); this.floaters.push({ x: o.x, y: o.y - 32, text: WHOA[Math.floor(Math.random() * WHOA.length)], color: '#ff9af0', t: 1 }); }
   }
   haze(o: Body, by: Body) { const q = o as any; if (o.f.hp <= 0) return; if (!(q.hazeT > 0)) { q.hazeA = 0.35; this.floaters.push({ x: o.x, y: o.y - 32, text: 'DIZZY', color: ARTS.smoke.color, t: 0.9 }); } q.hazeT = Math.max(q.hazeT || 0, HAZE[this.heavy(o) ? 1 : 0]); q.hazeBy = by; }
+  /** stars on their way down */
+  rocks: { x: number; y: number; t: number; by: Body; said: boolean }[] = [];
   private smoke(dt: number) {
+    for (const q of this.rocks) { q.t -= dt; if (!q.said && q.t < 0.55) { q.said = true; this.floaters.push({ x: q.x, y: q.y, text: '\u200bmark18', color: '', t: 0.4 }); }
+      if (q.t <= 0) { const R = 19 * (this.k3 < 1 ? 1 : 1.3); this.floaters.push({ x: q.x, y: q.y, text: `\u200bstrike${Math.round(R)}`, color: '', t: 0.45 }); this.shake = Math.max(this.shake, 0.26); sfx.play('crash', 0.6); for (const o of this.bodies) if (o.side !== q.by.side && !o.gone && o.state !== 'down' && Math.hypot(o.x - q.x, o.y - q.y) < R) { o.inv = 0; this.damage(q.by, o, q.by.weapon.dmg * 1.05, 2, q.x, q.y); } } }
+    if (this.rocks.length) this.rocks = this.rocks.filter(q => q.t > 0);
     for (const z of this.zones) { z.t -= dt; z.x += z.vx * dt; z.y += z.vy * dt; const k = Math.min(1, z.t / 0.6); for (const o of this.bodies) if (o.side !== z.by.side && !o.gone && o.state !== 'down' && Math.hypot(o.x - z.x, o.y - z.y) < z.r * k) this.haze(o, z.by); }
     if (this.zones.length) this.zones = this.zones.filter(z => z.t > 0);
   }
@@ -893,6 +906,10 @@ export class Brawl {
       if (p.x < this.bx0 || p.x > this.bx1 || p.y < this.by0 || p.y > this.by1) p.life = 0;
       for (const o of this.bodies) {
         if (o.side === p.side || o.gone || o.state === 'down' || p.life <= 0) continue;
+        if (p.kind === 'comet') {   // it hits, and swings on to whoever stands nearest
+          const C = p as any; if (C.was.has(o.id) || Math.hypot(o.x - p.x, o.y - 8 - p.y) > 10 * (this.k3 < 1 ? 1 : 1.3)) continue; C.was.add(o.id); this.damage(p.from, o, p.dmg, p.kb, p.x - p.vx * 0.05, p.y - p.vy * 0.05); this.shake = Math.max(this.shake, 0.14); this.floaters.push({ x: o.x, y: o.y, text: '\u200bspark12', color: '', t: 0.3 });
+          let n: Body | null = null, bd = 88; for (const z of this.bodies) if (z.side !== p.side && !z.gone && z.state !== 'down' && !C.was.has(z.id)) { const d = Math.hypot(z.x - o.x, z.y - o.y); if (d < bd) { bd = d; n = z; } } if (--C.left <= 0 || !n) { p.life = 0; break; } const an = Math.atan2(n.y - 8 - p.y, n.x - p.x); p.vx = Math.cos(an) * 235; p.vy = Math.sin(an) * 235; p.life = 0.5; p.dmg *= 0.85; break;
+        }
         const wide = p.kind === 'leaf' || p.kind === 'blot' ? 1.7 : 1; if (Math.abs(o.x - p.x) < (this.k3 < 1 ? 4.5 : 7) * wide && Math.abs((o.y - 8) - p.y) < (this.k3 < 1 ? 7 : 10) * (wide > 1 ? 1.25 : 1)) {
           if (wide > 1 && (p as any).was?.has(o.id)) continue; if (wide > 1) for (const q of this.proj) if (q.from === p.from && q.kind === p.kind) ((q as any).was = (q as any).was || new Set()).add(o.id);   // one leaf a person: the others go on to the next
           this.damage(p.from, o, p.dmg, p.kb, p.x - p.vx * 0.05, p.y - p.vy * 0.05); if (p.kind === 'leaf') { (o as any).slowT = Math.max((o as any).slowT || 0, 1.6); this.floaters.push({ x: o.x, y: o.y, text: '\u200bleaf10', color: '', t: 0.3 }); } else if (p.kind === 'blot') { this.trip(o); this.floaters.push({ x: o.x, y: o.y, text: '\u200bblot10', color: '', t: 0.3 }); }
@@ -919,6 +936,7 @@ export class Brawl {
       if (p.kind === 'bullet') { R(g, x - 1, y, 3, 1, '#fff27a'); P(g, x, y - 1, '#ffffff'); }
       else if (p.kind === 'card') { R(g, x - 1, y - 2, 3, 4, '#ffffff'); P(g, x, y - 1, '#e02828'); }
       else if (p.kind === 'keyboard') { R(g, x - 3, y - 1, 7, 3, '#2a2d36'); R(g, x - 2, y, 5, 1, '#9aa0a8'); }
+      else if (p.kind === 'comet') { if (!this.pj) artIcon(g, 'comet', x, y, 4, '#ff9a4a'); }
       else if (p.kind === 'leaf' || p.kind === 'blot') { if (!this.pj) artIcon(g, p.kind, x, y, 3, p.kind === 'leaf' ? '#5ab03a' : '#ff7ae0'); }   // in 3D they're real (r3d/fx.ts)
       else { g.fillStyle = 'rgba(224,64,154,0.55)'; g.fillRect(x - 3, y - 3, 6, 6); P(g, x + 2, y - 4, '#ff7ad0'); }
     }
@@ -936,6 +954,7 @@ export class Brawl {
       if (p.kind === 'bullet') { R(g, x - 1, y, 3, 1, '#fff27a'); P(g, x, y - 1, '#ffffff'); }
       else if (p.kind === 'card') { R(g, x - 1, y - 2, 3, 4, '#ffffff'); P(g, x, y - 1, '#e02828'); }
       else if (p.kind === 'keyboard') { R(g, x - 3, y - 1, 7, 3, '#2a2d36'); R(g, x - 2, y, 5, 1, '#9aa0a8'); }
+      else if (p.kind === 'comet') { if (!this.pj) artIcon(g, 'comet', x, y, 4, '#ff9a4a'); }
       else if (p.kind === 'leaf' || p.kind === 'blot') { if (!this.pj) artIcon(g, p.kind, x, y, 3, p.kind === 'leaf' ? '#5ab03a' : '#ff7ae0'); }   // in 3D they're real (r3d/fx.ts)
       else { g.fillStyle = 'rgba(224,64,154,0.55)'; g.fillRect(x - 3, y - 3, 6, 6); P(g, x + 2, y - 4, '#ff7ad0'); }
     }

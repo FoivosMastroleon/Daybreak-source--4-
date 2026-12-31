@@ -243,6 +243,8 @@ export class Law {
     this.seenT = Math.max(this.seenT, 3); this.spawnT = Math.min(this.spawnT, 1.2); this.carT = Math.min(this.carT, 2.5);
     if (g) this.last = { ...this.playerTile(g), map: g.save.map };
   }
+  /** you went over into the next area: they still know where they saw you */
+  crossed(from: string, to: string, dx: number, dy: number) { const l = this.last; if (l && l.map === from) this.last = { x: l.x - dx, y: l.y - dy, map: to }; }
   /** how far around the last place they saw you they look (tiles). It's the red circle on the map */
   radius(g: Game) { return 6 + 2 * Math.min(5, Math.floor(g.wanted)); }
   outside(g: Game) { const l = this.last; if (!l) return false; if (l.map !== g.save.map) return true; const p = this.playerTile(g); return Math.hypot(p.x - l.x, p.y - l.y) > this.radius(g); }

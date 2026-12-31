@@ -2,6 +2,15 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.0: one city
+
+- **`src/near.ts`** makes the outdoor areas one city. Every area keeps its own map and its own coordinates (story, saves and the net code count on them); the ones within 24 tiles are awake (people, traffic, schedule, police) and drawn at an offset, the ones within 46 are being built, a few milliseconds a frame. Over a border `cross()` only changes the numbers: camera, bodies, cars, effects are shifted by the distance between the two corners. `asIf(g, n, f)` runs code as if we were in a neighbouring area. A warp with `seam` is an open street, not a door.
+- **Streets**: `widen.ts` and `park.ts`. The network is laid over the whole city, so lanes line up from area to area (`Traffic.over` hands a car to the next area). `m.past(x, y)` = the tile beyond the edge.
+- **Drawing**: `r3d/index.ts` `syncNear`, `cross`, `views`; `raiseWorld3D` is a generator; `rim.ts` = hills, red rock and houses round the whole city.
+- **`src/outback.ts`** + `r3d/outback3d.ts`, `r3d/bank.ts`: Lake Placebo and Signal Flats, both jobs, the door on the island (DMT) and the dead satellite (Starcaller). Finds are personal (`doorN`, `doorDay`, `satGot`), jobs are shared.
+- **Online** (`net/coop.ts`): what a PC knows of an area sits on its world (`Street`). The host runs his area and the ones awake around him and says which (`R` in `p`); a guest runs all others. `offer`/`take_` hand a street over as it is, `toReal` turns pictures into people, `mv`/`vmove` move a car or a cop from one area to another. A friend's track is in tiles of the whole city. Messages about an area carry `A` and are heard there (`LOCAL`).
+- Tests: `play90.py` (both jobs and finds), `seam1.py`, `seam2.py` (every border on foot and by car), `co90.py` (two players over borders), `co91.py` (jobs online), `co92.py` (three players, the host leaves), `perf90.py`, `hitch90.py`, `mem90.py`.
+
 ## v8.11: the Echo Cave, rebuilt
 
 - **`src/r3d/grotto.ts`** has the room: `grottoWalls` (rock columns, crystals, threads of light, plants: all instanced, coloured by `zone()`, which gives every direction its own rock, crystal and lamp colour), `grottoFloor` (slabs, glowing cracks, puddles; the dance wheel is as it was), `grottoDress` (arch, banners, garlands, moving heads, fireflies) and `grottoProp` (pool, booth, speaker towers, tent, tea stall, geode, orrery...). `cave.ts` keeps what belongs to the dance.

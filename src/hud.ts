@@ -5,7 +5,7 @@
  */
 import { enchOf, itemOf, EL, ROMAN } from './enchant';
 import { dropsOf } from './drops';
-import { sheet, filler, exitsOf, EXIT_C } from './worldmap';
+import { sheet, filler, exitsOf, gatesOf, EXIT_C } from './worldmap';
 import { pretty } from './streets';
 import { LW, LH, T } from './core';
 import type { Game } from './game';
@@ -96,13 +96,13 @@ export function drawWeapon(c: G, key: string, cx: number, cy: number, s: number)
 const MM_PX = 8;   // cache pixels per tile
 const GROUND_C: Record<string, string> = { r: '#3a3d46', s: '#a8a49a', p: '#c4b49a', '.': '#5f9a4a', ',': '#6faa52', '"': '#4e8a3c', u: '#c45a3a', n: '#d8c48a', d: '#8a6a48', w: '#8a6440', c: '#b8b8b8', k: '#7a3a4a', W: '#6a6a74', X: '#101216', T: '#2a7a72', M: '#8e8e98' };
 const GREEN = new Set(['tree', 'orange', 'pine', 'cypress', 'bush', 'hedge', 'planter', 'palm']);
-let mmCache: { key: string; cv: HTMLCanvasElement } | null = null;
+const mmCache = new Map<string, HTMLCanvasElement>();   // the last few areas: walking back and forth over a border costs nothing
 
 /** tiles of street drawn around the map on the minimap (none indoors or in dreams) */
 const mmMargin = (g: Game) => { const d = g.world.def as any; return d.indoor || d.dream || d.sewer ? 0 : 16; };
 function minimapBase(g: Game) {
   const w = g.world, def = w.def, key = g.save.map + '|' + w.w + 'x' + w.h;
-  if (mmCache && mmCache.key === key) return mmCache.cv;
+  { const q = mmCache.get(key); if (q) return q; }
   const G = mmMargin(g), cv = document.createElement('canvas'); cv.width = (w.w + 2 * G) * MM_PX; cv.height = (w.h + 2 * G) * MM_PX;
   const c = cv.getContext('2d')!;
   c.fillStyle = '#101216'; c.fillRect(0, 0, cv.width, cv.height);
@@ -115,7 +115,7 @@ function minimapBase(g: Game) {
       else { const f = filler(X, Y); col = f.t === 'r' ? '#3a3d46' : f.t === 's' ? '#77746c' : f.t === 'g' ? '#4e7a40' : ['#575b6b', '#4e5262', '#5c5660', '#525868'][Math.floor(f.n * 4)]; }
       c.fillStyle = col; c.fillRect((x + G) * MM_PX, (y + G) * MM_PX, MM_PX, MM_PX);
     }
-    c.fillStyle = 'rgba(10,12,16,0.45)'; c.fillRect(0, 0, cv.width, G * MM_PX); c.fillRect(0, (w.h + G) * MM_PX, cv.width, G * MM_PX); c.fillRect(0, G * MM_PX, G * MM_PX, w.h * MM_PX); c.fillRect((w.w + G) * MM_PX, G * MM_PX, G * MM_PX, w.h * MM_PX); }
+    c.fillStyle = 'rgba(10,12,16,0.12)'; c.fillRect(0, 0, cv.width, G * MM_PX); c.fillRect(0, (w.h + G) * MM_PX, cv.width, G * MM_PX); c.fillRect(0, G * MM_PX, G * MM_PX, w.h * MM_PX); c.fillRect((w.w + G) * MM_PX, G * MM_PX, G * MM_PX, w.h * MM_PX); }
   c.translate(G * MM_PX, G * MM_PX);
   for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
     const ch = def.ground[y][x]; c.fillStyle = GROUND_C[ch] || '#80808a'; c.fillRect(x * MM_PX, y * MM_PX, MM_PX, MM_PX);
@@ -142,8 +142,7 @@ function minimapBase(g: Game) {
   // doors you can go through: small orange marks (the ways to other areas are drawn on top, see minimap)
   c.fillStyle = 'rgba(255,122,31,0.9)'; const ex = exitsOf(def);
   for (const q of def.warps) if (!ex.some(e => q.x >= e.x0 && q.x <= e.x1 && q.y >= e.y0 && q.y <= e.y1 && e.to === q.to)) c.fillRect(q.x * MM_PX + 2, q.y * MM_PX + 2, MM_PX - 4, MM_PX - 4);
-  if (G) { c.strokeStyle = 'rgba(243,238,226,0.35)'; c.lineWidth = 1.5; c.strokeRect(0, 0, w.w * MM_PX, w.h * MM_PX); }
-  mmCache = { key, cv };
+  mmCache.set(key, cv); if (mmCache.size > 5) mmCache.delete(mmCache.keys().next().value!);
   return cv;
 }
 
@@ -174,7 +173,7 @@ function minimap(g: Game, hi: Hi, x0: number, y0: number, MW: number, MH: number
     // people with something to say: small dots
     for (const e of w.ents) { if (e.hidden || !(e.def as any)?.name) continue; const x = cx + (e.px / T + 0.5 - px) * SC, y = cy + (e.py / T + 0.5 - py) * SC; if (!inside(x, y)) continue; c.fillStyle = (e.def as any)?.trainer ? UI_C.red : UI_C.text; c.beginPath(); c.arc(x, y, 0.7, 0, Math.PI * 2); c.fill(); }
     // the ways to other areas: a green gate across the street and an arrow pointing out
-    for (const e of exitsOf(w.def)) {
+    for (const e of gatesOf(w.def)) {
       const v = e.side === 'L' || e.side === 'R', gx = cx + ((e.side === 'L' ? 0 : e.side === 'R' ? w.w : e.x0) - px) * SC, gy = cy + ((e.side === 'T' ? 0 : e.side === 'B' ? w.h : e.y0) - py) * SC, n = ((v ? e.y1 - e.y0 : e.x1 - e.x0) + 1) * SC, mx = v ? gx : gx + n / 2, my = v ? gy + n / 2 : gy;
       if (!inside(mx, my, -4)) continue; c.fillStyle = EXIT_C; if (v) c.fillRect(gx - 0.8, gy, 1.6, n); else c.fillRect(gx, gy - 0.8, n, 1.6);
       const o = 3 + 0.5 * Math.sin(g.clock * 4), [dx, dy] = ({ L: [-1, 0], R: [1, 0], T: [0, -1], B: [0, 1] } as Record<string, number[]>)[e.side]; arrow(c, mx + dx * o, my + dy * o, Math.atan2(dy, dx) + Math.PI / 2, 2.1, EXIT_C);

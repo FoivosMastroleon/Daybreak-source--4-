@@ -195,7 +195,7 @@ export function groundInfo(def) {
     const n1 = vn(X * 0.42, Y * 0.42, sd) * 0.6 + vn(X * 1.15, Y * 1.15, sd + 1) * 0.28 + vn(X * 3.1, Y * 3.1, sd + 2) * 0.12, n2 = vn(X * 0.6 + 9, Y * 0.6, sd + 3) * 0.6 + vn(X * 2.3, Y * 2.3, sd + 4) * 0.4;
     let r = 0, g = 0, b = 0, a = 0; for (const [ax, ay] of trees) { const e = Math.hypot(ax - X, ay - Y); if (e < 2.4) a = Math.max(a, 1 - ss(0.5, 1.1, e / 2.4)); } a *= 0.55 + 0.45 * n2;
     if (green(c)) r = ss(0.5, 0.74, n1);
-    else if (c === 'd') r = ss(0.56, 0.68, n1 + (nl < 1.3 ? (1.3 - nl) * 0.12 : 0) - a * 0.12);
+    else if (c === 'd') r = def.mood === 'desert' ? 0 : ss(0.56, 0.68, n1 + (nl < 1.3 ? (1.3 - nl) * 0.12 : 0) - a * 0.12);
     else if (c === 'p' || c === 's') { r = ss(0.42, 0.7, n2 + (nl < 0.8 ? (0.8 - nl) * 0.35 : 0) + (nw < 0.6 ? (0.6 - nw) * 0.3 : 0)) * (nl < 0.8 || nw < 0.6 ? 1 : 0.45); g = c === 'p' ? ss(0.2, 1.1, Math.min(nl, nw)) : ss(0.3, 0.9, Math.min(nl, nw, nr)); }
     if (c === 'r') { for (const q of def.roads || []) if (tx >= q.x && tx < q.x + q.w && ty >= q.y && ty < q.y + q.h) { const s = (q.dir === 'v' ? X : Y) % 1; g = Math.max(g, Math.exp(-(((Math.abs(s - 0.5) - 0.27) / 0.1) ** 2))); } b = Math.exp(-ns * 4.2) * (0.6 + 0.5 * n2); g *= 0.65 + 0.5 * n1; }
     else if (c !== 'X') b = Math.max(Math.exp(-nw * 4) * (0.5 + 0.6 * n2), c === 's' || c === 'p' ? Math.exp(-nr * 7) * 0.5 * n2 : 0);
@@ -205,14 +205,14 @@ export function groundInfo(def) {
 }
 const HEAD = `
 precision highp sampler2DArray;
-uniform sampler2DArray gAlb, gRel; uniform sampler2D gTile, gInfo, gNoise; uniform vec2 gSize;
+uniform sampler2DArray gAlb, gRel; uniform sampler2D gTile, gInfo, gNoise; uniform vec2 gSize, gOff;   // gOff: where this area lies in the city. The pattern doesn't start again at a border
 float gH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return textureLod(gNoise, (i + f + 0.5) / 256.0, 0.0).r; }   // soft noise from a sheet of random dots: one look-up instead of four sums
-float gT(vec2 c){ return floor(texelFetch(gTile, ivec2(clamp(c, vec2(0.0), gSize - 1.0)), 0).r * 255.0 + 0.5); }
+float gT(vec2 c){ c -= gOff; return floor(texelFetch(gTile, ivec2(clamp(c, vec2(0.0), gSize - 1.0)), 0).r * 255.0 + 0.5); }
 bool gSoft(float t){ return t < 1.5 || (t > 5.5 && t < 7.5) || t > 10.5; }
 vec4 gA, gR, gI; vec3 gTint; float gSpec;
 void gPick(vec2 P){
-  gTint = vec3(1.0); gSpec = 0.0; gI = texture2D(gInfo, P / gSize);
+  gTint = vec3(1.0); gSpec = 0.0; gI = texture2D(gInfo, (P - gOff) / gSize);
   vec2 dx = dFdx(P) / ${TILES}.0, dy = dFdy(P) / ${TILES}.0, U = P / ${TILES}.0;
   float t0 = gT(floor(P)); if (t0 > 100.0) { gA = vec4(0.005, 0.005, 0.008, 0.0); gR = vec4(0.5, 0.5, 1.0, 1.0); return; }
   float t00 = t0; vec2 stTilt = vec2(0.0);
@@ -263,16 +263,17 @@ export function groundMaterial(def, W, H, paint, o = {}) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const ch = def.ground[y][x]; td[(y * W + x) * 4] = ch in IDX ? IDX[ch] : ch === 'W' ? (def.indoor ? 8 : 2) : def.mood === 'dream' ? 11 : def.mood === 'moon' ? 12 : def.mood === 'dwarfs' ? 7 : 255; td[(y * W + x) * 4 + 3] = 255; }
   const tt = new THREE.DataTexture(td, W, H); tt.minFilter = tt.magFilter = THREE.NearestFilter; tt.needsUpdate = true;
   const inf = groundInfo(def), it = inf.tex ||= (() => { const t = new THREE.DataTexture(inf.d, inf.w, inf.h); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
-  const m = new THREE.MeshStandardMaterial({ map: paint, roughness: 1, ...o });
+  const m = new THREE.MeshStandardMaterial({ map: paint, roughness: 1, ...o }), dry = def.mood === 'desert';
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { gAlb: { value: ar.alb }, gRel: { value: ar.rel }, gTile: { value: tt }, gSize: { value: new THREE.Vector2(W, H) }, gInfo: { value: it }, gNoise: { value: noiseTex() } });
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD)
+    Object.assign(sh.uniforms, { gAlb: { value: ar.alb }, gRel: { value: ar.rel }, gTile: { value: tt }, gSize: { value: new THREE.Vector2(W, H) }, gInfo: { value: it }, gNoise: { value: noiseTex() }, gDry: { value: dry ? 1 : 0 }, gOff: { value: new THREE.Vector2(...(def.cityAt || [0, 0])) } });
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float gDry;\n' + HEAD)
       .replace('#include <map_fragment>', `
-        vec2 gP = vec2(vMapUv.x, 1.0 - vMapUv.y) * gSize; gPick(gP);
+        vec2 gP = vec2(vMapUv.x, 1.0 - vMapUv.y) * gSize + gOff; gPick(gP);
         float gM = gN(gP * 0.23) * 0.6 + gN(gP * 0.61 + 11.0) * 0.4;
         vec3 gC = gA.rgb * gTint * mix(0.86, 1.12, gM) * mix(vec3(1.0, 0.97, 0.9), vec3(0.97, 1.0, 1.02), gN(gP * 0.17 + 31.0)) * gR.a;
         vec4 pt = texture2D(map, vMapUv); float worn = smoothstep(0.1, 0.62, gN(gP * 7.0) * 0.45 + gN(gP * 19.0) * 0.3 + gA.a * 0.5); float pa = pt.a * mix(1.0, worn, 0.55) * step(0.0, vMapUv.x) * step(vMapUv.x, 1.0) * step(0.0, vMapUv.y) * step(vMapUv.y, 1.0);
         gC = mix(gC, pt.rgb * mix(0.86, 1.06, gA.a), pa);
+        if (gDry > 0.5) { float gt0 = gT(floor(gP)); if (gt0 > 5.5 && gt0 < 7.5) gC *= vec3(1.0, 0.84, 0.68); }   // red earth
         diffuseColor.rgb *= gC;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR.b * mix(0.86, 1.08, gM), 0.05, 1.0);')
       .replace('#include <normal_fragment_maps>', 'vec2 gD = (gR.xy * 2.0 - 1.0) * 1.0; normal = normalize(normal + (viewMatrix * vec4(gD.x, 0.0, gD.y, 0.0)).xyz * mix(1.0, 0.5, pa));');

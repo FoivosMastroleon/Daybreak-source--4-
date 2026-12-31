@@ -64,7 +64,7 @@ export function layout(maps: Record<string, MapDef>, root = 'xaravgi'): Placed[]
       out.set(w.to, { id: w.to, x, y, w: B.w, h: B.h, name: B.name }); q.push(w.to);
     }
   }
-  // the mountain isn't next to anything: it sits on its own, north-east of the city (you get there by bus)
+  // (once upon a time) the mountain wasn't next to anything: it sits on its own, north-east of the city (you get there by bus)
   for (const id of ['forest', 'mountain']) if (maps[id] && !out.has(id)) { const l = [...out.values()], y1 = Math.min(...l.map(p => p.y)), x1 = Math.max(...l.map(p => p.x + p.w)), F = maps[id]; let y = y1; const x = x1 - F.w; const hit = () => l.some(p => p.x < x + F.w + 4 && p.x + p.w + 4 > x && p.y < y + F.h + 4 && p.y + p.h + 4 > y); while (hit()) y--; if (id === 'mountain' && out.has('forest')) { const p = out.get('forest')!; out.set(id, { id, x: p.x - F.w - 6, y: p.y + p.h - F.h, w: F.w, h: F.h, name: F.name }); continue; } out.set(id, { id, x, y, w: F.w, h: F.h, name: F.name }); }
   return [...out.values()];
 }
@@ -90,6 +90,8 @@ let laid: { k: number; l: Placed[] } | null = null;
 export function sheet(maps: Record<string, MapDef>): Placed[] { const k = Object.keys(maps).length; if (!laid || laid.k !== k) laid = { k, l: layout(maps) }; return laid.l; }
 export interface ExitMark { to: string; name: string; side: 'L' | 'R' | 'T' | 'B'; x0: number; y0: number; x1: number; y1: number; cx: number; cy: number }
 export const exitsOf = (m: MapDef): ExitMark[] => ((m as any).exits || []) as ExitMark[];
+/** the ways out that are a door. (Most of the city is one piece: over there you just walk on, there's nothing to mark) */
+export const gatesOf = (m: MapDef): ExitMark[] => exitsOf(m).filter(e => !m.warps.some(w => w.to === e.to && w.seam));
 export const EXIT_C = '#2fd06a';
 export class WorldMap {
   placed: Placed[]; minX: number; minY: number; W: number; H: number;
@@ -145,10 +147,10 @@ export class WorldMap {
         g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, w - 2, h - 2);
         if (b.signBg) { g.fillStyle = b.signBg; g.fillRect(x, y + h - k * 0.9, w, k * 0.9); }
       }
-      g.strokeStyle = 'rgba(12,14,18,0.85)'; g.lineWidth = 5; g.strokeRect(ox + 2.5, oy + 2.5, m.w * k - 5, m.h * k - 5);
+      g.strokeStyle = 'rgba(12,14,18,0.28)'; g.lineWidth = 2; g.strokeRect(ox, oy, m.w * k, m.h * k);
     }
     // the ways from one area into the next: a green gate across the street
-    for (const pl of this.placed) for (const e of exitsOf(this.maps[pl.id])) {
+    for (const pl of this.placed) for (const e of gatesOf(this.maps[pl.id])) {
       const ox = (pl.x - this.minX) * k, oy = (pl.y - this.minY) * k, v = e.side === 'L' || e.side === 'R', x = ox + (e.side === 'R' ? this.maps[pl.id].w : e.side === 'L' ? 0 : e.x0) * k, y = oy + (e.side === 'B' ? this.maps[pl.id].h : e.side === 'T' ? 0 : e.y0) * k, n = (v ? e.y1 - e.y0 : e.x1 - e.x0) + 1;
       g.fillStyle = EXIT_C; if (v) g.fillRect(x - 7, y, 14, n * k); else g.fillRect(x, y - 7, n * k, 14);
     }
@@ -204,7 +206,7 @@ export class WorldMap {
     });
     // the ways between areas: an arrow in each gate (both ways)
     hi.vec(g => { g.save(); g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
-      for (const p of this.placed) for (const e of exitsOf(this.maps[p.id])) {
+      for (const p of this.placed) for (const e of gatesOf(this.maps[p.id])) {
         const x = ox + (p.x - this.minX + (e.side === 'L' ? 0 : e.side === 'R' ? p.w : e.cx + 0.5)) * tile, y = oy + (p.y - this.minY + (e.side === 'T' ? 0 : e.side === 'B' ? p.h : e.cy + 0.5)) * tile, r = this.zoom ? 3 : 1.7; if (x < vx || x > vx + vw || y < vy || y > vy + vh) continue;
         const a = ({ L: Math.PI, R: 0, T: -Math.PI / 2, B: Math.PI / 2 } as any)[e.side] as number, back = exitsOf(this.maps[e.to] || ({} as any)).some(q => q.to === p.id); if (back && e.to < p.id) continue;   // one badge per gate
         g.save(); g.translate(x, y); g.beginPath(); g.arc(0, 0, r + 0.7, 0, Math.PI * 2); g.fillStyle = '#0f3d20'; g.fill(); g.lineWidth = 0.5; g.strokeStyle = '#ffffff'; g.stroke(); g.rotate(a); g.fillStyle = '#ffffff';
@@ -244,7 +246,7 @@ export class WorldMap {
       }
     }
     // what the colours mean, over the corner of the sheet
-    const legend: [string, string][] = [[CAT_C.you, 'You'], [CAT_C.story, 'Story'], [CAT_C.job, 'Job'], [CAT_C.place, 'Place'], [CAT_C.shop, 'Shop'], [CAT_C.police, 'Police'], [EXIT_C, 'Way out']];
+    const legend: [string, string][] = [[CAT_C.you, 'You'], [CAT_C.story, 'Story'], [CAT_C.job, 'Job'], [CAT_C.place, 'Place'], [CAT_C.shop, 'Shop'], [CAT_C.police, 'Police'], ...(this.placed.some(p => gatesOf(this.maps[p.id]).length) ? [[EXIT_C, 'Way out'] as [string, string]] : [])];
     let lx = 6; const ly = vy + 3; { const w = legend.reduce((a, q) => a + Hi.width(q[1], 'xs', 700) + 11, 0) + 3; hi.vec(g => { cutRect(g, 4, ly, w, 8, 2); g.fillStyle = 'rgba(10,12,15,0.8)'; g.fill(); }); }
     for (const [c, t] of legend) { const dx = lx, way = t === 'Way out'; hi.vec(g => { g.fillStyle = c; if (way) g.fillRect(dx + 1.2, ly + 2.7, 3.6, 2.6); else { g.beginPath(); g.arc(dx + 3.2, ly + 4, 1.7, 0, Math.PI * 2); g.fill(); } }); hi.text(lx + 6.4, ly + 1.4, t, ink(0.8), 'xs', 'left', undefined, undefined, 700); lx += Hi.width(t, 'xs', 700) + 11; }
     // the place you're pointing at

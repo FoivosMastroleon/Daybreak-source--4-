@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mountProp, nodeProp } from './mount';
 import { cityProp } from './city3d';
 import { caveProp } from './cave';
+import { outbackProp } from './outback3d';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -53,6 +54,8 @@ const barkM = () => rough('bark', '#6b5240', (g, r, all) => { for (let i = 0; i 
 const stoneM = () => rough('stone', '#98948a', (g, r, all) => { for (let i = 0; i < 900; i++) { const x = r() * 256, y = r() * 256, z = 1 + r() * r() * 16, v = r(), a = r() * 3; all(() => { g.fillStyle = v < 0.5 ? `rgba(64,60,54,${0.05 + r() * 0.12})` : `rgba(226,220,204,${0.05 + r() * 0.12})`; g.beginPath(); g.ellipse(x, y, z, z * 0.6, a, 0, 7); g.fill(); }); } for (let i = 0; i < 9; i++) { let x = r() * 256, y = r() * 256, a = r() * 6; const P = [[x, y]]; for (let k = 0; k < 12; k++) { a += (r() - 0.5) * 0.9; x += Math.cos(a) * 8; y += Math.sin(a) * 8; P.push([x, y]); } all(() => { g.strokeStyle = 'rgba(50,46,40,0.5)'; g.lineWidth = 1.4; g.beginPath(); P.forEach(([p, q], k) => k ? g.lineTo(p, q) : g.moveTo(p, q)); g.stroke(); }); } }, 2.4);
 /** the same stone with moss growing where it faces the sky */
 export const mossyM = () => memo('mossy', () => { const b = stoneM(), m = b.clone(), f = b.onBeforeCompile; if (GFX === 'cur') return b; m.onBeforeCompile = sh => { f(sh); sh.vertexShader = 'varying float vUpN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vUpN = normal.y;'); sh.fragmentShader = 'varying float vUpN;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float mo = smoothstep(0.62, 0.86, vUpN + (agN(vAge * 3.1 + 8.0) - 0.5) * 1.0 + (agN(vAge * 14.0) - 0.5) * 0.35 - 0.05); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.165, 0.035) * (0.6 + agN(vAge * 30.0) * 0.9), mo * 0.9);\n#include <roughnessmap_fragment>'); }; m.customProgramCacheKey = () => 'xgMossy'; return m; });
+/** the same stone where it never rains: red, and nothing grows on it */
+export const redM = () => memo('redrock', () => { const m = stoneM().clone(), b = stoneM(); m.onBeforeCompile = b.onBeforeCompile; m.customProgramCacheKey = b.customProgramCacheKey; m.color.set('#e08a5c'); return m; });
 export const rockGeo = v => memo('rock' + v, () => { const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, n = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { n.fromBufferAttribute(p, i); const d = 0.82 + 0.16 * Math.sin(n.x * 3.1 + v * 2) * Math.cos(n.z * 2.7 + v) + 0.09 * Math.sin(n.y * 6 + n.x * 5 + v * 3); n.multiplyScalar(d); if (n.y < -0.35) n.y = -0.35; p.setXYZ(i, n.x, n.y, n.z); }
   // round shoulders with a few flat breaks: joined points, and the texture laid on from the side it faces
   const q = mergeVertices(new THREE.BufferGeometry().setAttribute('position', g.attributes.position), 1e-3).toNonIndexed(), sm = mergeVertices(new THREE.BufferGeometry().setAttribute('position', g.attributes.position.clone()), 1e-3); sm.computeVertexNormals(); const P = q.attributes.position, key = (x, y, z) => x.toFixed(3) + y.toFixed(3) + z.toFixed(3), N = new Map(), sp = sm.attributes.position, sn = sm.attributes.normal; for (let i = 0; i < sp.count; i++) N.set(key(sp.getX(i), sp.getY(i), sp.getZ(i)), i); const no = new Float32Array(P.count * 3), uv = new Float32Array(P.count * 2), fa = new THREE.Vector3(), fb = new THREE.Vector3(), fc = new THREE.Vector3(); for (let i = 0; i < P.count; i += 3) { fa.fromBufferAttribute(P, i); fb.fromBufferAttribute(P, i + 1).sub(fa); fc.fromBufferAttribute(P, i + 2).sub(fa); fb.cross(fc).normalize(); const ax = Math.abs(fb.x) > 0.6 ? 0 : Math.abs(fb.y) > 0.6 ? 1 : 2; for (let k = i; k < i + 3; k++) { const j = N.get(key(P.getX(k), P.getY(k), P.getZ(k))) ?? 0; fc.fromBufferAttribute(sn, j).lerp(fb, 0.35).normalize(); no.set([fc.x, fc.y, fc.z], k * 3); uv.set([(ax === 0 ? P.getZ(k) : P.getX(k)) * 0.45, (ax === 1 ? P.getZ(k) : P.getY(k)) * 0.45], k * 2); } } q.setAttribute('normal', new THREE.BufferAttribute(no, 3)); q.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return q; });
@@ -75,7 +78,7 @@ export function wildProp(o, g, out) {
       const gl = glowSprite(0xffd08a, 2.2, 0.35); gl.position.y = 0.7; c.add(gl); out.anim = live(g, t => { c.visible = !o.gone; gl.material.opacity = 0.22 + 0.14 * Math.sin(t * 2.4 + o.x); }); return true;
     }
     case 'toadstool': for (let i = 0; i < 4; i++) { const s = shroom(g, 0.09 + 0.07 * R(i), 0.14 + 0.1 * R(i + 9), ['#b07a42', '#c9a06a', '#8a5a34'][v % 3], { dots: false, ring: false, sw: 0.65 }); s.g.position.set((R(i + 3) - 0.5) * 0.9, 0, (R(i + 5) - 0.5) * 0.8); } return true;
-    case 'rock': { const s = 0.5 + 0.12 * R(1); add(g, rockGeo(v), mossyM(), 0, 0.17, 0, { s: [s * 1.1, s * (0.8 + R(3) * 0.2), s * 0.8], r: [0, R(2) * 6, 0] }); add(g, rockGeo(v + 1), mossyM(), -0.38, 0.04, 0.3, { s: [0.12, 0.1, 0.13], r: [0, R(4) * 6, 0] }); add(g, rockGeo(v + 1), mossyM(), 0.45, 0.06, 0.28, { s: [0.17, 0.15, 0.17] }); return true; }
+    case 'rock': { const M = o.red ? redM : mossyM; const s = 0.5 + 0.12 * R(1); add(g, rockGeo(v), M(), 0, 0.17, 0, { s: [s * 1.1, s * (0.8 + R(3) * 0.2), s * 0.8], r: [0, R(2) * 6, 0] }); add(g, rockGeo(v + 1), M(), -0.38, 0.04, 0.3, { s: [0.12, 0.1, 0.13], r: [0, R(4) * 6, 0] }); add(g, rockGeo(v + 1), M(), 0.45, 0.06, 0.28, { s: [0.17, 0.15, 0.17] }); return true; }
     case 'stump': add(g, cyl(0.3, 0.4, 0.45, 18), barkM(), 0, 0.22, 0); add(g, endGeo, endTex, 0, 0.452, 0, { r: [-Math.PI / 2, 0, 0], s: [1.24, 1.24, 1] }); add(g, sph(0.2), mossM(), -0.24, 0.14, 0.16, { s: [1, 0.9, 1] }); { const s = shroom(g, 0.1, 0.14, '#c98a4a', { dots: false, ring: false }); s.g.position.set(0.36, 0, 0.26); } return true;
     case 'log': log(g, v); return true;
     case 'fern': add(g, fernGeo(v % 3), std(['#6c8a3e', '#7a9446', '#5d8040'][v % 3], { r: 0.9, dbl: 1 }), (R(1) - 0.5) * 0.4, 0, (R(2) - 0.5) * 0.4, { r: [0, R(3) * 6, 0], s: [1.25, 1.25, 1.25], cast: false }); return true;
@@ -159,7 +162,7 @@ export function wildProp(o, g, out) {
       out.anim = live(g, t => { bf(t); q.position.y = 1.5 + 0.07 * Math.sin(t * 1.6); hd.rotation.z = 0.08 * Math.sin(t * 0.8); hd.rotation.y = 0.15 * Math.sin(t * 0.5); for (const [a, s, i] of arms) a.rotation.z = s * (0.25 * Math.sin(t * (2 + i * 0.7) + i * 2 + s) + 0.15 - i * 0.15); for (const [w, s] of wi) w.rotation.y = s * 0.3 * Math.sin(t * 22); const bl = (t * 0.4 + 0.3) % 1 < 0.05; for (const l of lids) l.rotation.x = bl ? 1.2 : -0.35; }); return true;
     }
   }
-  return mountProp(o, g, out) || caveProp(o, g, out) || cityProp(o, g, out);
+  return mountProp(o, g, out) || caveProp(o, g, out) || cityProp(o, g, out) || outbackProp(o, g, out);
 }
 
 // ------------------------------------------------------------------ the void under the islands

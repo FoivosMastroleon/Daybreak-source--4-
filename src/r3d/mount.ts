@@ -3,7 +3,7 @@
 // forge, braziers, star iron and runestones).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { add, sph, cyl, std, memo, glowSprite, shroom, rockGeo, mossyM, live, hash, S_T } from './wild';
+import { add, sph, cyl, std, memo, glowSprite, shroom, rockGeo, mossyM, redM, live, hash, S_T } from './wild';
 import { crown, foliage } from './flora';
 import { relic } from './cloak';
 
@@ -61,7 +61,7 @@ export function mountProp(o, g, out) {
     case 'prayerflags': {
       const n = 3; for (const s of [-1, 1]) add(g, cyl(0.045, 0.06, 2.5, 8), DARKW(), s * n * 0.72, 1.25, 0); const c = rope(g, [-n * 0.72, 2.45, 0], [n * 0.72, 2.45, 0], 0.5, 0.012, std('#e8e0d0')), cs = ['#3a7ad8', '#f4f4f0', '#d8483a', '#40a060', '#f2c230'], fl = []; for (let i = 0; i < 11; i++) { const p = c.getPointAt((i + 0.7) / 11.4), f = add(g, memo('pfl', () => new THREE.PlaneGeometry(0.3, 0.38).translate(0, -0.19, 0)), std(cs[(i + v) % 5], { r: 0.9, dbl: 1 }), p.x, p.y, p.z, { cast: false }); fl.push(f); } out.anim = live(g, t => fl.forEach((f, i) => { f.rotation.x = 0.2 + 0.35 * Math.sin(t * 2.4 + i * 0.7 + o.x); })); return true;
     }
-    case 'boulder': { const s = 1.15 + 0.3 * R(1), dk = o.d; add(g, rockGeo(v % 4), dk ? DSTONE() : mossyM(), 0, 0.3, 0, { s: [s * 1.12, s * (0.85 + 0.4 * R(2)), s], r: [0, R(3) * 6, 0] }); if (dk) add(g, rockGeo((v + 1) % 4), std('#54607a', { r: 1 }), 0.05, 0.55, -0.1, { s: [s * 0.8, s * 0.68, s * 0.72], r: [0, R(3) * 6, 0] }); add(g, rockGeo(v % 3), dk ? DSTONE() : mossyM(), 0.95, 0.1, 0.6, { s: [0.34, 0.3, 0.32] }); return true; }
+    case 'boulder': { const M = o.red ? redM : mossyM, s = 1.15 + 0.3 * R(1), dk = o.d; add(g, rockGeo(v % 4), dk ? DSTONE() : M(), 0, 0.3, 0, { s: [s * 1.12, s * (0.85 + 0.4 * R(2)), s], r: [0, R(3) * 6, 0] }); if (dk) add(g, rockGeo((v + 1) % 4), std('#54607a', { r: 1 }), 0.05, 0.55, -0.1, { s: [s * 0.8, s * 0.68, s * 0.72], r: [0, R(3) * 6, 0] }); add(g, rockGeo(v % 3), dk ? DSTONE() : M(), 0.95, 0.1, 0.6, { s: [0.34, 0.3, 0.32] }); return true; }
     case 'yogamat': { add(g, box(0.72, 0.03, 1.5, 0.01), std(['#8a4ac8', '#2aa8b0', '#e070a0'][v % 3], { r: 0.95 }), 0, 0.02, 0, { cast: false }); return true; }
     // ------------------------------------------------ the Dwarf Island
     case 'dwarfhut': {

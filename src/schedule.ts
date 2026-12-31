@@ -7,6 +7,7 @@ import { questTarget } from './story2';
 import { makeEnt, Ent, World } from './world';
 import { LOOKS } from './data';
 import type { NpcDef } from './maps';
+import { offRoad } from './widen';
 import type { Game } from './game';
 import { PEDS, pedHours, pedLook } from './law';
 
@@ -29,7 +30,7 @@ function init(g: Game) {
   if (ready) return; ready = true;
   for (const w of WHO) {
     for (const [m, d] of Object.entries(g.maps)) { const n = d.npcs.find(q => q.id === w.id); if (n) { w.fixed = true; w.def = n; w.base = { m, x: n.x, y: n.y, d: n.dir, w: n.wander || 0, why: w.why || 'at the usual place', act: w.act }; } }
-    for (const [, s] of w.plan) if (s && s !== 'B' && s.bench !== undefined) { const b = g.maps[s.m].objs.filter(o => o.t === 'bench')[s.bench]; if (b) { s.x = b.x; s.y = b.y + 1; s.d = 'down'; } }
+    for (const [, s] of w.plan) if (s && s !== 'B' && s.bench !== undefined) { const b = g.maps[s.m].objs.filter(o => o.t === 'bench')[s.bench]; if (b) { s.x = b.x; s.y = b.y + 1; s.d = 'down'; } } else if (s && s !== 'B') [s.x, s.y] = offRoad(s.m, s.x, s.y);   // (the streets are wider than when this was written)
     if (w.def && !w.base) { const s = w.plan.map(q => q[1]).find(q => q && q !== 'B') as Spot; w.base = w.first || s; w.def.x = w.base.x; w.def.y = w.base.y; }
   }
 }
@@ -166,14 +167,13 @@ export function placeAll(g: Game) {
   }
 }
 
-let T0 = 0, checkT = 0, chatT = 0, pedT = 0;
 function tick(g: Game, dt: number) {
-  if (g.scene !== 'world' || g.cine) return; const w = g.world, p = g.player;
-  let held = false; if (Math.abs(g.save.time - T0) > 45 && T0) { if ((w.ents as X[]).some(e => e.busy)) held = true; else placeAll(g); }   // you slept, or took the bus (while somebody is in the middle of something it waits)
-  if (!held) T0 = g.save.time;
+  if (g.scene !== 'world' || g.cine) return; const w = g.world, p = g.player, C = (w as any).clocks || ((w as any).clocks = { t0: 0, check: 0, ped: 0 });   // (the areas next door live by the same rules: near.ts)
+  let held = false; if (Math.abs(g.save.time - C.t0) > 45 && C.t0) { if ((w.ents as X[]).some(e => e.busy)) held = true; else placeAll(g); }   // you slept, or took the bus (while somebody is in the middle of something it waits)
+  if (!held) C.t0 = g.save.time;
   // --- who has to be somewhere else?
-  if ((checkT -= dt) <= 0 && !g.chase) {
-    checkT = 0.5; init(g);
+  if ((C.check -= dt) <= 0 && !g.chase) {
+    C.check = 0.5; init(g);
     for (const q of WHO) {
       if (!q.def || !shown(g, q.def)) continue; const N = nowOf(g, q), s = N.s, k = keyOf(s), here = !!s && s.m === g.save.map; let e = w.ents.find(z => z.id === q.id) as X | undefined;
       if (!e) { if (!here) continue; e = makeEnt(q.id, s!.x, s!.y, 'down', typeof q.def.look === 'string' ? LOOKS[q.def.look] : q.def.look, q.def) as X; e.clone = true; e.away = true; e.hidden = true; e.pace = q.speed || 2.1; e.key = 'home'; w.ents.push(e); }
@@ -192,7 +192,7 @@ function tick(g: Game, dt: number) {
     }
   }
   // --- passers-by come and go with the hour
-  if (!w.def.indoor && !(w.def as any).wild && (pedT -= dt) <= 0) { pedT = 2.5; pedsFlow(g, w); }
+  if (!w.def.indoor && !(w.def as any).wild && (C.ped -= dt) <= 0) { C.ped = 2.5; pedsFlow(g, w); }
   // --- walking, sitting, and what they do when they get there
   for (const e of w.ents as X[]) {
     if (e.smokeT && e.smokeT > 0) e.smokeT = Math.max(0, e.smokeT - dt);
@@ -233,7 +233,6 @@ function tick(g: Game, dt: number) {
     if (e.act === 'smoke') { e.actT = (e.actT || 0) - dt; if (e.actT <= 0) { e.actT = 6 + Math.random() * 9; e.smokeT = 2.6; e.smokeKind = 'zoap'; } }
     else if (e.act === 'chat') { e.actT = (e.actT || 0) - dt; if (e.actT <= 0) { e.chatting = !e.chatting; e.actT = e.chatting ? 1.5 + Math.random() * 3 : 1.5 + Math.random() * 4; } }
   }
-  void chatT;
 }
 
 // ------------------------------------------------------------------ passers-by
@@ -264,7 +263,8 @@ function pedsFlow(g: Game, w: World) {
 }
 
 // ------------------------------------------------------------------ hooks
-(HOOKS as any).placeAll = (g: Game) => { placeAll(g); T0 = g.save.time; const w = g.world as any; w.goal = (e: X) => goalFor(w, e); };
+(HOOKS as any).lifeOver = tick;
+(HOOKS as any).placeAll = (g: Game) => { placeAll(g); const w = g.world as any; w.clocks = { t0: g.save.time, check: 0, ped: 0 }; w.goal = (e: X) => goalFor(w, e); };
 (HOOKS as any).away = (e: X) => !!e.away;
 (HOOKS as any).standUp = (g: Game, e: X) => { if (!e.seat) return; const f = offBench(g.world, e, g.player) || [e.seat.fx, e.seat.fy]; e.seat = null; e.sitK = 0; e.goal = null; set(e, f[0], f[1]); };
 (HOOKS as any).nowLine = nowLine; (HOOKS as any).findSpot = findSpot; (HOOKS as any).sitter = sitter;

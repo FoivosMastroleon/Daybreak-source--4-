@@ -8,7 +8,7 @@ import type { Obj, Bld } from './gfx';
 import { doorTile } from './gfx';
 import type { Look } from './sprites';
 
-export interface Warp { x: number; y: number; dir: Dir; to: string; tx: number; ty: number; face: Dir; cond?: string; locked?: string }
+export interface Warp { x: number; y: number; dir: Dir; to: string; tx: number; ty: number; face: Dir; cond?: string; locked?: string; seam?: boolean }
 export interface TrainerDef { name: string; range: number; team: [string, number][]; flag: string; money: number; intro: string; lose: string; after: string; cond?: string; allies?: [string, number][] }
 export interface NpcDef {
   id: string; x: number; y: number; dir: Dir; look: string | Look;

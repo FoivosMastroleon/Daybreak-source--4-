@@ -32,6 +32,9 @@ export class Traffic {
   /** a driver has had enough of waiting for you and drives round */
   static onRoof: ((c: TCar) => void) | null = null;
   static onRound: ((c: TCar) => void) | null = null;
+  /** over the border into the next area (near.ts); and: is the far side of this edge in sight? */
+  static over: ((w: World, c: TCar) => boolean) | null = null;
+  static live: ((w: World, x: number, y: number) => boolean) | null = null;
   /** you're wearing something bright: nobody misses you */
   seen = false;
   clock = Math.random() * 18; muted = false; zebras: { r: R; ax: 'h' | 'v' }[] = [];
@@ -57,7 +60,7 @@ export class Traffic {
 
   build() {
     // junctions = where lanes of the two directions cross, neighbouring crossings joined into one
-    const rs: R[] = [], cs = this.w.cars as TCar[], roads = (this.w.def as any).roads || [], used = (r: any) => cs.some(c => (c.hdir ? (c.hdir === 'left' || c.hdir === 'right' ? 'h' : 'v') : this.axis(c)) === r.dir && (r.dir === 'h' ? (c.hlane ?? c.y) >= r.y * T - 2 && (c.hlane ?? c.y) < (r.y + r.h) * T : (c.hlane ?? c.x) >= r.x * T - 2 && (c.hlane ?? c.x) < (r.x + r.w) * T));
+    const rs: R[] = [], cs = this.w.cars as TCar[], roads = (this.w.def as any).roads || [], L = (this.w.def as any).lanes as { dir: Dir; at: number }[] | undefined, used = (r: any) => L ? L.some(l => (l.dir === 'left' || l.dir === 'right' ? 'h' : 'v') === r.dir && l.at + 0.5 >= (r.dir === 'h' ? r.y : r.x) && l.at + 0.5 <= (r.dir === 'h' ? r.y + r.h : r.x + r.w)) : cs.some(c => (c.hdir ? (c.hdir === 'left' || c.hdir === 'right' ? 'h' : 'v') : this.axis(c)) === r.dir && (r.dir === 'h' ? (c.hlane ?? c.y) >= r.y * T - 2 && (c.hlane ?? c.y) < (r.y + r.h) * T : (c.hlane ?? c.x) >= r.x * T - 2 && (c.hlane ?? c.x) < (r.x + r.w) * T));
     for (const h of roads) if (h.dir === 'h' && used(h)) for (const v of roads) if (v.dir === 'v' && used(v) && v.y <= h.y + h.h && v.y + v.h >= h.y && h.x <= v.x + v.w && h.x + h.w >= v.x) {
       const q = { x: v.x * T, y: h.y * T, w: v.w * T, h: h.h * T }; if (!rs.some(o => hit(o, q, -1))) rs.push(q);
     }
@@ -65,7 +68,7 @@ export class Traffic {
     const four = (r: R) => { const t = (x: number, y: number) => this.w.tile(Math.floor(x / T), Math.floor(y / T)) === 'r', mx = r.x + r.w / 2, my = r.y + r.h / 2; return t(r.x - 10, my) && t(r.x + r.w + 10, my) && t(mx, r.y - 10) && t(mx, r.y + r.h + 10); };
     this.junctions = rs.map((rect, i) => ({ rect, axis: null, in: new Set<Car>(), wait: { h: 0, v: 0 }, lit: four(rect), off: (rect.x / T * 0.23 + rect.y / T * 0.17) % (HALF * 2) + i * 0 }));
     this.zebras = ((this.w.def as any).crossings || []).map((z: any) => { const r = roads.find((q: any) => z.x < q.x + q.w && z.x + z.w > q.x && z.y < q.y + q.h && z.y + z.h > q.y && (q.dir === 'h' ? z.h >= q.h : z.w >= q.w)); return { r: { x: z.x * T, y: z.y * T, w: z.w * T, h: z.h * T }, ax: r ? r.dir : z.h > z.w ? 'h' : 'v' }; });
-    this.lanes = []; for (const c of cs) { const lane = c.hlane ?? (this.axis(c) === 'h' ? c.y : c.x), dir = c.hdir || c.dir; if (!this.lanes.some(l => l.dir === dir && l.lane === lane)) this.lanes.push({ dir, lane }); }
+    this.lanes = (L || []).map(l => ({ dir: l.dir, lane: l.at * T })); for (const c of cs) { const lane = c.hlane ?? (this.axis(c) === 'h' ? c.y : c.x), dir = c.hdir || c.dir; if (!this.lanes.some(l => l.dir === dir && l.lane === lane)) this.lanes.push({ dir, lane }); }
     // fewer cars, but each of them somebody: the lanes stay, and about three in five of the drivers
     { const k = cs.filter(c => !c.police), want = Math.max(2, Math.round(k.length * 0.6)), seen = new Set<string>(), keep = new Set<TCar>(); for (const c of k) { const q = c.dir; if (!seen.has(q) && keep.size < want) { seen.add(q); keep.add(c); } } for (const c of k) if (keep.size < want) keep.add(c); for (let i = cs.length - 1; i >= 0; i--) if (!cs[i].police && !keep.has(cs[i])) cs.splice(i, 1); }
     this.base = cs.filter(c => !c.police).map(c => ({ ...c }));
@@ -94,7 +97,7 @@ export class Traffic {
   /** cars start all over their streets, not lined up at the same spots every time */
   scramble = true;
   /** who drives here. Take a car and, after a while, another one comes round the corner */
-  base: TCar[] = []; private newT = 25;
+  base: TCar[] = []; private newT = 25; eye = { x: -9999, y: -9999 };
   /** you were away, or asleep: let the street live on for a moment before you see it, so it is moving when you arrive */
   catchUp(sec: number, player: Ent) { if (!(this.w.cars.length)) return; if (!this.started) this.build(); this.muted = true; try { for (let t = 0; t < sec; t += 0.1) this.step(0.1, player, null, true); } finally { this.muted = false; } for (const c of this.w.cars as TCar[]) { c.honkT = 0; c.shakeT = 0; } }
   /** which way will this driver go at the next crossing? */
@@ -161,12 +164,12 @@ export class Traffic {
   }
 
   step(dt: number, player: Ent, people: { x: number; y: number }[] | null = null, soft = false) {
-    const w = this.w; if (!this.started) this.build();
+    const w = this.w; if (!this.started) this.build(); this.eye = { x: player.px, y: player.py };
     for (const c of w.cars as TCar[]) {
       if (c.police && !w.policeActive) c.ready = false;
       // a patrol car joins the traffic where there's room and you can't see it appear
       else if (c.police && !c.ready) { c.ready = this.settle(c, this.cars(), { x: player.px, y: player.py }, 13 * T); c.v = 0; }
-      if (c.gone && !this.zone) c.gone = !this.settle(c, this.cars());
+      if (c.gone && !this.zone) c.gone = !this.settle(c, this.cars(), this.eye, 13 * T);
     }
     this.clock += dt;
     if (!people && !this.zone && this.base.length && w.cars.filter(c => !c.police).length < this.base.length && (this.newT -= dt) <= 0) {
@@ -178,7 +181,7 @@ export class Traffic {
     else for (const e of [player, ...((w as any).crew || []), ...w.mates, ...w.ents] as Ent[]) { if (e.hidden || (e as any).flying || (e.z || 0) > 2) continue; P.push({ x: e.px + 8, y: e.py + 8.5, me: e === player || w.mates.includes(e), air: ((e as any).jumpT || 0) > 0 && e.moving } as any); if (e.moving) P.push({ x: e.x * T + 8, y: e.y * T + 8.5, me: e === player || w.mates.includes(e) }); }
     const vb = w.vehicles.map(v => ({ v, b: box(v) }));
     for (const j of this.junctions) { for (const c of j.in) if (!cars.includes(c)) j.in.delete(c); if (!j.in.size) j.axis = null; j.wait.h = Math.max(0, j.wait.h - dt * 0.2); j.wait.v = Math.max(0, j.wait.v - dt * 0.2); }
-    if (people) soft = true;
+    if (people) soft = true; const far = ((w as any).foreign || []) as any[]; for (const b of far) if (!b.car) vb.push({ v: {} as any, b });   // whoever stands just past the border
     for (const c of cars) {
       if ((c as any).fleeT > 0 && ((c as any).fleeT -= dt) <= 0) c.speed = (c as any).calm || 80;
       if ((c.shakeT || 0) > 0) c.shakeT = Math.max(0, c.shakeT! - dt);
@@ -195,6 +198,7 @@ export class Traffic {
       let gap = 1e9, why = '', who: any = null; const near = (d: number, k: string, o: any = null) => { if (d < gap) { gap = d; why = k; who = o; } };
       const st0 = this.strip(c, Math.min(look, toTurn + 12), -0.5);   // somebody waiting at the corner is close, but not in the way
       for (const o of cars) if (o !== c && hit(this.axis(o) !== ax && !o.turn && (o.v || 0) < 1 ? st0 : st, o)) near(Math.max(0, this.dist(c, o)), 'car', o);
+      for (const o of far) if (o.car && o.dir && hit(st, o) && !hit(c, o)) near(Math.max(0, this.dist(c, o)), 'car', o);
       for (const { v: o, b } of vb) { if ((o as any).yieldTo === c.id && !hit(this.strip(c, look, -1), b)) continue; if (hit(st, b)) near(Math.max(0, this.dist(c, b)), 'veh', o); }
       for (const q of P) if (circleRect(q.x, q.y, 5.5, st.x, st.y, st.x + st.w, st.y + st.h)) {
         if (q.me) { seen = true; if (!soft && !this.seen && (c.seeT || 0) < 0.22 && v > 22) continue; }   // it takes a moment to notice you
@@ -311,6 +315,7 @@ export class Traffic {
   }
   /** off one end of the street and back in at the other (at a construction barrier: just before it), only if there's room */
   wrap(c: TCar, W: number, H: number, cars: TCar[]) {
+    { const x = c.x + c.w / 2, y = c.y + c.h / 2; if ((x < 0 || y < 0 || x >= W || y >= H) && Traffic.over?.(this.w, c)) return; }
     const bars = ((this.w.def as any).barricades || []) as { x0: number; y0: number; x1: number; y1: number; side: string }[], mx = c.x + c.w / 2, my = c.y + c.h / 2;
     const on = (s: string) => bars.some(b => b.side === s && (s === 'T' || s === 'B' ? mx >= b.x0 * T && mx <= (b.x1 + 1) * T : my >= b.y0 * T && my <= (b.y1 + 1) * T));
     let x = c.x, y = c.y, go = false;
@@ -319,6 +324,9 @@ export class Traffic {
     if (c.dir === 'right' && (c.x > W + 48 || (on('R') && c.x + c.w > W - T - 2))) { x = on('L') ? T + 2 : -64; go = true; }
     if (c.dir === 'left' && (c.x < -64 || (on('L') && c.x < T + 2))) { x = on('R') ? W - T - c.w - 2 : W + 48; go = true; }
     if (!go) return;
+    // out of the city, or at the end of what's awake. If there are more drivers here than there should be, that was the last we saw of him. And nobody turns up out of nothing where you could be looking
+    if (!c.police && this.base.length && cars.filter(o => !o.police).length > this.base.length + 1) { const i = (this.w.cars as TCar[]).indexOf(c); if (i >= 0) this.w.cars.splice(i, 1); for (const j of this.junctions) j.in.delete(c); return; }
+    if (Traffic.live?.(this.w, x + c.w / 2, y + c.h / 2)) { for (const j of this.junctions) j.in.delete(c); c.off = c.want = 0; c.plan = null; if (this.axis(c) === 'h') { c.y = c.lane!; c.x = Math.max(0, Math.min(W - c.w, c.x)); } else { c.x = c.lane!; c.y = Math.max(0, Math.min(H - c.h, c.y)); } if (!this.settle(c, cars, this.eye, 15 * T)) c.gone = true; return; }
     { const Q = this.span(c.dir, c.lane!), f = c.dir === 'right' || c.dir === 'down'; if (f ? !Q.openLo : !Q.openHi) {   // this street doesn't start at an edge: drive in from another one
       const L = this.lanes.filter(l => { const q = this.span(l.dir, l.lane); return l.dir === 'right' || l.dir === 'down' ? q.openLo : q.openHi; }), l = L[Math.floor(Math.random() * L.length)]; if (!l) return;
       const h = l.dir === 'left' || l.dir === 'right', nw = h ? 2 * T : T, nh = h ? T : 2 * T, q = { x: l.dir === 'right' ? -64 : l.dir === 'left' ? W + 48 : l.lane, y: l.dir === 'down' ? -64 : l.dir === 'up' ? H + 48 : l.lane, w: nw, h: nh };

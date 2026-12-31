@@ -84,8 +84,8 @@ export function cityProp(o, g, out) {
 
 // ------------------------------------------------------------------ water
 /** the harbor and the canal (or the sludge down below): cells = the tiles that are wet. What it looks like is in water3d.ts */
-export function water(cells, out, W, H, sludge = false) {
+export function water(cells, out, W, H, sludge = false, bank = null) {
   const P = [], I = []; for (const [x, y] of cells) { const n = P.length / 3, a = x * S_T, b = y * S_T; P.push(a, 0, b, a + S_T, 0, b, a + S_T, 0, b + S_T, a, 0, b + S_T); I.push(n, n + 2, n + 1, n, n + 3, n + 2); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const m = openWater(cells, W, H, S_T, sludge);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const m = openWater(cells, W, H, S_T, sludge, bank);
   const w = new THREE.Mesh(g, m); w.position.y = 0.035; w.receiveShadow = true; void out; return w;
 }

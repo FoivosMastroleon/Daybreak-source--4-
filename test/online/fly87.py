@@ -17,7 +17,7 @@ async def f(g):
               if(mode==='hawk'){game.save.flags.forms=['hawk'];__forms.S.e=60;__forms.S.id='';game.form=null;__forms.change(game,'hawk',true);game.hawkGo=true}else{game.drugT.coke=game.drugT.lsd=game.drugT.pey=900;__flight.hold=false}
               await fr(.2);if(__flight.st==='off')return 'did not take off '+mode;__flight.st='fly';game.player.px=G[0]*16;game.player.py=G[1]*16;const K={L:'left',R:'right',T:'up',B:'down'}[s],P0=[game.player.px,game.player.py];__input.down(K);let n=0,low=99,maps=0,last=m;for(;n<150;n++){await fr(1/30);if(game.save.map!==last){maps++;last=game.save.map;if(maps===1)setTimeout(()=>0,0);__input.up(K)}if(game.save.map!==m&&game.fade===0&&!game.busy)break;}__input.up(K);await fr(.4);const p=game.player,w=game.world;
               return JSON.stringify([game.save.map,maps,__flight.st,+(game.flyH||0).toFixed(1),p.flying,Math.round(p.px/16),Math.round(p.py/16),w.w,w.h,game.form&&game.form.id,game.scene])})('%s','%s','%s','%s')"""%(m,s,t,mode))
-            try: q=json.loads(r); good=q[0]==t and q[1]==1 and q[2]=='fly' and q[3]>8 and q[4] and 1<=q[5]<=q[7]-2 and 1<=q[6]<=q[8]-2 and (mode=='drugs' or q[9]=='hawk')
+            try: q=json.loads(r); good=q[0]==t and q[1]==1 and q[2]=='fly' and q[3]>8 and q[4] and -1<=q[5]<=q[7] and -1<=q[6]<=q[8] and (mode=='drugs' or q[9]=='hawk')
             except Exception: good=False
             if not good: wrong.append((m,s,t,r))
         ok(f'{mode}: out of every side, still flying',not wrong,wrong[:6])

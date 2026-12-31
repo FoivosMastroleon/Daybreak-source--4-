@@ -27,6 +27,7 @@ import './city';
 import './sewers';
 import './rasta';
 import './trance';
+import './outback';
 import './wear';
 import './arcane';
 import './uses';

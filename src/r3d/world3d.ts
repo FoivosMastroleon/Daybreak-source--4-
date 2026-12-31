@@ -8,6 +8,7 @@ import { buildGrass } from './flora';
 import { groundMaterial, surface } from './surfaces';
 import { outskirts } from './outskirts';
 import { water } from './city3d';
+import { shoreline, bankMesh } from './bank';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { nearer, lively, voidBelow, islandSkirt, islandTop, forestRim } from './wild';
 import { mergeStatic, mergeModel } from './merge';
@@ -38,7 +39,9 @@ function texFrom(c: HTMLCanvasElement) { const t = new THREE.CanvasTexture(c); t
 /** crop part of a canvas (logical px) into a new canvas */
 function crop(src: HTMLCanvasElement, x: number, y: number, w: number, h: number, D: number) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * D)); c.height = Math.max(1, Math.round(h * D)); c.getContext('2d').drawImage(src, Math.round(x * D), Math.round(y * D), c.width, c.height, 0, 0, c.width, c.height); return c; }
 
-export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D } = {}): W3 {
+export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D } = {}): W3 { const it = raiseWorld3D(world, extra); for (;;) { const q = it.next(); if (q.done) return q.value; } }
+/** the same, a little at a time: the street you're walking towards goes up while you walk (index.ts, `syncNear`) */
+export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D } = {}): Generator<void, W3> {
   const def = world.def, Wt = world.w, Ht = world.h, D = DETAIL;   // must match the canvases' detail factor (5 in Cinematic)
   const group = new THREE.Group();
   const out: W3 = { group, blocks: [], lamps: [], glow: [], winMats: [], indoor: !!def.indoor, w: Wt * S_T, h: Ht * S_T, pools: [], soft: new Map(), knocked: new Set(), el: () => 0, trees: [], anims: [], loot: [] };
@@ -48,20 +51,23 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(Wt * S_T, Ht * S_T), gm || new THREE.MeshStandardMaterial({ map: gt, roughness: 0.92 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(Wt * S_T / 2, 0, Ht * S_T / 2); ground.receiveShadow = true; const rock = (x, y) => 'dp'.includes(def.ground[y]?.[x] || 'X'); if (def.mood === 'cave') group.add(grottoFloor(rock, Wt, Ht, out)); else if (!def.dream) group.add(ground);
   // past the edge of the map the ground simply carries on: the same surfaces, the edge tiles stretched outwards (no black hole)
-  const cont = !!gm && !def.indoor && !def.dream && def.mood !== 'forest' && !def.sewer, og = new THREE.PlaneGeometry(Wt * S_T + 400, Ht * S_T + 400);
+  const past = def.past as undefined | ((x: number, y: number) => string);   // part of the city: past the edge comes the next area, and round all of them rim.ts
+  const cont = !past && !!gm && !def.indoor && !def.dream && def.mood !== 'forest' && !def.sewer, og = new THREE.PlaneGeometry(Wt * S_T + 400, Ht * S_T + 400);
   if (cont) { const P = og.attributes.position, U = og.attributes.uv; for (let i = 0; i < P.count; i++) { const X = P.getX(i) + Wt * S_T / 2, Z = -P.getY(i) + Ht * S_T / 2; U.setXY(i, X / (Wt * S_T), 1 - Z / (Ht * S_T)); } }
   const outer = new THREE.Mesh(og, cont ? gm! : std(def.indoor ? '#0a0a0e' : splat ? '#3c3c42' : '#26242a', { r: 1 }));
-  outer.rotation.x = -Math.PI / 2; outer.position.set(Wt * S_T / 2, -0.03, Ht * S_T / 2); outer.receiveShadow = true; if (!def.dream && def.mood !== 'forest') group.add(outer);
+  outer.rotation.x = -Math.PI / 2; outer.position.set(Wt * S_T / 2, -0.03, Ht * S_T / 2); outer.receiveShadow = true; if (!past && !def.dream && def.mood !== 'forest') group.add(outer);
   out.mood = def.mood; const holes = new Set(def.dream ? def.objs.filter(o => o.t === 'crack').map(o => o.x + ',' + o.y) : []);
   if (def.dream) group.add(voidBelow(def.mood, Wt * S_T, Ht * S_T, out));
-  else if (def.mood === 'forest') group.add(forestRim(Wt * S_T, Ht * S_T, (def.roads[0].y + def.roads[0].h / 2) * S_T, def.high || 0));
+  else if (!past && def.mood === 'forest') group.add(forestRim(Wt * S_T, Ht * S_T, (def.roads[0].y + def.roads[0].h / 2) * S_T, def.high || 0));
   
-  if (def.water || def.sewer) { const wet = []; for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) if (def.ground[y][x] === (def.sewer ? 'r' : 'X')) wet.push([x, y]); if (wet.length) group.add(water(wet, out, Wt, Ht, !!def.sewer)); }
-  if (splat && !def.indoor && !def.wild) group.add(outskirts(def, Wt * S_T, Ht * S_T, out.winMats));
+  if (def.water || def.sewer) { const wet = []; for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) if (def.ground[y][x] === (def.sewer ? 'r' : 'X')) wet.push([x, y]); const bank = def.wild && splat ? shoreline(def, Wt, Ht) : null; if (wet.length) group.add(water(wet, out, Wt, Ht, !!def.sewer, bank)); if (bank) group.add(bankMesh(def, Wt, Ht, bank, KERB)); }
+  if (!past && splat && !def.indoor && !def.wild) group.add(outskirts(def, Wt * S_T, Ht * S_T, out.winMats));
   const gch = (x, y) => x < 0 || y < 0 || x >= Wt || y >= Ht ? 'X' : def.ground[y][x];
   const isWall = (x, y) => gch(x, y) === 'W';
   // ---- raised pavements with real kerbs (outdoors): everything but the road sits a little higher ----
   const raised = (x, y) => !def.indoor && x >= 0 && y >= 0 && x < Wt && y < Ht && def.ground[y][x] !== 'r' && def.ground[y][x] !== 'X' && !(holes.size && holes.has(x + ',' + y));
+  const lowAt = (x, y) => x >= 0 && y >= 0 && x < Wt && y < Ht ? !raised(x, y) : !!past && 'rX'.includes(past(x, y) || '-');   // lower than the pavement, on this side of the border or the other
+  yield;
   if (def.dream) group.add(islandSkirt(raised, Wt, Ht, def.mood));
   const hills = (def.hills || []).map(h => ({ x: h.x * S_T, z: h.y * S_T, r: h.r * S_T, h: h.h, f: h.flat || 0 }));
   /** height of the hills at a point (smooth bump with a little unevenness) */
@@ -75,25 +81,26 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
     for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) {
       if (!raised(x, y)) continue;
       const X0 = x * S_T, X1 = (x + 1) * S_T, Z0 = y * S_T, Z1 = (y + 1) * S_T;
-      if (y + 1 < Ht && !raised(x, y + 1)) quad(spos, sidx, [X0, KERB, Z1], [X1, KERB, Z1], [X1, 0, Z1], [X0, 0, Z1]);
-      if (y > 0 && !raised(x, y - 1)) quad(spos, sidx, [X1, KERB, Z0], [X0, KERB, Z0], [X0, 0, Z0], [X1, 0, Z0]);
-      if (x + 1 < Wt && !raised(x + 1, y)) quad(spos, sidx, [X1, KERB, Z1], [X1, KERB, Z0], [X1, 0, Z0], [X1, 0, Z1]);
-      if (x > 0 && !raised(x - 1, y)) quad(spos, sidx, [X0, KERB, Z0], [X0, KERB, Z1], [X0, 0, Z1], [X0, 0, Z0]);
+      if (lowAt(x, y + 1)) quad(spos, sidx, [X0, KERB, Z1], [X1, KERB, Z1], [X1, 0, Z1], [X0, 0, Z1]);
+      if (lowAt(x, y - 1)) quad(spos, sidx, [X1, KERB, Z0], [X0, KERB, Z0], [X0, 0, Z0], [X1, 0, Z0]);
+      if (lowAt(x + 1, y)) quad(spos, sidx, [X1, KERB, Z1], [X1, KERB, Z0], [X1, 0, Z0], [X1, 0, Z1]);
+      if (lowAt(x - 1, y)) quad(spos, sidx, [X0, KERB, Z0], [X0, KERB, Z1], [X0, 0, Z1], [X0, 0, Z0]);
     }
     const top = new THREE.BufferGeometry(); top.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); top.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); top.setIndex(idx); top.computeVertexNormals();
     out.gm = gm; const tm = new THREE.Mesh(def.dream ? islandTop(raised, Wt, Ht) : top, gm || new THREE.MeshStandardMaterial({ map: gt, roughness: 0.9 })); tm.receiveShadow = true; group.add(tm);
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(spos, 3)); sg.setIndex(sidx); sg.computeVertexNormals();
-    const kerbM = new THREE.MeshStandardMaterial({ color: '#c9c4ba', roughness: 0.75, side: THREE.DoubleSide }); const km = new THREE.Mesh(sg, kerbM); km.receiveShadow = true; if (!def.dream) group.add(km);
+    const kerbM = new THREE.MeshStandardMaterial({ color: def.wild && past ? '#6a5a40' : '#c9c4ba', roughness: 0.85, side: THREE.DoubleSide }); const km = new THREE.Mesh(sg, kerbM); km.receiveShadow = true; if (!def.dream) group.add(km);
     // ---- kerb stones: one by one, bevelled, no two the same grey. Lower where people cross
     if (splat && !def.dream) {
       const zeb = new Set(); for (const c of def.crossings || []) for (let j = -1; j <= c.h; j++) for (let i = -1; i <= c.w; i++) zeb.add((c.x + i) + ',' + (c.y + j));
       const K = new Map(), hk = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); }, put = (x, z, ry, low, sx = 1) => { const key = Math.floor(x / 18) + ',' + Math.floor(z / 18); (K.get(key) || K.set(key, []).get(key)).push([x, z, ry, low, sx]); };
-      for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) { if (!raised(x, y) || (def.wild && !'spu'.includes(def.ground[y][x]))) continue; const X = (x + 0.5) * S_T, Z = (y + 0.5) * S_T, low = zeb.has(x + ',' + y) && 'sp'.includes(def.ground[y][x]), R = (i, j) => x + i >= 0 && y + j >= 0 && x + i < Wt && y + j < Ht && !raised(x + i, y + j);
+      for (let y = 0; y < Ht; y++) for (let x = 0; x < Wt; x++) { if (!raised(x, y) || (def.wild && !'spu'.includes(def.ground[y][x]))) continue; const X = (x + 0.5) * S_T, Z = (y + 0.5) * S_T, low = zeb.has(x + ',' + y) && 'sp'.includes(def.ground[y][x]), R = (i, j) => lowAt(x + i, y + j);
         for (const [i, j] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) if (R(i, j)) for (const s of [-1, 1]) put(X + i * (S_T / 2 - 0.075) + (j ? s * S_T / 4 : 0), Z + j * (S_T / 2 - 0.075) + (i ? s * S_T / 4 : 0), i ? Math.PI / 2 : 0, low);
         for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (!R(i, 0) && !R(0, j) && R(i, j)) put(X + i * (S_T / 2 - 0.075), Z + j * (S_T / 2 - 0.075), 0, low, 0.27); }
       const kg = new RoundedBoxGeometry(0.735, 0.2, 0.2, 2, 0.028), kt = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#d8d3c8'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1500; i++) { const v = Math.random(); g.fillStyle = v < 0.5 ? `rgba(70,62,50,${0.05 + v * 0.3})` : `rgba(255,252,240,${v * 0.25})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 1.5); } }), mat = new THREE.MeshStandardMaterial({ map: kt, roughness: 0.82 }), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
       for (const l of K.values()) { const im = new THREE.InstancedMesh(kg, mat, l.length); l.forEach(([x, z, ry, low, sx], i) => { const a = hk(x, z, 1), b = hk(x, z, 2); q.setFromEuler(e.set((a - 0.5) * 0.03, ry + (b - 0.5) * 0.02, (b - 0.5) * 0.025)); M.compose(new THREE.Vector3(x, KERB - 0.082 + (a - 0.5) * 0.012 - (low ? 0.045 : 0), z), q, new THREE.Vector3(sx, 1, 1)); im.setMatrixAt(i, M); im.setColorAt(i, c.setRGB(0.78 + a * 0.2, 0.77 + a * 0.19 + b * 0.01, 0.74 + a * 0.18 + b * 0.03)); }); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.matrixAutoUpdate = false; group.add(im); }
     }
+    yield;
     // ---- hills: a finely tessellated patch of the painted ground, pushed up ----
     for (const h of hills) {
       const step = h.r > 15 ? 0.42 : 0.22, n = Math.ceil(h.r * 2 / step) + 1, x0 = h.x - h.r, z0 = h.z - h.r, P = [], UVs = [], I = [];
@@ -157,6 +164,7 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
     out.anims.push(t => { for (const [s, x, z, ph] of hz) { s.position.x = x + Math.sin(t * 0.13 + ph) * 1.2; s.position.z = z + Math.cos(t * 0.1 + ph) * 0.6; s.material.opacity = 0.05 + 0.03 * Math.sin(t * 0.3 + ph); } });
   }
   // ---- buildings: box with the 2D facade on the front and the 2D roof on top ----
+  yield;
   for (const b of def.blds) {
     const X = b.x * T, Y = b.y * T, Wp = b.w * T, Hp = b.h * T, f = facadeRows(b), Y2 = Y + (b.h - f) * T;
     const ox = X - 8, oy = Y - 16, cw = Wp + 16, ch = Hp + 24;
@@ -195,6 +203,7 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
     }
     group.add(bg);
     out.blocks.push({ g: bg, rect: { x0: X * S_P, x1: (X + Wp) * S_P, z0: Y * S_P, z1: (Y + Hp) * S_P }, h: H, mats: [side, top, front, ...(parts ? parts.mats : [])], fade: 1, want: 1 });
+    yield;
     if (b.id === 'shopC' || b.shutterable) {
       out.shop = { b, mat: front, key: '', draw: (open, name) => {
         const c = document.createElement('canvas'); c.width = facadeArt.width; c.height = facadeArt.height; const g = c.getContext('2d'); g.drawImage(facadeArt, 0, 0);
@@ -247,8 +256,10 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
     hedges: o => { const h = (x, y) => hedgeAt.has(x + ',' + y); return (h(o.x, o.y - 1) ? 1 : 0) | (h(o.x + 1, o.y) ? 2 : 0) | (h(o.x, o.y + 1) ? 4 : 0) | (h(o.x - 1, o.y) ? 8 : 0); },
     underAwning: o => def.blds.some(b => b.kind === 'shop' && o.y === b.y + b.h && o.x >= b.x && o.x < b.x + b.w),
   };
+  yield; let nth = 0;
   const stills = [];
   for (const o of def.objs) {
+    if (++nth % 6 === 0) yield;
     if (o.t === 'car' || o.t === 'bike' || o.t === 'scooter') continue;
     if (!OBJ[o.t]) continue;
     const p = makeProp(o, ctx); if (!p) continue;
@@ -264,8 +275,9 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
     if (p.lamp) out.lamps.push(p.lamp);
     if (p.glow) out.glow.push(...p.glow);
   }
-  if (stills.length) mergeStatic(stills, group);
+  yield; if (stills.length) mergeStatic(stills, group); yield;
   if (def.mood === 'cave') { if (world.decor) world.decor.length = 0; } else try { group.add(buildDecor(world, out.el)); } catch (e) { console.warn('decor', e); }
+  yield;
   // the pole of a street sign is as solid as any other
   for (const o of def.objs) if (o.t === 'streetsign') { const z = objSize(o); (world.decor ||= []).push({ x: (o.x + z.w / 2) * T, y: (o.y + z.h / 2) * T + (ctx.underAwning(o) ? 0.52 / S_P : 0), r: 1.1 }); }
   try { const sg = buildSignals(world, out.el); if (sg) { group.add(sg.g); out.anims.push(() => sg.upd()); } } catch (e) { console.warn('signals', e); }
@@ -277,6 +289,7 @@ export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D 
     const gr = buildGrass(def, Wt, Ht, S_T, out.el, (x, y) => taken.has(x + ',' + y));
     if (gr) { group.add(gr.mesh); out.anims.push((t) => gr.update(t)); }
   } catch (e) { console.warn('grass', e); }
+  yield;
   // street-lamp light pools (additive decals, brightened at night)
   const poolTex = canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,200,120,0.9)'); gr.addColorStop(0.45, 'rgba(255,170,90,0.3)'); gr.addColorStop(1, 'rgba(255,160,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });

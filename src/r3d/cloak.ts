@@ -109,7 +109,8 @@ export function hangCloak(root, o, coat) {
     // he takes more than half of every move with him, so the cloth trails and settles instead of whipping about when he starts, stops or turns
     left = Math.min(0.1, left + dt); const n = Math.floor(left / STEP); left -= n * STEP; const now = new Float32Array(top); const cx = (now[12] - was[12]) / (n || 1) * 0.58, cy = (now[13] - was[13]) / (n || 1) * 0.62, cz = (now[14] - was[14]) / (n || 1) * 0.58; for (let k = 1; k <= n; k++) { clock += STEP; for (let i = NX * 3; i < N * 3; i += 3) { p[i] += cx; q[i] += cx; p[i + 1] += cy; q[i + 1] += cy; p[i + 2] += cz; q[i + 2] += cz; } for (let i = 0; i < NX * 3; i++) p[i] = q[i] = top[i] = lerp(was[i], now[i], k / n); step(f, (e.wind ?? 1) * 1.5, short); } top.set(now); if (n) was.set(now); dress();
   };
-  return { tick, reset: () => { fresh = true; }, still: e => { fresh = true; tick(0, e); }, points: p, count: N };
+  const shift = (X, Z) => { for (const a of [p, q, top, was]) for (let i = 0; i < a.length; i += 3) { a[i] -= X; a[i + 2] -= Z; } };   // the street is counted from another corner now (index.ts, cross)
+  return { tick, shift, reset: () => { fresh = true; }, still: e => { fresh = true; tick(0, e); }, points: p, count: N };
 }
 
 // ------------------------------------------------------------------ what's round the neck, and the armor. c: the workbench of makeChar

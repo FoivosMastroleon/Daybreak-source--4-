@@ -159,3 +159,80 @@ export function tidyStreets(maps: Record<string, MapDef>, sizeOf: (o: any) => { 
 }
 const SOLIDISH = new Set(['tree', 'orange', 'pine', 'pool', 'cypress', 'bush', 'hedge', 'bench', 'lamp', 'bin', 'dumpster', 'kiosk', 'vending', 'slide', 'swings', 'seesaw', 'rider', 'fence', 'table', 'cafetable', 'terrace', 'counter', 'shelf', 'pc', 'bed', 'tv', 'sofa', 'plant', 'fridge', 'drinks', 'stove', 'spit', 'backdoor', 'scooter', 'busstop', 'bike', 'laptop', 'car', 'pump', 'statue', 'amphora', 'barrier']);
 (window as any).__RM = RM;
+
+// ------------------------------------------------------------------ one city, one set of streets
+/** where every area lies in the city, in tiles from its top left corner (worldmap.ts, `layout`) */
+export interface Spot { id: string; x: number; y: number; w: number; h: number }
+/** tiles that used to be pavement and are street now -> the nearest pavement. Story code keeps its old places; people who'd stand in the road step back */
+const STEPPED: Record<string, Map<string, [number, number]>> = {};
+export const offRoad = (map: string, x: number, y: number): [number, number] => STEPPED[map]?.get(x + ',' + y) || [x, y];
+/** Every street of the city, seen as one line across all the areas it runs through, gets the same width, the same edges and the same lanes everywhere, so a car can
+ *  follow it from one end of town to the other. It takes the pavement, and where houses turn their back or their side to it a strip of the house. Nothing moves. */
+export function openUp(maps: Record<string, MapDef>, spots: Spot[], sizeOf: (o: any) => { w: number; h: number }) {
+  type Band = { dir: 'h' | 'v'; a0: number; a1: number; lo: number; hi: number; bad?: number[]; rs: { m: string; r: any; s: Spot }[] };
+  const log: string[] = [], FIX = new Set(['gate', 'pumps', 'pump', 'kiosk', 'traincar', 'rails', 'boat', 'crane', 'container', 'lighthouse', 'ladder', 'telescope', 'bleachers', 'pailou']), PAVE = 'sp.,d"un';
+  const spotOf = (x: number, y: number) => spots.find(s => x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h);
+  const bands: Band[] = []; for (const s of spots) for (const r of maps[s.id].roads || []) { const h = r.dir === 'h', a0 = (h ? s.y + r.y : s.x + r.x), a1 = a0 + (h ? r.h : r.w) - 1, lo = h ? s.x + r.x : s.y + r.y, hi = lo + (h ? r.w : r.h) - 1; if (hi - lo < 3 && a1 - a0 > hi - lo) continue; bands.push({ dir: r.dir as any, a0, a1, lo, hi, rs: [{ m: s.id, r, s }] }); }
+  for (let again = true; again;) { again = false; out: for (let i = 0; i < bands.length; i++) for (let j = i + 1; j < bands.length; j++) { const a = bands[i], b = bands[j]; if (a.dir !== b.dir || a.lo > b.hi + 2 || b.lo > a.hi + 2 || a.a0 > b.a1 - 1 || b.a0 > a.a1 - 1) continue; a.a0 = Math.min(a.a0, b.a0); a.a1 = Math.max(a.a1, b.a1); a.lo = Math.min(a.lo, b.lo); a.hi = Math.max(a.hi, b.hi); a.rs.push(...b.rs); bands.splice(j, 1); again = true; break out; } }
+  /** what it would take to turn line k of a street into road. s = away from the street */
+  const look = (B: Band, k: number, s: number) => {
+    const h = B.dir === 'h', trims: [any, MapDef][] = [], objs: [any, MapDef][] = []; let cost = 0;
+    const cut = (m: MapDef, x: number, y: number, deep: number): string => {   // a house in the way: only its back or its side, never its front, never its door
+      const b = m.blds.find(q => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h) as any; if (!b) return ''; const side = h ? (s > 0 ? y - b.y : -1) : s > 0 ? x - b.x : b.x + b.w - 1 - x; if (side !== deep) return 'front ' + m.id + ' ' + x + ',' + y; const d = b.door ?? Math.floor(b.w / 2);
+      if (h ? b.h - deep - 1 < 3 : b.w - deep - 1 < 4 || (s > 0 ? d - deep - 1 < 1 : d > b.w - deep - 3)) return 'small ' + m.id + ' ' + b.x + ',' + b.y; const t = trims.find(q => q[0] === b); if (!t) { trims.push([b, m]); b._n = 0; cost += 0.5; } b._n = Math.max(b._n, deep + 1); return '';
+    };
+    for (let i = B.lo; i <= B.hi; i++) {
+      const X = h ? i : k, Y = h ? k : i, sp = spotOf(X, Y); if (!sp) return { bad: 'edge' }; const m = maps[sp.id], x = X - sp.x, y = Y - sp.y, ch = m.ground[y][x]; if (ch === 'r') continue; if (!PAVE.includes(ch)) return { bad: `ground ${ch} ${sp.id} ${x},${y}` };
+      const c1 = cut(m, x, y, 0); if (c1) return { bad: c1 }; const inB = m.blds.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+      if (m.warps.some(w => w.x === x && w.y === y && maps[w.to]?.indoor)) return { bad: `door ${sp.id} ${x},${y}` };
+      const X2 = X + (h ? 0 : s), Y2 = Y + (h ? s : 0), s2 = spotOf(X2, Y2); if (s2) { const m2 = maps[s2.id], x2 = X2 - s2.x, y2 = Y2 - s2.y, c2 = cut(m2, x2, y2, inB && m2 === m ? 1 : 0); if (c2) return { bad: 'behind ' + c2 }; }
+      for (const o of m.objs as any[]) { const z = sizeOf(o); if (x < o.x || x >= o.x + z.w || y < o.y || y >= o.y + z.h || objs.some(q => q[0] === o)) continue; if (o.t === 'railing') continue; if (FIX.has(o.t)) return { bad: `${o.t} ${sp.id} ${x},${y}` }; objs.push([o, m]); cost++; }
+    }
+    return { bad: '', trims, objs, cost };
+  };
+  const pave = (m: MapDef, x: number, y: number) => { const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => m.ground[y + b]?.[x + a]).find(c => c && 'sp'.includes(c)); return n || 's'; };
+  for (const B of bands.sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo))) {
+    const h = B.dir === 'h', w0 = B.a1 - B.a0 + 1, want = w0 >= 6 ? 7 : 5, why: string[] = [];
+    const take = (k: number, s: number, q: any) => {
+      for (const [b, m] of q.trims) { const n = b._n; delete b._n; if (h) { for (let j = 0; j < n; j++) for (let i = 0; i < b.w; i++) m.ground[b.y + j][b.x + i] = 's'; b.y += n; b.h -= n; } else { for (let j = 0; j < b.h; j++) for (let i = 0; i < n; i++) m.ground[b.y + j][s > 0 ? b.x + i : b.x + b.w - 1 - i] = 's'; if (b.door === undefined) b.door = Math.floor(b.w / 2); if (s > 0) { b.x += n; b.door -= n; } b.w -= n; } }
+      for (let i = B.lo; i <= B.hi; i++) { const X = h ? i : k, Y = h ? k : i, sp = spotOf(X, Y)!, m = maps[sp.id], x = X - sp.x, y = Y - sp.y; if (m.ground[y][x] === 'r') continue; m.ground[y][x] = 'r'; const T1 = STEPPED[sp.id] ||= new Map(), t: [number, number] = [x + (h ? 0 : s), y + (h ? s : 0)]; T1.set(x + ',' + y, t); for (const [kk, v] of T1) if (v[0] === x && v[1] === y) T1.set(kk, t); for (const n of m.npcs) if (n.x === x && n.y === y) { [n.x, n.y] = t; } void pave; }
+      for (const [o, m] of q.objs) {
+        const z = sizeOf(o), fits = (nx: number, ny: number) => { for (let j = 0; j < z.h; j++) for (let i = 0; i < z.w; i++) { const x = nx + i, y = ny + j; if (x < 0 || y < 0 || x >= m.w || y >= m.h || !PAVE.includes(m.ground[y][x]) || m.blds.some((b: any) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) || m.warps.some((w: any) => w.x === x && w.y === y) || m.npcs.some((n: any) => n.x === x && n.y === y) || m.objs.some((p: any) => { if (p === o) return false; const t = sizeOf(p); return x >= p.x && x < p.x + t.w && y >= p.y && y < p.y + t.h; })) return false; } return true; };
+        let ok = false; for (let d = 1; d <= (o.t === 'fence' ? 1 : 4) && !ok; d++) for (const e of o.t === 'fence' ? [0] : [0, 1, -1, 2, -2, ...(o.id || o.text ? [3, -3, 4, -4, 5, -5] : [])]) { const nx = o.x + (h ? e : s * d), ny = o.y + (h ? s * d : e); if (fits(nx, ny)) { o.x = nx; o.y = ny; ok = true; break; } } if (!ok) { m.objs = m.objs.filter((p: any) => p !== o); log.push(`dropped ${o.t}${o.id ? '#' + o.id : ''} ${m.id} ${o.x},${o.y}`); }
+      }
+      if (s > 0) B.a1 = k; else B.a0 = k;
+    };
+    // first the same width everywhere along the street, then wider
+    for (let k = B.a0; k <= B.a1; k++) { const q = look(B, k, k - B.a0 < (B.a1 - B.a0) / 2 ? -1 : 1) as any; if (q.bad) { const q2 = look(B, k, k - B.a0 < (B.a1 - B.a0) / 2 ? 1 : -1) as any; if (q2.bad) { why.push(`line ${k}: ${q.bad} / ${q2.bad}`); (B.bad = B.bad || []).push(k); continue; } take2(k, 1, q2); } else take2(k, k - B.a0 < (B.a1 - B.a0) / 2 ? -1 : 1, q); }
+    function take2(k: number, s: number, q: any) { const a0 = B.a0, a1 = B.a1; take(k, s, q); B.a0 = a0; B.a1 = a1; }
+    while (B.a1 - B.a0 + 1 < want) { const A = look(B, B.a1 + 1, 1) as any, Z = look(B, B.a0 - 1, -1) as any; if (A.bad && Z.bad) { why.push(A.bad + ' / ' + Z.bad); break; } const far = !A.bad && (Z.bad || A.cost <= Z.cost); take(far ? B.a1 + 1 : B.a0 - 1, far ? 1 : -1, far ? A : Z); }
+    // the road pieces, the zebras, the ways out and the lanes follow
+    // a line that couldn't be road everywhere stays road where it is, but nobody drives on it: the lanes keep to what's free from one end to the other
+    const A0 = B.a0, A1 = B.a1; while (B.bad?.includes(B.a0) && B.a1 - B.a0 > 2) B.a0++; while (B.bad?.includes(B.a1) && B.a1 - B.a0 > 2) B.a1--;
+    const W = B.a1 - B.a0 + 1; log.push(`${B.dir} ${B.lo}-${B.hi}: ${w0} -> ${W} [${B.a0}-${B.a1}] ${[...new Set(B.rs.map(q => q.m))].join(',')} ${why.join('; ')}`);
+    for (const { m: id, r, s } of B.rs) { const m = maps[id], o = h ? s.y : s.x, whole = (k: number) => { for (let i = h ? r.x : r.y, n = i + (h ? r.w : r.h); i < n; i++) if ((h ? m.ground[k]?.[i] : m.ground[i]?.[k]) !== 'r') return false; return true; }; let a = Math.max(A0, o) - o, b = Math.min(A1, o + (h ? s.h : s.w) - 1) - o; while (b - a > 2 && !whole(a)) a++; while (b - a > 2 && !whole(b)) b--;
+      for (const c of m.crossings) { const c0 = h ? c.y : c.x, c1 = c0 + (h ? c.h : c.w) - 1, l0 = h ? c.x : c.y, l1 = l0 + (h ? c.w : c.h) - 1, r0 = h ? r.x : r.y, r1 = r0 + (h ? r.w : r.h) - 1, ro = h ? r.y : r.x, rn = ro + (h ? r.h : r.w) - 1; if (l1 < r0 || l0 > r1 || c0 > ro || c1 < rn) continue; if (h) { c.y = a; c.h = b - a + 1; } else { c.x = a; c.w = b - a + 1; } }
+      if (h) { r.y = a; r.h = b - a + 1; } else { r.x = a; r.w = b - a + 1; } r.mid = (B.a0 + B.a1 + 1) / 2 - o; r.wide = W; }
+    // lanes: down / left on the near side, up / right on the far side; the boulevard has two each way
+    const at = W >= 6 ? [W / 8, W * 3 / 8, W * 5 / 8, W * 7 / 8] : [W / 4, W * 3 / 4], dirs = h ? ['left', 'right'] : ['down', 'up'];
+    for (const s of spots) { const m = maps[s.id] as any, o = h ? s.y : s.x, L = h ? s.x : s.y, len = h ? s.w : s.h; if (B.lo > L + len - 1 || B.hi < L || B.a1 < o || B.a0 > o + (h ? s.h : s.w) - 1 || !B.rs.some(q => q.m === s.id)) continue; const rs = B.rs.filter(q => q.m === s.id), cars = (m.carLanes || []).filter((l: any) => dirs.includes(l.dir) && l.at + o >= B.a0 - 1.2 && l.at + o <= B.a1 + 1.2 && rs.some(q => { const r0 = h ? q.r.x : q.r.y, n = h ? q.r.w : q.r.h; return l.start >= r0 - 8 && l.start <= r0 + n + 8; }) && !(l as any).set);
+      const max = (h ? s.h : s.w) - 1, clip = (v: number) => v < -0.6 || v > max + 0.6 ? null : Math.max(0, Math.min(max, v));   // (a street right on the border belongs to both sides)
+      m.lanes = m.lanes || []; at.forEach((c, i) => { const v = clip(B.a0 - o + c - 0.5); if (v !== null) m.lanes.push({ dir: dirs[i < at.length / 2 ? 0 : 1], at: v }); });
+      for (const l of cars) { const half = l.dir === dirs[0] ? 0 : at.length / 2, i = half + (at.length > 2 ? (cars.filter((q: any) => q.dir === l.dir).indexOf(l) % 2) : 0); const v = clip(B.a0 - o + at[i] - 0.5); if (v !== null) l.at = v; l.set = 1; } }
+  }
+  for (const id in maps) for (const l of (maps[id] as any).carLanes || []) delete l.set;
+  // a street that stops a step short of the next one, for no better reason than a border: the last bit of pavement goes
+  for (const B of bands) if (B.dir === 'v') for (const s of [-1, 1]) {
+    const from = s < 0 ? B.lo - 1 : B.hi + 1; let n = 0, ok = false; const at = (x: number, y: number) => { const q = spotOf(x, y); return q ? maps[q.id].ground[y - q.y][x - q.x] : ''; };
+    for (; n < 3 && !ok; n++) { let r = 0, p = 0; for (let x = B.a0; x <= B.a1; x++) { const c = at(x, from + s * n); if (c === 'r') r++; else if (c && 'sp'.includes(c) && !maps[spotOf(x, from + s * n)!.id].blds.some(b => { const q = spotOf(x, from + s * n)!; return x - q.x >= b.x && x - q.x < b.x + b.w && from + s * n - q.y >= b.y && from + s * n - q.y < b.y + b.h; })) p++; } if (r === B.a1 - B.a0 + 1) { ok = true; break; } if (p + r < B.a1 - B.a0 + 1) break; } if (!ok || !n) continue;
+    for (let k = 0; k < n; k++) for (let x = B.a0; x <= B.a1; x++) { const q = spotOf(x, from + s * k)!, m = maps[q.id], X = x - q.x, Y = from + s * k - q.y; m.ground[Y][X] = 'r'; m.objs = m.objs.filter((o: any) => { const z = sizeOf(o); return !(X >= o.x && X < o.x + z.w && Y >= o.y && Y < o.y + z.h) || o.t === 'ladder'; }); for (const e of m.npcs) if (e.x === X && e.y === Y) { const free = (a: number) => a >= 0 && a < m.w && !(a + q.x >= B.a0 && a + q.x <= B.a1); for (let d = 1; d < 8; d++) { const a = [X + d, X - d].find(free); if (a !== undefined) { (STEPPED[q.id] ||= new Map()).set(X + ',' + Y, [a, Y]); e.x = a; break; } } } }
+    const L = new Set<string>(); for (let k = 0; k < n; k++) for (let x = B.a0; x <= B.a1; x++) L.add(spotOf(x, from + s * k)!.id);
+    for (const id of L) { const q = spots.find(z => z.id === id)!, m = maps[id] as any, a = Math.max(B.a0, q.x) - q.x, b = Math.min(B.a1, q.x + q.w - 1) - q.x, y0 = Math.max(q.y, s < 0 ? from - n + 1 : from), y1 = Math.min(q.y + q.h - 1, s < 0 ? from : from + n - 1), W = B.a1 - B.a0 + 1; m.roads.push({ x: a, y: y0 - q.y, w: b - a + 1, h: y1 - y0 + 1, dir: 'v', mid: (B.a0 + B.a1 + 1) / 2 - q.x, wide: W }); [W / 4, W * 3 / 4].forEach((c, i) => { const v = B.a0 - q.x + c - 0.5; if (v > -0.6 && v < q.w - 0.4) { m.lanes = m.lanes || []; m.lanes.push({ dir: i ? 'up' : 'down', at: Math.max(0, Math.min(q.w - 1, v)) }); } }); }
+    // the way over the border
+    for (let x = B.a0; x <= B.a1; x++) { const p = spotOf(x, s < 0 ? B.lo : B.hi)!, q = spotOf(x, from)!; if (p.id === q.id) continue; const X = x - p.x, Y = (s < 0 ? B.lo : B.hi) - p.y, X2 = x - q.x, Y2 = from - q.y, d = s < 0 ? 'up' : 'down', e = s < 0 ? 'down' : 'up'; maps[p.id].warps.push({ x: X, y: Y, dir: d as any, to: q.id, tx: X2, ty: Y2, face: d as any }); maps[q.id].warps.push({ x: X2, y: Y2, dir: e as any, to: p.id, tx: X, ty: Y, face: e as any }); }
+    log.push(`joined v ${B.a0}-${B.a1} at ${from} (${[...L].join(',')})`);
+  }
+  // the ways out of an area are as wide as the street that leaves by them
+  for (const id in maps) { const d = maps[id]; if (d.indoor) continue; for (const w of [...d.warps]) { if (maps[w.to]?.indoor) continue; const v = w.dir === 'left' || w.dir === 'right'; for (const s of [-1, 1]) for (let q = 1; q <= 3; q++) { const x = v ? w.x : w.x + s * q, y = v ? w.y + s * q : w.y, tx = v ? w.tx : w.tx + s * q, ty = v ? w.ty + s * q : w.ty; if (d.ground[y]?.[x] !== 'r' || maps[w.to].ground[ty]?.[tx] !== 'r') break; if (!d.warps.some(e => e.x === x && e.y === y && e.dir === w.dir)) d.warps.push({ ...w, x, y, tx, ty }); } } }
+  (window as any).__open = log;
+}

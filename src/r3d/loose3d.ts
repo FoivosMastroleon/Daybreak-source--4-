@@ -19,10 +19,11 @@ export function chairMesh(color, steel, scale = 1) {
 }
 /** once a frame */
 export function drawLoose(r, game, dt) {
-  const w = game.world, L = w && w.loose; const seen = r.looseSeen || (r.looseSeen = new Map());
-  for (const [id, m] of seen) if (!L || !L.some(c => c.id === id && !c.gone) || r.looseWorld !== w) { m.parent?.remove(m); seen.delete(id); }
-  r.looseWorld = w; if (!L || game.scene === 'title') return;
-  for (const c of L) {
+  const w = game.world, seen = r.looseSeen || (r.looseSeen = new Map()), all = w ? [[w, 0, 0], ...r.nb.map(n => [n.n.w, n.X, n.Y])] : [], on = new Set();
+  for (const [q] of all) for (const c of q.loose || []) if (!c.gone) on.add(c.id);
+  for (const [id, m] of seen) if (!on.has(id)) { m.parent?.remove(m); seen.delete(id); }
+  if (game.scene === 'title') return;
+  for (const [q, X, Y] of all) for (const c of q.loose || []) {
     if (c.gone) continue; let m = seen.get(c.id);
     if (!m) { m = chairMesh(c.color, c.steel); m.k = 0; r.scene.add(m); seen.set(c.id, m); }
     const holder = c.held, hin = holder && !holder.ctl && !holder.remote ? r.insts.get(holder) : null;
@@ -33,7 +34,7 @@ export function drawLoose(r, game, dt) {
       m.position.set(pin.x - Math.sin(a) * (0.1 + 0.55 * sw), y + 2.2 - 0.95 * sw, pin.z - Math.cos(a) * (0.1 + 0.55 * sw)); m.rotation.set(Math.PI - 1.2 * sw, a, 0, 'YXZ'); m.k = 0; continue;
     }
     m.visible = true; m.k += ((c.tip ? 1 : 0) - m.k) * Math.min(1, dt * 12);
-    const x = c.x * S_P, z = c.y * S_P, e = r.w3 ? r.w3.el(x, z) : 0, k = m.k;
+    const x = (c.x + X) * S_P, z = (c.y + Y) * S_P, e = r.w3 ? r.w3.el(x, z) : 0, k = m.k;
     m.position.set(x, e + 0.2 * k, z);
     // falling over: turn to face where it falls, then tip about the base
     m.rotation.set(k * Math.PI / 2, c.tip ? -c.tipA + Math.PI / 2 : c.ang, 0, 'YXZ');
