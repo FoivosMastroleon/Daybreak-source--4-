@@ -1,6 +1,7 @@
 // @ts-nocheck
 // The 2.5D renderer: draws the game world in 3D under the 2D UI canvas.
 // Fixed, street-aligned camera (never rotates), stylized 3D cast, day/night lighting, bloom + tilt-shift.
+import { inAir } from '../streetarts';
 import * as THREE from 'three';
 import { carLights } from './signals';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -106,9 +107,9 @@ export class R3D {
     this.tx = tilt(new THREE.Vector2(1, 0)); this.ty = tilt(new THREE.Vector2(0, 1)); this.comp.addPass(this.tx); this.comp.addPass(this.ty);
     // Kali Zoap: wobble, colour fringes, a rolling hue shift and a rainbow edge
     // trips: Kali Zoap (hue roll, rainbow edges), LSD (swirl, breathing, heavy colour), peyote (warm desert haze), cocaine (cold, sharp, heartbeat)
-    this.trip = new ShaderPass({ uniforms: { tDiffuse: { value: null }, zo: { value: 0 }, ls: { value: 0 }, pe: { value: 0 }, co: { value: 0 }, bt: { value: 0 }, dm: { value: 0 }, time: { value: 0 }, faces: { value: null }, fready: { value: 0 } },
+    this.trip = new ShaderPass({ uniforms: { tDiffuse: { value: null }, zo: { value: 0 }, ls: { value: 0 }, pe: { value: 0 }, co: { value: 0 }, bt: { value: 0 }, dm: { value: 0 }, dp: { value: 0 }, ds: { value: 0 }, time: { value: 0 }, faces: { value: null }, fready: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse, faces; uniform float zo, ls, pe, co, bt, dm, time, fready; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tDiffuse, faces; uniform float zo, ls, pe, co, bt, dm, dp, ds, time, fready; varying vec2 vUv;
         vec3 hue(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
         void main(){
           vec2 uv = vUv;
@@ -117,6 +118,7 @@ export class R3D {
           uv += (zo * 0.0055 + ls * 0.0028) * vec2(sin(uv.y * 17.0 + time * 2.1), cos(uv.x * 13.0 + time * 1.7));
           uv.x += pe * 0.0028 * sin(uv.y * 60.0 + time * 6.0);
           uv += bt * 0.0045 * vec2(sin(uv.y * 9.0 + time * 3.1), cos(uv.x * 7.0 - time * 2.3));   // bad trip: the world shivers
+          if (dm > 0.0) { vec2 b = uv - 0.5; float q = length(b); uv = 0.5 + b * (1.0 - dm * 0.014 * sin(time * 0.7 - q * 8.0)); }   // DMT: the street breathes, slowly
           vec2 d = uv - 0.5; float r = length(d);
           vec2 o = d * (zo * 0.012 + ls * 0.012 + co * 0.007) * (0.6 + 0.4 * sin(time * 1.3));
           vec3 c = vec3(texture2D(tDiffuse, uv + o).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - o).b);
@@ -170,17 +172,34 @@ export class R3D {
               c += col * ln * vis * 0.13 * ls;
             }
           }
-          // DMT: the picture folds towards its rim like cut paper, a tunnel of lattice runs outwards, and petals open and close. The middle stays clear enough to walk
+          // DMT, after what people tell about it: a curtain opens, and behind it there are three rooms that melt into each other: a mandala that never stops
+          // opening, a dark hall of lattice with points of gold, and a garden of silk. Everything moves slowly and nothing flashes; the middle stays clear enough to walk
           if (dm > 0.0) {
-            vec2 p = (vUv - 0.5) * vec2(1.36, 1.0); float rr = length(p), an = atan(p.y, p.x), seg = 6.2831 / 12.0, br = 0.5 + 0.5 * sin(time * 1.4);
-            float rim = smoothstep(0.2 + 0.05 * br, 0.56, rr) * dm, af = abs(mod(an + time * 0.09, seg) - seg * 0.5), kr = rr * (0.62 + 0.1 * sin(time * 0.6));
-            vec2 kp = vec2(cos(af + time * 0.13), sin(af + time * 0.13)) * kr; vec3 k = texture2D(tDiffuse, 0.5 + kp / vec2(1.36, 1.0)).rgb;
-            k = hue(k, time * 0.7 + rr * 7.0); c = mix(c, k * 1.15, rim * 0.9);
-            float z = 0.24 / (rr + 0.03) + time * 0.55; vec3 pal = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.3, 0.62) + z * 0.17 + an * 0.3183 - time * 0.07));
-            float l1 = smoothstep(0.93, 1.0, abs(sin(z * 7.0))), l2 = smoothstep(0.95, 1.0, abs(sin(an * 9.0 + z * 2.2))), l3 = smoothstep(0.95, 1.0, abs(sin(an * 9.0 - z * 2.2)));
-            c = mix(c, c * 0.5 + pal * 0.62, rim * 0.55); c += pal * max(l1, max(l2, l3)) * rim * 0.9;
-            for (int i = 0; i < 3; i++) { float fi = float(i), R = 0.25 + 0.13 * fi + 0.025 * sin(time * 1.1 + fi * 2.0), w = R * (1.0 + 0.16 * cos(an * (6.0 + fi * 6.0) + time * (mod(fi, 2.0) * 2.0 - 1.0) * 0.8)), ln = smoothstep(0.0075, 0.0, abs(rr - w) - 0.0016); c += (0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + fi * 0.21 + time * 0.23))) * ln * dm * (0.34 + 0.2 * br); }
-            float l0 = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l0), c, 1.0 + 0.55 * dm); c *= 1.0 + 0.05 * dm * sin(time * 2.8);
+            vec2 p = (vUv - 0.5) * vec2(1.36, 1.0); float rr = length(p), an = atan(p.y, p.x), rim = smoothstep(0.12, 0.42, rr), u = clamp((dp - 0.06) / 0.84, 0.0, 1.0) * 3.0;
+            float a = 1.0 - smoothstep(0.75, 1.2, u), z = smoothstep(1.8, 2.25, u), m = max(0.0, 1.0 - a - z), k = mod(ds, 3.0); vec3 W = k < 0.5 ? vec3(a, m, z) : k < 1.5 ? vec3(z, a, m) : vec3(m, z, a); float turn = ds < 2.5 ? 1.0 : -1.0;
+            // the edge of the picture is a kaleidoscope of the street itself
+            float seg = 6.2831 / 8.0, af = abs(mod(an + turn * time * 0.05, seg) - seg * 0.5); vec2 kp = vec2(cos(af + 0.3), sin(af + 0.3)) * rr * 0.68; vec3 ks = texture2D(tDiffuse, 0.5 + kp / vec2(1.36, 1.0)).rgb;
+            c = mix(c, hue(ks, 0.9 * sin(time * 0.17) + rr * 2.0), smoothstep(0.34, 0.68, rr) * dm * 0.6);
+            c *= mix(vec3(1.0), vec3(0.5, 0.44, 0.6), rim * dm * (W.x + W.z * 0.7));   // the street goes back a little, so the colours are colours and not milk
+            vec3 gl = vec3(0.0);
+            if (W.x > 0.01) for (int i = 0; i < 9; i++) {   // the mandala: rings of petals, each one grows, opens and lets the next one in
+              float fi = float(i), ph = fract(time * 0.03 + fi / 9.0), n = 6.0 + 2.0 * mod(fi, 3.0), R = 0.1 + ph * 0.8, pt = abs(cos(an * n * 0.5 + turn * (time * 0.07 + fi * 0.5))), w = R * (0.8 + 0.26 * pow(pt, 0.7)), e = rr - w;
+              vec3 col = 0.55 + 0.45 * cos(6.2831 * (vec3(0.02, 0.2, 0.45) + ph * 0.45 + fi * 0.09 + time * 0.012)); float in_ = smoothstep(0.0, -0.13, e) * smoothstep(-0.2, -0.05, e);
+              float ve = smoothstep(0.75, 1.0, abs(cos(an * n * 1.5 + turn * (time * 0.07 + fi * 0.5) * 3.0))); gl += (col * (exp(-abs(e) * 110.0) * 0.8 + exp(-abs(e) * 24.0) * 0.2 + in_ * (0.3 + 0.3 * ve)) + vec3(1.0, 0.8, 0.42) * exp(-abs(e + 0.035) * 150.0) * 0.4) * sin(3.1416 * ph) * W.x;
+            }
+            if (W.y > 0.01) {   // the hall: it runs away from you into the dark, and where the lines meet there's gold
+              float dep = log(rr + 0.03) * 2.6 - time * 0.13, side = an / 6.2831 * 12.0 + turn * time * 0.05, g1 = abs(fract(dep + side) - 0.5), g2 = abs(fract(dep - side) - 0.5), l1 = smoothstep(0.455, 0.5, g1), l2 = smoothstep(0.455, 0.5, g2), h1 = smoothstep(0.3, 0.5, g1) * smoothstep(0.3, 0.5, g2);
+              vec3 col = 0.5 + 0.5 * cos(6.2831 * (vec3(0.52, 0.68, 0.86) + dep * 0.06 + 0.08 * sin(an * 2.0 + time * 0.1)));
+              c = mix(c, c * vec3(0.16, 0.14, 0.34), rim * dm * 0.86 * W.y); gl += (col * ((l1 + l2) * 0.75 + (smoothstep(0.2, 0.5, g1) + smoothstep(0.2, 0.5, g2)) * 0.12 + smoothstep(0.42, 0.5, abs(fract(side * 2.0) - 0.5)) * 0.16) + vec3(1.0, 0.76, 0.34) * pow(h1, 3.0) * (0.8 + 0.2 * sin(time * 0.6 + floor(dep) * 2.0))) * W.y;
+            }
+            if (W.z > 0.01) {   // the garden: folds of silk, and stems that curl through them
+              vec2 q = p * 3.2 + vec2(ds, 0.0); q += 0.55 * vec2(sin(q.y * 1.3 + time * 0.16), cos(q.x * 1.1 - time * 0.13)); q += 0.3 * vec2(sin(q.y * 2.6 - time * 0.11), cos(q.x * 2.3 + time * 0.14)); float f = q.x * 0.8 + q.y * 0.5 + sin(q.x * 1.2 + q.y * 1.7), fo = 0.5 + 0.5 * sin(f * 5.4);
+              vec3 col = 0.55 + 0.45 * cos(6.2831 * (vec3(0.92, 0.4, 0.55) + f * 0.2 + time * 0.015)); float st = sin(an * 4.0 + turn * log(rr + 0.04) * 5.0 + time * 0.1);
+              gl += (col * (fo * fo * 0.5 + smoothstep(0.93, 1.0, fo) * 0.4) + vec3(0.5, 1.0, 0.66) * smoothstep(0.9, 1.0, st) * 0.42) * W.z;
+            }
+            c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(gl * rim * dm * 0.85, 0.0, 0.88));   // laid over the street like light, so it can't burn out
+            float cu = dp * 7.5; if (cu < 1.0) { float e = abs(rr - cu * 0.85); c += vec3(1.0, 0.84, 0.55) * exp(-e * 26.0) * 0.4 * (1.0 - cu); }   // the curtain, once
+            float l0 = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l0), c, 1.0 + 0.3 * dm);
           }
           c = mix(c, c * vec3(1.18, 0.98, 0.72) + vec3(0.04, 0.015, 0.0), pe * 0.75);
           c = mix(c, c * vec3(0.55, 0.32, 0.18), pe * smoothstep(0.35, 0.8, r) * 0.8);
@@ -403,7 +422,7 @@ export class R3D {
   }
   /** Marmito smoking (arm to mouth or leaning over the bong, then an exhale) and the sparkles while the Kali Zoap lasts */
   smokeFx(game: any, dt: number) {
-    this.smokeOne(game, game.player, dt); if (game.scene === 'world') for (const w of [game.world, ...this.nb.map(n => n.n.w)]) for (const e of w.ents) if (!e.hidden && ((e.smokeT || 0) > 0 || e.act === 'smoke')) this.smokeOne(game, e, dt);
+    this.smokeOne(game, game.player, dt); if (game.scene === 'world') for (const w of [game.world, ...this.nb.map(n => n.n.w)]) for (const e of [...w.ents, ...(w === game.world ? [...(w.mates || []), ...(game.follower ? [game.follower] : [])] : [])]) if (!e.hidden && ((e.smokeT || 0) > 0 || e.act === 'smoke' || this.insts.get(e)?.A.smoke > 0)) this.smokeOne(game, e, dt);
   }
   smokeOne(game: any, p: any, dt: number) {
     const it = this.insts.get(p);
@@ -474,8 +493,9 @@ export class R3D {
       const ln = e === game.player && game.leanCur ? game.leanCur : { x: 0, y: 0 };
       if (!w3.indoor && !(e.z > 0) && !e.sitK) { const nd = (nb ? nb.n.w : world).nudge(e.px + 8, e.py + 8.5), q = e as any; q.ndx = (q.ndx || 0) + (nd.x - (q.ndx || 0)) * Math.min(1, dt * 10); q.ndy = (q.ndy || 0) + (nd.y - (q.ndy || 0)) * Math.min(1, dt * 10); if (nd.x || nd.y || Math.abs(q.ndx) + Math.abs(q.ndy) > 0.05) { ln2.x = ln.x + q.ndx; ln2.y = ln.y + q.ndy; } else { ln2.x = ln.x; ln2.y = ln.y; } } else { ln2.x = ln.x; ln2.y = ln.y; }
       const fa = e.faceA !== undefined && e.faceDir === e.dir && !e.sitK ? e.faceA : null, dg = e.diag && e.moving ? e.diag : null, yawE = fa !== null ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : dg ? Math.atan2(-dg.dx, -dg.dy) : DIRYAW[e.dir];
-      this.drive(it, e.px + Ex + 8 + ln2.x, e.py + Ey + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 || e.lie ? 'down' : e.hurtT > 0 ? 'hurt' : e.kickT > 0 ? 'jkick' : e.punchT > 0 && !e.heldChair ? (e.armT > 0 && e.arm ? armMode(WEAPONS[e.arm]) : 'attack') : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + Ex + 8 + ln2.x) * S_P - it.x, (e.py + Ey + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
-      if (e.kickT > 0) { it.A.t = e.kickD - e.kickT; it.A.dur = e.kickD; } else if (e.punchT > 0) { it.A.t = e.punchD - e.punchT; it.A.dur = e.punchD; it.A.combo = e.punchC || 1; } else if (e.hurtT > 0) { it.A.t = 0.35 - e.hurtT; it.A.dur = 0.35; }
+      const trick = e.castT > 0 ? WEAPONS[e.arm]?.arts?.[e.castI] : '', big = trick === 'smoke' || trick === 'bloom' || trick === 'meteor';   // the tricks of a special weapon
+      this.drive(it, e.px + Ex + 8 + ln2.x, e.py + Ey + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 || e.lie ? 'down' : e.hurtT > 0 ? 'hurt' : e.kickT > 0 ? 'jkick' : e.castT > 0 ? (big ? 'emote' : 'throw') : e.punchT > 0 && !e.heldChair ? (e.armT > 0 && e.arm ? armMode(WEAPONS[e.arm]) : 'attack') : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + Ex + 8 + ln2.x) * S_P - it.x, (e.py + Ey + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
+      if (e.kickT > 0) { it.A.t = e.kickD - e.kickT; it.A.dur = e.kickD; } else if (e.castT > 0) { it.A.t = e.castD - e.castT + (big && trick !== 'smoke' ? 0.35 : 0); it.A.dur = e.castD; it.A.combo = e.castI + 1; (it.A as any).emo = trick === 'smoke' ? 'blow' : 'cheer'; } else if (e.punchT > 0) { it.A.t = e.punchD - e.punchT; it.A.dur = e.punchD; it.A.combo = e.punchC || 1; } else if (e.hurtT > 0) { it.A.t = 0.35 - e.hurtT; it.A.dur = 0.35; }
       if (e.yoga || e.act === 'yoga') { it.A.combo = e.yoga || 1 + Math.floor((now / 9000 + (e.x % 3)) % 3); (it.A as any).wob = e.yoga ? e.wob || 0 : 0; }
       if (e.emote && !e.moving) { it.A.t = e.emote.t; it.A.dur = e.emote.dur; if (YOGA_E[e.emote.id]) { it.A.combo = YOGA_E[e.emote.id]; (it.A as any).wob = 0; } else (it.A as any).emo = e.emote.id; }
       if (it.k.wrists) finger(it.k, !!(e.emote && !e.moving && e.emote.id === 'finger'));
@@ -505,8 +525,9 @@ export class R3D {
     for (const e of world.ents as any[]) if (e.litT > 0 && !e.hidden) { const it = this.insts.get(e); if (it) this.fx.aura(it.x, (it.el || 0), it.z, e.lit, 26, dt); }
     game.dressTick(); ground([...((window as any).__stage?.S.ground || []), ...game.dressing()], this.scene, w3.el); if (game.dust && Math.random() < dt * 60) { const d = game.dust, x = d.x * S_P, z = d.y * S_P; this.puff(new THREE.Vector3(x + (Math.random() - 0.5) * 0.7, w3.el(x, z) + 1 + Math.random() * 0.8, z + (Math.random() - 0.5) * 0.7), [0xbfeaff, 0xffffff, 0xd8c8ff][Math.floor(Math.random() * 3)], 0.05 + Math.random() * 0.1, 1.3, new THREE.Vector3((Math.random() - 0.5) * 0.6, -0.15, (Math.random() - 0.5) * 0.6), true, 0.9); }
     this.rift(game.rift, w3, dt);
-    if (this.fx) this.fx.flyers(game.brawl ? game.brawl.proj : [], (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }), now / 1000);
-    if (game.brawl) this.fx.rings(game.brawl.floaters, (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }));
+    const AIR = game.scene === 'world' ? inAir(game) : [];
+    if (this.fx) this.fx.flyers(game.brawl ? game.brawl.proj : AIR.flatMap(a => a.proj), (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }), now / 1000);
+    for (const B of game.brawl ? [game.brawl] : AIR) this.fx.rings(B.floaters, (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }));
     { if (!this.fx) this.fx = new Fx(this.scene); if (this.frameNo > 5 && !game.pause && dt > 0) for (const e of people) { const it: any = this.insts.get(e); if (!it || it.k.kind === 'dog' || e.climbing || e.sitK > 0 || e.flying) continue; const me = e === game.player, v = this.seen(it, dt), z0 = e.z || 0; this.fx.person(e, { x: it.x, y: (it.el || 0) + z0, z: it.z, jump: e.jumpT > 0 && e.jumpH > 0 ? 1 - e.jumpT / e.jumpDur : -1, h: e.jumpH || 0, phase: it.A.phase, color: this.kick(O.get(e)?.n.w || world, e.px + 8, e.py + 9), indoor: !!w3.indoor, me: me && !game.cine, from: me ? null : { x: (game.player.px + 8) * S_P, z: (game.player.py + 9) * S_P }, ...v }); } }
     for (const s of SWINGS) { const a = swingAt(s.x, s.y, s.side); if (a === null && Math.abs(s.pv.rotation.x) < 0.004) continue; s.pv.rotation.x += ((a === null ? 0 : -a) - s.pv.rotation.x) * Math.min(1, dt * (a !== null ? 40 : 2)); s.pv.updateMatrix(); s.pv.updateMatrixWorld(true); }
     // --- brawl fighters ---
@@ -609,7 +630,7 @@ export class R3D {
     this.rp.scene = this.scene;
     this.tx.enabled = this.ty.enabled = this.tiltOn && this.blurOk && !shot; { const wet = (game.world.def.water || game.world.def.sewer) && !shot ? 0.4 : 1, k = this.tx.uniforms.soft; k.value = this.ty.uniforms.soft.value = wet; }   // where there's water it lies at the bottom of the picture: that has to stay sharp
     { const T0 = game.tripAmts ? game.tripAmts() : { zo: 0, ls: 0, pe: 0, co: 0 }, u = this.trip.uniforms, k = Math.min(1, dt * 3); let any = 0;
-      for (const key of ['zo', 'ls', 'pe', 'co', 'bt', 'dm']) { if (T0[key] === undefined) T0[key] = 0; const v = u[key].value + (T0[key] - u[key].value) * k; u[key].value = v < 0.005 && T0[key] === 0 ? 0 : v; any += u[key].value; }
+      for (const key of ['zo', 'ls', 'pe', 'co', 'bt', 'dm']) { if (T0[key] === undefined) T0[key] = 0; const v = u[key].value + (T0[key] - u[key].value) * k; u[key].value = v < 0.005 && T0[key] === 0 ? 0 : v; any += u[key].value; } if (game.drugT?.dmt > 0) { u.dp.value = 1 - game.drugT.dmt / game.drugMax.dmt; u.ds.value = game.dmtSeed || 0; }
       this.trip.enabled = any > 0.002 && !face; u.time.value = now / 1000;
       u.fready.value = 0; }   // faces in the trip: switched off (too much)
     const away = this.hideAway(); this.comp.render(dt); for (const g of away) { g.visible = true; delete (g as any).updateMatrixWorld; }

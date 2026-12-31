@@ -368,6 +368,10 @@ export const hitK = (lv: number) => 0.7 + 0.11 * lv;
 /** what clothes and weapons add grows along too (their numbers are for level 20) */
 export const gearK = (lv: number) => (1.1 * lv + 5) / 27;
 /** food: at least what it says, and more for somebody with more health */
+/** what this one gets out of it (a pitmaster's apron makes food better) */
+export const biteOf = (f: Fighter, id: string, max: number) => Math.round(healOf(id, max) * (gearStats(f).effects.has('chef') ? 1.5 : 1));
+/** something to eat out of this bag for somebody who misses this much: the smallest that's enough, else the biggest */
+export function snackFor(bag: Record<string, number>, miss: number, max: number): string | null { const L = Object.keys(bag).filter(k => (bag[k] || 0) > 0 && ITEMS[k]?.heal && ITEMS[k].brawl !== false && !ITEMS[k].party).sort((a, c) => ITEMS[a].heal! - ITEMS[c].heal!); return L.find(k => healOf(k, max) >= miss) || L[L.length - 1] || null; }
 export const healOf = (id: string, max: number) => Math.round(Math.max(ITEMS[id]?.heal || 0, (ITEMS[id]?.heal || 0) * max / 260));
 /** a point every five levels, spent in CREW > SKILLS */
 export type SkillId = 'power' | 'tough' | 'feet' | 'show' | 'smart';

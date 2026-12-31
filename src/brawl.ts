@@ -8,9 +8,9 @@ import { T, LW, LH, Dir, DX, DY, Input, input, input2, clamp, pads } from './cor
 import { R, P, mkCanvas, oval, blit, ell } from './gfx';
 import { charSprite, Look } from './sprites';
 import { powerOf, EL, El, Power } from './enchant';
-import { ARCH, LOOKS, ITEMS, WEAPONS, WeaponDef, Fighter, statOf, gearStats, effectiveness, makeFighter, healOf, hitK, skill } from './data';
+import { ARCH, LOOKS, ITEMS, WEAPONS, WeaponDef, Fighter, statOf, gearStats, effectiveness, makeFighter, snackFor, biteOf, hitK, skill } from './data';
 import type { World, Ent } from './world';
-import { ARTS, TRIP, HAZE, WHOA, artIcon } from './arts';
+import { ARTS, TRIP, HAZE, WHOA, artIcon, artPick, artHud } from './arts';
 import { nearChair, putDown, tipNear, shove, CHAIR, CHAIR_HITS, Loose } from './loose';
 import { Hi, UI_C, panel, bar, pill, rrect, yBubble } from './ui';
 import { ink, hints, capW, cap, signAt, sign, tag, since } from './kit';
@@ -62,7 +62,7 @@ export class Brawl {
   canCall(by = this.meBy, max = this.crewMax) { const up = (b: Body) => b.state !== 'down' && !((b as any).leaving > 0); return this.calledBy(by).filter(up).length < max && this.bodies.filter(b => (b as any).called && !b.gone && up(b)).length < Brawl.ALL; }
   /** the one a quick tap brings */
   get reserve() { return this.canCall() ? this.waiting()[0] || null : null; }
-  private foodLeft() { return Object.keys(this.bag).some(k => (this.bag[k] || 0) > 0 && ITEMS[k]?.heal && ITEMS[k].brawl !== false && !ITEMS[k].party); }
+  private foodLeft() { return !!snackFor(this.bag, 1, 1); }
   /** what holding the button offers */
   orders(): { k: 'call' | 'home' | 'eat'; name: string; hp: number; c?: Brawl['crew'][0]; b?: Body }[] {
     const L: ReturnType<Brawl['orders']> = []; if (this.canCall()) for (const c of this.waiting()) L.push({ k: 'call', name: c.f.name, hp: c.f.hp / statOf(c.f, 'hp'), c });
@@ -467,7 +467,7 @@ export class Brawl {
     if (A && !q.artDone && b.t >= A.at) { q.artDone = true; if (!(this as any).mirror) this.release(b, A.id); }
     if (b.t >= b.dur) { b.state = 'idle'; b.combo = 0; b.cd = Math.max(b.cd, b.ctl === 'ai' ? 0.5 : 0.1); } this.physics(b, dt);
   }
-  private release(b: Body, id: string) {
+  protected release(b: Body, id: string) {
     const [fx, fy] = this.look(b), a = Math.atan2(fy, fx), k = this.k3 < 1 ? 1 : 1.3;
     if (id === 'leaf' || id === 'blot') {
       const n = id === 'leaf' ? 7 : 5, wide = id === 'leaf' ? 1.0 : 0.8; for (let i = 0; i < n; i++) { const g = a + (i / (n - 1) - 0.5) * wide, sp = (id === 'leaf' ? 185 : 160) * (0.86 + 0.28 * Math.random()); this.proj.push({ x: b.x + Math.cos(g) * 7, y: b.y - 8 + Math.sin(g) * 7, vx: Math.cos(g) * sp, vy: Math.sin(g) * sp, dmg: b.weapon.dmg * (id === 'leaf' ? 0.62 : 0.34), kb: id === 'leaf' ? 0.7 : 0.3, side: b.side, kind: id, life: 0.36 * k, from: b }); }
@@ -498,7 +498,7 @@ export class Brawl {
   haze(o: Body, by: Body) { const q = o as any; if (o.f.hp <= 0) return; if (!(q.hazeT > 0)) { q.hazeA = 0.35; this.floaters.push({ x: o.x, y: o.y - 32, text: 'DIZZY', color: ARTS.smoke.color, t: 0.9 }); } q.hazeT = Math.max(q.hazeT || 0, HAZE[this.heavy(o) ? 1 : 0]); q.hazeBy = by; }
   /** stars on their way down */
   rocks: { x: number; y: number; t: number; by: Body; said: boolean }[] = [];
-  private smoke(dt: number) {
+  protected smoke(dt: number) {
     for (const q of this.rocks) { q.t -= dt; if (!q.said && q.t < 0.55) { q.said = true; this.floaters.push({ x: q.x, y: q.y, text: '\u200bmark18', color: '', t: 0.4 }); }
       if (q.t <= 0) { const R = 19 * (this.k3 < 1 ? 1 : 1.3); this.floaters.push({ x: q.x, y: q.y, text: `\u200bstrike${Math.round(R)}`, color: '', t: 0.45 }); this.shake = Math.max(this.shake, 0.26); sfx.play('crash', 0.6); for (const o of this.bodies) if (o.side !== q.by.side && !o.gone && o.state !== 'down' && Math.hypot(o.x - q.x, o.y - q.y) < R) { o.inv = 0; this.damage(q.by, o, q.by.weapon.dmg * 1.05, 2, q.x, q.y); } } }
     if (this.rocks.length) this.rocks = this.rocks.filter(q => q.t > 0);
@@ -666,7 +666,7 @@ export class Brawl {
     if (inp.hit('grab') || inp.hit('emote')) { if (v.x || v.y) this.faceVec(b, v); this.grab(b); return; }
     if (inp.hit('a') || early) { this.aimAt(b, v); this.startAttack(b); return; }
     if (b.weapon.arts) {   // the left trigger: a tap for the first trick, holding it for the second. A keyboard has a key for each
-      let n = inp.hit('art1') ? 0 : inp.hit('art2') ? 1 : -1; if (inp.hit('art')) q0.ltT = 0; else if (q0.ltT >= 0) q0.ltT += dt; if (q0.ltT >= 0) { if (q0.ltT > 0.26) { n = 1; q0.ltT = -1; } else if (!inp.isHeld('art')) { n = 0; q0.ltT = -1; } }
+      const n = artPick(inp, q0, dt);
       if (n >= 0) { this.aimAt(b, v); b.vx = b.vy = 0; if (this.art(b, n)) return; }
     } else if (inp.hit('art1') || inp.hit('art2') || inp.hit('art')) sfx.play('bump');
     if (inp.hit('jump') && !(b.jumpT && b.jumpT > 0)) { b.jumpT = 0.5; b.inv = Math.max(b.inv, 0.42); sfx.play('jump'); }
@@ -677,12 +677,12 @@ export class Brawl {
     if (b.ctl === 'p1' && (inp.hit('inv') || inp.hit('map'))) this.glass(b);
     if (inp.hit('x') && b.meter < 100) { this.aimAt(b, v); this.startAttack(b); return; }   // C hits, like in the street, until the special is ready
     if (inp.hit('x') && b.meter >= 100) { b.state = 'special'; b.t = 0; b.meter = 0; b.hit.clear(); this.shake = 0.15; return; }
-    // Y: a tap calls the first one who can come (or eats, if there's nobody to call). Holding it, you choose who comes, who goes home, or a snack
+    // Y: a tap eats when you're hurt and have something, else it calls the first one who can come. Holding it, you choose who comes, who goes home, or a snack
     if (inp.hit('y')) { if (b.ctl === 'p1' && this.crew.length) { q0.yT = 0; this.wheel = -1; } else this.eat(b); }
     if (b.ctl === 'p1' && q0.yT >= 0) {
       if (this.t - (q0.yAt ?? this.t) > Math.max(0.12, dt * 2.5)) { q0.yT = -1; this.wheel = -1; } q0.yAt = this.t;   // somebody hit you in the middle of it: never mind
       if (q0.yT >= 0) { const L = this.orders(); q0.yT += dt; if (inp.isHeld('y')) { if (q0.yT > 0.24 && this.wheel < 0 && L.length) { this.wheel = 0; sfx.play('tick'); } if (this.wheel >= 0 && inp.hit('b')) { q0.yT = -1; this.wheel = -1; return; } if (this.wheel >= 0) { const d = (inp.hit('down') || inp.hit('right') ? 1 : 0) - (inp.hit('up') || inp.hit('left') ? 1 : 0); if (d && L.length) { this.wheel = (this.wheel + d + L.length) % L.length; sfx.play('move'); } this.go(b, 0, 0, dt); b.state = 'idle'; return; } }
-        else { const o = this.wheel >= 0 ? L[Math.min(this.wheel, L.length - 1)] : null; q0.yT = -1; this.wheel = -1; if (o) this.order(b, o); else if (this.reserve) this.call(b); else this.eat(b); } }
+        else { const o = this.wheel >= 0 ? L[Math.min(this.wheel, L.length - 1)] : null; q0.yT = -1; this.wheel = -1; if (o) this.order(b, o); else if (this.reserve && !this.hungry(b)) this.call(b); else this.eat(b); } }
     } else q0.yAt = undefined;
     if (v.x || v.y) {
       const n = Math.hypot(v.x, v.y);
@@ -819,13 +819,14 @@ export class Brawl {
     this.bag[id]--; this.onEat(id); this.shake = 0.25; sfx.play('whisper'); sfx.play('hit'); this.onGlass?.(b.x);
     for (const o of near) { const q = o as any; q.open = 7; o.state = 'hurt'; o.t = 0; o.dur = 1.6; o.flash = 0.3; o.vx = o.vy = 0; this.floaters.push({ x: o.x, y: o.y - 26, text: 'GUARD BROKEN', color: '#8affff', t: 1.3 }); }
   }
+  /** hurt enough for a snack, and there is one: then the button feeds you, whoever is waiting to be called */
+  hungry(b: Body): string | null { const miss = b.max - b.f.hp, id = miss > 0 ? snackFor(this.bag, miss, b.max) : null; return id && (biteOf(b.f, id, b.max) <= miss * 1.25 || b.f.hp < b.max * 0.6) ? id : null; }
   eat(b: Body) {
-    const food = Object.keys(this.bag).filter(k => (this.bag[k] || 0) > 0 && ITEMS[k]?.heal && ITEMS[k].brawl !== false && !ITEMS[k].party).sort((a, c) => ITEMS[a].heal! - ITEMS[c].heal!);
-    const miss = b.max - b.f.hp, id = food.find(k => healOf(k, b.max) >= miss) || food[food.length - 1];
+    const id = snackFor(this.bag, b.max - b.f.hp, b.max);
     if (!id) { this.floaters.push({ x: b.x, y: b.y - 24, text: 'NO FOOD', color: '#ff7a6a', t: 0.8 }); return; }
     if (b.f.hp >= b.max) return; if ((b as any).eatT > 0) { this.floaters.push({ x: b.x, y: b.y - 24, text: 'STILL CHEWING', color: '#ffd23a', t: 0.6 }); return; } (b as any).eatT = 3;
-    this.bag[id]--; this.onEat(id);
-    const h = healOf(id, b.max); b.f.hp = Math.min(b.max, b.f.hp + h);
+    this.bag[id]--; this.onEat(id); sfx.play('coin');
+    const h = biteOf(b.f, id, b.max); b.f.hp = Math.min(b.max, b.f.hp + h);
     this.floaters.push({ x: b.x, y: b.y - 24, text: '+' + h, color: '#7aff7a', t: 0.9 });
   }
   /** he runs in from the side */
@@ -848,8 +849,8 @@ export class Brawl {
       hi.text(x + 5, y - 9, this.crewMax > 1 ? `Your crew: ${this.calledBy(this.meBy).filter(b => b.state !== 'down').length} of ${this.crewMax} here` : 'Your crew', UI_C.dim, 'xs', 'left', undefined, undefined, 700);
       L.forEach((o, k) => { hi.text(x + 5, y + k * h + 1.4, o.k === 'eat' ? 'Eat something' : (o.k === 'call' ? 'Call ' : 'Send off ') + o.name[0] + o.name.slice(1).toLowerCase(), k === i ? UI_C.gold : UI_C.text, 's', 'left', undefined, w - 30, k === i ? 800 : 600); }); return;
     }
-    if (!r) return; const y = LH - 38, t = (pads.used ? '' : 'V  ') + 'CALL ' + r.f.name, w = Hi.width(t, 'xs', 800) + 15.5, x = LW - w - 6, more = this.orders().length > 1;
-    if (pads.used) yBubble(hi, x, y, w, t); else { const n = 'Call ' + r.f.name, W = Hi.width(n, 's', 800) + 21, X = LW - W - 5; hi.vec(c => { c.fillStyle = 'rgba(12,14,17,0.84)'; c.beginPath(); c.moveTo(X + 2.5, y); c.lineTo(X + W, y); c.lineTo(X + W, y + 11); c.lineTo(X, y + 11); c.closePath(); c.fill(); }); cap(hi, X + 5, y + 1.7, 'V'); hi.text(X + 16, y + 2.5, n, UI_C.gold, 's', 'left', undefined, undefined, 800); }
+    const me = this.bodies.find(b => b.ctl === 'p1'), bite = me && me.state !== 'down' ? this.hungry(me) : null; if (!r && !bite) return; const y = LH - 38, t = bite ? 'EAT: ' + ITEMS[bite].name.toUpperCase() : 'CALL ' + r!.f.name, w = Hi.width(t, 'xs', 800) + 15.5, x = LW - w - 6, more = this.orders().length > 1;
+    if (pads.used) yBubble(hi, x, y, w, t); else { const n = bite ? 'Eat: ' + ITEMS[bite].name : 'Call ' + r!.f.name, W = Hi.width(n, 's', 800) + 21, X = LW - W - 5; hi.vec(c => { c.fillStyle = 'rgba(12,14,17,0.84)'; c.beginPath(); c.moveTo(X + 2.5, y); c.lineTo(X + W, y); c.lineTo(X + W, y + 11); c.lineTo(X, y + 11); c.closePath(); c.fill(); }); cap(hi, X + 5, y + 1.7, 'V'); hi.text(X + 16, y + 2.5, n, UI_C.gold, 's', 'left', undefined, undefined, 800); }
     if (more) hi.text(LW - 7, y + 12.5, 'Hold to choose', UI_C.dim, 'xs', 'right', 'rgba(0,0,0,0.6)', undefined, 600);
   }
   /** where the fight is. Nobody chases you through half the city: past LEASH he turns back, and if you don't come after him you got away */
@@ -1078,9 +1079,7 @@ export class Brawl {
       bar(hi, x + 7, y + 10, w - 14, 2.6, pct, UI_C.red, undefined, 'boss' + boss.name);
     }
     // the two tricks of a special weapon: right edge, with the button, and a shade that drains while it gets ready again
-    { const me = allies.find(b => b.ctl === 'p1'), L = me?.weapon.arts; if (me && L && this.endT < 0) L.forEach((id, i) => { const A = ARTS[id], cd = ((me as any).artCd || [0, 0])[i], k = Math.max(0, Math.min(1, cd / A.cd)), x = LW - 19, y = LH - 74 + i * 17, ready = k <= 0, pop = Math.max(0, 1 - (this.t - ((me as any)['rdy' + i] ?? -9)) * 3); if (ready && (me as any)['was' + i]) (me as any)['rdy' + i] = this.t; (me as any)['was' + i] = !ready;
-      hi.vec(c => { c.save(); c.beginPath(); c.moveTo(x + 2.6, y); c.lineTo(x + 15, y); c.lineTo(x + 12.4, y + 14); c.lineTo(x, y + 14); c.closePath(); c.fillStyle = 'rgba(12,14,17,0.86)'; c.fill(); c.clip(); if (ready) { c.fillStyle = A.color; c.globalAlpha = 0.2 + 0.5 * pop; c.fillRect(x, y, 16, 14); c.globalAlpha = 1; } artIcon(c, id, x + 7.6, y + 7, 4.3 + pop, ready ? A.color : ink(0.4)); if (!ready) { c.fillStyle = 'rgba(8,10,12,0.66)'; c.fillRect(x, y + 14 * (1 - k), 16, 14 * k); } c.restore(); c.fillStyle = ready ? A.color : ink(0.25); c.beginPath(); c.moveTo(x, y + 14); c.lineTo(x + 12.4, y + 14); c.lineTo(x + 12.6, y + 13); c.lineTo(x + 0.2, y + 13); c.closePath(); c.fill(); });
-      const lb = pads.used ? 'LT' : String(i + 1), w = capW(lb); cap(hi, x - w - 1.6, y + 3, lb); if (pads.used && i) hi.text(x - w - 3, y + 4.4, 'Hold', ink(0.7), 'xs', 'right', 'rgba(0,0,0,0.8)', undefined, 700); if (!ready) hi.text(x + 7.5, y + 4, String(Math.ceil(cd)), UI_C.text, 'd', 'center', 'rgba(0,0,0,0.8)', undefined, 900); }); }
+    { const me = allies.find(b => b.ctl === 'p1'), L = me?.weapon.arts; if (me && L && this.endT < 0) artHud(hi, L, (me as any).artCd || [0, 0], me, this.t); }
     const left = this.alive('foe').length + this.queue.length;
     // the enemies: a skull, how many are left, and a mark for each (hollow = down)
     if (left) { const most = (this as any).most = Math.max((this as any).most || 0, left), pn = Math.min(12, most), w = Math.max(38, 27 + pn * 4.2), x = LW / 2 - w / 2; hi.vec(c => { c.beginPath(); c.moveTo(x + 3, 4); c.lineTo(x + w, 4); c.lineTo(x + w - 3, 14.6); c.lineTo(x, 14.6); c.closePath(); c.fillStyle = 'rgba(12,14,17,0.82)'; c.fill(); sign(c, 'skull', x + 10, 9.3, 3.4, '#ff8a76'); const px = x + 24; for (let i = 0; i < pn; i++) { c.beginPath(); const X = px + i * 4.2; c.moveTo(X + 1, 7); c.lineTo(X + 3.2, 7); c.lineTo(X + 2.2, 11.6); c.lineTo(X, 11.6); c.closePath(); c.fillStyle = i < left ? UI_C.red : ink(0.16); c.fill(); } }); hi.text(x + 19, 5.4, String(left), UI_C.text, 'd', 'center', undefined, undefined, 900); }

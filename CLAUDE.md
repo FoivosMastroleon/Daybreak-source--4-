@@ -1,6 +1,6 @@
 # Daybreak: read this first
 
-State: version 9.0.3, 31 December 2026. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
+State: version 9.0.4, 1 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
 
 ## The owner
 - Foivos. Short, informal English ("bro", "go"). Often away from the screen.
@@ -50,7 +50,7 @@ The playing tests need `pip install playwright pillow` and Chrome. They find Chr
 - `test/online/old/` has about 380 one-time scripts. Ignore them.
 
 ## Where things are
-- **Loop, player, saves:** `game.ts`. Units and buttons `core.ts` (a tile is `T = 16`). Moving `walk.ts`, `flight.ts`. Fights `brawl.ts`, `combat.ts`, `arts.ts` (special weapons). Hitting people in the street `punch.ts`, `react.ts`.
+- **Loop, player, saves:** `game.ts`. Units and buttons `core.ts` (a tile is `T = 16`). Moving `walk.ts`, `flight.ts`. Fights `brawl.ts`, `combat.ts`, `arts.ts` (special weapons), `streetarts.ts` (the same outside a fight). Hitting people in the street `punch.ts`, `react.ts`.
 - **The street:** `world.ts` (collision, people), `traffic.ts`, `schedule.ts` (everybody's day), `law.ts` (crime, police), `vehicles.ts`.
 - **Maps:** `maps.ts`, `maps2.ts`, `city.ts`, `park.ts`, `mountain.ts`, `outback.ts`; `widen.ts` makes the streets wide and lines them up.
 - **Story:** `story.ts`, `story2.ts`, `story3.ts`, `missions.ts`, `between.ts`. Side jobs are `JOBS`. Scripts hang on `SCRIPTS`, systems on `HOOKS`.
@@ -113,7 +113,7 @@ Repo: https://github.com/FoivosMastroleon/Daybreak-source--4- (public)
 
 ## Open
 - Sound on real speakers, and the speed at full screen 1080p with a controller in a real evening of play: never measured.
-- Online (9.0 to 9.0.3) was only tested with 2 and 3 players on one PC, bad lines simulated, not over the internet.
+- Online (9.0 to 9.0.4) was only tested with 2 and 3 players on one PC, bad lines simulated, not over the internet.
 - The moon song: he said the moon "maybe needs some editing in terms of level". Too loud, too quiet or the wrong song? Ask him.
 - The installer in the 9.0.1 release is new. It isn't in `latest.json`, so people who have the program keep their old one (it closes instead of restarting when you change the graphics style; it works). `node app/release.mjs` without `game` would send everybody the new one.
 - Later: Steam.

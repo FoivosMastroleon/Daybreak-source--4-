@@ -469,7 +469,7 @@ SCRIPTS.obj_vending = async (g) => {
       else { await g.say('(*BANG* Nothing. The machine wins. The machine always wins.)'); continue; }
     } else sfx.play('bump');
     const k = await g.ask(`(*CLUNK* A ${it.name} drops into the tray.)`, ['USE IT NOW', 'KEEP IT'], undefined, 1);
-    if (k === 0 && await g.useItem(id)) continue;
-    g.save.bag[id] = (g.save.bag[id] || 0) + 1; g.ui.toast(`+1 ${it.name.toUpperCase()}`);
+    const n = g.save.bag[id] = (g.save.bag[id] || 0) + 1; if (k === 0) { if (await g.useItem(id)) g.save.bag[id]--; if (g.save.bag[id] < n) continue; }   // it's in the bag first, so using it is the same as always
+    g.ui.toast(`+1 ${it.name.toUpperCase()}`);
   }
 };

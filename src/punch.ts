@@ -7,6 +7,7 @@ import { sfx } from './sfx';
 import { PEDS, streetCrime } from './law';
 import { facing, turn, drift } from './walk';
 import { input } from './core';
+import { artsTick, sober } from './streetarts';
 import { WEAPONS, WeaponDef, gearStats } from './data';
 import { bodyDims } from './vehicles';
 import { lose } from './respect';
@@ -27,7 +28,7 @@ export function armOf(g: Game): { id: string; w: WeaponDef } | null { const p = 
 export const armMode = (w?: WeaponDef | null): 'attack' | 'swing' => !w || w.kind === 'fist' || w.kind === 'knuckles' ? 'attack' : 'swing';
 const OUT = 3.2;   // seconds it stays in his hand after the last blow
 export function punch(g: Game) {
-  const p = g.player as any; if (p.punchT > 0 || p.kickT > 0 || p.moving || (p.jumpT || 0) > 0 || ((g as any).flyH || 0) > 0 || p.glide) return;   // on a roof is fine, in the air it's a kick
+  const p = g.player as any; if (p.punchT > 0 || p.castT > 0 || p.kickT > 0 || p.moving || (p.jumpT || 0) > 0 || ((g as any).flyH || 0) > 0 || p.glide) return;   // on a roof is fine, in the air it's a kick
   const A = armOf(g), base = A ? Math.max(0.3, A.w.dur * 1.2) : 0.32; p.punchC = g.clock - (p.punchAt ?? -9) < 0.45 + base ? ((p.punchC || 0) % 3) + 1 : 1; p.punchAt = g.clock; p.punchT = p.punchD = p.punchC === 3 ? base * 1.3 : base; p.punchHit = false; p.gait = '';
   p.arm = A ? A.id : ''; p.armT = A ? p.punchD + OUT : 0;
 }
@@ -48,12 +49,12 @@ function kicking(g: Game, dt: number) {
 /** once a frame, in the street and during street fights: punches landing, people reeling, running, phoning */
 export function streetTick(g: Game, dt: number) {
   const p = g.player as any, w = g.world;
-  reactTick(g, dt);
+  reactTick(g, dt); artsTick(g, dt); if (p.eatT > 0) p.eatT = Math.max(0, p.eatT - dt);
   if (p.armT > 0) { p.armT = Math.max(0, p.armT - dt); if (g.drive || p.sitK > 0 || p.climbing || (g as any).form || p.heldChair || p.prop || g.scene !== 'world' || (g as any).flyH > 0) p.armT = 0; }
   if (p.punchT > 0) { p.punchT = Math.max(0, p.punchT - dt); const at = p.arm && p.armT > 0 && armMode(WEAPONS[p.arm]) !== 'attack' ? p.punchD * 0.42 : 0.11; if (!p.punchHit && p.punchD - p.punchT > at) { p.punchHit = true; land(g); } }
   if (p.kickT > 0) kicking(g, dt);
   for (const e of w.ents as E[]) {
-    if ((e as any).litT > 0) (e as any).litT -= dt;
+    if ((e as any).litT > 0) (e as any).litT -= dt; if ((e as any).dazeT > 0 && !g.coop?.pics) sober(e, dt);
     if ((e.hurtT || 0) > 0) e.hurtT = Math.max(0, e.hurtT! - dt);
     if ((e.downT || 0) > 0) { if ((e as any).dead) continue; e.downT = Math.max(0, e.downT! - dt); if (e.downT === 0 && !g.coop?.pics) wakes(g, e as any); continue; }
     if ((e.panic || 0) > 0) {
@@ -79,7 +80,7 @@ function land(g: Game) {
   const n = W ? Math.min(16, Math.max(9, W.reach - 8)) : 9; for (const k of n > 11 ? [9, n] : [n]) if (things(g, cx + c * k, cy + s * k, a, cx, cy, p.heldChair || W && W.kb > 1.5 ? 11 : 6)) return;
 }
 /** chairs, cars, bins and tables standing here get it (true = there was something) */
-function things(g: Game, hx: number, hy: number, a: number, cx: number, cy: number, r: number): boolean {
+export function things(g: Game, hx: number, hy: number, a: number, cx: number, cy: number, r: number): boolean {
   const w = g.world; if (tipNear(w, hx, hy, r, cx, cy)) { sfx.play('bump'); g.shakeT = 0.06; return true; } for (const v of w.vehicles) { const { l, w: wd } = bodyDims(v), C = Math.cos(v.ang), S = Math.sin(v.ang), dx = hx - v.x, dy = hy - v.y; if (Math.abs(dx * C + dy * S) < l + 2 && Math.abs(-dx * S + dy * C) < wd + 2) { (v as any).shakeT = 0.35; sfx.play('hit'); (v as any).dents = ((v as any).dents || 0) + 1; if ((v as any).dents === 4) { g.ui.toast('CAR ALARM'); sfx.play('horn', 0.5); (v as any).shakeT = 1; streetCrime(g, 0.3); } if ((v as any).dents === 2 && (v as any).kind !== 'scooter' && !g.coop?.pics && Math.random() < 0.6) owner(g, v); return true; } }
   for (const c of w.activeCars() as any[]) if (hx > c.x - 2 && hx < c.x + c.w + 2 && hy > c.y - 2 && hy < c.y + c.h + 2) { c.shakeT = 0.35; sfx.play('hit'); if (g.coop?.pics) g.coop.carHit(c.id); else hitCar(g, c); return true; }   // somebody's sitting in that one
   const tx = Math.floor(hx / T), ty = Math.floor(hy / T), k = ty * w.w + tx;
@@ -100,11 +101,12 @@ export function streetFight(g: Game, e: E) {
 /** how the people of a street fight end up */
 export function after(l: Ent[], r: string, g?: Game) { for (const q of l as E[]) { q.mood = undefined; (q as any).mad = null; if (r === 'win') { q.downT = 5; q.busy = true; if (g) { if ((q.def as any)?.ped !== undefined && Math.random() < force(g).lethal * 0.8) kill(g, q as any); else witness(g, q.x, q.y, 1.02, 1, l as any); } } else if (r === 'run') { q.busy = false; q.wanderT = 2; } else q.busy = false; } }
 const DODGE = ['Hey! Watch it!', 'What is WRONG with you today?', 'Touch me again and I tell your mother.', 'Save it for somebody who deserves it.', 'Did you just... no. We\'re not doing this.'];
-export function hitPerson(g: Game, e: E, a: number) {
+/** [far] = with something thrown, not with his hands */
+export function hitPerson(g: Game, e: E, a: number, far = false) {
   const p = g.player as any, w = g.world, d = e.def as any, back = (Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? (Math.cos(a) > 0 ? 'right' : 'left') : Math.sin(a) > 0 ? 'down' : 'up') as Dir, name = d?.name || 'Passer-by';
   if (dog(e)) { g.ui.toast((g as any).form ? 'HE\'S JUST SAYING HELLO' : 'NOT A DOG. NEVER A DOG'); return; } if (kid(e)) { g.ui.toast('HE\'S A KID. NO'); return; }
   if (e.busy && !(e.panic! > 0)) return;
-  if (g.coop?.pics && d?.ped !== undefined) { sfx.play('hit'); g.shakeT = Math.max(g.shakeT, 0.08); e.hurtT = 0.35; g.coop.hit(e.id, a, p.punchC || 1); return; }   // the host knows what he does about it
+  if (g.coop?.pics && d?.ped !== undefined) { sfx.play('hit'); g.shakeT = Math.max(g.shakeT, 0.08); e.hurtT = 0.35; g.coop.hit(e.id, a, p.punchC || 1, far); return; }   // the host knows what he does about it
   const L = g.save.party[0].level; sfx.play('hit'); g.shakeT = Math.max(g.shakeT, 0.08);
   if (e.id.startsWith('cop')) { e.hurtT = 0.3; g.addWanted(1); g.runScript(async () => { await g.wait(0.35); await g.trainerEncounter(e); }, 'story', e); return; }
   if (d?.trainer && !g.flag(d.trainer.flag)) { e.hurtT = 0.3; g.runScript(async () => { await g.wait(0.35); await g.trainerEncounter(e); }, 'story', e); return; }

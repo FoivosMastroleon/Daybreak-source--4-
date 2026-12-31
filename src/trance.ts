@@ -81,7 +81,8 @@ const HAVE = (g: Game) => (g.save.gearBag?.sceptre || 0) > 0;
 SCRIPTS.madhippy = async g => {
   const st = jobState(g, 'trance');
   if (f(g, 'trDone')) {
-    const i = await g.ask(pick(['There you are! Or there you were. Hold still, it\'s hard to tell.', 'Is it a fish at the moment? It\'s usually a fish on Tuesdays.', 'The mountain says you owe it a dance. No, wait. The mountain says YOU ARE a dance. Bad line.']), ['HOW DOES IT WORK AGAIN?', 'JUST TALK', 'BYE'], HP, 2);
+    const i = await g.ask(pick(['There you are! Or there you were. Hold still, it\'s hard to tell.', 'Is it a fish at the moment? It\'s usually a fish on Tuesdays.', 'The mountain says you owe it a dance. No, wait. The mountain says YOU ARE a dance. Bad line.']), ['HOW DOES IT WORK AGAIN?', 'JUST TALK', 'ANYTHING FOR THE ROAD?', 'BYE'], HP, 3);
+    if (i === 2) { await g.say(pick(['For the road? It IS the road. It comes in a little vial, and it\'s over before the kettle boils.', 'The Committee sends its regards. They asked if you\'re eating properly.']), HP); await g.shop(['dmt'], HP); return; }
     if (i === 0) { await g.say('It doesn\'t WORK. It never had a job. It hits people, and it\'s something else every two seconds, so they never know what hit them. That\'s half the fun and all of the evidence.', HP); await g.say('{art1}: the little squares. Whoever they stick to forgets who he came with, and goes for his own friends. The last one just dances. {art2}: the kaleidoscope. Everybody around you turns into something. I stopped guessing what.', HP); if (HAVE(g) && await g.ask('You put it in a BAG? With THINGS?', ['TAKE IT OUT', 'LATER'], HP, 1) === 0) { wield(g, 'sceptre'); g.ui.toast('YOU\'RE HOLDING HOFFMAN\'S SCEPTRE'); } } else if (i === 1) await g.say(pick(RIDDLE), HP); return;
   }
   if (!f(g, 'ch2Start')) { await g.say(pick(RIDDLE), HP); return; }

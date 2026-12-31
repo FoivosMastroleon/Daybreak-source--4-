@@ -29,7 +29,7 @@ export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b
 
 // ---------------- Input ----------------
 // Keys: arrows/WASD move · Z/Space = A (talk, attack) · X = B (back, dodge, hold to run)
-//       C = special · V = eat a snack · Enter = menu
+//       C = special · V = eat a snack (in a fight too; if you're fine it calls your crew) · 1, 2 = the tricks of a special weapon · Enter = menu
 // Controllers follow the Xbox layout (see PAD below). The keyboard has its own keys; Y and B work there too.
 const KEYMAP: Record<string, string> = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
@@ -97,11 +97,11 @@ export function bindKeyboard() {
 //   X        punch              -               punch / special  tab / sort
 //   Y        talk, take, get in get out         eat              OK / next
 //   SELECT: tap for the map, hold for emotes · right stick click: show the objective · LB/RB in the menu: previous/next section
-//   LT in a fight: the trick of a special weapon (hold it for the second one)
+//   LT on foot and in a fight: the trick of a special weapon (hold it for the second one) · left stick click on foot: eat a snack
 //   START menu · LB items · RB run · RT change shape · both sticks in = player 2 joins or leaves
 export type PadCtx = 'foot' | 'drive' | 'fight' | 'ui';
 const PAD: Record<PadCtx, Record<string, string>> = {
-  foot: { A: 'jump', B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'inv', RB: 'run', RT: 'form', RS: 'obj' },
+  foot: { A: 'jump', B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'inv', RB: 'run', LT: 'art', RT: 'form', LS: 'y', RS: 'obj' },
   drive: { B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'inv', RB: 'run', RT: 'form', RS: 'obj' },
   fight: { A: 'jump', B: 'b', X: 'x', Y: 'y', START: 'start', SELECT: 'map', LB: 'inv', RB: 'grab', LT: 'art', RT: 'form', RS: 'lock' },
   ui: { A: 'a', B: 'b', X: 'x', Y: 'a', START: 'start', SELECT: 'map', LB: 'left', RB: 'right' },

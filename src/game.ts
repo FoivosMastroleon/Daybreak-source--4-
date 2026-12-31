@@ -5,6 +5,8 @@ import { walk, jump, roll, trail, unstick, carried, facing, turn, plan, inside, 
 import { circleRect } from './shapes';
 import { noises } from './noises';
 import { punch, streetTick, scatter, kick } from './punch';
+import { streetArt, intoFight, inAir, word } from './streetarts';
+import { artHud } from './arts';
 import { looseOf, resetLoose, nearChair, putDown, looseTick, CHAIR, CHAIR_HITS, tipNear, Loose } from './loose';
 import { WorldMap, PLACES, Pin, layout } from './worldmap';
 import { isFull } from './screen';
@@ -19,7 +21,7 @@ import { World, Ent, makeEnt, PERCH } from './world';
 import { Traffic } from './traffic';
 import { RespectView, RANKS, rank, cost, lose, respectTick } from './respect';
 import { buildXaravgi, buildInteriors, buildPanorama, buildKormaz, buildPetarSt, buildPetarHome, MapDef, NpcDef } from './maps';
-import { LOOKS, ARCH, ITEMS, MOVES, GEAR, WEAPONS, Fighter, Slot, makeFighter, statOf, xpFor, xpNeed, healOf, SKILLS, SKILL_MAX, SLOTS, UPGRADES, SkillId, skill, skillPoints, gearStats, SLOT_OF } from './data';
+import { LOOKS, ARCH, ITEMS, MOVES, GEAR, WEAPONS, Fighter, Slot, makeFighter, statOf, xpFor, xpNeed, biteOf, snackFor, SKILLS, SKILL_MAX, SLOTS, UPGRADES, SkillId, skill, skillPoints, gearStats, SLOT_OF } from './data';
 import { UI, Hi, yBubble, UI_C, panel, pill, bar, starShape, rrect, wrapW, fontOf } from './ui';
 import { ink, backdrop, glide as slideTo, hints, signAt, tag } from './kit';
 import { PauseView, Tab } from './pause';
@@ -259,7 +261,9 @@ export class Game {
     return lk;
   }
   // ---------------- other substances found on roofs ----------------
+  /** how long the two tricks of a special weapon still need: the same in a fight and on the street */ artCd = [0, 0];
   drugT = { coke: 0, crash: 0, lsd: 0, pey: 0, dmt: 0 }; healAcc = 0;
+  /** which of its rooms a DMT trip begins with: no two in a row have to look the same */ dmtSeed = 0;
   drugMax = { coke: 45, crash: 25, lsd: 75, pey: 90, dmt: 40 };
   async takeDrug(kind: 'coke' | 'lsd' | 'pey' | 'dmt'): Promise<boolean> {
     HOOKS.formOff?.(this);
@@ -275,14 +279,14 @@ export class Game {
     };
     await this.say(lines[kind]);
     this.drugT[kind] = this.drugMax[kind]; if (kind === 'coke') this.drugT.crash = 0;
-    this.ui.toast(kind === 'coke' ? 'COCAINE: FAST AND FURIOUS FOR 45s' : kind === 'lsd' ? 'LSD: NO PAIN FOR 75s' : kind === 'dmt' ? 'DMT: THE COMMITTEE WILL SEE YOU NOW. 40s' : 'PEYOTE: SPIRIT SIGHT FOR 90s'); if (kind === 'dmt') { this.flash = 0.9; this.wait(0.12).then(() => { this.flash = 0; }); this.shakeT = 0.3; sfx.play('drone', 0.8); if (!this.flag('dmtMet')) { this.set('dmtMet'); await this.wait(2.2); for (const l of ['WELCOME! WELCOME! YOU MADE IT! LOOK WHAT WE MADE! LOOK! LOOK! NO, LOOK!', 'WE ARE THE COMMITTEE! WE POINT AT THINGS! FOLLOW THE ARROW!']) await this.say(l, 'THE COMMITTEE'); } }
+    this.ui.toast(kind === 'coke' ? 'COCAINE: FAST AND FURIOUS FOR 45s' : kind === 'lsd' ? 'LSD: NO PAIN FOR 75s' : kind === 'dmt' ? 'DMT: THE COMMITTEE WILL SEE YOU NOW. 40s' : 'PEYOTE: SPIRIT SIGHT FOR 90s'); if (kind === 'dmt') { this.dmtSeed = Math.floor(Math.random() * 6); sfx.play('drone', 0.6); if (!this.flag('dmtMet')) { this.set('dmtMet'); await this.wait(2.2); for (const l of ['WELCOME! WELCOME! YOU MADE IT! LOOK WHAT WE MADE! LOOK! LOOK! NO, LOOK!', 'WE ARE THE COMMITTEE! WE POINT AT THINGS! FOLLOW THE ARROW!']) await this.say(l, 'THE COMMITTEE'); } }
     sfx.play('success');
     return true;
   }
   /** 0..1 strength of each trip (eased in and out), for the post effect */
   tripAmts() {
     const r = (t: number, max: number) => t > 0 ? Math.min(1, (max - t) / 4, t / 6) : 0;
-    return { zo: r(this.zoapT, this.zoapMax), co: r(this.drugT.coke, this.drugMax.coke), ls: Math.max(r(this.drugT.lsd, this.drugMax.lsd), (this as any).warpK || 0, (this.world?.def as any)?.mood === 'dream' ? 0.16 : (this.world?.def as any)?.mood === 'cave' ? 0.05 + 0.03 * ((window as any).__psy?.layers || 0) : 0, (window as any).__morph?.t > 0 && (window as any).__morph.kind === 'dream' ? 0.22 : 0), pe: r(this.drugT.pey, this.drugMax.pey), dm: this.drugT.dmt > 0 ? Math.min(1, (this.drugMax.dmt - this.drugT.dmt) / 1.6, this.drugT.dmt / 5) : 0, bt: (this as any).badK || 0 };   // (other worlds add their own touch below)
+    return { zo: r(this.zoapT, this.zoapMax), co: r(this.drugT.coke, this.drugMax.coke), ls: Math.max(r(this.drugT.lsd, this.drugMax.lsd), (this as any).warpK || 0, (this.world?.def as any)?.mood === 'dream' ? 0.16 : (this.world?.def as any)?.mood === 'cave' ? 0.05 + 0.03 * ((window as any).__psy?.layers || 0) : 0, (window as any).__morph?.t > 0 && (window as any).__morph.kind === 'dream' ? 0.22 : 0), pe: r(this.drugT.pey, this.drugMax.pey), dm: this.drugT.dmt > 0 ? Math.min(1, (this.drugMax.dmt - this.drugT.dmt) / 3.5, this.drugT.dmt / 7) : 0, bt: (this as any).badK || 0 };   // (other worlds add their own touch below)
   }
   /** Kali Zoap: seconds of superpowers left (colours, speed, super jump, heavy hits) */
   zoapT = 0; zoapMax = 90;
@@ -676,7 +680,7 @@ export class Game {
     const p = this.player;
     const party = this.save.party.filter(f => f.hp > 0);
     if (!party.length) party.push(this.save.party[0]);
-    br.addAlly(party[0], p.px + 8, p.py + 13, 'p1', p.dir);
+    br.addAlly(party[0], p.px + 8, p.py + 13, 'p1', p.dir); intoFight(this, br); (br.bodies[0] as any).eatT = (p as any).eatT || 0;
     { const cr = (p as any).heldChair as Loose | undefined, b1 = br.bodies[0] as any; if (cr) { b1.wpn0 = b1.weapon; b1.weapon = CHAIR; b1.chair = cr; cr.held = b1; (p as any).heldChair = null; } }   // the chair comes into the fight with you
     {   // the crew: nobody joins by himself. You call whom you want (Y), alone or online
       const fo = this.follower, w = this.walker(), P2 = pads.p2 !== null && !this.coop ? this.save.party[1] : undefined, fx = fo ? fo.px + 8 : p.x * T + 8 - DX[p.dir] * 12, fy = fo ? fo.py + 13 : p.y * T + 13 - DY[p.dir] * 12;
@@ -895,7 +899,7 @@ export class Game {
   /** forget everything that belongs to the moment and not to the save: trips, chases, the car you're in... */
   clean() {
     HOOKS.seatOff?.(this); HOOKS.flightOff?.(this); if (this.drive) { this.drive.rider = null; this.drive.speed = 0; this.drive = null; }
-    this.zoapT = this.dizzyT = this.speedT = 0; this.drugT = { coke: 0, crash: 0, lsd: 0, pey: 0, dmt: 0 }; const a = this as any; a.buruxiT = 0; a.badK = 0;
+    this.artCd = [0, 0]; this.zoapT = this.dizzyT = this.speedT = 0; this.drugT = { coke: 0, crash: 0, lsd: 0, pey: 0, dmt: 0 }; const a = this as any; a.buruxiT = 0; a.badK = 0;
     this.chase = null; this.watch = null; this.guideOverride = null; this.pendingIntro = null; this.hiding = null; this.climb = null; this.fclimb = null; this.brawl = null; this.law = new Law(); this.shakeT = 0; this.flash = 0;
     this.ui.toasts = []; this.ui.obj = null; this.ui.objSeen = ''; this.ui.objNew = false; this.ui.objT = 0; this.ui.loc = null; this.ui.barkMsg = null;
   }
@@ -1057,7 +1061,21 @@ export class Game {
     bagG[e.id]--; f.gear[gd.slot] = e.id;
     await this.say(`${f.name} equipped the ${gd.name}.${cur ? ` (${GEAR[cur].name} went back in the bag.)` : ''}`);
   }
-  /** use a consumable; returns true if it got used up. Vending machines call it for "use it now". */
+  /** somebody of the crew eats this: his HP, a hand to the mouth, and how much it was over his head */
+  fed(f: Fighter, id: string) {
+    const max = statOf(f, 'hp'), was = f.hp, it = ITEMS[id]; f.hp = Math.min(max, f.hp + biteOf(f, id, max)); sfx.play('coin'); this.healed(f, f.hp - was); if (it.speed) { this.speedT = it.speed; this.ui.toast(`RUNNING FASTER FOR ${it.speed}s`); }
+    const b = (f === this.save.party[0] ? this.player : f === this.walker() ? this.follower : null) as any; if (b) { b.smokeT = 1.5; b.smokeBong = false; b.smokeKind = 'food'; }
+  }
+  /** the green number over whoever feels better */
+  healed(f: Fighter, n: number) { const b = f === this.save.party[0] ? this.player : f === this.walker() ? this.follower : null; if (n > 0 && b && !this.brawl) word(this, b, '+' + Math.round(n), '#7aff7a'); }
+  /** V, or the left stick pressed in: eat something right here, without opening the bag. You first, then whoever of the crew needs it most */
+  snack() {
+    const party = this.save.party, p = this.player as any, hurt = (f: Fighter) => f.hp < statOf(f, 'hp'), k = (f: Fighter) => f.hp / statOf(f, 'hp'), f = hurt(party[0]) ? party[0] : party.slice(1).filter(hurt).sort((a, b) => k(a) - k(b))[0];
+    if (!f) { this.ui.toast(party.length > 1 ? 'NOBODY IS HURT' : 'YOU\'RE NOT HURT'); return; } if (p.eatT > 0) { word(this, p, 'STILL CHEWING', '#ffd23a'); return; }
+    const id = snackFor(this.save.bag, statOf(f, 'hp') - f.hp, statOf(f, 'hp')); if (!id) { sfx.play('bump'); this.ui.toast('NOTHING TO EAT. VENDING MACHINES AND KIOSKS SELL SNACKS'); return; }
+    this.save.bag[id]--; p.eatT = 3; this.fed(f, id); this.ui.toast(`${ITEMS[id].name.toUpperCase()}: ${f.name} ${Math.round(f.hp)}/${statOf(f, 'hp')} HP. ${this.save.bag[id]} LEFT`);
+  }
+  /** use a consumable; returns true if one has to go out of the bag now (what heals takes itself out, at the moment it heals). Vending machines call it for "use it now". */
   async useItem(id: string): Promise<boolean> {
     const it = ITEMS[id], party = this.save.party;
     if (it.zoap) return this.smokeZoap(false);
@@ -1074,35 +1092,16 @@ export class Game {
     }
     if (it.party) {
       if (party.every(f => f.hp >= statOf(f, 'hp'))) { await this.say('(Everybody\'s fine. Keep the kit for a bad day.)'); return false; }
-      for (const f of party) f.hp = statOf(f, 'hp');
-      await this.say('(Bandages, iodine, one lollipop each. The whole crew is back to full HP.)'); sfx.play('success'); return true;
+      for (const f of party) { const n = statOf(f, 'hp') - f.hp; f.hp = statOf(f, 'hp'); this.healed(f, n); }
+      this.save.bag[id]--; sfx.play('success'); await this.say('(Bandages, iodine, one lollipop each. The whole crew is back to full HP.)'); return false;
     }
     const t = party.length === 1 ? 0 : await this.ui.choose([...party.map(f => `${f.name}  ${f.hp}/${statOf(f, 'hp')} HP`), 'BACK'], { cancel: party.length, title: `GIVE ${it.name.toUpperCase()} TO?` });
     if (t >= party.length) return false;
     const f = party[t], max = statOf(f, 'hp');
     if (f.hp >= max && !it.speed) { await this.say(`${f.name} is already at full HP.`); return false; }
-    f.hp = Math.min(max, f.hp + Math.round(healOf(id, max) * (gearStats(f).effects.has('chef') ? 1.5 : 1))); sfx.play('coin');
-    if (it.speed) { this.speedT = it.speed; this.ui.toast(`RUNNING FASTER FOR ${it.speed}s`); }
+    this.save.bag[id]--; this.fed(f, id);   // out of the bag at once, not when the message is closed
     await this.say(`${f.name} had the ${it.name}. HP ${f.hp}/${max}.`);
-    return true;
-  }
-  async bagMenu() {
-    for (;;) {
-      const bag = this.save.bag;
-      const ids = Object.keys(bag).filter(k => bag[k] > 0);
-      const opts = [...ids.map(k => `${ITEMS[k].name} x${bag[k]}`), 'BACK'];
-      const i = await this.ui.choose(opts, { cancel: opts.length - 1, title: 'BAG', x: 2, y: 2 });
-      if (i === opts.length - 1) return;
-      const it = ITEMS[ids[i]];
-      if (!it.heal) { await this.say(it.desc); continue; }
-      const p = this.save.party;
-      const t = await this.ui.choose([...p.map(f => `${f.name} ${f.hp}/${statOf(f, 'hp')}`), 'BACK'], { cancel: p.length, title: 'USE ON?' });
-      if (t >= p.length) continue;
-      const f = p[t], max = statOf(f, 'hp');
-      if (f.hp >= max) { await this.say(`${f.name} is already at full HP.`); continue; }
-      bag[ids[i]]--; f.hp = Math.min(max, f.hp + healOf(ids[i], max));
-      await this.say(`${f.name} had a ${it.name}. HP ${f.hp}/${max}.`);
-    }
+    return false;
   }
   async shop(items: string[], who?: string) {
     for (;;) {
@@ -1280,6 +1279,8 @@ export class Game {
     if (HOOKS.seat && HOOKS.seat(this, dt)) return;       // on a bench (seat.ts)
     if (HOOKS.flight && HOOKS.flight(this, dt)) return;   // flying (flight.ts)
     if (emotes(this, dt)) return;                        // the emote wheel (emotes.ts)
+    if (input.hit('y')) this.snack();
+    if ((p as any).castT > 0) return;   // busy with the trick of his weapon
     if (!p.moving && (p.z || 0) > 2.5) this.lootCheck();
     if (input.hit('jump')) { if (!p.moving && !(p.jumpT && p.jumpT > 0)) { this.jump(); return; } if (!(p.jumpT && p.jumpT > 0.2)) this.jumpQueued = true; }   // pressed a touch early: it counts when you land
     // tap the run button = dodge roll; hold it = run
@@ -1302,7 +1303,7 @@ export class Game {
     if (input.hit('map')) { this.runScript(() => this.openMap()); return; }
     if (input.hit('inv')) { this.runScript(() => this.openInventory()); return; }
     if (input.hit('a')) { this.interact(); return; }
-    if (input.hit('x') && !HOOKS.formAct?.(this)) punch(this);
+    if (input.hit('x') && !HOOKS.formAct?.(this)) punch(this); if (streetArt(this, dt)) return;
     unstick(this);
     walk(this, dt);
     { const q = (p.z || 0) > 2.5 && !p.moving && !this.busy ? plan(this) : null; this.landing = q && (q.kind === 'drop' || (q.kind === 'roof' && q.d > 0)) ? { x: p.px + 8 + Math.cos(q.a) * q.d, y: p.py + 8.5 + Math.sin(q.a) * q.d, z: q.z, hurt: (q.dmg || 0) > 0 } : null; }
@@ -2025,6 +2026,8 @@ export class Game {
       if (this.scene === 'world' && !this.cine && !this.busy) this.drawExits(hi);
       if (this.scene === 'world' && !this.busy) this.drawGuide(g, hi, cx, cy);
       if ((this.scene === 'world' || this.brawl?.free_) && !this.cine && !(this.pause && !this.pause.hidden)) this.hud(g, hi);
+      if (this.scene === 'world' && !this.cine && !this.pause) { for (const A of inAir(this)) for (const f of A.floaters) if (f.text[0] !== '\u200b') { const q = this.pj(f.x, f.y + 18, 38); hi.text(q.x, q.y, f.text, f.color, 's', 'center', 'rgba(0,0,0,0.7)', undefined, 800); }
+        const w = WEAPONS[gearStats(this.save.party[0]).weapon], p = this.player as any; if (w?.arts && !this.busy && !this.drive && !(this as any).form && (p.armT > 0 || this.artCd.some(c => c > 0))) artHud(hi, w.arts, this.artCd, this.artCd, this.clock); }
       if (this.scene === 'world' && this.chase) {
         const c = this.chase, w = 120;
         const col = c.t < 5 ? UI_C.red : UI_C.accent, x = LW / 2 - w / 2; panel(hi, x, 28, w, 16, { glow: col }); signAt(hi, 'clock', x + 10, 36, 3.4, col);

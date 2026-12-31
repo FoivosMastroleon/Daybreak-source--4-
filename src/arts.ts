@@ -1,6 +1,10 @@
 // THE SPECIAL WEAPONS: the Giant Blunt (Rastaman's), Hoffman's Sceptre (the Mad Hippy's) and the Starcaller (nobody's: Signal Flats). They swing like a bat, and
 // each has two tricks for close range: a throw (left trigger, or 1) and something bigger (hold it, or 2). What the tricks do
 // to people is here in one table; brawl.ts runs them, r3d/arms.ts and r3d/fx.ts draw them, net/fight.ts shares them.
+import { Hi, UI_C } from './ui';
+import { ink, capW, cap } from './kit';
+import { pads, LW, LH } from './core';
+
 export interface Art { id: string; name: string; what: string; cd: number; cast: number; at: number; color: string }
 export const ARTS: Record<string, Art> = {
   leaf: { id: 'leaf', name: 'Leaves', what: 'a fan of sharp leaves, and they stick', cd: 3.5, cast: 0.36, at: 0.16, color: '#7ed04a' },
@@ -33,4 +37,15 @@ export function leafPath(c: CanvasRenderingContext2D, L: number, y0: number) {
     c.moveTo(0, y0 * L); for (let i = 1; i <= 7; i++) { const t = i / 8, w = 0.16 * Math.sin(Math.PI * Math.pow(t, 0.8)); c.lineTo(...P(t + 0.03, w + 0.035)); c.lineTo(...P(t + 0.02, w * 0.86)); } c.lineTo(...P(1.04, 0)); for (let i = 7; i >= 1; i--) { const t = i / 8, w = 0.16 * Math.sin(Math.PI * Math.pow(t, 0.8)); c.lineTo(...P(t + 0.02, -w * 0.86)); c.lineTo(...P(t + 0.03, -w - 0.035)); } c.closePath();
   }
   c.rect(-0.035 * L, y0 * L, 0.07 * L, 0.42 * L);
+}
+
+/** the trick button: a tap for the first one, holding it for the second. A keyboard has a key for each. -1 = nothing */
+export function artPick(inp: { hit(k: string): boolean; isHeld(k: string): boolean }, q: any, dt: number): number {
+  let n = inp.hit('art1') ? 0 : inp.hit('art2') ? 1 : -1; if (inp.hit('art')) q.ltT = 0; else if (q.ltT >= 0) q.ltT += dt; if (q.ltT >= 0) { if (q.ltT > 0.26) { n = 1; q.ltT = -1; } else if (!inp.isHeld('art')) { n = 0; q.ltT = -1; } } return n;
+}
+/** the two tricks of a special weapon: right edge, with the button, and a shade that drains while it gets ready again. [mem] remembers when one got ready */
+export function artHud(hi: Hi, L: string[], cds: number[], mem: any, t: number) {
+  L.forEach((id, i) => { const A = ARTS[id], cd = cds[i], k = Math.max(0, Math.min(1, cd / A.cd)), x = LW - 19, y = LH - 74 + i * 17, ready = k <= 0, pop = Math.max(0, 1 - (t - (mem['rdy' + i] ?? -9)) * 3); if (ready && mem['was' + i]) mem['rdy' + i] = t; mem['was' + i] = !ready;
+      hi.vec(c => { c.save(); c.beginPath(); c.moveTo(x + 2.6, y); c.lineTo(x + 15, y); c.lineTo(x + 12.4, y + 14); c.lineTo(x, y + 14); c.closePath(); c.fillStyle = 'rgba(12,14,17,0.86)'; c.fill(); c.clip(); if (ready) { c.fillStyle = A.color; c.globalAlpha = 0.2 + 0.5 * pop; c.fillRect(x, y, 16, 14); c.globalAlpha = 1; } artIcon(c, id, x + 7.6, y + 7, 4.3 + pop, ready ? A.color : ink(0.4)); if (!ready) { c.fillStyle = 'rgba(8,10,12,0.66)'; c.fillRect(x, y + 14 * (1 - k), 16, 14 * k); } c.restore(); c.fillStyle = ready ? A.color : ink(0.25); c.beginPath(); c.moveTo(x, y + 14); c.lineTo(x + 12.4, y + 14); c.lineTo(x + 12.6, y + 13); c.lineTo(x + 0.2, y + 13); c.closePath(); c.fill(); });
+      const lb = pads.used ? 'LT' : String(i + 1), w = capW(lb); cap(hi, x - w - 1.6, y + 3, lb); if (pads.used && i) hi.text(x - w - 3, y + 4.4, 'Hold', ink(0.7), 'xs', 'right', 'rgba(0,0,0,0.8)', undefined, 700); if (!ready) hi.text(x + 7.5, y + 4, String(Math.ceil(cd)), UI_C.text, 'd', 'center', 'rgba(0,0,0,0.8)', undefined, 900); });
 }

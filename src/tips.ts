@@ -1,6 +1,7 @@
 // First-time tips: the first time you're near something, or something happens to you, a small card says what it's for.
 // One at a time, never during a talk or a film, once each. Seen ones can be read again: Menu > Controls > Tips.
 // And the card with the controller, the first time you stand up from the couch.
+import { armOf } from './punch';
 import { LW, LH, T, input } from './core';
 import { Hi, UI_C, cutRect, wrapW } from './ui';
 import type { Game } from './game';
@@ -28,7 +29,8 @@ export const TIPS: Tip[] = [
   { id: 'bus', title: 'The bus', text: 'Walk up to the stop and press {use}. For a dollar and forty minutes it takes you to any part of the city.', when: (g, p) => !f(g, 'tookBus') && near(g, p, ['busstop'], 3) },
   { id: 'car', title: 'Cars', text: 'Press {use} next to a parked car or bike to get in. Cars with a driver work too. He won\'t like it.', when: (g, p) => !f(g, 'driveTut') && f(g, 'metGiorgio') && (g.world.vehicles as any[]).some(v => !v.ai && Math.hypot(v.x - p.px - 8, v.y - p.py - 8) < 34) },
   { id: 'bench', title: 'A seat', text: 'Press {use} to sit down. As long as you sit, your HP comes back. It works on couches too.', when: (g, p) => g.save.party[0].hp < statOf(g.save.party[0], 'hp') * 0.9 && near(g, p, ['bench', 'sofa', 'beanbag'], 2.2) },
-  { id: 'hurt', title: 'You\'re hurt', text: '{items} opens your bag: eat or drink something. Your bed at home heals the whole crew for free.', when: g => g.save.party[0].hp < statOf(g.save.party[0], 'hp') * 0.45 },
+  { id: 'hurt', title: 'You\'re hurt', text: '{eat}: you eat something from your bag, right where you stand. In a fight it\'s {crew}. Your bed at home heals the whole crew for free.', when: g => g.save.party[0].hp < statOf(g.save.party[0], 'hp') * 0.45 },
+  { id: 'arts', title: 'Not only for fights', text: 'What you\'re holding works on the street too. {art1} for the small trick, {art2} for the big one. People will have opinions.', when: g => !!armOf(g)?.w.arts && !g.world.def.indoor && walked > 5 },
   { id: 'bed', title: 'Your bed', text: 'Sleeping heals everybody, calms the police and moves the clock. Handy when a shop is still closed.', when: (g, p) => g.save.map === 'home' && !!f(g, 'metGiorgio') && near(g, p, ['bed'], 2.5) },
   { id: 'vending', title: 'Vending machines', text: 'Cheap food and drinks, open all night. Use them on the spot or keep them for a fight.', when: (g, p) => near(g, p, ['vending'], 2.5) },
   { id: 'ladder', title: 'Up on the roofs', text: 'Walk into a ladder and keep pushing to climb. Let go and you hang on, push down to go back. There are stashes up there, new ones every day, and nobody looks up.', when: (g, p) => !f(g, 'ladderHint') && !(p.z > 2) && near(g, p, ['ladder'], 2.2) },
@@ -37,7 +39,7 @@ export const TIPS: Tip[] = [
   { id: 'seller', title: 'Gear', text: 'The Seller has weapons and clothes. They change how hard you hit and how much you can take, so look at the numbers.', when: (g, p) => ent(g, p, e => e.def?.script === 'seller', 4) },
   { id: 'gear', title: 'Something new to wear', text: 'You\'re carrying gear you haven\'t put on. {items}, then the second list, then choose it.', when: g => { const on = new Set(g.save.party.flatMap(q => Object.values(q.gear || {}))); return Object.keys(g.save.bag).some(k => bag(g, k) > 0 && GEAR[k] && !on.has(k)); } },
   { id: 'skill', title: 'A skill point', text: 'Spend it in the menu, under Crew, then Skills. You get another one every five levels.', when: g => skillPoints(g.save.party[0]) > 0 },
-  { id: 'crew', title: 'Your crew', text: 'They stay out of a fight until you call them with {crew}; hold it to choose who comes or who goes home. In the menu, under Crew, you decide who walks with you.', when: g => g.save.party.length > 1 && !g.busy },
+  { id: 'crew', title: 'Your crew', text: 'They stay out of a fight until you call them with {crew} (when you\'re hurt it feeds you first); hold it to choose who comes or who goes home. In the menu, under Crew, you decide who walks with you.', when: g => g.save.party.length > 1 && !g.busy },
   { id: 'witness', title: 'Somebody is calling the police', text: 'The one with the ! over his head. Stop him before the call goes through, or be somewhere else when they come.', when: (g, p) => ent(g, p, e => e.callT > 0 && e.def?.ped !== undefined, 10) },
   { id: 'wanted', title: 'The police want a word', text: 'They search inside the circle on the small map. Leave it and stay out of sight, or hide in a dumpster, until the stars go out. If they catch you, you can pay.', when: g => g.wanted >= 1 && out(g) },
   { id: 'crystal', title: 'Star iron, moonglass, dreamglass', text: 'Don\'t sell it. Gladys Scrap at the Rustworks hammers it into your weapons and clothes, and they learn new tricks.', when: g => !f(g, 'enchTip') && bag(g, 'stariron') + bag(g, 'moonglass') + bag(g, 'dreamglass') > 0 && !(g.world.def as any).dream },

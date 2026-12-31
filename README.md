@@ -2,6 +2,15 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.0.4: special weapons on the street, eating anywhere, a calmer trip
+
+- **Special weapons outside a fight: `src/streetarts.ts` (new)**. `Air` is a `Brawl` without a fight: it hangs over the street, so the tricks are the same code (`release`, `smoke`, `updateProj`). What it hits is told to the street by `hitPerson` and `things` (`punch.ts`), like a punch; blotters and smoke put somebody in a daze (`daze`, `sober`). Kids, dogs and people of the story are left alone. The button (`artPick`) and the two icons (`artHud`) are shared by fight and street (`arts.ts`).
+- **One waiting time**: `game.artCd`, and the fighter in a fight uses the same list. What still flies when a fight starts goes on in there (`intoFight`).
+- **Online**: the cast is in the position message (`ct`), each friend's PC plays the picture (`S.pals`), only the PC of whoever threw it looks who's hit. A guest tells the host with `hit` (`w: 1` = from further away) and `daze` (in `LOCAL`).
+- **Eating**: `snack()` on the street (V, or a click on the left stick). One picker for street and fight (`snackFor`) and one amount for bag, street, fight and a friend's fighter (`biteOf`, with the chef bonus). In a fight Y feeds you first when you're hurt (`hungry`), then it calls the crew. Food leaves the bag at the moment it heals, not when the message is closed. The hand goes to the mouth and the number is over the head, for friends too (`sm`).
+- **DMT**: the door gives 3 the first time and 2 a day after that; the drain dealer sells it once you know the door, the Mad Hippy after his job. The trip is new (`r3d/index.ts`, `dm`, `dp` = how far, `ds` = which room first): a mandala, a dark hall of lattice with gold points, a garden of silk, melting into each other. No white flash, no shake, nothing pulses: the brightness of the whole picture never moves more than about 3 of 255 in a tenth of a second. Five visitors instead of seven, slow ones.
+- **Tests**: `co96.py` (`solo`, `net`).
+
 ## v9.0.3: online: missions are done by everybody
 
 What you DO in a mission used to be done by whoever got there first, and then it was gone for the others. Now everybody who is connected does his part.

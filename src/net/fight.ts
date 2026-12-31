@@ -4,7 +4,7 @@
 import { T, LW, LH, input } from '../core';
 import type { Game } from '../game';
 import { Brawl, Body } from '../brawl';
-import { ITEMS, healOf } from '../data';
+import { ITEMS, biteOf } from '../data';
 import { CHAIR, looseOf } from '../loose';
 import { sfx } from '../sfx';
 import type { Coop, Other } from './coop';
@@ -78,7 +78,7 @@ export class Fights {
     (br as any).onForm = (id: string) => this.c.s.send(this.owner, { k: 'ft', n: this.on, id, mods: g.fightMods() }); this.mirror = br; this.owner = from; this.on = d.n; this.meId = d.you; this.heard = secs(); this.wasDown = false; (br as any).friend = true; (br as any).mirror = true; br.meBy = this.c.s.me; br.crew = g.crewList().filter(q => q.f !== g.save.party[0]); br.crewMax = g.crewMax(); br.onCrew = (a, key, f) => this.c.s.send(this.owner, { k: 'fc', n: this.on, a, key, f: a === 'call' ? f : 0 }); this.meet(d.l); g.brawl = br; g.scene = 'brawl'; g.ui.toast(`YOU'RE IN: HELP ${this.c.nameOf(from).toUpperCase()}`);
   }
   private meet(l: any[]) {
-    const br = this.mirror!, g = this.g; for (const q of l) { if (br.bodies.some(b => b.id === q.id)) continue; const mine = q.id === this.meId, b = br.makeBody(mine ? g.save.party[0] : { ...q.f }, q.side, q.x, q.y, mine ? 'p1' : q.net ? 'net' : 'ai', 'down') as any; b.id = q.id; b.max = q.max; b.f.hp = mine ? b.f.hp : q.f.hp; b.net = mine ? '' : q.net; b.tr = []; if (q.by) { b.called = true; b.by = q.by; b.key = q.key; if (q.by === this.c.s.me) b.src = br.crew.find(o => o.key === q.key)?.f; } if (mine) { b.look = g.playerLook(); if ((g.bodies[g.me] as any)?.heldChair) { b.wpn0 = b.weapon; b.weapon = CHAIR; } } else if (q.net) { b.look = this.c.others.get(q.net)?.b.look || b.look; b.name = this.c.nameOf(q.net); } }
+    const br = this.mirror!, g = this.g; for (const q of l) { if (br.bodies.some(b => b.id === q.id)) continue; const mine = q.id === this.meId, b = br.makeBody(mine ? g.save.party[0] : { ...q.f }, q.side, q.x, q.y, mine ? 'p1' : q.net ? 'net' : 'ai', 'down') as any; if (mine) b.artCd = g.artCd; b.id = q.id; b.max = q.max; b.f.hp = mine ? b.f.hp : q.f.hp; b.net = mine ? '' : q.net; b.tr = []; if (q.by) { b.called = true; b.by = q.by; b.key = q.key; if (q.by === this.c.s.me) b.src = br.crew.find(o => o.key === q.key)?.f; } if (mine) { b.look = g.playerLook(); if ((g.bodies[g.me] as any)?.heldChair) { b.wpn0 = b.weapon; b.weapon = CHAIR; } } else if (q.net) { b.look = this.c.others.get(q.net)?.b.look || b.look; b.name = this.c.nameOf(q.net); } }
   }
   /** a frame of somebody else's fight: my own fighter for real, the rest from the news */
   mirrorFrame(dt: number) {
@@ -127,7 +127,7 @@ export class Fights {
       case 'fa': { const q = mine && this.in.get(from) as any; if (!q || q.state === 'down' || q.state === 'hurt') return true; q.dir = DIRS[d.d]; q.ang = d.g || undefined; q.x = q.rx = d.x; q.y = q.ry = d.y; if (d.a === 'attack') { q.comboT = 1; q.combo = d.c - 1; b!.startAttack(q); q.combo = d.c; } else if (d.a === 'special') { q.state = 'special'; q.t = 0; q.meter = 0; q.hit.clear(); b!.shake = 0.15; } else if (d.a === 'dodge') { q.state = 'dodge'; q.t = 0; q.vx = d.vx; q.vy = d.vy; q.inv = q.effects.has('dodge') ? 0.45 : 0.32; } else if (d.a === 'jkick') b!.jumpKick(q, { x: d.vx, y: d.vy }); else if (d.a === 'grab') b!.grab(q); else if (d.a === 'cast') b!.art(q, d.c === 2 ? 1 : 0); return true; }
       case 'ft': { const q = mine && this.in.get(from) as any; if (q) { q.mods = d.mods; if (q.weapon.kind !== 'chair') HOOKS.beast?.(q, String(d.id || '')); } return true; }   // he has turned into something, or back
       case 'fg': { const q = mine && this.in.get(from) as any; if (!q) return true; if (d.a === 'knee') q.netCmd = 'knee'; else if (d.a === 'throw') q.netCmd = ['throw', d.vx || 0, d.vy || 0]; else if (d.a === 'esc') q.esc = (q.esc || 0) + 1; return true; }
-      case 'fi': { const q = mine && this.in.get(from) as any; if (!q) return true; const h = ITEMS[d.id]?.heal ? healOf(d.id, q.max) : 0; if (h) { q.f.hp = Math.min(q.max, q.f.hp + h); b!.floaters.push({ x: q.x, y: q.y - 24, text: '+' + h, color: '#7aff7a', t: 0.9 }); } else if (String(d.id).endsWith('glass')) { const bag = b!.bag; b!.bag = { [d.id]: 1 }; b!.glass(q); b!.bag = bag; } return true; }
+      case 'fi': { const q = mine && this.in.get(from) as any; if (!q) return true; const h = ITEMS[d.id]?.heal ? biteOf(q.f, d.id, q.max) : 0; if (h) { q.f.hp = Math.min(q.max, q.f.hp + h); b!.floaters.push({ x: q.x, y: q.y - 24, text: '+' + h, color: '#7aff7a', t: 0.9 }); } else if (String(d.id).endsWith('glass')) { const bag = b!.bag; b!.bag = { [d.id]: 1 }; b!.glass(q); b!.bag = bag; } return true; }
       case 'fl': { const q = mine && this.in.get(from); if (q) { q.gone = true; this.in.delete(from); this.dismiss(b!, from); b!.crowd(1 + this.in.size); } return true; }
       case 'fc': {   // a friend calls one of his people, or sends him home. Only this PC adds anybody, so nobody can be here twice
         const q = mine && this.in.get(from) as any; if (!q || q.state === 'down' && d.a === 'call') return true; if (d.a === 'home') { const h = b!.bodies.find((o: any) => o.called && !o.gone && o.by === from && o.key === d.key); if (h) b!.sendHome(h); return true; }
