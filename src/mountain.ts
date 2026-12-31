@@ -10,6 +10,7 @@ import { add, spot } from './schedule';
 import { island, holes, scatter, tripOf, leave, enter } from './otherside';
 import { FORMS, JUNIPER_FORMS, FORGE_FORMS, known, learn, forget, refill, change } from './forms';
 import { room } from './maps';
+import { activity, together, mark, later, progress, did, mineToDo, waitingFor } from './together';
 import { sfx } from './sfx';
 import { Hi, panel, UI_C } from './ui';
 import { LW } from './core';
@@ -114,22 +115,26 @@ const suns = (g: Game) => STONES.filter(s => f(g, 'sun_' + s.id)).length, Tg = (
 const bus = (g: Game) => { const b = (g.world.def as any).bus; return b ? Tg(g.save.map, b.x, b.y) : Tg('xaravgi', 22, 4); };
 const near = <Q extends { x: number; y: number }>(g: Game, l: Q[]) => l.slice().sort((a, b) => Math.hypot(a.x - g.player.x, a.y - g.player.y) - Math.hypot(b.x - g.player.x, b.y - g.player.y))[0];
 const JUN = Tg(M, 24, 23);
+/** online everybody has to: who we're waiting for once I've done all of mine ('' = there's still something for me) */
+const onOthers = (g: Game, ids: string[]) => g.coop && !ids.some(id => mineToDo(g, id)) ? [...new Set(ids.map(id => waitingFor(g, id)).filter(Boolean).flatMap(t => t.split(' and ')))].join(' and ') : '';
+/** what's left for me comes first; if that's nothing, where the others still have to go */
+const mineFirst = <Q>(g: Game, l: Q[], id: (q: Q) => string) => { const m = l.filter(q => mineToDo(g, id(q))); return m.length ? m : l; };
 JOBS.push({ id: 'yoga', title: 'Salute the Sun', giver: 'juniper', where: 'Juniper, on a mat in Skyline Park (mornings) or at her treehouse on Mount Mercy', avail: g => !!f(g, 'ch2Start'),
-  line: g => !f(g, 'yogaGo') ? 'Take the bus to Mount Mercy and find Juniper at the treehouse.' : suns(g) < 3 ? `Hold the pose on the sunrise stones (${suns(g)}/3).` : 'Go back to Juniper at the treehouse.',
-  target: g => g.save.map === 'treehouse' ? Tg('treehouse', 4, 6) : g.save.map !== M ? bus(g) : !f(g, 'yogaGo') || suns(g) >= 3 ? JUN : (s => Tg(M, s.x, s.y))(near(g, STONES.filter(s => !f(g, 'sun_' + s.id)))) },
+  line: g => !f(g, 'yogaGo') ? 'Take the bus to Mount Mercy and find Juniper at the treehouse.' : suns(g) < 3 ? (w => w ? `You've done your part. ${w} still has to hold the pose (${suns(g)}/3).` : `Hold the pose on the sunrise stones (${suns(g)}/3).`)(onOthers(g, STONES.map(s => 'sun_' + s.id))) : 'Go back to Juniper at the treehouse.',
+  target: g => g.save.map === 'treehouse' ? Tg('treehouse', 4, 6) : g.save.map !== M ? bus(g) : !f(g, 'yogaGo') || suns(g) >= 3 ? JUN : (s => Tg(M, s.x, s.y))(near(g, mineFirst(g, STONES.filter(s => !f(g, 'sun_' + s.id)), s => 'sun_' + s.id))) },
 { id: 'dwarfs', title: 'No Fire, No Rent', giver: 'brannigan', where: 'Brannigan, on the Dwarf Island. Eat a King Cap from the garden on Mount Mercy', avail: g => !!f(g, 'yogaDone'),
-  line: g => g.save.map !== D ? ((g.save.bag.kingcap || 0) > 0 ? 'Eat a King Cap ({items}) to go down to the Dwarf Island.' : 'Pick a King Cap in the garden on Mount Mercy, then eat it ({items}).') : lit(g) < 3 ? `Carry the flame from the old brazier to the cold ones (${lit(g)}/3) before it dies.` : 'Tell Brannigan the fires are lit.',
+  line: g => g.save.map !== D ? ((g.save.bag.kingcap || 0) > 0 ? 'Eat a King Cap ({items}) to go down to the Dwarf Island.' : 'Pick a King Cap in the garden on Mount Mercy, then eat it ({items}).') : lit(g) < 3 ? (w => w ? `Your flames are in. ${w} still has to bring one (${lit(g)}/3).` : `Carry the flame from the old brazier to the cold ones (${lit(g)}/3) before it dies.`)(onOthers(g, ['b1', 'b2', 'b3'].map(b => 'dw_' + b))) : 'Tell Brannigan the fires are lit.',
   target: g => g.save.map === D ? dwTarget(g) : (g.save.bag.kingcap || 0) > 0 ? null : g.save.map === M ? (c => c ? Tg(M, c.x, c.y) : JUN)(near(g, caps(g).filter(c => !c.gone))) : bus(g) });
 const caps = (g: Game) => g.world.def.objs.filter(o => o.t === 'kingcap') as any[];
 
 /** Balance: he leans one way, you lean him back. Three breaths in the green and the pose is done */
-const B = { on: false, x: 0, v: 0, k: 0, n: 0, t: 0, dir: 0 };
+const B = { on: false, x: 0, v: 0, k: 0, n: 0, t: 0, dir: 0 }; (window as any).__pose = B;
 async function balance(g: Game, pose: number): Promise<boolean> {
   const p = g.player as any, hard = [0, 0.8, 1.0, 1.25][pose]; Object.assign(B, { on: true, x: 0, v: 0.25 * (Math.random() < 0.5 ? -1 : 1), k: 0, n: 0, t: 0 }); p.yoga = pose; p.wob = 0;
   for (;;) {
     const r = await g.play(dt => {
       B.t += dt; const st = (input.isHeld('right') ? 1 : 0) - (input.isHeld('left') ? 1 : 0), gust = (Math.sin(B.t * 1.7) + Math.sin(B.t * 2.9 + 1) * 0.7) * 0.75 * hard; B.dir = st;
-      B.v += (B.x * 2.1 * hard + gust + st * 4.2) * dt; B.v *= 1 - 0.9 * dt; B.x += B.v * dt; p.wob = clamp(B.x, -1, 1); if (Math.abs(B.x) < 0.42) { const n = Math.floor(B.k * 3); B.k = Math.min(1, B.k + dt / 10.5); if (Math.floor(B.k * 3) > n) sfx.play('coin'); } else B.k = Math.max(0, B.k - dt / 22);
+      B.v += (B.x * 2.1 * hard + gust + st * 4.2) * dt; B.v *= 1 - 0.9 * dt; B.x += B.v * dt; p.wob = clamp(B.x, -1, 1); if (Math.abs(B.x) < 0.42) { const n = Math.floor(B.k * 3); B.k = Math.min(1, B.k + dt / 10.5); if (Math.floor(B.k * 3) > n) sfx.play('coin'); } else B.k = Math.max(0, B.k - dt / 22); progress(B.k);
       return ['b', 'start', 'run'].some(k => input.hit(k)) ? 'left' : Math.abs(B.x) > 1 ? 'fell' : B.k >= 1 ? 'done' : undefined;
     });
     if (r === 'left') { B.on = false; p.yoga = 0; return false; }
@@ -145,7 +150,7 @@ HOOKS.overlay = (g: Game, hi: Hi) => {
 };
 /** somebody shows up to look at the human standing on one leg */
 async function spirit(g: Game, beast: string, lines: string[]) {
-  const p = g.player as any, w = g.world, [dx, dy] = ([[2, 0], [-2, 0], [0, -2], [0, 2], [2, 1], [-2, 1]] as const).find(([a, b]) => !w.blocked(p.x + a, p.y + b, p)) || [2, 0]; const e = makeEnt('spirit_' + beast, p.x + dx, p.y + dy, dx > 0 ? 'left' : dx < 0 ? 'right' : dy > 0 ? 'up' : 'down', { beast, kind: 'dog', skin: '#000', hair: '#000', style: 'short', shirt: '#000', pants: '#000', shoes: '#000' } as any) as any; e.busy = true; w.ents.push(e); (g as any).morphFx = { t: 0, c: FORMS[beast].color }; sfx.play(beast === 'hawk' ? 'shriek' : beast === 'cat' ? 'whisper' : 'growl'); await g.wait(1.2); for (const l of lines) await g.say(l); (g as any).morphFx = { t: 0, c: '#ffffff' }; sfx.play('whisper'); w.ents.splice(w.ents.indexOf(e), 1); await g.wait(0.3);
+  const p = g.player as any, w = g.world, [dx, dy] = ([[2, 0], [-2, 0], [0, -2], [0, 2], [2, 1], [-2, 1]] as const).find(([a, b]) => !w.blocked(p.x + a, p.y + b, p)) || [2, 0]; const e = makeEnt('spirit_' + beast, p.x + dx, p.y + dy, dx > 0 ? 'left' : dx < 0 ? 'right' : dy > 0 ? 'up' : 'down', { beast, kind: 'dog', skin: '#000', hair: '#000', style: 'short', shirt: '#000', pants: '#000', shoes: '#000' } as any) as any; e.busy = true; e.local = e.only = true; w.ents.push(e); (g as any).morphFx = { t: 0, c: FORMS[beast].color }; sfx.play(beast === 'hawk' ? 'shriek' : beast === 'cat' ? 'whisper' : 'growl'); await g.wait(1.2); for (const l of lines) await g.say(l); (g as any).morphFx = { t: 0, c: '#ffffff' }; sfx.play('whisper'); w.ents.splice(w.ents.indexOf(e), 1); await g.wait(0.3);
 }
 /** the cloak and the armor: no job, no owner, no power. Every player finds his own (a personal flag) */
 SCRIPTS.obj_nightpost = async g => {
@@ -156,17 +161,21 @@ SCRIPTS.obj_nightpost = async g => {
 };
 SCRIPTS.obj_sunstone = async g => {
   const o = g.lastObj as any, s = STONES.find(q => q.id === o.id)!, p = g.player as any; if (!f(g, 'yogaGo')) { await g.say('(A flat stone with a sun carved into it, worn smooth by a thousand years of feet. Somebody left a sticker on it: "BREATHE, IDIOT.")'); return; }
-  if (f(g, 'sun_' + s.id) && !f(g, 'yogaDone')) { await g.say('(The sun in the stone is glowing. This one\'s done.)'); return; }
+  if (f(g, 'sun_' + s.id) && !f(g, 'yogaDone') && (!g.coop || did(g, 'sun_' + s.id))) { await g.say('(The sun in the stone is glowing. This one\'s done.)'); return; }
   if (s.id === 's3' && !f(g, 'beatZen') && !f(g, 'yogaDone')) { await g.say('(Three men in linen are standing round it, discussing where the juice bar goes.)'); return; }
-  const names = ['THE TREE', 'THE WARRIOR', 'THE LOTUS']; if (await g.ask(['(One foot on the other knee, she said. Hands up. Be a tree. Trees don\'t check their phone.)', '(On one leg, flat like a table, arms out front. The Warrior. It looks like a man diving into nothing.)', '(Sit. Fold your legs until they complain, then thank them. The Lotus.)'][s.pose - 1], [names[s.pose - 1], 'NOT NOW'], undefined, 1) !== 0) return;
-  HOOKS.formOff?.(g); p.x = p.fx = s.x; p.y = p.fy = s.y; p.px = s.x * T; p.py = s.y * T; p.dir = 'down'; p.faceA = undefined; p.moving = false; if (!f(g, 'balTip')) { g.set('balTip'); g.ui.toast('LEFT AND RIGHT: KEEP YOUR BALANCE. STAY IN THE GREEN'); }
-  const ok = await balance(g, s.pose); if (!ok) { p.yoga = 0; return; } sfx.play('success'); if (f(g, 'yogaDone')) { p.yoga = 0; g.heal(); refill(g); g.ui.toast('CREW HEALED. SPIRIT FULL'); return; }
-  g.set('sun_' + s.id); o.lit = true;
-  if (s.id === 's1') { await spirit(g, 'wolf', ['(A wolf sits down two steps away. It looks at your raised foot, then at your face, and decides you\'re furniture.)', '(You breathe. It breathes. For the first time in years you aren\'t thinking about money.)']); }
-  else if (s.id === 's2') { await spirit(g, 'bear', ['(A bear. An entire bear. It leans over and smells your outstretched hand like a man reading a menu.)', '(You don\'t move. Not out of courage. The bear nods, as if that was the right answer, and goes.)']); }
-  else { await spirit(g, 'hawk', ['(A hawk lands on the stones. It turns its head all the way round to look at the city, then back at you.)', '(From up here Port Mercy is the size of a parking ticket.)']); }
-  p.yoga = 0; g.ui.toast(`SUNRISE STONE ${suns(g)}/3`); if (suns(g) >= 3) { sfx.play('start'); await g.say('(All three stones are glowing. Up at the treehouse somebody turns the music down. That\'s how you know it\'s serious.)'); }
+  if (await g.ask(['(One foot on the other knee, she said. Hands up. Be a tree. Trees don\'t check their phone.)', '(On one leg, flat like a table, arms out front. The Warrior. It looks like a man diving into nothing.)', '(Sit. Fold your legs until they complain, then thank them. The Lotus.)'][s.pose - 1], [POSES[s.pose - 1], 'NOT NOW'], undefined, 1) !== 0) return;
+  if (f(g, 'yogaDone')) { HOOKS.formOff?.(g); onStone(g, s); if (await pose(g, s.pose)) { sfx.play('success'); g.heal(); refill(g); g.ui.toast('CREW HEALED. SPIRIT FULL'); } p.yoga = 0; return; }
+  if (await together(g, 'sun_' + s.id) && suns(g) >= 3) { sfx.play('start'); await g.say('(All three stones are glowing. Up at the treehouse somebody turns the music down. That\'s how you know it\'s serious.)'); }
 };
+const POSES = ['THE TREE', 'THE WARRIOR', 'THE LOTUS'], GUESTS: [string, string[]][] = [
+  ['wolf', ['(A wolf sits down two steps away. It looks at your raised foot, then at your face, and decides you\'re furniture.)', '(You breathe. It breathes. For the first time in years you aren\'t thinking about money.)']],
+  ['bear', ['(A bear. An entire bear. It leans over and smells your outstretched hand like a man reading a menu.)', '(You don\'t move. Not out of courage. The bear nods, as if that was the right answer, and goes.)']],
+  ['hawk', ['(A hawk lands on the stones. It turns its head all the way round to look at the city, then back at you.)', '(From up here Port Mercy is the size of a parking ticket.)']]];
+function onStone(g: Game, s: { x: number; y: number }) { const p = g.player as any; p.x = p.fx = s.x; p.y = p.fy = s.y; p.px = s.x * T; p.py = s.y * T; p.dir = 'down'; p.faceA = undefined; p.moving = false; }
+const pose = async (g: Game, n: number) => { if (!f(g, 'balTip')) { g.set('balTip'); g.ui.toast('LEFT AND RIGHT: KEEP YOUR BALANCE. STAY IN THE GREEN'); } return balance(g, n); };
+// each of the three stones: everybody holds the pose, side by side, and everybody gets the visit of the animal
+STONES.forEach((s, i) => activity({ id: 'sun_' + s.id, what: `hold ${POSES[s.pose - 1]} at a sunrise stone`, how: 'Left and right: keep your balance.', where: 'the sunrise stone', map: M, at: () => ({ x: s.x, y: s.y }), play: g => pose(g, s.pose), own: g => spirit(g, ...GUESTS[i]), end: g => { (g.player as any).yoga = 0; },
+  done: g => !!f(g, 'sun_' + s.id), finish: g => g.set('sun_' + s.id), after: g => { for (const o of g.maps[M].objs.concat(g.worlds[M]?.def.objs || []) as any[]) if (o.id === s.id) o.lit = true; g.ui.toast(`SUNRISE STONE ${suns(g)}/3`); if (g.coop && suns(g) >= 3) g.ui.toast('ALL THREE ARE GLOWING. GO AND SEE JUNIPER'); } }));
 const TREEY = ['The birch by the gate says you walk like somebody who owes money. I told it that\'s private.', 'I did ten years of raves. You know what a rave is? Four hundred people breathing together and not admitting it.', 'My ex says I talk to trees. My ex talks to a podcast.', 'I met myself once, in a warehouse in Reno. She was fine. A bit sweaty.', 'You carry your shoulders like groceries. Put them down. ...No, they\'re back.'];
 /** pick an animal, read what it does, take it or look at another one */
 async function chooseAnimal(g: Game, title: string, later = false): Promise<string> { for (;;) { const l = JUNIPER_FORMS.filter(q => !known(g).includes(q)), i = await g.ui.choose([...l.map(q => `THE ${FORMS[q].name}`), ...(later ? ['LATER'] : [])], later ? { title, cancel: l.length } : { title }); if (later && (i < 0 || i === l.length)) return ''; if (i < 0 || i >= l.length) continue; const F = FORMS[l[i]]; if (await g.ask(`The ${F.name.toLowerCase()}. ${F.desc} ({hit}: ${F.verb.toLowerCase()}.)`, ['THAT\'S ME', 'SHOW ME ANOTHER'], JU, 1) === 0) return F.id; } }
@@ -179,9 +188,11 @@ async function pickAnimals(g: Game, later = false) {
   if (n0) g.ui.toast(`YOU CAN BE: ${known(g).map(q => FORMS[q].name).join(', ')} ({shape})`);
 }
 HOOKS.owedForm = (g: Game) => owedJuniper(g) ? () => pickAnimals(g, true) : owedForge(g) ? async () => { await forgeShape(g, true, true); } : null;
-let owedT = 0;
+let owedT = 0, owes: boolean | null = null, owesIn: any = null;
 /** ... but a hint now and then helps */
-const remind = (g: Game, dt: number) => { if (!owedJuniper(g) && !owedForge(g)) { owedT = 0; return; } if ((owedT -= dt) > 0) return; owedT = 120; sfx.play('success'); g.ui.toast(owedJuniper(g) ? 'JUNIPER HAS AN ANIMAL FOR YOU TOO. {shape}: PICK YOURS' : 'THE FORGE OWES YOU A SHAPE TOO. {shape}: PICK YOURS'); };
+const remind = (g: Game, dt: number) => {
+  if (g.coop) { const o = !!owedJuniper(g) || owedForge(g); if (owesIn !== g.coop) { owesIn = g.coop; owes = null; } if (o && owes === false) { owedT = 120; later(g, async () => { const h = HOOKS.owedForm?.(g); if (!h) return; await g.say(owedJuniper(g) ? '(Something warm breathes on the back of your neck. They\'ve come for you too, and only you can say which.)' : '(The forge spits a spark at your feet. There\'s a shape in it for you too, and only you can say which.)'); await h(); }); } owes = o; }
+  if (!owedJuniper(g) && !owedForge(g)) { owedT = 0; return; } if ((owedT -= dt) > 0) return; owedT = 120; sfx.play('success'); g.ui.toast(owedJuniper(g) ? 'JUNIPER HAS AN ANIMAL FOR YOU TOO. {shape}: PICK YOURS' : 'THE FORGE OWES YOU A SHAPE TOO. {shape}: PICK YOURS'); };
 SCRIPTS.juniper = async (g, e) => {
   const st = jobState(g, 'yoga'), up = g.save.map === M; if (e) (e as any).act = undefined;
   if (f(g, 'yogaDone')) {
@@ -229,14 +240,16 @@ SCRIPTS.mtncat = async g => { await g.say(pick(['(A ginger cat with a collar: KO
 // ------------------------------------------------------------------ the Dwarf Island
 const BR = 'Brannigan', HI = 'Hilda', lit = (g: Game) => ['b1', 'b2', 'b3'].filter(k => f(g, 'dw_' + k)).length;
 const obj = (g: Game, id: string) => g.world.def.objs.find(o => (o as any).id === id) as any;
-function dwTarget(g: Game) { if (!f(g, 'dwMet')) return Tg(D, 23, 14); if (f(g, 'dwTroll') && !f(g, 'dwarfDone')) return Tg(D, 23, 14); if (lit(g) >= 3) return Tg(D, 23, 14); if (!((g as any).flameT > 0)) return Tg(D, 26, 11); const b = near(g, ['b1', 'b2', 'b3'].filter(k => !f(g, 'dw_' + k)).map(k => obj(g, k))); return Tg(D, b.x, b.y + 1); }
+function dwTarget(g: Game) { if (!f(g, 'dwMet')) return Tg(D, 23, 14); if (f(g, 'dwTroll') && !f(g, 'dwarfDone')) return Tg(D, 23, 14); if (lit(g) >= 3) return Tg(D, 23, 14); if (!((g as any).flameT > 0)) return Tg(D, 26, 11); const b = near(g, ['b1', 'b2', 'b3'].filter(k => !f(g, 'dw_' + k) && (!g.coop || mineToDo(g, 'dw_' + k) || !['b1', 'b2', 'b3'].some(q => mineToDo(g, 'dw_' + q)))).map(k => obj(g, k))); return Tg(D, b.x, b.y + 1); }
 const FLAME = 10;
 SCRIPTS.obj_brazier = async g => {
   const o = g.lastObj as any, a = g as any; if (o.id === 'p0') { if (!f(g, 'dwMet') || lit(g) >= 3) { await g.say('(The old fire. It was here before the island, the dwarfs say, and it\'s in a bad mood about the rent.)'); return; } a.flameT = FLAME; sfx.play('start'); g.ui.toast(`YOU'RE CARRYING THE FLAME. ${FLAME} SECONDS. RUN!`); if (!f(g, 'flameHint') && known(g).length) { g.set('flameHint'); g.ui.toast('AN ANIMAL IS FASTER THAN YOU (T)'); } return; }
-  if (o.lit) { await g.say('(Burning like it never stopped.)'); return; } if (!f(g, 'dwMet')) { await g.say('(A big iron bowl, cold as a letter from the bank. A sticker: "DISCONNECTED FOR NON-PAYMENT.")'); return; } if (!(a.flameT > 0)) { await g.say('(Cold. It needs the old flame, from the brazier by the forge.)'); return; }
+  if (o.lit) { await g.say('(Burning like it never stopped.)'); return; } if (g.coop && did(g, 'dw_' + o.id)) { await g.say(`(Your flame is in there, smoking. It takes one from everybody. ${waitingFor(g, 'dw_' + o.id) || 'Nobody'} still has to bring one.)`); return; } if (!f(g, 'dwMet')) { await g.say('(A big iron bowl, cold as a letter from the bank. A sticker: "DISCONNECTED FOR NON-PAYMENT.")'); return; } if (!(a.flameT > 0)) { await g.say('(Cold. It needs the old flame, from the brazier by the forge.)'); return; }
   const gb = o.id === 'b2' ? 'beatGob1' : o.id === 'b3' ? 'beatGob2' : ''; if (gb && !f(g, gb)) { const e = g.world.ents.find(q => q.id === (o.id === 'b2' ? 'gob1' : 'gob2')); if (e) { await g.trainerEncounter(e); return; } }
-  a.flameT = 0; o.lit = true; g.set('dw_' + o.id); sfx.play('success'); g.shakeT = 0.2; g.ui.toast(`FIRE LIT ${lit(g)}/3`); if (lit(g) >= 3) await g.say('(All three. The whole island takes a breath. Somewhere behind the forge a door the size of a garage opens, and somebody very heavy says a very short word.)');
+  a.flameT = 0; sfx.play('success'); g.shakeT = 0.2; mark(g, 'dw_' + o.id); if (g.coop) { await g.wait(1); const w = waitingFor(g, 'dw_' + o.id); if (w) { g.ui.toast(`IT'S SMOKING. IT WANTS A FLAME FROM ${w.toUpperCase()} TOO`); return; } } if (lit(g) >= 3) await g.say('(All three. The whole island takes a breath. Somewhere behind the forge a door the size of a garage opens, and somebody very heavy says a very short word.)');
 };
+// each fire takes a flame from everybody who's on the island (nobody is called, everybody runs his own)
+for (const b of ['b1', 'b2', 'b3']) activity({ id: 'dw_' + b, what: 'bring the flame', how: '', where: 'the brazier', map: D, at: g => obj(g, b), loose: true, play: async () => true, done: g => !!f(g, 'dw_' + b), finish: g => g.set('dw_' + b), after: g => { for (const o of (g.worlds[D]?.def.objs || []) as any[]) if (o.id === b) o.lit = true; g.ui.toast(`FIRE LIT ${lit(g)}/3`); } });
 SCRIPTS.brannigan = async g => {
   const t = tripOf(g);
   if (!f(g, 'dwMet')) {

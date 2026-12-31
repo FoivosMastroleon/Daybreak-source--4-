@@ -9,7 +9,7 @@ from paths import HERE, PAGE
 SETS = {
  'quick': 'uses moves coll hit89 play90 title90 co90'.split(),
  'solo': 'uses react moves jumps coll chairs fixes crew filmz tips fishing hit89 swing89 title90 menu87 fly87 cave90 play84 play90 seam2'.split(),
- 'online': 'co12 co20 co21 co23 co25 co27 co28 co30 co31 co33 co34 co35 co36 co90 co91 co92 co94'.split()}
+ 'online': 'co12 co20 co21 co23 co25 co27 co28 co30 co31 co33 co34 co35 co36 co90 co91 co92 co94 co95'.split()}
 SETS['all'] = SETS['solo'] + SETS['online']
 KNOWN = {'react': 'he gets back in', 'co21': 'Bob is held|put down|Bob joins', 'co28': 'friend sees what he holds', 'co35': 'flying kick', 'co23': 'cop|wanted|car', 'moves': 'throw|jump kick', 'chairs': 'Pick up', 'fishing': 'needle'}   # these depend on chance
 def once(n):

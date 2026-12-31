@@ -6,6 +6,7 @@ import { LOOKS, ARCH } from './data';
 import { PEOPLE } from './people';
 import { input, T, LW, LH } from './core';
 import { room } from './maps';
+import { activity, together, progress, mineToDo, waitingFor } from './together';
 import { sfx } from './sfx';
 import { psy, BEAT } from './psy';
 import { score as songs } from './songs';
@@ -71,7 +72,7 @@ HOOKS.cityMaps = (maps: Record<string, MapDef>) => {
 
 // ------------------------------------------------------------------ the job
 JOBS.push({ id: 'trance', title: 'Inside the Mountain', giver: 'madhippy', where: 'the Mad Hippy, at a campfire on the slopes of Mount Mercy. Take the bus', avail: (g: Game) => !!f(g, 'ch2Start'),
-  line: (g: Game) => !f(g, 'trPass') ? 'Get past Gary at the cave door on Mount Mercy.' : g.save.map !== CV ? 'Go into the cave on Mount Mercy.' : (f(g, 'trD') || 0) < 3 ? `Talk to DJ Stalactite and dance the cave awake (${f(g, 'trD') || 0}/3).` : 'Two "hippies" want the sceptre. Talk to them.',
+  line: (g: Game) => !f(g, 'trPass') ? 'Get past Gary at the cave door on Mount Mercy.' : g.save.map !== CV ? 'Go into the cave on Mount Mercy.' : (f(g, 'trD') || 0) < 3 ? (n => g.coop && !mineToDo(g, 'trD' + n) && waitingFor(g, 'trD' + n) ? `You\'ve danced this one. ${waitingFor(g, 'trD' + n)} still has to (${n}/3).` : `Talk to DJ Stalactite and dance the cave awake (${n}/3).`)(f(g, 'trD') || 0) : 'Two "hippies" want the sceptre. Talk to them.',
   target: (g: Game) => g.save.map === CV ? ((f(g, 'trD') || 0) < 3 ? { map: CV, x: 13, y: 6 } : { map: CV, x: 9, y: 9 }) : g.save.map === M ? { map: M, x: 41, y: 34 } : (b => b ? { map: g.save.map, x: b.x, y: b.y } : at(g, 'xaravgi', 'kioskman'))((g.world.def as any).bus) } as any);
 HOOKS.jobsTotal = JOBS.length;
 
@@ -136,13 +137,13 @@ function score(round: number): Note[] {
   for (let i = 0; i < bars * 4; i++) { const s = i % 4; if (round === 0 ? s % 2 === 0 : round === 1 ? s !== 3 || i % 8 === 7 : true) l.push({ b: b0 + i, d: next(), hit: 0 }); if (round === 2 && i % 8 === 6) l.push({ b: b0 + i + 0.5, d: next(), hit: 0 }); } return l;
 }
 export async function dance(g: Game, round: number): Promise<boolean> {
-  const p = g.player as any; Object.assign(D, { on: true, notes: score(round), ok: 0, bad: 0, flash: 0, miss: 0, word: '', wt: 0, round }); D.n = D.notes.length; D.first = D.notes[0].b; psy.layers = Math.max(psy.layers, round + 1); p.dir = 'down'; p.faceA = undefined; p.emote = { id: 'twostep', t: 0, dur: 1, end: 0, at: 99, who: null, seen: true };
+  const p = g.player as any; if (!psy.on || psy.near < 1) { psy.start(round + 1, 1); psy.near = 1; } Object.assign(D, { on: true, notes: score(round), ok: 0, bad: 0, flash: 0, miss: 0, word: '', wt: 0, round }); D.n = D.notes.length; D.first = D.notes[0].b; psy.layers = Math.max(psy.layers, round + 1); p.dir = 'down'; p.faceA = undefined; p.emote = { id: 'twostep', t: 0, dur: 1, end: 0, at: 99, who: null, seen: true };
   const say = (w: string) => { D.word = w; D.wt = 0.55; };
   const r = await g.play(dt => {
     const b = psy.beat; D.flash = Math.max(0, D.flash - dt * 5); D.miss = Math.max(0, D.miss - dt * 4); D.wt = Math.max(0, D.wt - dt); if (p.emote) p.emote.t += dt;
     DIR.forEach((k, d) => { if (!input.hit(k)) return; let best: Note | null = null; for (const n of D.notes) if (!n.hit && Math.abs(n.b - b) < WIN && (!best || Math.abs(n.b - b) < Math.abs(best.b - b))) best = n; if (!best) return; if (best.d === d) { best.hit = 1; D.ok++; D.flash = 1; say(Math.abs(best.b - b) < WIN * 0.45 ? pick(['YES', 'IN THE POCKET', 'WUB']) : 'OK'); if (D.ok % 6 === 0 && p.emote) { p.emote.id = pick(['twostep', 'robot', 'cheer', 'flex']); p.emote.t = 0; } } else { best.hit = -1; D.bad++; D.miss = 1; say('WRONG FOOT'); } });
     for (const n of D.notes) if (!n.hit && b > n.b + WIN) { n.hit = -1; D.bad++; D.miss = 0.6; }
-    if (input.hit('b') || input.hit('start')) return 'left'; return D.notes[D.n - 1].b + 1 < b ? 'end' : undefined;
+    progress((b - D.first) / Math.max(1, D.notes[D.n - 1].b - D.first)); if (input.hit('b') || input.hit('start')) return 'left'; return D.notes[D.n - 1].b + 1 < b ? 'end' : undefined;
   });
   D.on = false; if (p.emote) p.emote = null; return r === 'end' && D.ok >= D.n * 0.55;
 }
@@ -159,15 +160,18 @@ HOOKS.overlay = (g: Game, hi: Hi) => {
   hi.text(x0 + 4, y - 7, `Round ${D.round + 1}/3`, UI_C.text, 's', 'left', 'rgba(0,0,0,0.7)', undefined, 800); hi.text(x0 + W - 4, y - 7, '{back}: stop', ink(0.6), 'xs', 'right', 'rgba(0,0,0,0.7)', undefined, 600); if (b < D.first - 0.5) hi.text(LW / 2, y - 24, D.first - b > 4 ? 'Press the arrow when it\'s in the ring' : String(Math.max(1, Math.ceil(D.first - b))), UI_C.text, D.first - b > 4 ? 'd' : 'b', 'center', 'rgba(0,0,0,0.7)', undefined, 900); else if (D.wt > 0) hi.text(X, y - 14 - (0.55 - D.wt) * 8, D.word, D.word === 'WRONG FOOT' ? UI_C.red : UI_C.text, 'd', 'center', 'rgba(0,0,0,0.7)', undefined, 900);
 };
 const floor = (g: Game) => { const p = g.player as any; p.x = p.fx = 14; p.y = p.fy = 11; p.px = 14 * T; p.py = 11 * T; p.moving = false; p.dir = 'down'; p.faceA = undefined; };
+// three rounds, and the cave only wakes up if everybody dances: each has his own arrows, on the same floor
+[0, 1, 2].forEach(r => activity({ id: 'trD' + r, what: `dance in the Echo Cave, round ${r + 1} of 3`, how: 'Press the arrow when it\'s in the ring.', where: 'the dance floor in the Echo Cave', map: CV, at: () => ({ x: 14, y: 11 }), room: [[-3, 0], [3, 0], [-2, 1], [2, 1], [0, 2], [-1, -2], [1, -2]], row: 'dance',
+  play: async g => { for (;;) { if (await dance(g, r)) return true; psy.layers = f(g, 'trD') || 0; await g.say(pick(['Hm. You were counting. Don\'t count. Counting is for money.', 'That was a very good impression of a man falling down stairs. Again.', 'Close! Half of them copied you and half of them asked if you\'re okay.']), DJ); if (await g.ask('Once more?', ['DANCE', 'NOT YET'], DJ, 1) !== 0) return false; progress(0); } },
+  done: g => (f(g, 'trD') || 0) > r, finish: g => g.set('trD', r + 1), after: g => { psy.layers = r + 1; if (g.save.map === CV) { sfx.play('success'); g.shakeT = 0.25; } g.ui.toast(`THE CAVE IS WAKING UP ${r + 1}/3`); } }));
 SCRIPTS.trDJ = async g => {
   const n = f(g, 'trD') || 0;
   if (f(g, 'trDone')) { if (await g.ask(pick(['Requests? No.', 'It\'s still the first song. It\'s getting good.', 'You. Feet. Floor.']), ['ONE MORE DANCE', 'BYE'], DJ, 1) !== 0) return; await g.fadeTo(1); floor(g); await g.fadeTo(0); psy.layers = 4; const ok = await dance(g, 2); if (ok) { g.heal(); sfx.play('success'); g.ui.toast('CREW HEALED'); if (f(g, 'trDay') !== g.day) { g.set('trDay', g.day); g.save.respect = (g.save.respect || 0) + 2; g.ui.toast('RESPECT +2'); } } else await g.say('Water. Then again.', DJ); return; }
   if (n >= 3) { await g.say('It\'s up. I\'d go and hold it, before those two do.', DJ); return; }
   if (!f(g, 'trDJ')) { g.set('trDJ'); await g.say('(A woman with green glasses is moving one knob, very slowly, as if it were connected to the sun.)'); await g.say('You\'re not on the list. There\'s no list. You\'re still not on it.', DJ); await g.say('Leopold sent me. He says they\'re all dancing at different times.', ME); await g.say('I know. I\'ve been up here since March trying to get two of them to blink together. They don\'t need more bass. They need somebody to COPY.', DJ); await g.say('So stand in the middle. When the arrow hits the ring, you move. If you mean it, they\'ll follow. If you don\'t, they\'ll know. They always know.', DJ); }
   for (let r = f(g, 'trD') || 0; r < 3; r++) {
-    if (await g.ask([`Round one. Easy. It\'s just walking, but you\'ve admitted it.`, 'Round two. Now with hips.', 'Last one. This is where the mountain joins in.'][r], ['DANCE', 'NOT YET'], DJ, 1) !== 0) return; await g.fadeTo(1); floor(g); await g.fadeTo(0);
-    if (!await dance(g, r)) { await g.say(pick(['Hm. You were counting. Don\'t count. Counting is for money.', 'That was a very good impression of a man falling down stairs. Again.', 'Close! Half of them copied you and half of them asked if you\'re okay.']), DJ); r--; psy.layers = f(g, 'trD') || 0; continue; }
-    g.set('trD', r + 1); psy.layers = r + 1; sfx.play('success'); g.shakeT = 0.25; g.ui.toast(`THE CAVE IS WAKING UP ${r + 1}/3`); await g.say(['(Somewhere on your left a stone face opens both eyes. Ten people have started doing what you\'re doing.)', '(A second face. The crystals are nodding. A man who came for a hike in 2011 is crying, in time.)', '(The third face opens its eyes, and for four bars there aren\'t forty people in the cave. There\'s one, with eighty feet.)'][r]);
+    if (await g.ask(['Round one. Easy. It\'s just walking, but you\'ve admitted it.', 'Round two. Now with hips.', 'Last one. This is where the mountain joins in.'][r], ['DANCE', 'NOT YET'], DJ, 1) !== 0) return;
+    if (!await together(g, 'trD' + r)) return; await g.say(['(Somewhere on your left a stone face opens both eyes. Ten people have started doing what you\'re doing.)', '(A second face. The crystals are nodding. A man who came for a hike in 2011 is crying, in time.)', '(The third face opens its eyes, and for four bars there aren\'t forty people in the cave. There\'s one, with eighty feet.)'][r]);
   }
   psy.layers = 4; g.shakeT = 0.6; sfx.play('growl'); await g.wait(1.2); await g.say('(The floor hums. The flat stone opens like a flower, and something comes up out of it. It\'s a sceptre. It\'s an umbrella. It\'s a trout.)'); await g.say('THERE it is! Hello! You haven\'t changed! You\'ve changed COMPLETELY!', HP); await g.wait(0.6); await narcs(g);
 };

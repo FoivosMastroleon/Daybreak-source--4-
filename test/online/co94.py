@@ -60,6 +60,13 @@ async def talk(H,G):
 async def shapes(H,G):
     await warp_all('xaravgi',20,20); await clear([H,G]); await asyncio.sleep(1)
     await H.E("game.set('yogaDone');0"); await G.until("!!game.flag('yogaDone')",5)
+    # both are asked at once, by themselves (together.ts). LATER is fine too
+    for w in(H,G):
+        for _ in range(60):
+            if await w.E("!!game.ui.choice"): break
+            if await w.E("!!game.ui.say"): await key(w,'a')
+            await asyncio.sleep(.1)
+        o=await w.E("game.ui.choice&&game.ui.choice.opts"); ok(w.n+' is asked by himself, and can say later',bool(o) and 'LATER' in o,o); await pick(w,o.index('LATER') if o and 'LATER' in o else 0); await w.until("!game.busy",5)
     # the host is in a scene of the story (nobody else can have one), and the guest picks his animals in the meantime
     await H.E("game.runScript(async()=>{await game.say('One moment.','Honey Bob');await game.say('Two.','Honey Bob')},'story');0"); await H.until("!!game.ui.say",5)
     await key(G,'form'); r=await animals(G,0); await asyncio.sleep(.6); q=await G.E(FORMS); ok('a guest picks two animals while the host is in a scene',r and len(json.loads(q[0]))==2 and await H.E("!!game.ui.say") and not q[1],(r,q)); await clear([H,G])

@@ -18,7 +18,9 @@ async def f(b):
     print(await do(B,"scr('pearl','lkPearl')",["I'LL LOOK"])); await asyncio.sleep(1); ok('B took the job; A has it too',await B.E("!!game.flag('lkGo')") and await A.E("!!game.flag('lkGo')"))
     print(await do(A,"scr('dot','sfDot')",["I'LL TUNE"])); await asyncio.sleep(1); ok('A took the other; B has it too',await A.E("!!game.flag('sfGo')") and await B.E("!!game.flag('sfGo')"))
     for i,n in (('lkbook','obj_ledger'),('lkvalve','obj_valve'),('lkcrate','obj_bottles')): print(i,await do(B,f"obj('{i}','{n}')",["I DON'T. I LIE",'IN AN ELEVATOR','WHAT DO PEOPLE'])); print('    ',await B.E("JSON.stringify([T,game.flag('beatLk1'),game.flag('beatLk2'),game.coop.talking,RES,game.save.party[0].hp,!!game.brawl])")); ok('proof '+i,await B.E(f"!!game.flag('{i}')"),await B.E("T.splice(0).slice(-2)"))
+    await B.E("window.WANT=[\"I'M COMING\"];0")   # a mast is tuned by everybody (together.ts): the other one is called over from the lake
     for i in ('r1','r2','r3'): print(i,await do(A,f"obj('{i}','obj_relay')")); ok('relay '+i,await A.E(f"!!game.flag('sf_{i}')"),await A.E("T.splice(0).slice(-2)"))
+    ok('and the other one tuned them all too',await B.E("['r1','r2','r3'].every(i=>__together.did(game,'sf_'+i))")); await far(B,'lake',18,37); await asyncio.sleep(1.5)
     await do(B,"scr('pearl','lkPearl')"); ok('told Pearl',await B.E("!!game.flag('lkTold')")); await do(A,"scr('dot','sfDot')",["WHO'S THE MANAGER"],90); await asyncio.sleep(1)
     if await A.E("!game.flag('sfDone')"): await do(A,"scr('sfT0','sfTan')",["WHO'S THE MANAGER"],90)
     ok('Please Hold is done, for both',await A.E("!!game.flag('sfDone')") and await B.until("!!game.flag('sfDone')",5) is not None)

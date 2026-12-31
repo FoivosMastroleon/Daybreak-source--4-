@@ -2,6 +2,19 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.0.3: online: missions are done by everybody
+
+What you DO in a mission used to be done by whoever got there first, and then it was gone for the others. Now everybody who is connected does his part.
+
+- **`src/together.ts` (new)**: `activity({...})` says what there is to do (what the others read, how it goes, where, `play` = one's own copy, `done` / `finish` = the step of the story). `together(g, id)` plays it. Alone it just plays. Online the friends are asked ("I'm coming / Not now"), brought to the spot, and everybody plays at the same time. A small list shows how far each of them is.
+- **When it counts**: what somebody has done is his own flag (`did_...`, personal). The host takes the step (`settle`) as soon as everybody who is connected has done it, so two who finish at the same moment can't wait for each other, and a new host simply goes on. Each part is a checkpoint (`coop.persist()`): a scene is otherwise only saved when it's over.
+- **Nobody gets stuck**: whoever leaves the game, or hasn't touched a button for two minutes, isn't waited for. Say no and you're asked again after 40 seconds; the one who waits can go, his part stays done. A step can always be done later, alone.
+- **Used by**: Juniper's three stones, the three rounds of dancing for the Mad Hippy, the three masts at Signal Flats. The dwarfs' fires are `loose`: nobody is called, each fire takes a flame from everybody on the island (`mark`).
+- **Choices**: `later(g, fn)` is a scene only for me, once my hands are free. The animals and the forge ask everybody at the moment the job is done (before: a hint now and then), and so do the special weapons (`HOOKS.handed`). Somebody who isn't online when a special weapon is handed out finds it in his bag.
+- Friends see each other hold a pose, wobble included. The animal that visits you is only yours (`only`).
+- Left as it was: finding things, turning valves, driving, races and fights. One does it and it counts for all, and everybody can help in a fight.
+- **Tests**: `co95.py` (two and three players, no, later, leaving, away, a bad line, the host gone in the middle). `co91.py` calls the friend over for the masts.
+
 ## v9.0.2: online: the best host, one clock, everybody his own shapes
 
 - **Who hosts** (`net/line.ts`, `net/session.ts` rule 5): everybody pings everybody on the fast channel. `Ear` keeps delay, jitter, loss and broken lines of one friend, `Lines.cost` makes one number of it (lower is better; only what somebody SENDS counts for him). For 2 to 9 s (nearly always under 4) before the first vote they tell each other who they think is best (`net` message, `best`), nobody asks before all name the same one; no agreement in time = the order of the campaign. Two friends who only reach each other through the third one at first aren't judged by that way round (`detour`, 6 s at most). The newest save still wins the vote: then that one hosts for a moment and hands over. `weigh`: a host who is clearly worse for 15 s hands over, not within 90 s, and only when nobody is in the middle of anything (`mayMove`, `calm` in `coop.ts`). `PROTO` is 2. The log has a line `connections (0 is perfect)`.

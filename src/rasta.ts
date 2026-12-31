@@ -2,7 +2,8 @@
 // Auntie, and THE LONG ROLL: three golden leaves to bring back from a vape company, one night of rolling, and the Giant Blunt.
 import { HOOKS, SCRIPTS } from './story';
 import { JOBS, jobState, startJob, finishJob, L } from './story3';
-import { LOOKS, ARCH, GEAR } from './data';
+import { LOOKS, ARCH, GEAR, WEAPONS } from './data';
+import { later } from './together';
 import { PEOPLE } from './people';
 import { OBJ } from './gfx';
 import { FOOT } from './shapes';
@@ -22,6 +23,8 @@ export function clear(m: MapDef, x: number, y: number, room = 1): { x: number; y
 export const at = (g: Game, map: string, id: string) => { const m = g.maps[map] as any, q = m?.objs.find((o: any) => o.id === id) || m?.npcs.find((n: any) => n.id === id); return q ? { map, x: q.x, y: q.y } : null; };
 /** put a weapon in his hand; what he had goes back in the bag */
 export function wield(g: Game, id: string) { const q = g.save.party[0] as any, b = (g.save.gearBag || (g.save.gearBag = {})) as Record<string, number>; if (!(b[id] > 0)) return; q.gear = q.gear || {}; const old = q.gear.weapon; if (old && GEAR[old]) b[old] = (b[old] || 0) + 1; b[id]--; q.gear.weapon = id; }
+
+HOOKS.handed = (g: Game, id: string) => { if (WEAPONS[id]?.arts) later(g, async () => { if (!((g.save.gearBag?.[id] || 0) > 0)) return; if (await g.ask(`${GEAR[id].name}. This one's yours, everybody got one. In your hand, or in the bag?`, ['HOLD IT', 'IN THE BAG'], undefined, 1) === 0) { wield(g, id); sfx.play('start'); } }); };
 
 // ------------------------------------------------------------------ who's who
 Object.assign(LOOKS, {

@@ -29,7 +29,7 @@ const PERSONAL_FLAGS = new Set([
   'emoteTip', 'zoapHelp', 'driveTut', 'driveTut2', 'ladderHint', 'roofEdgeHint', 'capHint', 'gatherHint', 'flameHint', 'balTip', 'wadeTip', 'fights',
 ]);
 export const isPersonal = (k: string) => PERSONAL.has(k);
-export const isPersonalFlag = (k: string) => PERSONAL_FLAGS.has(k) || k.startsWith('tip_');   // everybody reads his own tips
+export const isPersonalFlag = (k: string) => PERSONAL_FLAGS.has(k) || k.startsWith('tip_') || k.startsWith('did_');   // everybody reads his own tips, and has done what he has done himself (together.ts)
 
 /** an object whose keys live in one of two places */
 function split<T extends object>(where: (k: string) => Record<string, any>, both: () => Record<string, any>[], special?: Record<string, () => any>): T {

@@ -7,6 +7,7 @@ import { LOOKS, ARCH, ITEMS } from './data';
 import { PEOPLE } from './people';
 import { reg, at, wield, pick } from './rasta';
 import { PLACES } from './worldmap';
+import { activity, together, progress, did, mineToDo, waitingFor } from './together';
 import { LW, input, clamp } from './core';
 import { Hi, panel, UI_C } from './ui';
 import { sfx } from './sfx';
@@ -121,8 +122,8 @@ JOBS.push({ id: 'placebo', title: 'No Known Side Effects', giver: 'pearl', where
   line: (g: Game) => proofs(g) < 3 ? `Find out what's in the miracle water (${proofs(g)}/3): ${PROOF.filter(k => !f(g, k)).map(k => WHAT[k]).join(', ')}.` : !f(g, 'lkTold') ? 'Show Pearl what you found.' : 'Have a word with Dr. Placebo in front of the lodge.',
   target: (g: Game) => { const k = PROOF.filter(q => !f(g, q)); if (k.length) { const L0 = k.map(q => at(g, LK, q)!).filter(Boolean); return g.save.map === LK ? L0.sort((a, b) => Math.hypot(a.x - g.player.x, a.y - g.player.y) - Math.hypot(b.x - g.player.x, b.y - g.player.y))[0] : L0[0]; } return at(g, LK, f(g, 'lkTold') ? 'drplacebo' : 'pearl'); } } as any,
 { id: 'signal', title: 'Please Hold', giver: 'dot', where: 'Dot Kowalski, under the big dish at Signal Flats', avail: (g: Game) => !!f(g, 'ch2Start'),
-  line: (g: Game) => tuned(g) < 3 ? `Tune the three relay masts out in the sand (${tuned(g)}/3).` : f(g, 'sfBoss') ? 'Explain something to the men in beige.' : 'Back to Dot. The dish has something.',
-  target: (g: Game) => { const k = RELAY.filter(r => !f(g, 'sf_' + r.id)); if (k.length) { const l = k.map(r => at(g, FL, r.id)!).filter(Boolean); return g.save.map === FL ? l.sort((a, b) => Math.hypot(a.x - g.player.x, a.y - g.player.y) - Math.hypot(b.x - g.player.x, b.y - g.player.y))[0] : l[0]; } return at(g, FL, f(g, 'sfBoss') ? 'sfT0' : 'dot'); } } as any);
+  line: (g: Game) => tuned(g) < 3 ? (l => g.coop && !l.some(r => mineToDo(g, 'sf_' + r.id)) ? `Yours are tuned. ${[...new Set(l.map(r => waitingFor(g, 'sf_' + r.id)).filter(Boolean))].join(' and ') || 'Somebody'} still has to (${tuned(g)}/3).` : `Tune the three relay masts out in the sand (${tuned(g)}/3).`)(RELAY.filter(r => !f(g, 'sf_' + r.id))) : f(g, 'sfBoss') ? 'Explain something to the men in beige.' : 'Back to Dot. The dish has something.',
+  target: (g: Game) => { const k0 = RELAY.filter(r => !f(g, 'sf_' + r.id)), k1 = k0.filter(r => mineToDo(g, 'sf_' + r.id)), k = k1.length ? k1 : k0; if (k.length) { const l = k.map(r => at(g, FL, r.id)!).filter(Boolean); return g.save.map === FL ? l.sort((a, b) => Math.hypot(a.x - g.player.x, a.y - g.player.y) - Math.hypot(b.x - g.player.x, b.y - g.player.y))[0] : l[0]; } return at(g, FL, f(g, 'sfBoss') ? 'sfT0' : 'dot'); } } as any);
 HOOKS.jobsTotal = JOBS.length;
 const found = async (g: Game, k: string) => { g.set(k); sfx.play('success'); g.ui.toast(`PROOF ${proofs(g)}/3`); if (proofs(g) >= 3) await g.say('(That\'s three. Three is what Pearl asked for. Three is also what the stool in your kitchen has left of legs.)'); };
 SCRIPTS.lkPearl = async g => {
@@ -180,7 +181,7 @@ async function tune(g: Game, hard: number): Promise<boolean> {
   const r = await g.play(dt => {
     W0.t += dt; const st = (input.isHeld('right') ? 1 : 0) - (input.isHeld('left') ? 1 : 0); W0.v += (st * 2.6 + Math.sin(W0.t * 1.9) * 0.3 * hard) * dt; W0.v *= 1 - 2.6 * dt; W0.x = clamp(W0.x + W0.v * dt, -1, 1); if (Math.abs(W0.x) >= 1) W0.v *= -0.3; W0.to = clamp(W0.to + Math.sin(W0.t * 0.8 + W0.n * 2) * 0.12 * hard * dt, -0.8, 0.8);
     const good = Math.abs(W0.x - W0.to) < 0.09; if (good) { const q = Math.floor(W0.k * 6); W0.k += dt / 2.6; if (Math.floor(W0.k * 6) > q) sfx.play('beep', 0.5); } else W0.k = Math.max(0, W0.k - dt * 0.5);
-    if (W0.k >= 1) { W0.n++; W0.k = 0; sfx.play('coin'); if (W0.n >= 2) return 'done'; W0.to = W0.to > 0 ? -0.3 - Math.random() * 0.45 : 0.3 + Math.random() * 0.45; } return ['b', 'start', 'run'].some(k => input.hit(k)) ? 'left' : undefined;
+    if (W0.k >= 1) { W0.n++; W0.k = 0; sfx.play('coin'); if (W0.n >= 2) return 'done'; W0.to = W0.to > 0 ? -0.3 - Math.random() * 0.45 : 0.3 + Math.random() * 0.45; } progress((W0.n + W0.k) / 2); return ['b', 'start', 'run'].some(k => input.hit(k)) ? 'left' : undefined;
   }); W0.on = false; return r === 'done';
 }
 const ovPrev = HOOKS.overlay;
@@ -189,11 +190,13 @@ HOOKS.overlay = (g: Game, hi: Hi) => {
   panel(hi, x, y, w, h, { r: 7 }); hi.vec(c => { wave(c, W0.to, 'rgba(122,255,208,0.42)', 3.4); wave(c, W0.x, good ? '#ffffff' : '#ff9a5a', 1.3); c.fillStyle = 'rgba(243,238,226,0.14)'; c.fillRect(x + 8, y + 37, w - 16, 3); c.fillStyle = '#7affd0'; c.fillRect(x + 8, y + 37, (w - 16) * clamp((W0.n + W0.k) / 2, 0, 1), 3); });
   hi.text(LW / 2, y - 9, good ? 'HOLD IT THERE' : 'FIND THE SIGNAL', '#ffffff', 'xs', 'center', 'rgba(0,0,0,0.6)', undefined, 800); hi.text(x + 5, y + 17, '\u25C4', input.isHeld('left') ? UI_C.accent : UI_C.dim, 's', 'left'); hi.text(x + w - 5, y + 17, '\u25BA', input.isHeld('right') ? UI_C.accent : UI_C.dim, 's', 'right');
 };
+// each mast has a dial for everybody
+RELAY.forEach((r, i) => activity({ id: 'sf_' + r.id, what: 'tune a relay mast at Signal Flats', how: 'Left and right: lay your wave over theirs.', where: 'the relay mast', map: FL, at: g => at(g, FL, r.id)!, stay: true, play: g => tune(g, [0.7, 1.1, 1.5][i]), done: g => !!f(g, 'sf_' + r.id), finish: g => g.set('sf_' + r.id), after: g => { for (const o of (g.worlds[FL]?.def.objs || []) as any[]) if (o.id === r.id) o.lit = true; sfx.play('success'); g.ui.toast(`RELAY ${tuned(g)}/3`); } }));
 SCRIPTS.obj_relay = async g => {
-  const o = g.lastObj as any, i = RELAY.findIndex(r => r.id === o.id); if (!f(g, 'sfGo')) { await g.say('(A mast with a small dish, pointed at the big one, like a dog looking at a table.)'); return; } if (f(g, 'sf_' + o.id)) { await g.say('(It hums a steady note. A lizard is asleep on it.)'); return; }
+  const o = g.lastObj as any, i = RELAY.findIndex(r => r.id === o.id); if (!f(g, 'sfGo')) { await g.say('(A mast with a small dish, pointed at the big one, like a dog looking at a table.)'); return; } if (f(g, 'sf_' + o.id) && (!g.coop || did(g, 'sf_' + o.id))) { await g.say('(It hums a steady note. A lizard is asleep on it.)'); return; }
   if (o.id === 'r2' && !f(g, 'beatSf1')) { const e = g.world.ents.find(q => q.id === 'sfB0' && !q.hidden); if (e) { await g.trainerEncounter(e); if (!f(g, 'beatSf1')) return; } }
-  await g.say(['(A crank, two dials, and a sticker: "PROPERTY OF THE FUTURE". Sand in everything.)', '(Somebody has hung a small beige tag on it: "THIS IS NOT AN ANTENNA.")', '(The last one. From up here you can see the whole city, and it can\'t see you.)'][i]); if (!await tune(g, [0.7, 1.1, 1.5][i])) return;
-  g.set('sf_' + o.id); o.lit = true; sfx.play('success'); g.ui.toast(`RELAY ${tuned(g)}/3`); await g.say(['(Static, static... and under it, something that isn\'t static. It has a rhythm. It\'s almost catchy.)', '(It\'s a melody. Three notes, over and over. You\'ve heard it before. Where have you heard it?)', '(It clicks into place, and out in the sand the big dish starts to turn, slowly, like somebody who\'s heard his name.)'][tuned(g) - 1]);
+  await g.say(['(A crank, two dials, and a sticker: "PROPERTY OF THE FUTURE". Sand in everything.)', '(Somebody has hung a small beige tag on it: "THIS IS NOT AN ANTENNA.")', '(The last one. From up here you can see the whole city, and it can\'t see you.)'][i]); if (!await together(g, 'sf_' + o.id)) return;
+  await g.say(['(Static, static... and under it, something that isn\'t static. It has a rhythm. It\'s almost catchy.)', '(It\'s a melody. Three notes, over and over. You\'ve heard it before. Where have you heard it?)', '(It clicks into place, and out in the sand the big dish starts to turn, slowly, like somebody who\'s heard his name.)'][tuned(g) - 1]);
 };
 SCRIPTS.sfDot = async g => {
   if (f(g, 'sfDone')) { await g.say(pick(['Our call is still important to them. I check every night.', 'Four hundred years. I\'ve started a rota.', 'I knitted the dish a hat. It\'s taking a while.']), DT); return; } if (!f(g, 'ch2Start')) { await g.say('Shh. ...No. Truck. Go on, what did you want?', DT); return; }
