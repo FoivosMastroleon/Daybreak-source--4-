@@ -2,6 +2,18 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.1.0: the secret party, pirate radio, street surprises, vibration, street sounds
+
+- **Follow the Bass: `src/party.ts` (new)**. Nine red doors (`SPOTS`), all far from the Echo Cave, one of them open on some nights (`nightOf`, `isNight`: everybody counts the same one from the day). 21:00 to 5:00, from chapter 2. No mark on the map. `psy.held` (`songs.ts`) is the bass outside, muffled, louder when you're close. Behind the door: the map `garden`, built with the island of `otherside.ts` and props from the cave. Dance against somebody (`dance(g, round, vs)` in `trance.ts`), cake, a raid some time after you win. Shared flags `ptRaid`, `ptOver`, `ptLate`, `ptBeen`; personal ones (`ptWon`, `ptAte`, ...) are in `PERSONAL_FLAGS`.
+- **Pirate Radio: `src/radio.ts` (new)**. Job `radio` ("Dead Air"): three aerials (the wave game `tune` of `outback.ts`, through `activity` and `together`), the desk on the roof of the police station, the Bureau. After that `rdSong` is what the city hears and `air(g)` what it does: `calm`, `dance`, `fight`, `drive`. How close the Bureau is, `heat(g)`, every PC counts for itself from `rdT` and `rdH`. At 1: `rdFound`, somebody has to fight at the ladder, otherwise `rdOff` until tomorrow.
+- **Things on a roof**: an object with `up` (a height) stands on the roof of its building: `world.ts` makes it solid up there, `world3d.ts` lifts it, `roofItems` keeps the place free, `HOOKS.roofAct` is its button.
+- **Street surprises: `src/surprises.ts` (new)**. `KINDS`: thief, dog, tourist, drunk, drivers, groom. One every two to four minutes, on foot, when it's calm. The PC that runs the street runs the scene; the shared flag `evR` says how far it is. Nobody is paid twice (`DONE`).
+- **Vibration: `src/rumble.ts` (new)**. Once a frame it looks at what happens and turns it into the two motors. `thump(strong, weak, sec)` for anything else. Key `daybreak-rumble`.
+- **Street sounds: `src/ambient.ts` (new)**. Three loops (wind, sea, crickets) and a bird, gull or owl now and then, all made on the spot. Nothing was added to the file.
+- **Speed**: the same as 9.0.6 (`perf90.py`, `hitch90.py`, and 200 frames in the street with every song).
+- **Commands**: `party`, `surprise thief`, `radio losing`.
+- **Tests**: `party91.py`, `radio91.py`, `surp91.py`, `feel91.py`.
+
 ## v9.0.6: every drug its own picture, MDMA and ecstasy, the city in one piece or in parts
 
 - **One pass for all of it: `src/r3d/trips.ts` (new)**. `TripPass` replaces the old trip shader in `r3d/index.ts`. `game.tripAmts()` says how strong each one is (`KEYS`). Patterns are counted from the street (depth to position), so they lie still when you walk. Trails: the street a moment ago, moved along with the camera; the difference is what moved. On the lightest style there is no depth: patterns on the ground only, no trails. Made ready at the start (`warm`).

@@ -263,7 +263,7 @@ void gPick(vec2 P){
 /** the ground material for one map. paint = transparent canvas with road markings, kerbs, mats... */
 export function groundMaterial(def, W, H, paint, o = {}) {
   const ar = groundArrays(), td = new Uint8Array(W * H * 4);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const ch = def.ground[y][x]; td[(y * W + x) * 4] = ch in IDX ? IDX[ch] : ch === 'W' ? (def.indoor ? 8 : 2) : def.mood === 'dream' ? 11 : def.mood === 'moon' ? 12 : def.mood === 'dwarfs' ? 7 : 255; td[(y * W + x) * 4 + 3] = 255; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const ch = def.ground[y][x]; td[(y * W + x) * 4] = ch in IDX ? IDX[ch] : ch === 'W' ? (def.indoor ? 8 : 2) : def.mood === 'party' ? IDX['.'] : def.mood === 'dream' ? 11 : def.mood === 'moon' ? 12 : def.mood === 'dwarfs' ? 7 : 255; td[(y * W + x) * 4 + 3] = 255; }
   const tt = new THREE.DataTexture(td, W, H); tt.minFilter = tt.magFilter = THREE.NearestFilter; tt.needsUpdate = true;
   const inf = groundInfo(def), it = inf.tex ||= (() => { const t = new THREE.DataTexture(inf.d, inf.w, inf.h); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
   const m = new THREE.MeshStandardMaterial({ map: paint, roughness: 1, ...o }), dry = def.mood === 'desert';

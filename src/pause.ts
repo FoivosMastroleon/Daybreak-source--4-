@@ -19,7 +19,7 @@ import { ARCH, GEAR, SLOTS, WEAPONS, Fighter, gearStats, statOf, skillPoints, xp
 import { HOOKS } from './story';
 import { music } from './audio';
 import { choice, choose, CHOICES, score } from './songs';
-import { sfx } from './sfx';
+import { sfx } from './sfx'; import { rumbleOn, setRumble } from './rumble';
 import { voice } from './voice';
 import { whole, choose as choose_ } from './near';
 
@@ -140,6 +140,7 @@ export class PauseView {
         ...(this.title0 ? [] : [{ label: 'Dev commands', value: () => (pads.used ? 'Open' : 'Press / on the street'), act: () => HOOKS.devMenu(g), tip: 'Fly, go to the moon, skip a mission. For trying things out.' }]),
         { head: 'Controls', label: 'Steering', value: () => (g.driveMode === 'easy' ? 'Point to go' : 'Classic'), adj: () => { g.driveMode = g.driveMode === 'easy' ? 'classic' : 'easy'; store('xaravgi-drive', g.driveMode); }, tip: 'Point to go: the car drives where you push. Classic: left and right turn the wheel.' },
         { label: 'Button names', value: () => W[pads.names], adj: d => { pads.names = N[(N.indexOf(pads.names) + d + 3) % 3]; store('daybreak-names', pads.names); }, tip: 'What the game calls the buttons on the screen. Automatic follows whatever you touched last.' },
+        { label: 'Vibration', value: () => (rumbleOn() ? 'On' : 'Off'), adj: () => setRumble(!rumbleOn()), tip: 'The controller knocks when something hits, and keeps the beat when music is near.' },
         { label: 'Set up a controller', value: () => 'Start', act: async () => { pads.setup = new PadSetup(); }, tip: 'For a controller whose buttons are mixed up: press them one by one.' },
         { label: 'All the controls', value: () => 'Show', act: async () => { this.go('controls'); }, tip: 'Every button: on foot, in a car, in a fight, two players.' },
       ];

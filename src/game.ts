@@ -3,7 +3,7 @@ import { disk, desk } from './disk';
 import { sfx } from './sfx';
 import { walk, jump, roll, trail, unstick, carried, facing, turn, plan, inside, glide, topAt } from './walk';
 import { circleRect } from './shapes';
-import { noises } from './noises';
+import { noises } from './noises'; import { rumble } from './rumble'; import { ambient } from './ambient';
 import { punch, streetTick, scatter, kick } from './punch';
 import { streetArt, intoFight, inAir, word } from './streetarts';
 import { artHud } from './arts';
@@ -70,7 +70,7 @@ const LSD_NAMES = ['Lizard King', 'The Melting Man', 'Captain Bourbon', 'Mr. Pig
 interface Act { x: number; y: number; h: number; verb: string; run: () => void }
 const VERB: Record<string, string> = { lonedoor: 'Knock', ledger: 'Read', bottles: 'Look', relay: 'Tune', deadsat: 'Look', meteorite: 'Touch', cactus: 'Look', bench: 'Sit', sofa: 'Sit', beanbag: 'Sit', throne: 'Sit', manhole: 'Climb', treehouse: 'Climb', container: 'Open', dumpster: 'Search', scrap: 'Search', beehive: 'Listen', wildhive: 'Take', amanita: 'Pick', kingcap: 'Pick', glassnode: 'Take', fishspot: 'Fish', vending: 'Buy', kiosk: 'Buy', busstop: 'Ride', telescope: 'Look', shelter: 'Look', mascot: 'Look', lighthouse: 'Look', lander: 'Look', moonqueen: 'Talk', pigeonking: 'Talk', forge: 'Forge', valve: 'Turn', cage: 'Play', dwarfhut: 'Knock', yogamat: 'Yoga', campfire: 'Warm up', prayerflags: 'Look', swings: 'Swing', slide: 'Slide', pizza: 'Eat', tv: 'Watch', pc: 'Look', laptop: 'Look', minecart: 'Look', traincar: 'Look', outflow: 'Look', sewergate: 'Look', bong: 'Smoke', bed: 'Sleep', stash: 'Look', weed: 'Look', lavalamp: 'Look', alebarrel: 'Drink', ctable: 'Look', fortunebox: 'Play', ballot: 'Vote', brazier: 'Look', sunstone: 'Pose', nightpost: 'Look', grotpool: 'Look', stack: 'Look', tent: 'Look', geode: 'Look', orrery: 'Look', lightstone: 'Look', teatable: 'Look', drums: 'Play', booth: 'Talk', chaistall: 'Talk', cavemouth: 'Go in', goldleaf: 'Take', auntie: 'Look', totem: 'Look', pedestal: 'Look', mandala: 'Look', decks: 'Play', backdoor: 'Open' };
 /** people and things that only do business with one person: online, others can be in a scene meanwhile */
-const FREE = new Set(['kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer', 'cavedeal']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander', 'sofa', 'beanbag', 'throne', 'pizza', 'yogamat', 'decks', 'kiosk', 'pc', 'nightpost', 'lonedoor', 'deadsat', 'relay', 'waterstand', 'lakesign', 'pieboard', 'cactus', 'meteorite', 'bigdish']);
+const FREE = new Set(['surprise', 'ptHost', 'ptRival', 'ptGuest', 'ptDJ', 'ptCrabb', 'kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer', 'cavedeal']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander', 'sofa', 'beanbag', 'throne', 'pizza', 'yogamat', 'decks', 'kiosk', 'pc', 'nightpost', 'lonedoor', 'manhole', 'booth', 'deadsat', 'relay', 'waterstand', 'lakesign', 'pieboard', 'cactus', 'meteorite', 'bigdish']);
 export class Game {
   cv: HTMLCanvasElement; dg: CanvasRenderingContext2D;
   low = mkCanvas(LW, LH); ovl = mkCanvas(LW, LH); s = 3;
@@ -792,7 +792,7 @@ export class Game {
     if (trainer === 'POLICE') this.addWanted(1);
     else if (!this.world.def.indoor && !(this.world.def as any).dream && !(this.world.def as any).wild) fightHeat(this, !!trainer);
     const xp = Math.max(1, Math.round(foes.reduce((s, f) => s + ARCH[f.arch].xp * f.level / 7, 0) * (trainer ? 1.5 : 1) * (1 + 0.06 * skill(this.save.party[0], 'smart'))));
-    const L1 = this.save.party[0].level; let cash = trainer ? Math.round(money * (0.8 + L1 / 40)) : foes.reduce((s, f) => s + ri(3, 7) + Math.round(f.level * 0.7), 0); cash = Math.round(cash * (1 + 0.06 * skill(this.save.party[0], 'smart')));
+    const L1 = this.save.party[0].level; let cash = trainer ? Math.round(money * (0.8 + L1 / 40)) : foes.reduce((s, f) => s + ri(3, 7) + Math.round(f.level * 0.7), 0); cash = Math.round(cash * ((window as any).__radio?.air(this) === 'fight' ? 1.5 : 1) * (1 + 0.06 * skill(this.save.party[0], 'smart')));
     if (allies.some(f => gearStats(f).effects.has('money'))) cash = Math.round(cash * 1.5);
     if (cash) this.addMoney(cash); if (this.coop) { if (trainer) this.coop.gift({ money: cash, xp }); else if (this.coop.fights.helpers.length) this.coop.gift({ money: cash, xp }, this.coop.fights.helpers); }   // a fight of the story counts for everybody who's there, any other one for those who helped
     await tell(`${allies.map(f => f.name).join(' and ')} gained ${xp} XP!${cash ? ` You picked up $${cash}.` : ''}`, `+${xp} XP${cash ? `  ·  +$${cash}` : ''}`);
@@ -1206,7 +1206,7 @@ export class Game {
   }
   updateInner(dt: number) {
     this.clock += dt;
-    score.update(dt, this, this.mood()); music.update(dt, this.mood());
+    score.update(dt, this, this.mood()); music.update(dt, this.mood()); rumble(this, dt); ambient(this, dt);
     this.ui.hideObj = this.scene !== 'world' || this.busy || !!this.pause || !!this.cine || !!this.hiding;
     const jl = HOOKS.jobLine ? HOOKS.jobLine(this) : null;
     { const q = this.flag('wp') as any; if (q?.job && this.flag('job_' + q.job)) this.track('job:' + q.job); }   // the job behind that arrow has been taken, by you or by a friend: now it's about the job
@@ -1536,7 +1536,7 @@ export class Game {
     this.depenetrate(v);
     this.hitCool -= dt;
     const tile = W.tile(Math.floor(v.x / T), Math.floor(v.y / T));
-    const mx = maxSpeed(v) * ('.,"dn'.includes(tile) ? 0.55 : 1);
+    const mx = maxSpeed(v) * ((window as any).__radio?.air(this) === 'drive' ? 1.16 : 1) * ('.,"dn'.includes(tile) ? 0.55 : 1);
     // two control styles. EASY: point where you want to go. CLASSIC: up = gas, down = brake/reverse, left/right = steer.
     const iv = input.vec(), mag = Math.hypot(iv.x, iv.y);
     let gas = 0, steer = 0, brake = input.isHeld('b');
@@ -1908,6 +1908,7 @@ export class Game {
     }
     // something somebody put down
     if (!up && !this.drive) { const d = nearDrop(this, cx + c * 6, cy + s * 6, 11); if (d) return { x: d.x, y: d.y, h: 10, verb: 'Pick up ' + dropName(d), run: () => takeDrop(this, d) }; }
+    if (up && !this.drive) { const r = (HOOKS as any).roofAct?.(this, cx + c * 8, cy + s * 8); if (r) return r; }
     if (!up && !this.drive) { const r = (HOOKS as any).riftAct?.(this, cx + c * 8, cy + s * 8); if (r) return r; }
     // a chair: pick it up, or put down the one you carry
     if (!up && !this.drive) {

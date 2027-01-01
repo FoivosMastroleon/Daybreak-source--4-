@@ -104,7 +104,7 @@ const DODGE = ['Hey! Watch it!', 'What is WRONG with you today?', 'Touch me agai
 /** [far] = with something thrown, not with his hands */
 export function hitPerson(g: Game, e: E, a: number, far = false) {
   const p = g.player as any, w = g.world, d = e.def as any, back = (Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? (Math.cos(a) > 0 ? 'right' : 'left') : Math.sin(a) > 0 ? 'down' : 'up') as Dir, name = d?.name || 'Passer-by';
-  if (dog(e)) { g.ui.toast((g as any).form ? 'HE\'S JUST SAYING HELLO' : 'NOT A DOG. NEVER A DOG'); return; } if (kid(e)) { g.ui.toast('HE\'S A KID. NO'); return; }
+  if ((HOOKS as any).surpriseHit?.(g, e)) return; if (dog(e)) { g.ui.toast((g as any).form ? 'HE\'S JUST SAYING HELLO' : 'NOT A DOG. NEVER A DOG'); return; } if (kid(e)) { g.ui.toast('HE\'S A KID. NO'); return; }
   if (e.busy && !(e.panic! > 0)) return;
   if (g.coop?.pics && d?.ped !== undefined) { sfx.play('hit'); g.shakeT = Math.max(g.shakeT, 0.08); e.hurtT = 0.35; g.coop.hit(e.id, a, p.punchC || 1, far); return; }   // the host knows what he does about it
   const L = g.save.party[0].level; sfx.play('hit'); g.shakeT = Math.max(g.shakeT, 0.08);

@@ -100,6 +100,7 @@ export function roofItems(m: MapDef): RoofItem[] {
   if (!m.indoor) m.blds.forEach((b, bi) => {
     const lad = (m.ladders || []).filter(l => l.bld === bi), loot = (m.loot || []).filter(l => l.x >= b.x && l.x < b.x + b.w && l.y >= b.y && l.y < b.y + b.h);
     const keep = new Set<string>(); for (const l of lad) for (let j = 1; j <= 2; j++) for (let i = -1; i <= 1; i++) keep.add(`${l.x + i},${l.y - j}`); for (const l of loot) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) keep.add(`${l.x + i},${l.y + j}`);
+    for (const o of m.objs as any[]) if (o.up && o.x >= b.x && o.x < b.x + b.w && o.y >= b.y && o.y < b.y + b.h) for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) keep.add(`${o.x + i},${o.y + j}`);   // (radio.ts)
     const taken = new Set<string>(), solid = new Set<string>();
     const joined = () => {   // is the rest of the roof still one piece?
       const free: string[] = []; for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) { const k = `${b.x + i},${b.y + j}`; if (!solid.has(k)) free.push(k); }

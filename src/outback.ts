@@ -176,7 +176,7 @@ SCRIPTS.obj_lonedoor = async g => {
 const tuned = (g: Game) => RELAY.filter(r => f(g, 'sf_' + r.id)).length;
 /** Tuning: your wave has to lie on theirs. It drifts, because it's wind and it's old */
 const W0 = { on: false, x: 0, v: 0, to: 0, k: 0, t: 0, n: 0 };
-async function tune(g: Game, hard: number): Promise<boolean> {
+export async function tune(g: Game, hard: number): Promise<boolean> {
   Object.assign(W0, { on: true, x: Math.random() < 0.5 ? -0.8 : 0.8, v: 0, to: (Math.random() - 0.5) * 0.8, k: 0, t: 0, n: 0 }); if (!f(g, 'tuneTip')) { g.set('tuneTip'); g.ui.toast('LEFT AND RIGHT: LAY YOUR WAVE OVER THEIRS'); }
   const r = await g.play(dt => {
     W0.t += dt; const st = (input.isHeld('right') ? 1 : 0) - (input.isHeld('left') ? 1 : 0); W0.v += (st * 2.6 + Math.sin(W0.t * 1.9) * 0.3 * hard) * dt; W0.v *= 1 - 2.6 * dt; W0.x = clamp(W0.x + W0.v * dt, -1, 1); if (Math.abs(W0.x) >= 1) W0.v *= -0.3; W0.to = clamp(W0.to + Math.sin(W0.t * 0.8 + W0.n * 2) * 0.12 * hard * dt, -0.8, 0.8);
@@ -243,3 +243,4 @@ function secretSight(g: Game, hi: Hi) {
   const q = g.pj(g.player.px + 8, g.player.py + 8, 14), a = Math.atan2(best.dy * 0.8, best.dx), R = 34 + 1.5 * Math.sin(t * 1.8), x = q.x + Math.cos(a) * R, y = q.y + Math.sin(a) * R * 0.8; hi.vec(c => { c.save(); c.translate(x, y); c.rotate(a); for (let i = 0; i < 3; i++) { c.fillStyle = `hsla(${(t * 40 + i * 40) % 360},100%,${68 - i * 6}%,${0.95 - i * 0.25})`; c.beginPath(); c.moveTo(8 - i * 5, 0); c.lineTo(-1 - i * 5, 4.6); c.lineTo(1.4 - i * 5, 0); c.lineTo(-1 - i * 5, -4.6); c.closePath(); c.fill(); } c.restore(); }); hi.text(x, y + 6, best.d < 3 ? 'HERE' : `${Math.round(best.d)} STEPS`, '#ffffff', 'xs', 'center', 'rgba(0,0,0,0.7)', undefined, 800);
 }
 (window as any).__outback = { DOOR, STEPS, RELAY, SAT, W0, SECRETS };
+(window as any).__tune = W0;

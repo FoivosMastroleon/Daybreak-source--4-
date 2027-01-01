@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { ScenePass, lookPass, lookPixels, softShadows } from './post';
-import { daylight, roomlight, skyScene, RIM, C } from './daylight';
+import { daylight, partylight, roomlight, skyScene, RIM, C } from './daylight';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LW, LH, T, GFX } from '../core';
 import { LOOKS, WEAPONS, gearStats } from '../data';
@@ -735,8 +735,8 @@ export class R3D {
   }
   /** the light of this place at this hour (daylight.ts), handed to the lamps, the haze and the look */
   lights(game: any, w3: W3) {
-    const h = game.hour, indoor = w3.indoor, t = this.target, L = indoor ? roomlight(h, w3.w > 60 && (w3 as any).mood !== 'cave', (w3 as any).mood === 'cave' ? (window as any).__psy?.beat || 0 : -1) : daylight(h), fog = this.scene.fog as THREE.Fog, o = this.rp.mOut.uniforms, g = this.grade.uniforms, md0 = (w3 as any).mood;
-    WATER_SKY.value.copy(L.haze).lerp(L.sky, 0.55); WATER_DAY.value = 1 - L.night; this.sun.color.copy(L.sun); this.sun.intensity = L.si; this.hemi.color.copy(L.sky); this.hemi.groundColor.copy(L.gnd); this.hemi.intensity = L.hi; this.scene.environment = indoor || md0 === 'moon' || md0 === 'dream' ? this.envRoom : this.envSky; this.scene.environmentIntensity = L.env; this.night = L.night; const dir = this.sunDir.copy(L.dir);
+    const h = game.hour, indoor = w3.indoor, t = this.target, L = indoor ? roomlight(h, w3.w > 60 && (w3 as any).mood !== 'cave', (w3 as any).mood === 'cave' ? (window as any).__psy?.beat || 0 : -1) : (w3 as any).mood === 'party' ? partylight(h, (window as any).__psy?.beat || 0, !!(window as any).__party?.red) : daylight(h), fog = this.scene.fog as THREE.Fog, o = this.rp.mOut.uniforms, g = this.grade.uniforms, md0 = (w3 as any).mood;
+    WATER_SKY.value.copy(L.haze).lerp(L.sky, 0.55); WATER_DAY.value = 1 - L.night; this.sun.color.copy(L.sun); this.sun.intensity = L.si; this.hemi.color.copy(L.sky); this.hemi.groundColor.copy(L.gnd); this.hemi.intensity = L.hi; this.scene.environment = indoor || md0 === 'moon' || md0 === 'dream' || md0 === 'party' ? this.envRoom : this.envSky; this.scene.environmentIntensity = L.env; this.night = L.night; const dir = this.sunDir.copy(L.dir);
     fog.color.copy(L.haze); if (indoor) fog.color.set('#0a0a0e'); let hz = L.hz, cloud = md0 && md0 !== 'forest' ? 0 : L.cloud, ex = L.ex, glow = L.glow; o.haze.value.copy(L.haze);
     // the other worlds (and a city that's busy turning into one) have their own light
     { const md = (w3 as any).mood, mk = md === 'dream' || md === 'moon' || md === 'dwarfs' ? 1 : md === 'forest' || !this.morphK ? 0 : this.morphK * 0.92, moon = mk > 0 && (md === 'moon' || (md !== 'dream' && this.morph.kind === 'moon')), c = (x: string) => new THREE.Color(x), fog = this.scene.fog as THREE.Fog, mx = (v: number, to: number) => v + (to - v) * mk;

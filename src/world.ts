@@ -111,7 +111,7 @@ export class World {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const ch = gr[y][x];
       if (ch === 'W') { drawWall(g, x * T, y * T, y, def.wall || '#e8dcc0', x); }
-      else if ((!splat || !splatChar(ch)) && !(splat && (def as any).dream && ch === 'X')) drawGroundTile(g, (def as any).dream && ch === 'X' ? ((def as any).mood === 'moon' ? 'M' : (def as any).mood === 'dwarfs' ? 'd' : 'T') : ch, x * T, y * T, x, y);
+      else if ((!splat || !splatChar(ch)) && !(splat && (def as any).dream && ch === 'X')) drawGroundTile(g, (def as any).dream && ch === 'X' ? ((def as any).mood === 'moon' ? 'M' : (def as any).mood === 'dwarfs' ? 'd' : (def as any).mood === 'party' ? '.' : 'T') : ch, x * T, y * T, x, y);
     }
     if (!splat) groundVariation(g, gr, w, h);
     if (def.mat) drawMat(g, def.mat.x * T, def.mat.y * T, splat && splatChar(def.floor || 'w') ? '' : def.floor || 'w', def.mat.x, def.mat.y);
@@ -196,6 +196,7 @@ export class World {
       const d = OBJ[o.t]; if (!d) continue;
       if (o.t === 'car' || o.t === 'bike' || o.t === 'scooter') continue; // live vehicles, drawn every frame
       const sz = objSize(o);
+      if ((o as any).up) continue;   // it stands on a roof (the roof is made below)
       if (d.solid) for (let j = 0; j < sz.h; j++) for (let i = 0; i < sz.w; i++) { const xx = o.x + i, yy = o.y + j; if (xx < w && yy < h) { const k = yy * w + xx, was = this.solid[k]; this.solid[k] = 1; if (LOW.has(o.t)) this.low[k] = 1; this.soft[k] = SOFT.has(o.t) && (!was || this.soft[k]) ? 1 : 0; if (PERCH[o.t]) this.perch[k] = topOf({ t: o.t, y0: 0, o }, o.y * T + 8 + j * T); } }
       draws.push({ y: o.y + sz.h, f: () => d.draw(g, o.x * T, o.y * T, o) });
       if (d.top) { const top = d.top; draws.push({ y: 999, f: () => top(over.g, o.x * T, o.y * T, o) }); }
@@ -209,6 +210,7 @@ export class World {
     }
     this.buildShapes();
     if (!def.indoor && GFX !== 'cur') for (const o of roofItems(def)) if (o.solid) for (let i = 0; i < (o.w || 1); i++) { this.perch[o.y * w + o.x + i] = 0; if (o.t !== 'plants' && o.t !== 'ac') this.roofTall.add(o.y * w + o.x + i); }   // water heaters, stair huts, chimneys: you go round them
+    for (const o of objs as any[]) if (o.up) for (let i = 0; i < objSize(o).w; i++) { this.perch[o.y * w + o.x + i] = 0; this.roofTall.add(o.y * w + o.x + i); }
     if (!World.mode3d) draws.sort((a, b) => a.y - b.y).forEach(d => d.f());
     this.base = base; this.over = over.c;
   }

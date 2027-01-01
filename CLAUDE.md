@@ -1,6 +1,6 @@
 # Daybreak: read this first
 
-State: version 9.0.6, 1 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
+State: version 9.1.0, 1 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
 
 ## The owner
 - Foivos. Short, informal English ("bro", "go"). Often away from the screen.
@@ -58,6 +58,9 @@ The playing tests need `pip install playwright pillow` and Chrome. They find Chr
 - **Screen:** `ui.ts`, `kit.ts`, `hud.ts`, `pause.ts`, `worldmap.ts`, `inventory.ts`.
 - **3D (`src/r3d/`):** `index.ts` (draws a frame), `world3d.ts` (builds an area), `props.ts`, `surfaces.ts` (ground), `chars.ts` + `fuse.ts` + `anim.ts` (people), `post.ts` (picture effects), `trips.ts` (what every drug does to the picture), `pace.ts` (keeps the speed).
 - **Missions together:** `together.ts`.
+- **The city by itself (9.1):** `party.ts` (secret party), `radio.ts` (pirate radio: `air(g)` is what the song does), `surprises.ts` (small scenes), `rumble.ts` (vibration), `ambient.ts` (birds, waves, wind).
+- **What you hear:** `songs.ts` (`Score.pick`). In the street the bass of a party comes first, then the radio.
+- **A thing on a roof:** an object with `up`, its button is `HOOKS.roofAct`.
 - **Online (`src/net/`):** `session.ts` (who hosts, saves), `line.ts` (how good a connection is), `coop.ts` (the street), `fight.ts`, `lobby.ts`, `rtc.ts`.
 - **Windows program:** `app/main.cjs`, `files.cjs` (saves), `update.cjs` + `launcher.html`.
 
@@ -103,6 +106,8 @@ Don't make it faster by making it uglier. `pace.ts` already lowers sharpness by 
 4. It works for a guest online, not only for the host.
 5. An old save still opens.
 
+"Target crashed" in a playing test with an audio error before it means that a time limit (`timeout 100 python ...`) killed the browser. The game didn't crash.
+
 These tests fail by chance now and then, `run.py` writes LUCK next to them: co21 "Bob is held", co23 car and police, co31 "Bob calls one", co35 "a flying kick", moves "throw" and "jump kick", chairs "Pick up", fishing needle.
 
 ## A release (he uploads it)
@@ -115,7 +120,8 @@ Repo: https://github.com/FoivosMastroleon/Daybreak-source--4- (public)
 
 ## Open
 - Sound on real speakers, and the speed at full screen 1080p with a controller in a real evening of play: never measured.
-- Online (9.0 to 9.0.6) was only tested with 2 and 3 players on one PC, bad lines simulated, not over the internet.
+- Online (9.0 to 9.1) was only tested with 2 and 3 players on one PC, bad lines simulated, not over the internet.
 - The moon song: he said the moon "maybe needs some editing in terms of level". Too loud, too quiet or the wrong song? Ask him.
 - The installer in the 9.0.1 release is new. It isn't in `latest.json`, so people who have the program keep their old one (it closes instead of restarting when you change the graphics style; it works). `node app/release.mjs` without `game` would send everybody the new one.
+- Vibration was only tested with a pretend controller, never in a real hand.
 - Later: Steam.

@@ -281,7 +281,7 @@ export const SCRIPTS: Record<string, Script> = {
   // =============== park & street flavour ===============
   async kid(g) {
     if (!(g.flag('laptopDelivered') && !g.flag('hasDolphin'))) { await g.say(g.flag('hasDolphin') ? 'Mom says I\'m not allowed to talk to you anymore.' : 'The punk took over the slide again!', 'Kid'); return; }
-    await g.say('Look! A Dolphin Zero! I opened Mr. Peterson\'s garage with it. And a Tesla. And the school bell.', 'Kid');
+    await g.say('Look! A Dolphin Zero! I opened Mr. Peterson\'s garage with it. And a Voltra, and those have a PASSWORD. And the school bell.', 'Kid');
     const opts = ['TRADE A SNACK', 'JUST TAKE IT', 'LEAVE'];
     const i = await g.ask('The kid waves a little orange gadget at you.', opts, 'Kid', 2);
     if (i === 0) {

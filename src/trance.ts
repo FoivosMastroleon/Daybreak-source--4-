@@ -139,14 +139,16 @@ const decksPrev = SCRIPTS.obj_decks; SCRIPTS.obj_decks = async (g, e) => { if (g
 
 // ------------------------------------------------------------------ dancing: arrows run into a ring on the beat
 type Note = { b: number; d: number; hit: number };
-const DIR = ['left', 'down', 'up', 'right'], D = { on: false, notes: [] as Note[], n: 0, ok: 0, bad: 0, flash: 0, miss: 0, word: '', wt: 0, round: 0, first: 0 };
+const DIR = ['left', 'down', 'up', 'right'];
+export const D = { who: '', need: 0.55, on: false, notes: [] as Note[], n: 0, ok: 0, bad: 0, flash: 0, miss: 0, word: '', wt: 0, round: 0, first: 0 };
 const WIN = 0.17 / BEAT;   // how far off the beat still counts, in beats
 function score(round: number): Note[] {
   const l: Note[] = [], b0 = Math.ceil(psy.beat / 4) * 4 + 4, bars = [6, 7, 8][round]; let last = -1; const next = () => { let d = Math.floor(Math.random() * 4); if (d === last) d = (d + 1 + Math.floor(Math.random() * 3)) % 4; return last = d; };
   for (let i = 0; i < bars * 4; i++) { const s = i % 4; if (round === 0 ? s % 2 === 0 : round === 1 ? s !== 3 || i % 8 === 7 : true) l.push({ b: b0 + i, d: next(), hit: 0 }); if (round === 2 && i % 8 === 6) l.push({ b: b0 + i + 0.5, d: next(), hit: 0 }); } return l;
 }
-export async function dance(g: Game, round: number): Promise<boolean> {
-  const p = g.player as any; if (!psy.on || psy.near < 1) { psy.start(round + 1, 1); psy.near = 1; } Object.assign(D, { on: true, notes: score(round), ok: 0, bad: 0, flash: 0, miss: 0, word: '', wt: 0, round }); D.n = D.notes.length; D.first = D.notes[0].b; psy.layers = Math.max(psy.layers, round + 1); p.dir = 'down'; p.faceA = undefined; p.emote = { id: 'twostep', t: 0, dur: 1, end: 0, at: 99, who: null, seen: true };
+/** vs = somebody you have to beat (party.ts): his name, and how much of it you need */
+export async function dance(g: Game, round: number, vs?: { who: string; need: number }): Promise<boolean> {
+  const p = g.player as any; if (!psy.on || psy.near < 1) { psy.start(round + 1, 1); psy.near = 1; } Object.assign(D, { on: true, notes: score(round), ok: 0, bad: 0, flash: 0, miss: 0, word: '', wt: 0, round, who: vs?.who || '', need: vs?.need || 0.55 }); D.n = D.notes.length; D.first = D.notes[0].b; psy.layers = Math.max(psy.layers, round + 1); p.dir = 'down'; p.faceA = undefined; p.emote = { id: 'twostep', t: 0, dur: 1, end: 0, at: 99, who: null, seen: true };
   const say = (w: string) => { D.word = w; D.wt = 0.55; };
   const r = await g.play(dt => {
     const b = psy.beat; D.flash = Math.max(0, D.flash - dt * 5); D.miss = Math.max(0, D.miss - dt * 4); D.wt = Math.max(0, D.wt - dt); if (p.emote) p.emote.t += dt;
@@ -154,7 +156,7 @@ export async function dance(g: Game, round: number): Promise<boolean> {
     for (const n of D.notes) if (!n.hit && b > n.b + WIN) { n.hit = -1; D.bad++; D.miss = 0.6; }
     progress((b - D.first) / Math.max(1, D.notes[D.n - 1].b - D.first)); if (input.hit('b') || input.hit('start')) return 'left'; return D.notes[D.n - 1].b + 1 < b ? 'end' : undefined;
   });
-  D.on = false; if (p.emote) p.emote = null; return r === 'end' && D.ok >= D.n * 0.55;
+  D.on = false; if (p.emote) p.emote = null; return r === 'end' && D.ok >= D.n * D.need;
 }
 const ovPrev = HOOKS.overlay, COL = ['#ff5aa8', '#5ad8ff', '#ffd23a', '#9aff5a'];
 HOOKS.overlay = (g: Game, hi: Hi) => {
@@ -164,9 +166,9 @@ HOOKS.overlay = (g: Game, hi: Hi) => {
     const arrow = (x: number, d: number, s: number, col: string, a: number) => { c.save(); c.globalAlpha = a; c.translate(x, y + 12); c.rotate([Math.PI, Math.PI / 2, -Math.PI / 2, 0][d]); c.fillStyle = col; c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.1, -s * 0.95); c.lineTo(-s * 0.1, -s * 0.4); c.lineTo(-s * 0.9, -s * 0.4); c.lineTo(-s * 0.9, s * 0.4); c.lineTo(-s * 0.1, s * 0.4); c.lineTo(-s * 0.1, s * 0.95); c.closePath(); c.fill(); c.restore(); };
     for (const n of D.notes) { const x = X + (n.b - b) * sp; if (x < x0 + 6 || x > x0 + W + 10) continue; if (n.hit === 1) continue; arrow(x, n.d, 6.4, n.hit ? '#5a5660' : COL[n.d], n.hit ? 0.4 : 1); }
     c.restore(); c.strokeStyle = D.miss > 0.05 ? UI_C.red : ink(0.55 + 0.45 * k); c.lineWidth = 1 + 1.4 * D.flash; c.beginPath(); c.arc(X, y + 12, 9.5 + 1.2 * k + 5 * D.flash, 0, 7); c.stroke(); if (D.flash > 0.02) { c.globalAlpha = 0.5 * D.flash; c.fillStyle = '#ffffff'; c.beginPath(); c.arc(X, y + 12, 9, 0, 7); c.fill(); c.globalAlpha = 1; }
-    const u = D.ok / Math.max(1, D.n); c.fillStyle = ink(0.16); c.fillRect(x0 + 4, y + 26.4, W - 8, 2); c.fillStyle = u >= 0.55 ? UI_C.green : UI_C.accent; c.fillRect(x0 + 4, y + 26.4, (W - 8) * u, 2); c.fillStyle = UI_C.text; c.fillRect(x0 + 4 + (W - 8) * 0.55, y + 25.6, 0.8, 3.6);
+    const u = D.ok / Math.max(1, D.n); c.fillStyle = ink(0.16); c.fillRect(x0 + 4, y + 26.4, W - 8, 2); c.fillStyle = u >= D.need ? UI_C.green : UI_C.accent; c.fillRect(x0 + 4, y + 26.4, (W - 8) * u, 2); c.fillStyle = UI_C.text; c.fillRect(x0 + 4 + (W - 8) * D.need, y + 25.6, 0.8, 3.6);
   });
-  hi.text(x0 + 4, y - 7, `Round ${D.round + 1}/3`, UI_C.text, 's', 'left', 'rgba(0,0,0,0.7)', undefined, 800); hi.text(x0 + W - 4, y - 7, '{back}: stop', ink(0.6), 'xs', 'right', 'rgba(0,0,0,0.7)', undefined, 600); if (b < D.first - 0.5) hi.text(LW / 2, y - 24, D.first - b > 4 ? 'Press the arrow when it\'s in the ring' : String(Math.max(1, Math.ceil(D.first - b))), UI_C.text, D.first - b > 4 ? 'd' : 'b', 'center', 'rgba(0,0,0,0.7)', undefined, 900); else if (D.wt > 0) hi.text(X, y - 14 - (0.55 - D.wt) * 8, D.word, D.word === 'WRONG FOOT' ? UI_C.red : UI_C.text, 'd', 'center', 'rgba(0,0,0,0.7)', undefined, 900);
+  hi.text(x0 + 4, y - 7, D.who ? `You and ${D.who}` : `Round ${D.round + 1}/3`, UI_C.text, 's', 'left', 'rgba(0,0,0,0.7)', undefined, 800); hi.text(x0 + W - 4, y - 7, '{back}: stop', ink(0.6), 'xs', 'right', 'rgba(0,0,0,0.7)', undefined, 600); if (b < D.first - 0.5) hi.text(LW / 2, y - 24, D.first - b > 4 ? 'Press the arrow when it\'s in the ring' : String(Math.max(1, Math.ceil(D.first - b))), UI_C.text, D.first - b > 4 ? 'd' : 'b', 'center', 'rgba(0,0,0,0.7)', undefined, 900); else if (D.wt > 0) hi.text(X, y - 14 - (0.55 - D.wt) * 8, D.word, D.word === 'WRONG FOOT' ? UI_C.red : UI_C.text, 'd', 'center', 'rgba(0,0,0,0.7)', undefined, 900);
 };
 const floor = (g: Game) => { const p = g.player as any; p.x = p.fx = 14; p.y = p.fy = 11; p.px = 14 * T; p.py = 11 * T; p.moving = false; p.dir = 'down'; p.faceA = undefined; };
 // three rounds, and the cave only wakes up if everybody dances: each has his own arrows, on the same floor
@@ -208,7 +210,7 @@ const tick = (g: Game) => {
     for (const o of g.world.def.objs as any[]) if (o.t === 'totem') o.lit = done || n > +o.id[1]; else if (o.t === 'pedestal') o.up = !done && n >= 3;
     for (const e of g.world.ents as any[]) { if (e.hidden || e.moving || !(e.id.startsWith('rave') || e.id.startsWith('narc') || e.id === 'madhippy2')) continue; if (e.busy || a.ui.say && e === a.actorNpc) { continue; } const i = +e.id.replace(/\D/g, '') || 0, narc = e.id.startsWith('narc'), one = n >= 3 || done || D.on && D.ok > D.n * 0.4; if (e.emote?.stage) continue; const id = narc ? 'clap' : one ? (D.on && a.player.emote ? a.player.emote.id : 'twostep') : MOVES[i % 6]; if (!e.emote || e.emote.id !== id) e.emote = { id, t: 0, dur: 1, end: 0 }; e.emote.t = psy.beat * BEAT * (one || narc ? 1 : 0.7 + (i % 5) * 0.14) + (one ? 0 : i * 0.7); void lay; }
   } else if (m === M && jobState(g, 'trance')) { const p = g.player, q = at(g, M, 'mouth'); if (!q) return; const d = Math.hypot(p.x - q.x - 1.5, p.y - q.y - 2), k = Math.max(0, 1 - d / 17); if (k > 0.02) { if (!psy.on) psy.start(1, 0); psy.layers = Math.max(1, Math.min(4, n + 1)); psy.near = 0.06 + 0.5 * k * k; psy.quiet = 0; } else psy.stop(); }
-  else if (psy.on && !g.busy) psy.stop();
+  else if (psy.on && !g.busy && !(psy as any).held) psy.stop();   // (held: the party has it, party.ts)
 };
 const tkPrev = HOOKS.tick; HOOKS.tick = (g: Game, dt = 1 / 60) => { tick(g); return tkPrev ? tkPrev(g, dt) : undefined; };
 (HOOKS.own = HOOKS.own || []).push(tick);

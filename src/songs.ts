@@ -74,7 +74,8 @@ class Score {
     const m = g.save.map, b = g.brawl as any, dream = !!(g.world?.def as any)?.dream; if (g.scene === 'title' || !g.world) { this.event = null; return null; }
     if (this.event && this.event.map !== m) this.event = null;
     const only = picked === 'mine', psy = (window as any).__psy;
-    if (m === 'cave') return { id: 'losing', vol: 0.68, talk: 0.45, fade: 0.9 };   // the dance goes by this one, so it plays whatever you've chosen
+    if (m === 'cave' || m === 'garden') return { id: 'losing', vol: 0.68, talk: 0.45, fade: 0.9 };   // the dance goes by this one, so it plays whatever you've chosen
+    const far = psy?.on && psy.held && !this.event && !g.brawl; if (far) return { id: 'losing', vol: 0.06 + 0.6 * psy.near, lp: 95 + 1000 * psy.near * psy.near, fade: 1.2 };   // the party, through its door: that's how you find it, so it plays whatever you've chosen
     if (only && !(this.event && g.busy)) return null;   // (the stone still sings while the Mad Hippy talks about it)
     if (m === 'moon') return { id: 'green', vol: 0.46, fade: 1.6 };
     if (m === 'dream') return { id: 'gaia', vol: 0.42, fade: 1.6 };
@@ -85,16 +86,16 @@ class Score {
       const r = g.world.ents.find(e => e.id === 'rastaman' && !e.hidden), p = g.wheels || null, x = p ? p.x : g.player.px + 8, y = p ? p.y : g.player.py + 8, d = r ? Math.hypot(r.px + 8 - x, r.py + 8 - y) / 16 : 99; this.near = d < (this.near ? 13 : 10.5);
       if (this.near) { const k = Math.max(0, Math.min(1, 1 - (d - 3.5) / 9)); return { id: 'nature', vol: 0.42 * k * k * (3 - 2 * k), fade: 0.9 }; }
     } else this.near = false;
-    return null;
+    return g.cine ? null : (window as any).__radio?.onAir(g) || null;   // what the city has on, out of every window (radio.ts)
   }
   /** what might be needed soon, so that it's there when it is */
-  private ready(g: Game) { const m = g.save.map, dream = !!(g.world?.def as any)?.dream; if (g.scene === 'title') return; const w = m === 'mountain' || m === 'cave' || m === 'treehouse' ? 'losing' : m === 'harbor' ? 'nature' : m === 'dream' ? 'gaia' : m === 'moon' ? 'green' : ''; if (w && w !== this.want) void this.load(w); this.want = w; if (!dream && !g.world?.def.indoor && !this.bufs.has('electro')) void this.load('electro'); }
+  private ready(g: Game) { const m = g.save.map, dream = !!(g.world?.def as any)?.dream; if (g.scene === 'title') return; const w = (window as any).__psy?.held || m === 'mountain' || m === 'cave' || m === 'treehouse' ? 'losing' : m === 'harbor' ? 'nature' : m === 'dream' ? 'gaia' : m === 'moon' ? 'green' : (window as any).__radio?.onAir(g)?.id || ''; if (w && w !== this.want) void this.load(w); this.want = w; if (!dream && !g.world?.def.indoor && !this.bufs.has('electro')) void this.load('electro'); }
   private readyT = 0;
 
   update(dt: number, g: Game, mood: Mood) {
     const c = music.ctx, run = c && c.state === 'running'; let cue = this.pick(g); if (cue && !this.has(cue.id)) cue = null; this.cue = cue;
     // the other list: it stands still while a song from here has the place, and goes on from there
-    music.duck = picked === 'game' && !cue ? 0 : cue ? (cue.id === 'nature' ? Math.max(0, 1 - cue.vol * 9) : 0) : (window as any).__psy?.synth ? 0.05 : 1;
+    music.duck = picked === 'game' && !cue ? 0 : cue ? (cue.id === 'nature' ? Math.max(0, 1 - cue.vol * 9) : cue.id === 'losing' && (cue.lp || 9999) < 1100 && (window as any).__psy?.held ? Math.max(0, 1 - 2.2 * (window as any).__psy.near) : 0) : (window as any).__psy?.synth ? 0.05 : 1;
     if (!run || !music.enabled) { if (this.cur) { this.keep(this.cur); this.cur.stop(0.3); this.cur = null; } return; }
     if ((this.readyT -= dt) <= 0) { this.readyT = 1; this.ready(g); }
     if (this.cur?.over) { if (this.cur.whole) this.event = null; this.cur = null; return; }

@@ -36,6 +36,8 @@ export function roomlight(h: number, big: boolean, cave = -1): Light {
   if (cave >= 0) { const k = 1 - (cave % 1); aim(-30, 62); L.sun.setHSL((0.78 + cave * 0.0156) % 1, 0.6, 0.72); L.si = 0.7 + 0.5 * k * k; L.sky.setHSL(0.69 + 0.05 * Math.sin(cave * 0.05), 0.32, 0.55); L.gnd.setHSL((0.45 + cave * 0.0156) % 1, 0.4, 0.24); L.hi = 1.0; L.env = 0.16; L.night = 1; L.haze.setHSL((0.76 + cave * 0.0156) % 1, 0.6, 0.12); L.hz = 0.24; L.ex = 1.12; }   // inside the mountain: the lights live on the beat
   return L;
 }
+/** the back garden: the light of the mountain, only cooler, with a moon somewhere. red = the police are at the door */
+export function partylight(h: number, beat: number, red: boolean): Light { roomlight(h, false, beat); const k = 1 - (beat % 1), t = performance.now() / 1000; aim(-38, 54); L.sky.setHSL(0.6 + 0.06 * Math.sin(beat * 0.05), 0.5, 0.56); L.gnd.setHSL((0.9 + beat * 0.0156) % 1, 0.5, 0.22); L.hi = 0.6; L.env = 0.09; L.si = 0.45 + 0.75 * k * k; L.haze.set('#1a1438'); L.hz = 0.2; if (red) { const b = Math.floor(t * 3) % 2; L.sun.set(b ? '#ff3a3a' : '#4a7aff'); L.si = 1.1; L.hi = 0.4; L.sky.set('#8a90c8'); } return L; }
 const _c = new Map(); export const C = (x: string) => { let q = _c.get(x); if (!q) _c.set(x, q = new THREE.Color(x)); return q; };
 
 /** what shiny things see outdoors: blue above, a bright horizon, houses round about, warm paving below, and the sun */

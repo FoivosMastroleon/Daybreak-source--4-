@@ -277,7 +277,7 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
     if (o.t === 'car' || o.t === 'bike' || o.t === 'scooter') continue;
     if (!OBJ[o.t]) continue;
     const p = makeProp(o, ctx); if (!p) continue;
-    p.obj.position.y += out.el(p.obj.position.x, p.obj.position.z); if (p.sway) out.trees.push(p.sway); if (p.anim) out.anims.push(lively(p.obj, p.anim));
+    p.obj.position.y += o.up || out.el(p.obj.position.x, p.obj.position.z); if (p.sway) out.trees.push(p.sway); if (p.anim) out.anims.push(lively(p.obj, p.anim));
     group.add(p.obj); let still = splat && !p.anim && !p.sway;
     if (world.soft) { const sz = objSize(o); for (let j = 0; j < sz.h; j++) for (let i = 0; i < sz.w; i++) { const k = (o.y + j) * Wt + o.x + i; if (world.soft[k]) { out.soft.set(k, p.obj); still = false; } } }
     if (o.t === 'ladder' && splat) {   // the ladder fades with the building it's bolted to

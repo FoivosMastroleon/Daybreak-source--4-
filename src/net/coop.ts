@@ -492,7 +492,7 @@ export class Coop {
   /** who the people of this street are */
   private meet(l: any[]) {
     const g = this.g; for (const [id, lk, name, ped, bad, tr] of l) { const w = g.world; let e = w.ents.find(q => q.id === id) as any; const look = typeof lk === 'string' ? LOOKS[lk] : lk; if (!look) continue; const pd = ped !== undefined && ped !== null;   // a passer-by is whoever the host says he is: my own game has other people under the same names
-        const def = (pd ? undefined : this.defs.get(id) || whoIs(g, id)) || { id, x: 0, y: 0, dir: 'down', look: typeof lk === 'string' ? lk : (pd && PEDS[ped]?.look) || 'guy', name, ped, roam: pd, ...(pd ? { script: 'walker', wander: 0 } : {}), ...(tr ? { trainer: tr } : {}) }; if (ped === null) def.ped = undefined; if (!e) { e = makeEnt(id, 0, 0, 'down', look, def); e.pic = true; e.hidden = true; w.ents.push(e); } else { e.look = look; if (pd && e.def?.ped !== ped) e.def = def; } e.foe = !!bad; }
+        const def = (pd ? undefined : this.defs.get(id) || whoIs(g, id)) || { id, x: 0, y: 0, dir: 'down', look: typeof lk === 'string' ? lk : (pd && PEDS[ped]?.look) || 'guy', name, ped, roam: pd, ...(pd ? { script: 'walker', wander: 0 } : id.startsWith('ev_') ? { script: 'surprise', wander: 0 } : {}), ...(tr ? { trainer: tr } : {}) }; if (ped === null) def.ped = undefined; if (!e) { e = makeEnt(id, 0, 0, 'down', look, def); e.pic = true; e.hidden = true; w.ents.push(e); } else { e.look = look; if (pd && e.def?.ped !== ped) e.def = def; } e.foe = !!bad; }
   }
   /** a guest hears about the world */
   private see(d: any) {
