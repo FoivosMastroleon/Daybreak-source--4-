@@ -10,19 +10,19 @@ export interface Ladder { x: number; y: number; h: number; bld: number }
 
 /** what's hidden up there, map by map */
 const STASH: Record<string, string[]> = {
-  xaravgi: ['coke', 'tiedye', 'lsd', 'kalizoap'],
-  panorama: ['peyote', 'balaclava'],
-  avenue: ['crewhood', 'coke', 'lsd'],
+  xaravgi: ['coke', 'tiedye', 'lsd', 'kalizoap', 'ecstasy', 'mdma'],   // (new finds go at the end: the numbers in front of them are what old saves remember)
+  panorama: ['peyote', 'balaclava', 'mdma'],
+  avenue: ['crewhood', 'coke', 'lsd', 'ecstasy'],
   kormazSt: ['peyote'],
   petarSt: ['kalizoap'],
   kritisSt: ['lsd'],
   paliatzi: ['kalizoap', 'coke'],
-  lantern: ['coke', 'lsd'], hollow: ['peyote'], overlook: ['coke', 'coke'], stadium: ['kalizoap', 'lsd', 'coke'], rustworks: ['gasmask', 'peyote'], canal: ['lsd', 'kalizoap'], harbor: ['coke', 'peyote'],
+  lantern: ['coke', 'lsd', 'ecstasy'], hollow: ['peyote'], overlook: ['coke', 'coke', 'mdma'], stadium: ['kalizoap', 'lsd', 'coke', 'ecstasy'], rustworks: ['gasmask', 'peyote'], canal: ['lsd', 'kalizoap', 'mdma'], harbor: ['coke', 'peyote'],
 };
 /** how many ladders each street gets (one stash slot per ladder roof) */
 const LADDERS: Record<string, number> = { xaravgi: 8, avenue: 5, panorama: 3, kormazSt: 2, petarSt: 2, kritisSt: 2, paliatzi: 3, lantern: 3, hollow: 1, overlook: 3, stadium: 4, rustworks: 2, canal: 3, harbor: 3 };
 /** what can turn up on a roof on any given day */
-export const ROOF_POOL = ['lsd', 'lsd', 'peyote', 'peyote', 'coke', 'kalizoap', 'kalizoap', 'tiedye', 'crewhood', 'balaclava', 'gasmask', 'rave', 'crown', 'bandana', 'cola', 'freddo'];
+export const ROOF_POOL = ['lsd', 'lsd', 'peyote', 'peyote', 'coke', 'mdma', 'mdma', 'ecstasy', 'ecstasy', 'kalizoap', 'kalizoap', 'tiedye', 'crewhood', 'balaclava', 'gasmask', 'rave', 'crown', 'bandana', 'cola', 'freddo'];
 /** what's on this roof right now: the one-time find first, then something new most days */
 export function lootNow(flag: (k: string) => any, day: number, l: Loot): { item: string; key: string } | null {
   if (l.item && !flag('loot_' + l.id)) return { item: l.item, key: 'loot_' + l.id };

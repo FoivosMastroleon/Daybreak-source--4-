@@ -1,6 +1,6 @@
 # Daybreak: read this first
 
-State: version 9.0.5, 1 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
+State: version 9.0.6, 1 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
 
 ## The owner
 - Foivos. Short, informal English ("bro", "go"). Often away from the screen.
@@ -56,7 +56,7 @@ The playing tests need `pip install playwright pillow` and Chrome. They find Chr
 - **Story:** `story.ts`, `story2.ts`, `story3.ts`, `missions.ts`, `between.ts`. Side jobs are `JOBS`. Scripts hang on `SCRIPTS`, systems on `HOOKS`.
 - **Clothes:** `GEAR` and `SLOTS` in `data.ts`, `dress()` in `game.ts` (which piece where), `lookToCast` and `LEGS` in `r3d/chars.ts` (how it looks), shops in `wear.ts`. A new slot also goes into `dress()` in `net/coop.ts`.
 - **Screen:** `ui.ts`, `kit.ts`, `hud.ts`, `pause.ts`, `worldmap.ts`, `inventory.ts`.
-- **3D (`src/r3d/`):** `index.ts` (draws a frame), `world3d.ts` (builds an area), `props.ts`, `surfaces.ts` (ground), `chars.ts` + `fuse.ts` + `anim.ts` (people), `post.ts` (picture effects), `pace.ts` (keeps the speed).
+- **3D (`src/r3d/`):** `index.ts` (draws a frame), `world3d.ts` (builds an area), `props.ts`, `surfaces.ts` (ground), `chars.ts` + `fuse.ts` + `anim.ts` (people), `post.ts` (picture effects), `trips.ts` (what every drug does to the picture), `pace.ts` (keeps the speed).
 - **Missions together:** `together.ts`.
 - **Online (`src/net/`):** `session.ts` (who hosts, saves), `line.ts` (how good a connection is), `coop.ts` (the street), `fight.ts`, `lobby.ts`, `rtc.ts`.
 - **Windows program:** `app/main.cjs`, `files.cjs` (saves), `update.cjs` + `launcher.html`.
@@ -66,6 +66,7 @@ The playing tests need `pip install playwright pillow` and Chrome. They find Chr
 - Walking over a border only changes numbers (`cross()`). Anything new that stores a position must be moved there too, or it jumps at the border.
 - `asIf(g, n, f)` runs code as if you were in the area next door: `game.world`, `game.save.map` and `game.player` are swapped while it runs. Never `await` inside it.
 - A `warp` with `seam` is an open street, not a door.
+- **But every player can choose "Separate areas"** (Settings > City map, `apart()` in `near.ts`): then `near(g)` is empty and every border is a door. Anything new at a border must work both ways, and online with one of each (`co98.py`).
 - Fights cross borders too (`nearTick` runs in a fight). Enemies turn back `LEASH` tiles from where it began (`brawl.ts`).
 - Pinewood Ridge got 11 rows on top in 9.0.1. Saves without `wide: 2` are moved down once in `migrate()`.
 - What you bump into is `FOOT` in `shapes.ts`, for people and players. A new prop bigger than a tile needs a footprint there.
@@ -102,7 +103,7 @@ Don't make it faster by making it uglier. `pace.ts` already lowers sharpness by 
 4. It works for a guest online, not only for the host.
 5. An old save still opens.
 
-These tests fail by chance now and then, `run.py` writes LUCK next to them: co21 "Bob is held", co23 car and police, co35 "a flying kick", moves "throw" and "jump kick", chairs "Pick up", fishing needle.
+These tests fail by chance now and then, `run.py` writes LUCK next to them: co21 "Bob is held", co23 car and police, co31 "Bob calls one", co35 "a flying kick", moves "throw" and "jump kick", chairs "Pick up", fishing needle.
 
 ## A release (he uploads it)
 1. Raise `version` in `app/package.json`. Put the new lines on top of `app/notes.txt` (the launcher shows them). Add a section on top of `README.md` and correct this file if something here changed.
@@ -114,7 +115,7 @@ Repo: https://github.com/FoivosMastroleon/Daybreak-source--4- (public)
 
 ## Open
 - Sound on real speakers, and the speed at full screen 1080p with a controller in a real evening of play: never measured.
-- Online (9.0 to 9.0.5) was only tested with 2 and 3 players on one PC, bad lines simulated, not over the internet.
+- Online (9.0 to 9.0.6) was only tested with 2 and 3 players on one PC, bad lines simulated, not over the internet.
 - The moon song: he said the moon "maybe needs some editing in terms of level". Too loud, too quiet or the wrong song? Ask him.
 - The installer in the 9.0.1 release is new. It isn't in `latest.json`, so people who have the program keep their old one (it closes instead of restarting when you change the graphics style; it works). `node app/release.mjs` without `game` would send everybody the new one.
 - Later: Steam.

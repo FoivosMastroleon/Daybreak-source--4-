@@ -157,7 +157,7 @@ function picked(g: Game, t: Trip) {
 }
 export async function enter(g: Game, kind: Kind, mission = false, raw = false) {
   const p = g.player, ret = { map: g.save.map, x: p.x, y: p.y, dir: p.dir }; HOOKS.seatOff?.(g); HOOKS.flightOff?.(g);
-  (g as any).warpK = 1; sfx.play('whisper'); await g.wait(1.1); await g.fadeTo(1);
+  (g as any).warpKind = kind; (g as any).warpK = 1; sfx.play('whisper'); await g.wait(1.1); await g.fadeTo(1);
   const dw = kind === 'dwarfs', need = mission ? (dw ? 0 : 3) : 6; g.set('trip', { kind, ret, left: mission ? -1 : dw ? 120 : raw ? 55 : 90, got: 0, need, mission, by: g.coop?.s.me, id: Math.floor(Math.random() * 1e9) } as any);
   g.loadMap(kind, START[kind].x, START[kind].y, 'up'); scatterWisps(g, need, mission && !dw ? 0 : 16); note(g); (g as any).warpK = 0; sfx.play('success');
   if (mission && !dw) g.objective(kind === 'dream' ? 'The Dreamwood: pick up your 3 lost thoughts (they glow).' : 'The Moon: catch 3 honey drops. Hold a direction and press jump: gravity is off duty.');
@@ -166,7 +166,7 @@ export async function enter(g: Game, kind: Kind, mission = false, raw = false) {
   g.ui.toast(mission ? (kind === 'dream' ? 'FIND YOUR 3 LOST THOUGHTS' : 'LOW GRAVITY: HOLD A DIRECTION AND JUMP ({jump})') : `${raw ? 55 : 90} SECONDS. BREAK THE CRYSTALS ({use})`);
 }
 export async function leave(g: Game) {
-  const t = tripOf(g); if (!t) return; (g as any).warpK = 1; sfx.play('whisper'); await g.wait(0.7); await g.fadeTo(1);
+  const t = tripOf(g); if (!t) return; (g as any).warpKind = t.kind; (g as any).warpK = 1; sfx.play('whisper'); await g.wait(0.7); await g.fadeTo(1);
   g.set('trip', null); const m = g.maps[t.ret.map] && !(g.maps[t.ret.map] as any).dream ? t.ret : { map: 'home', x: 1, y: 4, dir: 'down' as Dir };
   g.loadMap(m.map, m.x, m.y, m.dir); (g as any).warpK = 0; await g.wait(0.3); await g.fadeTo(0); g.ui.location(g.world.def.name);
   if (!t.mission) { for (const q of g.save.party) q.hp = statOf(q, 'hp'); const n = (t as any).glass || 0; g.ui.toast(n ? `BACK WITH ${n} ${t.kind === 'dream' ? 'DREAMGLASS' : t.kind === 'moon' ? 'MOONGLASS' : 'PIECES OF ORE'}, FULL HP` : 'BACK. EMPTY POCKETS, FULL HP'); if (n >= 25) respect(g, 1); }

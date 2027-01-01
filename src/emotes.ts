@@ -82,7 +82,7 @@ function insult(g: Game, e: E | null) {
   if (!e) { g.ui.toast('NOBODY SAW IT. THE SKY DID.'); return; } const d = e.def as any, name = nm(e);
   if (isDog(e)) { g.ui.bark(name, '(He looks at the finger. He thinks it\'s a treat.)'); return; }
   if (isKid(e)) { look(g, e); g.ui.bark(name, 'I got that on VIDEO, old man!'); if (!(e as any).fingered) { (e as any).fingered = true; lose(g, 1, 'HE\'S A KID'); } return; }
-  if (e.busy || (g as any).calmT > g.clock) return; look(g, e); (e as any).walk = null; (e as any).roam = undefined; HOOKS.standUp?.(g, e);
+  if (e.busy || (g as any).calmT > g.clock || g.drugT.mdma > 0) return; look(g, e); (e as any).walk = null; (e as any).roam = undefined; HOOKS.standUp?.(g, e);
   if (isCop(e)) { g.runScript(async () => { g.ui.bark(name, pick(['Oh, that\'s how it is? THAT\'S how it is?', 'Put it down. The finger. PUT THE FINGER DOWN!', 'I went to the academy for this moment.'])); await g.wait(1.1); stop(g); g.addWanted(1); await g.trainerEncounter(e); }); return; }
   if (d.trainer && !g.flag(d.trainer.flag)) { g.runScript(async () => { g.ui.bark(name, 'You\'re dead.'); await g.wait(0.9); stop(g); await g.trainerEncounter(e); }); return; }
   if (d.ped === undefined) { g.ui.bark(name, pick(['Very nice. I\'ll tell your mother which one you used.', 'Put that away, you\'ll need it to type.', 'After everything I did for you. Which is nothing. But still.', 'Same to you, Mars. Same to you.'])); if (!(e as any).fingered) { (e as any).fingered = true; lose(g, 1, 'THAT WAS UNNECESSARY'); } return; }

@@ -357,12 +357,12 @@ const noteBefore = HOOKS.objNote; HOOKS.objNote = (g: Game): string => {
 // ------------------------------------------------------------------ the last fight, on the Moon
 HOOKS.moonFight = {
   async go(g: Game) {
-    (g as any).warpK = 1; sfx.play('whisper'); await g.wait(0.9); await g.fadeTo(1);
+    (g as any).warpKind = ''; (g as any).warpK = 1; sfx.play('whisper'); await g.wait(0.9); await g.fadeTo(1);
     g.loadMap('moon', 22, 17, 'up'); for (const o of g.world.def.objs as any[]) if (o.t === 'wisp' || o.t === 'glassnode') { o.gone = true; o.x = o.y = -9; }
     (g as any).warpK = 0; await g.wait(0.4);
   },
   spawn(g: Game) { const e = makeEnt('kingjohnny', 22, 14, 'down', LOOKS.gioni, { id: 'kingjohnny', x: 22, y: 14, dir: 'down', look: 'gioni', name: 'Johnny' } as any); g.world.ents.push(e); void g.fadeTo(0); return e; },
-  async home(g: Game, x: number, y: number) { (g as any).warpK = 1; await g.wait(0.6); await g.fadeTo(1); g.loadMap('backroom', x, y, 'up'); (g as any).warpK = 0; await g.wait(0.3); await g.fadeTo(0); },
+  async home(g: Game, x: number, y: number) { (g as any).warpKind = ''; (g as any).warpK = 1; await g.wait(0.6); await g.fadeTo(1); g.loadMap('backroom', x, y, 'up'); (g as any).warpK = 0; await g.wait(0.3); await g.fadeTo(0); },
 };
 
 PEOPLE.push(

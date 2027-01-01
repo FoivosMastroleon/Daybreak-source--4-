@@ -21,6 +21,7 @@ import { music } from './audio';
 import { choice, choose, CHOICES, score } from './songs';
 import { sfx } from './sfx';
 import { voice } from './voice';
+import { whole, choose as choose_ } from './near';
 
 export type Tab = 'game' | 'map' | 'items' | 'crew' | 'jobs' | 'people' | 'respect' | 'settings' | 'controls';
 export const TABS: Tab[] = ['game', 'map', 'items', 'crew', 'jobs', 'people', 'respect', 'settings', 'controls'];
@@ -135,6 +136,7 @@ export class PauseView {
         { label: 'Sound effects', value: () => (sfx.enabled ? 'On' : 'Off'), adj: () => void sfx.toggle(), tip: 'Steps, punches, cars, doors.' }, { label: 'Effects volume', pct: () => sfx.vol, adj: d => vol(sfx, 'vol', d), tip: 'Left and right, in steps of ten.' },
         { label: 'Voices', value: () => (voice.on ? 'Mumbling' : 'Off'), adj: () => void voice.toggle(), tip: 'People mumble when they talk.' },
         { head: 'Gameplay', label: 'Fights', value: () => ({ easy: 'Relaxed', normal: 'Normal', hard: 'Hard' })[hardness()] + (g.coop ? ' (yours)' : ''), adj: d => { const k = HARD.indexOf(hardness()); store('daybreak-fights', HARD[(k + (d || 1) + 3) % 3]); }, tip: g.coop ? 'Together, a fight is as hard as the person who starts it has set it.' : 'From your next fight on.' },
+        { label: 'City map', value: () => (whole() ? 'One piece' : 'Separate areas') + (g.coop ? ' (yours)' : ''), adj: () => choose_(!whole()), tip: whole() ? 'You walk and drive from one area into the next without a stop.' : 'A short pause at every border, and only one area at a time: lighter for your PC.' + (g.coop ? ' Every player picks his own.' : '') },
         ...(this.title0 ? [] : [{ label: 'Dev commands', value: () => (pads.used ? 'Open' : 'Press / on the street'), act: () => HOOKS.devMenu(g), tip: 'Fly, go to the moon, skip a mission. For trying things out.' }]),
         { head: 'Controls', label: 'Steering', value: () => (g.driveMode === 'easy' ? 'Point to go' : 'Classic'), adj: () => { g.driveMode = g.driveMode === 'easy' ? 'classic' : 'easy'; store('xaravgi-drive', g.driveMode); }, tip: 'Point to go: the car drives where you push. Classic: left and right turn the wheel.' },
         { label: 'Button names', value: () => W[pads.names], adj: d => { pads.names = N[(N.indexOf(pads.names) + d + 3) % 3]; store('daybreak-names', pads.names); }, tip: 'What the game calls the buttons on the screen. Automatic follows whatever you touched last.' },

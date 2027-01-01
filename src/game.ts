@@ -64,12 +64,13 @@ import { dressPanorama } from './park';
 import { World as WorldCls, bubble } from './world';
 
 const BAD_NAMES = ['It Wears A Face', 'The Thing Under Grand Avenue', 'Not Your Mother', 'Teeth', 'The Watcher', 'Hollow Man', 'It Knows Your Name', 'Skin Collector', 'The Kiosk Demon', 'Many Eyes', 'Nobody', 'The One Behind You', 'Grinning Man', 'Dead Pigeon King'];
+const LOVE_NAMES = ['Best Friend', 'Somebody Lovely', 'Old Friend (Just Met)', 'Beautiful Stranger', 'Great Listener', 'The Nicest Man Alive', 'Wonderful Jacket', 'Someone\'s Favorite', 'Good Hugger', 'Pure Heart', 'Soulmate, Possibly', 'Excellent Hands'];
 const LSD_NAMES = ['Lizard King', 'The Melting Man', 'Captain Bourbon', 'Mr. Pigeon', 'Your Third Uncle', 'Sentient Brisket', 'Ancient Spirit', 'Cyber Grandma', 'Bob From Before', 'The Moon\'s Cousin', 'Santa (Off Duty)', 'Tax Inspector', 'A Very Tall Cat', 'Lincoln Jr.'];
 
 interface Act { x: number; y: number; h: number; verb: string; run: () => void }
 const VERB: Record<string, string> = { lonedoor: 'Knock', ledger: 'Read', bottles: 'Look', relay: 'Tune', deadsat: 'Look', meteorite: 'Touch', cactus: 'Look', bench: 'Sit', sofa: 'Sit', beanbag: 'Sit', throne: 'Sit', manhole: 'Climb', treehouse: 'Climb', container: 'Open', dumpster: 'Search', scrap: 'Search', beehive: 'Listen', wildhive: 'Take', amanita: 'Pick', kingcap: 'Pick', glassnode: 'Take', fishspot: 'Fish', vending: 'Buy', kiosk: 'Buy', busstop: 'Ride', telescope: 'Look', shelter: 'Look', mascot: 'Look', lighthouse: 'Look', lander: 'Look', moonqueen: 'Talk', pigeonking: 'Talk', forge: 'Forge', valve: 'Turn', cage: 'Play', dwarfhut: 'Knock', yogamat: 'Yoga', campfire: 'Warm up', prayerflags: 'Look', swings: 'Swing', slide: 'Slide', pizza: 'Eat', tv: 'Watch', pc: 'Look', laptop: 'Look', minecart: 'Look', traincar: 'Look', outflow: 'Look', sewergate: 'Look', bong: 'Smoke', bed: 'Sleep', stash: 'Look', weed: 'Look', lavalamp: 'Look', alebarrel: 'Drink', ctable: 'Look', fortunebox: 'Play', ballot: 'Vote', brazier: 'Look', sunstone: 'Pose', nightpost: 'Look', grotpool: 'Look', stack: 'Look', tent: 'Look', geode: 'Look', orrery: 'Look', lightstone: 'Look', teatable: 'Look', drums: 'Play', booth: 'Talk', chaistall: 'Talk', cavemouth: 'Go in', goldleaf: 'Take', auntie: 'Look', totem: 'Look', pedestal: 'Look', mandala: 'Look', decks: 'Play', backdoor: 'Open' };
 /** people and things that only do business with one person: online, others can be in a scene meanwhile */
-const FREE = new Set(['kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander', 'sofa', 'beanbag', 'throne', 'pizza', 'yogamat', 'decks', 'kiosk', 'pc', 'nightpost', 'lonedoor', 'deadsat', 'relay', 'waterstand', 'lakesign', 'pieboard', 'cactus', 'meteorite', 'bigdish']);
+const FREE = new Set(['kiosk', 'market', 'barista', 'gyros', 'seller', 'clubBartender', 'waiter', 'regular', 'neighbor', 'dog', 'moonkiosk', 'undeal', 'dealer', 'cosmiDealer', 'cavedeal']), FREE_OBJ = new Set(['tv', 'dumpster', 'swings', 'slide', 'bench', 'vending', 'lander', 'sofa', 'beanbag', 'throne', 'pizza', 'yogamat', 'decks', 'kiosk', 'pc', 'nightpost', 'lonedoor', 'deadsat', 'relay', 'waterstand', 'lakesign', 'pieboard', 'cactus', 'meteorite', 'bigdish']);
 export class Game {
   cv: HTMLCanvasElement; dg: CanvasRenderingContext2D;
   low = mkCanvas(LW, LH); ovl = mkCanvas(LW, LH); s = 3;
@@ -227,6 +228,8 @@ export class Game {
           coke: '(Taped under a satellite dish: a tiny folded bag of white powder. Someone up here had a very productive week.)',
           lsd: '(In a cookie tin behind the water tank: a sheet of paper with one little smiling sun left on it.)',
           peyote: '(Drying on a towel next to the solar heater: a cactus button. Somebody\'s grandmother has interesting hobbies.)',
+          mdma: '(Under a garden gnome: a napkin folded very small, with a few crystals in it. The napkin says "I love you, whoever you are".)',
+          ecstasy: '(A mint tin on the wall, no mints. One pink pill with a duck on it. The duck looks like it knows a place.)',
           kalizoap: '(In a jar wedged between two flowerpots: a fat nug of Cali Zoap. Finders keepers.)',
         };
         await this.say(lines[l.item] || `(Somebody left a ${ITEMS[l.item].name} up here. Now it's yours.)`);
@@ -263,10 +266,10 @@ export class Game {
   }
   // ---------------- other substances found on roofs ----------------
   /** how long the two tricks of a special weapon still need: the same in a fight and on the street */ artCd = [0, 0];
-  drugT = { coke: 0, crash: 0, lsd: 0, pey: 0, dmt: 0 }; healAcc = 0;
+  drugT = { coke: 0, crash: 0, lsd: 0, pey: 0, dmt: 0, mdma: 0, xtc: 0 }; healAcc = 0;
   /** which of its rooms a DMT trip begins with: no two in a row have to look the same */ dmtSeed = 0;
-  drugMax = { coke: 45, crash: 25, lsd: 75, pey: 90, dmt: 40 };
-  async takeDrug(kind: 'coke' | 'lsd' | 'pey' | 'dmt'): Promise<boolean> {
+  drugMax = { coke: 45, crash: 25, lsd: 75, pey: 90, dmt: 40, mdma: 60, xtc: 50 };
+  async takeDrug(kind: 'coke' | 'lsd' | 'pey' | 'dmt' | 'mdma' | 'xtc'): Promise<boolean> {
     HOOKS.formOff?.(this);
     if (this.drive) { await this.say('(Not while driving.)'); return false; }
     if (this.drugT[kind] > 15) { await this.say('(You\'re still riding the last one. Patience.)'); return false; }
@@ -276,18 +279,26 @@ export class Game {
       coke: '(A key, a bump, a sniff. Your heart starts tapping out techno. You could balance the federal budget right now. Alone.)',
       lsd: '(The tab goes on your tongue. Nothing... nothing... then the sidewalk starts breathing, very politely.)',
       dmt: this.flag('dmtMet') ? '(One breath. The street folds in half, politely, along the dotted line. They\'re already waving.)' : '(One breath. It tastes like a burning shower curtain. You have time to think: well, that\'s not so ba)',
+      mdma: '(It tastes like a battery that went to private school. You wait. Then somebody turns the heating on, inside your chest, and everyone on this street is doing SUCH a good job.)',
+      xtc: '(The duck goes down. Quack. A minute later your feet ask politely if they can go first.)',
       pey: '(Bitter, like chewing an old shoe. Then the wind starts talking. It knows where things are hidden.)',
     };
     await this.say(lines[kind]);
-    this.drugT[kind] = this.drugMax[kind]; if (kind === 'coke') this.drugT.crash = 0;
-    this.ui.toast(kind === 'coke' ? 'COCAINE: FAST AND FURIOUS FOR 45s' : kind === 'lsd' ? 'LSD: NO PAIN FOR 75s' : kind === 'dmt' ? 'DMT: THE COMMITTEE WILL SEE YOU NOW. 40s' : 'PEYOTE: SPIRIT SIGHT FOR 90s'); if (kind === 'dmt') { this.dmtSeed = Math.floor(Math.random() * 6); sfx.play('drone', 0.6); if (!this.flag('dmtMet')) { this.set('dmtMet'); await this.wait(2.2); for (const l of ['WELCOME! WELCOME! YOU MADE IT! LOOK WHAT WE MADE! LOOK! LOOK! NO, LOOK!', 'WE ARE THE COMMITTEE! WE POINT AT THINGS! FOLLOW THE ARROW!']) await this.say(l, 'THE COMMITTEE'); } }
+    this.drugT[kind] = this.drugMax[kind]; if (kind === 'coke' || kind === 'mdma' || kind === 'xtc') this.drugT.crash = 0;
+    this.ui.toast(kind === 'coke' ? 'COCAINE: FAST AND FURIOUS FOR 45s' : kind === 'lsd' ? 'LSD: NO PAIN FOR 75s' : kind === 'dmt' ? 'DMT: THE COMMITTEE WILL SEE YOU NOW. 40s' : kind === 'mdma' ? 'MDMA: NOBODY CAN BE MAD AT YOU FOR 60s' : kind === 'xtc' ? 'ECSTASY: HAPPY FEET FOR 50s. KEEP MOVING' : 'PEYOTE: SPIRIT SIGHT FOR 90s'); if (kind === 'dmt') { this.dmtSeed = Math.floor(Math.random() * 6); sfx.play('drone', 0.6); if (!this.flag('dmtMet')) { this.set('dmtMet'); await this.wait(2.2); for (const l of ['WELCOME! WELCOME! YOU MADE IT! LOOK WHAT WE MADE! LOOK! LOOK! NO, LOOK!', 'WE ARE THE COMMITTEE! WE POINT AT THINGS! FOLLOW THE ARROW!']) await this.say(l, 'THE COMMITTEE'); } }
     sfx.play('success');
     return true;
   }
   /** 0..1 strength of each trip (eased in and out), for the post effect */
-  tripAmts() {
+  tripAmts(): Record<string, number> {
     const r = (t: number, max: number) => t > 0 ? Math.min(1, (max - t) / 4, t / 6) : 0;
-    return { zo: r(this.zoapT, this.zoapMax), co: r(this.drugT.coke, this.drugMax.coke), ls: Math.max(r(this.drugT.lsd, this.drugMax.lsd), (this as any).warpK || 0, (this.world?.def as any)?.mood === 'dream' ? 0.16 : (this.world?.def as any)?.mood === 'cave' ? 0.05 + 0.03 * ((window as any).__psy?.layers || 0) : 0, (window as any).__morph?.t > 0 && (window as any).__morph.kind === 'dream' ? 0.22 : 0), pe: r(this.drugT.pey, this.drugMax.pey), dm: this.drugT.dmt > 0 ? Math.min(1, (this.drugMax.dmt - this.drugT.dmt) / 3.5, this.drugT.dmt / 7) : 0, bt: (this as any).badK || 0 };   // (other worlds add their own touch below)
+    const a = this as any, d = this.drugT, mood = (this.world?.def as any)?.mood, M = (window as any).__morph, mk = M?.t > 0 ? M.kind : '', warp = a.warpK || 0, wk = a.warpKind || '', bad = a.badK || 0, up = (t: number, max: number) => t > 0 ? Math.max(0, Math.min(1, (max - t - 3) / 10)) : 0;   // (the patterns come later than the colours do)
+    const ls = r(d.lsd, this.drugMax.lsd);
+    return {
+      zo: Math.max(r(this.zoapT, this.zoapMax), 0.55 * Math.min(1, (a.buruxiT || 0) / 8)), co: r(d.coke, this.drugMax.coke), cr: r(d.crash, this.drugMax.crash),
+      ls: Math.max(ls, wk ? 0 : warp, mood === 'dream' ? 0.14 : mood === 'cave' ? 0.10 + 0.05 * ((window as any).__psy?.layers || 0) : 0, mk === 'dream' ? 0.2 : 0), lp: Math.max(ls * up(d.lsd, this.drugMax.lsd), mood === 'cave' ? 0.05 * ((window as any).__psy?.layers || 0) : 0),
+      pe: r(d.pey, this.drugMax.pey), md: r(d.mdma, this.drugMax.mdma), xt: r(d.xtc, this.drugMax.xtc), am: Math.max(wk === 'dream' ? warp : 0, mood === 'dream' ? 0.3 : 0, mk === 'dream' ? 0.55 * Math.min(1, M.t / 5, (M.max - M.t) / 3) : 0), mh: Math.max(wk === 'moon' ? warp : 0, mood === 'moon' ? 0.22 : 0, mk === 'moon' ? 0.5 * Math.min(1, M.t / 5, (M.max - M.t) / 3) : 0), ps: Math.max(wk === 'dwarfs' ? warp : 0, mood === 'dwarfs' ? 0.3 : 0),
+      al: Math.max(0.8 * r(a.aleT || 0, 75), 0.75 * Math.min(1, this.dizzyT / 6)), dm: d.dmt > 0 ? Math.min(1, (this.drugMax.dmt - d.dmt) / 3.5, d.dmt / 7) : 0, bt: bad };
   }
   /** Kali Zoap: seconds of superpowers left (colours, speed, super jump, heavy hits) */
   zoapT = 0; zoapMax = 90;
@@ -667,7 +678,7 @@ export class Game {
   }
   /** Real-time street brawl on the current screen. `ents` = NPCs who step in as the first fighters. */
   /** what I'm on, for a fight */
-  fightMods() { const z = this.zoapT > 0, c = this.drugT.coke > 0, d = this.drugT.dmt > 0, l = this.drugT.lsd > 0 || d; const F = HOOKS.formMods?.() || { dmg: 1, kb: 1, taken: 1, haste: 1 }, al = (this as any).aleT > 0 ? 1.35 : 1; return { dmg: (z ? 1.8 : 1) * (c ? 1.25 : 1) * F.dmg * al, kb: (z ? 1.9 : 1) * F.kb, taken: (z ? 0.55 : 1) * (l ? 0.5 : 1) * (c ? 1.15 : 1) * F.taken, haste: (c ? 0.6 : d ? 0.8 : 1) * F.haste, crew: rank(this) >= 4 ? 1.15 : 1 }; }
+  fightMods() { const z = this.zoapT > 0, c = this.drugT.coke > 0, d = this.drugT.dmt > 0, l = this.drugT.lsd > 0 || d; const F = HOOKS.formMods?.() || { dmg: 1, kb: 1, taken: 1, haste: 1 }, al = (this as any).aleT > 0 ? 1.35 : 1; return { dmg: (z ? 1.8 : 1) * (c ? 1.25 : 1) * F.dmg * al, kb: (z ? 1.9 : 1) * F.kb, taken: (z ? 0.55 : 1) * (l ? 0.5 : 1) * (this.drugT.mdma > 0 ? 0.7 : 1) * (c ? 1.15 : 1) * F.taken, haste: (c ? 0.6 : d ? 0.8 : this.drugT.xtc > 0 ? 0.75 : 1) * F.haste, crew: rank(this) >= 4 ? 1.15 : 1 }; }
   beforeFight() { HOOKS.seatOff?.(this); HOOKS.flightOff?.(this); (this.player as any).emote = null; }
   async startBattle(team: [string, number][], trainer?: string, money = 0, ents: Ent[] = [], opts: { allies?: [string, number][]; street?: boolean; foe?: (f: Fighter, i: number) => void } = {}): Promise<BattleResult> {
     HOOKS.seatOff?.(this); HOOKS.flightOff?.(this);
@@ -695,7 +706,7 @@ export class Game {
     foes.forEach((f, i) => { if (ents[i]) { const e = ents[i]; br.addFoe(f, { x: e.px + 8, y: e.py + 13, ent: e }); e.hidden = true; } });
     br.queueFoes(foes.slice(ents.length), Math.max(0, 3 - ents.length));
     this.brawlHidden = ents;
-    br.slow = () => this.drugT.dmt > 0 ? 0.55 : 1; br.mods = () => { const z = this.zoapT > 0, c = this.drugT.coke > 0, d = this.drugT.dmt > 0, l = this.drugT.lsd > 0 || d; const F = HOOKS.formMods?.() || { dmg: 1, kb: 1, taken: 1, haste: 1 }, al = (this as any).aleT > 0 ? 1.35 : 1; return { dmg: (z ? 1.8 : 1) * (c ? 1.25 : 1) * F.dmg * al, kb: (z ? 1.9 : 1) * F.kb, taken: (z ? 0.55 : 1) * (l ? 0.5 : 1) * (c ? 1.15 : 1) * F.taken, haste: (c ? 0.6 : d ? 0.8 : 1) * F.haste, crew: rank(this) >= 4 ? 1.15 : 1 }; };
+    br.slow = () => this.drugT.dmt > 0 ? 0.55 : 1; br.mods = () => this.fightMods();
     for (const b of br.bodies) if (b.f === this.save.party[0]) b.look = this.playerLook();
     if (this.r3d) br.k3 = 0.62;
     // traffic makes room: cars inside the arena drive off, the others wait outside until it's over
@@ -900,7 +911,7 @@ export class Game {
   /** forget everything that belongs to the moment and not to the save: trips, chases, the car you're in... */
   clean() {
     HOOKS.seatOff?.(this); HOOKS.flightOff?.(this); if (this.drive) { this.drive.rider = null; this.drive.speed = 0; this.drive = null; }
-    this.artCd = [0, 0]; this.zoapT = this.dizzyT = this.speedT = 0; this.drugT = { coke: 0, crash: 0, lsd: 0, pey: 0, dmt: 0 }; const a = this as any; a.buruxiT = 0; a.badK = 0;
+    this.artCd = [0, 0]; this.zoapT = this.dizzyT = this.speedT = 0; this.drugT = { coke: 0, crash: 0, lsd: 0, pey: 0, dmt: 0, mdma: 0, xtc: 0 }; const a = this as any; a.buruxiT = 0; a.badK = 0;
     this.chase = null; this.watch = null; this.guideOverride = null; this.pendingIntro = null; this.hiding = null; this.climb = null; this.fclimb = null; this.brawl = null; this.law = new Law(); this.shakeT = 0; this.flash = 0;
     this.ui.toasts = []; this.ui.obj = null; this.ui.objSeen = ''; this.ui.objNew = false; this.ui.objT = 0; this.ui.loc = null; this.ui.barkMsg = null;
   }
@@ -1112,7 +1123,7 @@ export class Game {
       const it = ITEMS[items[i]];
       if (this.save.money < cost(this, it.price)) { await this.say("You can't afford that.", who); continue; }
       this.save.money -= cost(this, it.price); this.save.bag[items[i]] = (this.save.bag[items[i]] || 0) + 1;
-      await this.say(`Bought a ${it.name}. ${it.desc}`, who);
+      await this.say(`Bought: ${it.name}. ${it.desc}`, who);
     }
   }
 
@@ -1221,11 +1232,11 @@ export class Game {
     for (const q of [this.player, ...this.world.vehicles] as any[]) if (q.shakeT > 0) q.shakeT = Math.max(0, q.shakeT - dt);
     if (this.dizzyT > 0) this.dizzyT = Math.max(0, this.dizzyT - dt);
     if (this.zoapT > 0 && !this.ui.active && !this.pause) { this.zoapT = Math.max(0, this.zoapT - dt); if (this.zoapT === 0) this.ui.toast('THE ZOAP WORE OFF. MUNCHIES INCOMING'); }
-    for (const k of ['coke', 'crash', 'lsd', 'pey', 'dmt'] as const) if (this.drugT[k] > 0 && !this.ui.active && !this.pause) {
+    for (const k of ['coke', 'crash', 'lsd', 'pey', 'dmt', 'mdma', 'xtc'] as const) if (this.drugT[k] > 0 && !this.ui.active && !this.pause) {
       this.drugT[k] = Math.max(0, this.drugT[k] - dt);
-      if (this.drugT[k] === 0) { if (k === 'coke') { this.drugT.crash = 25; this.ui.toast('COMEDOWN: EVERYTHING IS SLOW AND SAD'); } else this.ui.toast(k === 'lsd' ? 'THE WALLS STOP BREATHING' : k === 'pey' ? 'THE SPIRITS GO QUIET' : k === 'dmt' ? 'THE COMMITTEE WAVES. EVERYTHING UNFOLDS' : 'BACK TO NORMAL. ALMOST.'); }
+      if (this.drugT[k] === 0) { if (k === 'coke') { this.drugT.crash = 25; this.ui.toast('COMEDOWN: EVERYTHING IS SLOW AND SAD'); } else if (k === 'mdma' || k === 'xtc') { if (this.drugT.mdma <= 0 && this.drugT.xtc <= 0) { this.drugT.crash = Math.max(this.drugT.crash, 14); this.ui.toast('AND NOW IT\'S TUESDAY'); } } else this.ui.toast(k === 'lsd' ? 'THE WALLS STOP BREATHING' : k === 'pey' ? 'THE SPIRITS GO QUIET' : k === 'dmt' ? 'THE COMMITTEE WAVES. EVERYTHING UNFOLDS' : 'BACK TO NORMAL. ALMOST.'); }
     }
-    if (this.drugT.pey > 0) { this.healAcc += dt; if (this.healAcc > 0.4) { this.healAcc = 0; for (const f of this.save.party) f.hp = Math.min(statOf(f, 'hp'), f.hp + Math.max(1, Math.round(statOf(f, 'hp') / 160))); } }
+    if (this.drugT.pey > 0 || (this.drugT.xtc > 0 && (this.player.moving || this.brawl))) { this.healAcc += dt; if (this.healAcc > 0.4) { this.healAcc = 0; for (const f of this.save.party) f.hp = Math.min(statOf(f, 'hp'), f.hp + Math.max(1, Math.round(statOf(f, 'hp') / 160))); } }
     if (this.climb) this.updateClimb(dt);
     if (this.fclimb) this.updateFollowerClimb(dt);
     { const lk = this.playerLook(); if (this.player.look !== lk) this.player.look = lk; if (this.drive && this.drive.kind !== 'car' && this.drive.rider && this.drive.rider !== lk) this.drive.rider = lk; }
@@ -1294,7 +1305,7 @@ export class Game {
     this.checkPerch();
 
     // trainers spotting you
-    if (!this.chase && !(this.coop && (performance.now() / 1000 - this.coop.deniedAt < 2 || performance.now() / 1000 - this.coop.movedT > (this.wanted >= 1 ? 40 : 6))) && !((p.z || 0) > 2.5) && !((this as any).calmT > this.clock)) for (const e of this.world.ents) {
+    if (!this.chase && !(this.coop && (performance.now() / 1000 - this.coop.deniedAt < 2 || performance.now() / 1000 - this.coop.movedT > (this.wanted >= 1 ? 40 : 6))) && !((p.z || 0) > 2.5) && !((this as any).calmT > this.clock) && !(this.drugT.mdma > 0)) for (const e of this.world.ents) {
       const tr = e.def?.trainer;
       if (!tr || e.hidden || e.busy || e.moving || (e as any).seat) continue;
       const beaten = !!this.flag(tr.flag); if (beaten && (tr.range < 1 || this.rematchIn(tr) > 0)) continue;
@@ -1580,7 +1591,7 @@ export class Game {
     }
     if (side && !(out(cb) > 0 && out(nb) <= out(cb))) {
       const tx = Math.max(0, Math.min(W.w - 1, Math.floor(v.x / T))), ty = Math.max(0, Math.min(W.h - 1, Math.floor(v.y / T)));
-      const w = W.def.warps.find(w => w.dir === side && !w.seam && !w.cond && !this.maps[w.to]?.indoor && (side === 'left' || side === 'right' ? w.y === ty && w.x === (side === 'left' ? 0 : W.w - 1) : w.x === tx && w.y === (side === 'up' ? 0 : W.h - 1)));
+      const w = W.def.warps.find(w => w.dir === side && !w.seam && !w.cond && !this.maps[w.to]?.indoor && (side === 'left' || side === 'right' ? w.y === ty && w.x === (side === 'left' ? 0 : W.w - 1) : w.x === tx && w.y === (side === 'up' ? 0 : W.h - 1))) || HOOKS.gate?.(this, side === 'left' ? 0 : side === 'right' ? W.w - 1 : tx, side === 'up' ? 0 : side === 'down' ? W.h - 1 : ty, side as Dir);
       if (w) { this.runScript(() => this.driveWarp(w), 'free'); return; }
       v.speed = 0; return;
     }
@@ -1791,7 +1802,7 @@ export class Game {
       const q = this.pj(e.px + 8, e.py + 9, 24 + (e.z || 0) * T);
       const y = q.y - (givers.includes(e.id) ? 18 : 6);
       if (q.x < -20 || q.x > LW + 20 || y < -6 || y > LH) continue;
-      const nl = (this as any).badK > 0.4 ? BAD_NAMES : LSD_NAMES, nm = this.drugT.lsd > 0 && e.id !== 'hatman' ? nl[(e.id.length * 7 + e.id.charCodeAt(0) + e.id.charCodeAt(e.id.length - 1)) % nl.length] : name;
+      const nl = (this as any).badK > 0.4 ? BAD_NAMES : this.drugT.lsd > 0 ? LSD_NAMES : LOVE_NAMES, nm = (this.drugT.lsd > 0 || this.drugT.mdma > 0) && e.id !== 'hatman' ? nl[(e.id.length * 7 + e.id.charCodeAt(0) + e.id.charCodeAt(e.id.length - 1)) % nl.length] : name;
       const label = nm.length > 18 ? nm.slice(0, 17) + '…' : nm, w = Hi.width(label, 'xs', 700) + 6;
       nameTag(hi, q.x, y - 2.3, label, a, !ped); void w;
     }
@@ -1992,7 +2003,6 @@ export class Game {
         r3.render(this, fx - LW / 2, fy - LH / 2);
         this.pj = (x: number, y: number, h = 0) => r3.proj(x, y, h);
         const css = [] as string[];
-        if (this.dizzyT > 0 && this.scene === 'world') { const k = Math.min(1, this.dizzyT / 6); css.push(`blur(${(0.6 * k).toFixed(2)}px)`, `hue-rotate(${Math.round(Math.sin(this.clock) * 25 * k)}deg)`, `saturate(${1 + 0.6 * k})`); }
         if (this.cine && this.cine.sepia > 0) css.push(`sepia(${0.85 * this.cine.sepia})`, `contrast(1.05)`);
         const f = css.join(' '); if (r3.canvas.style.filter !== f) r3.canvas.style.filter = f;
         const fol = this.follower && !hidePlayer && !this.drive ? [this.follower] : [];
@@ -2115,7 +2125,7 @@ export class Game {
     drawHud(this, hi);   // weapon, time & money, minimap, portrait, burning-blunt health (hud.ts)
     { let y0 = this.speedT > 0 ? 43.5 : 34.5;
       const hue = (this.clock * 120) % 360;
-      const pills: [string, number, string, string][] = [['OTHER WORLD', HOOKS.tripLeft ? HOOKS.tripLeft(this) : 0, `hsla(${hue},80%,62%,0.92)`, '#140a1e'], ['THE CITY CHANGED', (window as any).__morph?.t || 0, `hsla(${(hue + 120) % 360},80%,62%,0.92)`, '#140a1e'], ['DWARF ALE', (this as any).aleT || 0, 'rgba(224,150,50,0.94)', '#1a0e04'], ['FLAME', (this as any).flameT || 0, 'rgba(255,120,40,0.95)', '#1a0804'], ['CALI ZOAP', this.zoapT, `hsla(${hue},85%,55%,0.92)`, '#140a1e'], ['COCAINE', this.drugT.coke, 'rgba(240,244,255,0.92)', '#101420'], ['STOGIE: SLOW', (this as any).buruxiT || 0, 'rgba(120,170,90,0.94)', '#0c1408'], ['DMT', this.drugT.dmt, `hsla(${(hue * 3) % 360},95%,66%,0.94)`, '#14081e'], ['COMEDOWN', this.drugT.crash, 'rgba(90,96,110,0.92)', '#e8e8f0'], (this as any).badK > 0.3 ? ['BAD TRIP', this.drugT.lsd, `rgba(${150 + Math.round(60 * Math.abs(Math.sin(this.clock * 2.7)))},8,16,0.94)`, '#ffd8d8'] : ['LSD', this.drugT.lsd, `hsla(${(hue * 2) % 360},95%,60%,0.92)`, '#140a1e'], ['PEYOTE', this.drugT.pey, 'rgba(210,140,60,0.92)', '#1e1008'], ['STOGIE', (this as any).buruxiT || 0, 'rgba(96,176,64,0.92)', '#0a1a06']];
+      const pills: [string, number, string, string][] = [['OTHER WORLD', HOOKS.tripLeft ? HOOKS.tripLeft(this) : 0, `hsla(${hue},80%,62%,0.92)`, '#140a1e'], ['THE CITY CHANGED', (window as any).__morph?.t || 0, `hsla(${(hue + 120) % 360},80%,62%,0.92)`, '#140a1e'], ['DWARF ALE', (this as any).aleT || 0, 'rgba(224,150,50,0.94)', '#1a0e04'], ['FLAME', (this as any).flameT || 0, 'rgba(255,120,40,0.95)', '#1a0804'], ['CALI ZOAP', this.zoapT, `hsla(${hue},85%,55%,0.92)`, '#140a1e'], ['COCAINE', this.drugT.coke, 'rgba(240,244,255,0.92)', '#101420'], ['STOGIE: SLOW', (this as any).buruxiT || 0, 'rgba(120,170,90,0.94)', '#0c1408'], ['DMT', this.drugT.dmt, `hsla(${(hue * 3) % 360},95%,66%,0.94)`, '#14081e'], ['COMEDOWN', this.drugT.crash, 'rgba(90,96,110,0.92)', '#e8e8f0'], (this as any).badK > 0.3 ? ['BAD TRIP', this.drugT.lsd, `rgba(${150 + Math.round(60 * Math.abs(Math.sin(this.clock * 2.7)))},8,16,0.94)`, '#ffd8d8'] : ['LSD', this.drugT.lsd, `hsla(${(hue * 2) % 360},95%,60%,0.92)`, '#140a1e'], ['PEYOTE', this.drugT.pey, 'rgba(210,140,60,0.92)', '#1e1008'], ['MDMA', this.drugT.mdma, 'rgba(255,190,140,0.94)', '#2a1408'], ['ECSTASY', this.drugT.xtc, `hsla(${300 + 40 * Math.sin(this.clock * 2)},95%,70%,0.94)`, '#240a1c'], ['STOGIE', (this as any).buruxiT || 0, 'rgba(96,176,64,0.92)', '#0a1a06']];
       for (const [n, t, bg, fg] of pills) if (t > 0) { tag(hi, 4, y0, `${n}  ${Math.ceil(t)}s`, { bg, fg, h: 7 }); y0 += 8.5; }
       const wp = this.flag('wp') as { label: string } | null; HOOKS.formHudY?.(y0 + (wp ? 10 : 0));
       if (wp) { let t = wp.label; while (t.length > 6 && Hi.width(t, 'xs', 800) > 92) t = t.slice(0, -2); tag(hi, 4, y0, t === wp.label ? t : t.trim() + '..', { h: 7, sign: 'goal' }); } }

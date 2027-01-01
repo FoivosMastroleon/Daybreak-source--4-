@@ -91,7 +91,7 @@ export function sheet(maps: Record<string, MapDef>): Placed[] { const k = Object
 export interface ExitMark { to: string; name: string; side: 'L' | 'R' | 'T' | 'B'; x0: number; y0: number; x1: number; y1: number; cx: number; cy: number }
 export const exitsOf = (m: MapDef): ExitMark[] => ((m as any).exits || []) as ExitMark[];
 /** the ways out that are a door. (Most of the city is one piece: over there you just walk on, there's nothing to mark) */
-export const gatesOf = (m: MapDef): ExitMark[] => exitsOf(m).filter(e => !m.warps.some(w => w.to === e.to && w.seam));
+export const gatesOf = (m: MapDef): ExitMark[] => exitsOf(m).filter(e => (window as any).__near?.apart() || !m.warps.some(w => w.to === e.to && w.seam));
 export const EXIT_C = '#2fd06a';
 export class WorldMap {
   placed: Placed[]; minX: number; minY: number; W: number; H: number;
@@ -110,7 +110,7 @@ export class WorldMap {
     const s = this.at(this.pins[this.sel]); if (s) this.cam = { ...s };
   }
   static cache: { key: string; c: HTMLCanvasElement } | null = null;
-  key() { return 'v2' + this.placed.map(p => `${p.id}${p.x},${p.y}`).join('|'); }
+  key() { return 'v3' + ((window as any).__near?.apart() ? 'd' : '') + this.placed.map(p => `${p.id}${p.x},${p.y}`).join('|'); }
   /** atlas position (in tiles, from the sheet's top-left) of a pin, or null if its map isn't on the sheet */
   at(p?: { map: string; x: number; y: number }) { if (!p) return null; const m = this.placed.find(q => q.id === p.map); return m ? { x: m.x - this.minX + p.x + 0.5, y: m.y - this.minY + p.y + 0.5 } : null; }
 

@@ -16,7 +16,7 @@ import { at, clear, f, ME, pick, reg, wield } from './rasta';
 import type { Game } from './game';
 import type { MapDef } from './maps';
 
-const M = 'mountain', CV = 'cave', HP = 'Mad Hippy', DJ = 'DJ Stalactite';
+const M = 'mountain', CV = 'cave', HP = 'Mad Hippy', DJ = 'DJ Stalactite', RAY = 'Glowstick Ray';
 reg('cavemouth', 4, 3, true, '#3a3440', (_o, W, H) => [[0, 0, W, H - 14], [-12, -12, 12, 14], [W - 12, -12, W + 10, 14], [-4, 12, 14, H - 15], [W - 14, 12, W + 4, H - 15], [2, H - 15, 15, H - 11], [W - 15, H - 15, W - 2, H - 11]]); reg('mandala', 4, 1, false, '#b050ff'); reg('lasers', 1, 1, false, '#ffffff'); reg('webs', 3, 2, false, '#ff70d0');
 // the furniture of the cave (r3d/grotto.ts)
 reg('grotpool', 3, 3, true, '#2ad0e0', (_o, W, H) => [[0, 11, W + 1, H - 6], [9, 4, W - 9, H - 1]]); reg('booth', 2, 1, true, '#2c2440', (_o, W) => [[-4, 3, W + 4, 15]]); reg('stack', 1, 1, true, '#3c2a4c', () => [[1, 2, 15, 13]]); reg('tent', 2, 2, true, '#e8604a', (_o, W, H) => [[1, 8, W - 1, H - 4], [5, 3, W - 5, H - 1]]); reg('chaistall', 2, 1, true, '#7a5236'); reg('roundrug', 4, 3, false, '#7a1e4a'); reg('teatable', 1, 1, true, '#5a3826', () => [[2, 3, 14, 13]]);
@@ -30,6 +30,7 @@ Object.assign(LOOKS, {
   djstal: { skin: '#8a5a3a', hair: '#1a1410', style: 'cap', cap: '#7a3ad8', beanie: true, shirt: '#1a1a24', hood: '#7a3ad8', pants: '#1e1e28', shoes: '#30ffd0', shades: '#30ffd0' },
   raver1: { ...D0, female: true, hair: '#e04a8a', x3: { top: TD, glasses: '#ffd23a' } }, raver2: { ...D0, hair: '#3a2a1a', beard: true, style: 'long', x3: { top: { kind: 'tee', color: '#f07a2a' }, hairStyle: 'locs' } }, raver3: { ...D0, female: true, skin: '#8a5a3c', hair: '#1a1210', style: 'curly', shirt: '#30c8a0', pants: '#e8a030' },
   raver4: { ...D0, hair: '#40c0e0', style: 'short', x3: { top: { kind: 'jacket', color: '#8a3ad8', inner: '#c8ff40' }, glasses: '#1a1a1a' } }, raver5: { ...D0, female: true, hair: '#f0d890', shirt: '#ff70c0', x3: { top: { ...TD } } }, raver6: { ...D0, style: 'bald', skin: '#c08a60', beard: true, hair: '#6a4a2a', x3: { top: { kind: 'tee', color: '#c8ff40' }, bulk: 1.3, belly: true } },
+  glowray: { ...D0, skin: '#c08a60', hair: '#40e0ff', style: 'short', shirt: '#1a1a24', pants: '#2a2a34', shoes: '#ff5aa8', x3: { top: { kind: 'jacket', color: '#ff5aa8', inner: '#c8ff40' }, glasses: '#40e0ff', height: 1.04, mouth: 'smile' } },
   narcA: { skin: '#eac09a', hair: '#3a2a1e', style: 'buzz', shirt: '#ffffff', pants: '#1a1c22', shoes: '#0a0a0c', mustache: true, glasses: true, shades: '#0e0e12', x3: { top: TD, bulk: 1.3, jaw: 0.85, mouth: 'flat', bandana: '#d8302a' } }, narcB: { skin: '#f0caa8', hair: '#c8a878', style: 'buzz', shirt: '#ffffff', pants: '#1a1c22', shoes: '#0a0a0c', glasses: true, shades: '#0e0e12', x3: { top: TD, bulk: 1.2, jaw: 0.8, mouth: 'flat' } },
 } as any);
 ARCH.narc = { name: 'AGENT', type: 'MUSCLE', base: { hp: 58, atk: 58, def: 56, spd: 56 }, xp: 60, learn: [[1, 'punch']], look: LOOKS.narcB, recruit: 0, weapon: 'club', ai: 'melee' } as any;
@@ -39,6 +40,8 @@ PEOPLE.push({ key: 'madhippy', name: 'THE MAD HIPPY', look: 'madhippy', role: 'C
   'Knows eleven languages. Three of them are only spoken by him.', 'Has never been lost. Places have been lost around him.', 'Barefoot since 1982. Says shoes are a rumor.'] },
 { key: 'djstal', name: 'DJ STALACTITE', look: 'djstal', role: 'Resident of the Echo Cave.', color: '#30ffd0', names: ['DJ STALACTITE'], had: g => !!g.flag('trIn'), traits: [
   'Hangs from the ceiling of the scene, says her biography. She wrote it.', 'Hasn\'t played a break since March. The song isn\'t finished.'] },
+{ key: 'glowray', name: 'GLOWSTICK RAY', look: 'glowray', role: 'Sells happiness. No refunds on Tuesdays.', color: '#ff5aa8', names: ['GLOWSTICK RAY'], had: g => !!g.flag('trIn'), traits: [
+  'Raymond Pruitt, forty-one. Used to sell insurance. Says it\'s the same job with better music.', 'Hugs every customer. Some of them twice, by accident.'] },
 { key: 'daisy', name: 'AGENT DAISY', look: 'narcA', role: 'Undercover. Extremely.', color: '#d8302a', names: ['AGENT DAISY', 'DAISY'], had: g => !!g.flag('trNarc'), traits: [
   'Bureau of Unlicensed Perception. Eleven years undercover, ten of them at the wrong festival.', 'Practices saying "groovy" in the car.'] });
 
@@ -57,7 +60,7 @@ function cave(): MapDef {
   m.warps = [13, 14].map(x => ({ x, y: H - 1, dir: 'down', to: M, tx: 41, ty: 35, face: 'down' })); m.mood = 'cave'; m.mat = undefined; m.high = 0; m.views = [{ x: 14, y: 12, r: 14, d: 27, up: 2 }];
   const busy = (x: number, y: number) => m.objs.some((q: any) => q.t !== 'webs' && q.x === x && q.y === y) || !'dp'.includes(m.ground[y]?.[x] || 'X');
   RING.forEach((r, i) => { if (busy(r.x, r.y)) return; m.npcs.push({ id: 'rave' + i, x: r.x, y: r.y, dir: 'down', look: 'raver' + (1 + i % 6), nick: ['Dancer', 'Elf (accountant)', 'Dancer', 'Man from another party', 'Dancer', 'Somebody\'s uncle'][i % 6], script: 'trDancer' }); });
-  m.npcs.push({ id: 'djstal', x: 13, y: 4, dir: 'down', look: 'djstal', name: DJ, script: 'trDJ' }, { id: 'madhippy2', x: 17, y: 9, dir: 'down', look: 'madhippy', name: HP, script: 'madhippy', showIf: 'trIn' }, { id: 'chai', x: 22, y: 13, dir: 'left', look: 'raver3', name: 'Chai lady', script: 'trChai' },
+  m.npcs.push({ id: 'djstal', x: 13, y: 4, dir: 'down', look: 'djstal', name: DJ, script: 'trDJ' }, { id: 'madhippy2', x: 17, y: 9, dir: 'down', look: 'madhippy', name: HP, script: 'madhippy', showIf: 'trIn' }, { id: 'chai', x: 22, y: 13, dir: 'left', look: 'raver3', name: 'Chai lady', script: 'trChai' }, { id: 'glowray', x: 8, y: 7, dir: 'down', look: 'glowray', name: RAY, script: 'cavedeal' },
     { id: 'narc0', x: 9, y: 9, dir: 'right', look: 'narcA', name: 'Totally a hippie', script: 'trNarc', showIf: 'trIn', hideIf: 'trDone' }, { id: 'narc1', x: 8, y: 10, dir: 'right', look: 'narcB', name: 'Also a hippie', script: 'trNarc', showIf: 'trIn', hideIf: 'trDone' });
   return m;
 }
@@ -114,6 +117,11 @@ SCRIPTS.obj_cavemouth = async g => {
 const DANCER = ['I\'m not dancing. This is my knee.', 'Is it still Saturday? Which one?', 'I came for a hike in 2011.', 'You\'re so real. You\'re the realest one. Sorry, I was talking to the speaker.', 'The chai is free, the hugs are free, the parking is eleven dollars.', 'I do taxes. But in HERE I do taxes barefoot.', 'Every song is the same song. That\'s the good news.', 'Don\'t look at the wheel for too long. Or do. I did. Hi.'];
 SCRIPTS.trDancer = async (g, e) => { await g.say(pick(DANCER), (e?.def as any)?.nick || 'Dancer'); };
 SCRIPTS.trChai = async g => { const i = await g.ask(pick(['Chai? It\'s got everything in it. I stopped asking.', 'You\'re dehydrated, sweetheart. I can hear it.']), ['WATER, PLEASE (HEAL)', 'WHO ARE THOSE TWO?', 'BYE'], 'Chai lady', 2); if (i === 0) { g.heal(); sfx.play('success'); g.ui.toast('CREW HEALED. DRINK WATER, PEOPLE'); } else if (i === 1) await g.say(f(g, 'trDone') ? 'They went home. One of them left his tie-dye on. I think he meant it, in the end.' : 'The ones with the earpieces? They asked me for "one illegal, please". I gave them a cookie.', 'Chai lady'); };
+SCRIPTS.cavedeal = async g => {
+  const first = !f(g, 'rayMet'); if (first) { g.set('rayMet'); await g.say('Welcome, welcome. Can I hug you? Too late. Ray. They call me Glowstick Ray.', RAY); await g.say('I\'ve got the crystals and I\'ve got the ducks. Crystals, you love everybody. Ducks, your feet love everybody. Drink water. Sit down sometimes. And don\'t plan anything for Tuesday.', RAY); }
+  else await g.say(pick(['My friend! You ARE my friend. Same as last time, or are we feeling brave?', 'The ducks are fresh. The ducks are always fresh. They\'re ducks.', 'Two guys in sunglasses asked me for a receipt. I gave them a hug. One of them cried.', 'You look like a Tuesday. Let\'s fix that, and then not talk about the next one.', 'Ask the chai lady for water. I mean it. That part isn\'t a joke.']), RAY);
+  const l = ['mdma', 'ecstasy', 'kalizoap', 'lsd']; if (HOOKS.deal) await HOOKS.deal(g, RAY, l); else await g.shop(l, RAY);
+};
 SCRIPTS.obj_totem = async g => { await g.say((g.lastObj as any).lit ? '(All six eyes are open. They\'re all looking at your feet, and they approve.)' : '(Three faces on top of each other, asleep. The one in the middle is snoring in four-four.)'); };
 SCRIPTS.obj_pedestal = async g => { await g.say((g.lastObj as any).up ? '(It\'s a flamingo. It\'s a wheel. It\'s a fish. It\'s looking at you.)' : '(A flat-topped stone with a glowing ring. Something under it is waiting for a better song.)'); };
 SCRIPTS.obj_mandala = async g => { await g.say('(You look at the wheel. The wheel looks at you. After a while you agree to leave it there.)'); };

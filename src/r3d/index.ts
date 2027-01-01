@@ -18,8 +18,10 @@ import { makeChar, lookToCast, setLookRefs, CAST3D } from './chars';
 import { animate, newAnim, FILM } from './anim';
 import { YOGA_E, finger } from './emo';
 import { raiseRim } from './rim';
+import { TripPass } from './trips';
+import { outskirts } from './outskirts';
 import { Committee } from './outback3d';
-import { raiseWorld3D, buildWorld3D, letGo, W3 } from './world3d';
+import { raiseWorld3D, buildWorld3D, letGo, onward, W3 } from './world3d';
 import { Fx, GLOW, haloTex } from './fx';
 import { powerOf } from '../enchant';
 import { ARMS } from './arms';
@@ -105,124 +107,8 @@ export class R3D {
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 dir; uniform float focus, band, amt, soft; varying vec2 vUv; void main(){ float k = smoothstep(band, band + 0.3, abs(vUv.y - focus)); if (vUv.y < focus) k *= soft; if (k < 0.01) { gl_FragColor = texture2D(tDiffuse, vUv); return; } vec4 c = vec4(0.0); float tw = 0.0; for (int i = -5; i <= 5; i++) { float w = exp(-float(i*i) / 12.0); c += texture2D(tDiffuse, vUv + dir * float(i) * amt * k * 2.0) * w; tw += w; } gl_FragColor = c / tw; }` });
     this.tx = tilt(new THREE.Vector2(1, 0)); this.ty = tilt(new THREE.Vector2(0, 1)); this.comp.addPass(this.tx); this.comp.addPass(this.ty);
-    // Kali Zoap: wobble, colour fringes, a rolling hue shift and a rainbow edge
-    // trips: Kali Zoap (hue roll, rainbow edges), LSD (swirl, breathing, heavy colour), peyote (warm desert haze), cocaine (cold, sharp, heartbeat)
-    this.trip = new ShaderPass({ uniforms: { tDiffuse: { value: null }, zo: { value: 0 }, ls: { value: 0 }, pe: { value: 0 }, co: { value: 0 }, bt: { value: 0 }, dm: { value: 0 }, dp: { value: 0 }, ds: { value: 0 }, time: { value: 0 }, faces: { value: null }, fready: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse, faces; uniform float zo, ls, pe, co, bt, dm, dp, ds, time, fready; varying vec2 vUv;
-        vec3 hue(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
-        void main(){
-          vec2 uv = vUv;
-          uv = 0.5 + (uv - 0.5) * (1.0 - co * 0.014 * pow(abs(sin(time * 4.2)), 10.0));
-          if (ls > 0.0) { vec2 d = uv - 0.5; float r = length(d), a = atan(d.y, d.x); a += ls * 0.07 * sin(time * 0.35 + r * 5.0); r *= 1.0 + ls * 0.012 * sin(time * 1.1 + r * 12.0); uv = 0.5 + r * vec2(cos(a), sin(a)); }
-          uv += (zo * 0.0055 + ls * 0.0028) * vec2(sin(uv.y * 17.0 + time * 2.1), cos(uv.x * 13.0 + time * 1.7));
-          uv.x += pe * 0.0028 * sin(uv.y * 60.0 + time * 6.0);
-          uv += bt * 0.0045 * vec2(sin(uv.y * 9.0 + time * 3.1), cos(uv.x * 7.0 - time * 2.3));   // bad trip: the world shivers
-          if (dm > 0.0) { vec2 b = uv - 0.5; float q = length(b); uv = 0.5 + b * (1.0 - dm * 0.014 * sin(time * 0.7 - q * 8.0)); }   // DMT: the street breathes, slowly
-          vec2 d = uv - 0.5; float r = length(d);
-          vec2 o = d * (zo * 0.012 + ls * 0.012 + co * 0.007) * (0.6 + 0.4 * sin(time * 1.3));
-          vec3 c = vec3(texture2D(tDiffuse, uv + o).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - o).b);
-          c = mix(c, hue(c, time * 0.9 + r * 3.0), zo * 0.75);
-          c = mix(c, hue(c, time * 2.0 + r * 8.0 + sin(time) * 2.0), ls * 0.85);
-          float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 1.0 + 0.9 * zo + 1.3 * ls + 0.35 * pe - 0.35 * co);
-          vec3 rb = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + time * 0.12 + r * 1.8));
-          float e = smoothstep(0.32, 0.78, r);
-          c = mix(c, c * 0.55 + rb * 0.55, e * (zo * 0.85 + ls * 0.6));
-          vec3 wave = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + uv.x * 1.4 + uv.y * 0.9 - time * 0.25));
-          c = mix(c, c * (0.7 + 0.6 * wave), zo * 0.45 + ls * 0.6);
-          // LSD: faint spirals drifting around the screen (additive and see-through, never hiding the street)
-          if (ls > 0.0) {
-            for (int i = 0; i < 4; i++) {
-              float fi = float(i);
-              vec2 sc = vec2(0.5 + 0.38 * sin(time * (0.07 + fi * 0.013) + fi * 2.1), 0.5 + 0.34 * cos(time * (0.06 + fi * 0.011) + fi * 1.3));
-              vec2 dv = (vUv - sc) * vec2(1.36, 1.0); float rr = length(dv), R = 0.11 + 0.04 * sin(time * 0.5 + fi);
-              if (rr < R) {
-                float an = atan(dv.y, dv.x), arm = sin(an * 3.0 + log(rr + 0.002) * 9.0 - time * (2.0 + fi * 0.4) * (mod(fi, 2.0) * 2.0 - 1.0));
-                float fade = smoothstep(R, R * 0.45, rr) * smoothstep(0.0, R * 0.18, rr) * (0.55 + 0.45 * sin(time * 0.35 + fi * 1.7));
-                vec3 sp = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + rr * 4.0 - time * 0.3 + fi * 0.25));
-                c += sp * smoothstep(0.35, 1.0, arm) * fade * 0.08 * ls;
-              }
-            }
-            // faces of the people you know drift past, ghostly and rainbow-tinted, one or two at a time
-            if (fready > 0.5) for (int i = 0; i < 4; i++) {
-              float fi = float(i), vis = smoothstep(0.2, 0.75, sin(time * 0.13 + fi * 1.57));
-              if (vis <= 0.0) continue;
-              vec2 sc = vec2(0.5 + 0.34 * sin(time * (0.05 + fi * 0.017) + fi * 2.7 + 1.0), 0.52 + 0.28 * cos(time * (0.045 + fi * 0.013) + fi * 0.9));
-              float S = 0.12 + 0.025 * sin(time * 0.4 + fi), an = 0.25 * sin(time * 0.3 + fi);
-              vec2 q = (vUv - sc) * vec2(1.36, 1.0) / S; q = mat2(cos(an), -sin(an), sin(an), cos(an)) * q; q = q * 0.5 + 0.5;
-              if (q.x > 0.02 && q.x < 0.98 && q.y > 0.02 && q.y < 0.98) {
-                vec4 f = texture2D(faces, vec2(mod(fi, 2.0) * 0.5, 0.5 - floor(fi / 2.0) * 0.5) + q * 0.5);
-                vec3 fc = hue(f.rgb, time * 1.2 + fi * 1.5);
-                c = mix(c, c * 0.8 + fc * 0.6, f.a * vis * 0.2 * ls);
-              }
-            }
-            // circles, squares and triangles: thin rainbow outlines turning slowly
-            for (int i = 0; i < 6; i++) {
-              float fi = float(i), vis = smoothstep(0.0, 0.6, sin(time * 0.17 + fi * 2.3 + 0.7));
-              if (vis <= 0.0) continue;
-              vec2 sc = vec2(0.5 + 0.42 * sin(time * (0.06 + fi * 0.009) + fi * 3.3), 0.5 + 0.38 * cos(time * (0.05 + fi * 0.012) + fi * 2.2));
-              float an = time * (0.3 + fi * 0.05) * (mod(fi, 2.0) * 2.0 - 1.0);
-              vec2 q = (vUv - sc) * vec2(1.36, 1.0); q = mat2(cos(an), -sin(an), sin(an), cos(an)) * q;
-              float R = 0.055 + 0.025 * sin(time * 0.7 + fi), k = mod(fi, 3.0), d = 1.0;
-              if (k < 0.5) d = abs(length(q) - R);
-              else if (k < 1.5) { vec2 a = abs(q) - vec2(R * 0.82); d = abs(length(max(a, 0.0)) + min(max(a.x, a.y), 0.0)); }
-              else { vec2 p = q; float k3 = 1.7320508; p.x = abs(p.x) - R; p.y = p.y + R / k3; if (p.x + k3 * p.y > 0.0) p = vec2(p.x - k3 * p.y, -k3 * p.x - p.y) / 2.0; p.x -= clamp(p.x, -2.0 * R, 0.0); d = abs(length(p)); }
-              float ln = smoothstep(0.007, 0.0, d - 0.0035);
-              vec3 col = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + time * 0.4 + fi * 0.3));
-              c += col * ln * vis * 0.13 * ls;
-            }
-          }
-          // DMT, after what people tell about it: a curtain opens, and behind it there are three rooms that melt into each other: a mandala that never stops
-          // opening, a dark hall of lattice with points of gold, and a garden of silk. Everything moves slowly and nothing flashes; the middle stays clear enough to walk
-          if (dm > 0.0) {
-            vec2 p = (vUv - 0.5) * vec2(1.36, 1.0); float rr = length(p), an = atan(p.y, p.x), rim = smoothstep(0.12, 0.42, rr), u = clamp((dp - 0.06) / 0.84, 0.0, 1.0) * 3.0;
-            float a = 1.0 - smoothstep(0.75, 1.2, u), z = smoothstep(1.8, 2.25, u), m = max(0.0, 1.0 - a - z), k = mod(ds, 3.0); vec3 W = k < 0.5 ? vec3(a, m, z) : k < 1.5 ? vec3(z, a, m) : vec3(m, z, a); float turn = ds < 2.5 ? 1.0 : -1.0;
-            // the edge of the picture is a kaleidoscope of the street itself
-            float seg = 6.2831 / 8.0, af = abs(mod(an + turn * time * 0.05, seg) - seg * 0.5); vec2 kp = vec2(cos(af + 0.3), sin(af + 0.3)) * rr * 0.68; vec3 ks = texture2D(tDiffuse, 0.5 + kp / vec2(1.36, 1.0)).rgb;
-            c = mix(c, hue(ks, 0.9 * sin(time * 0.17) + rr * 2.0), smoothstep(0.34, 0.68, rr) * dm * 0.6);
-            c *= mix(vec3(1.0), vec3(0.5, 0.44, 0.6), rim * dm * (W.x + W.z * 0.7));   // the street goes back a little, so the colours are colours and not milk
-            vec3 gl = vec3(0.0);
-            if (W.x > 0.01) for (int i = 0; i < 9; i++) {   // the mandala: rings of petals, each one grows, opens and lets the next one in
-              float fi = float(i), ph = fract(time * 0.03 + fi / 9.0), n = 6.0 + 2.0 * mod(fi, 3.0), R = 0.1 + ph * 0.8, pt = abs(cos(an * n * 0.5 + turn * (time * 0.07 + fi * 0.5))), w = R * (0.8 + 0.26 * pow(pt, 0.7)), e = rr - w;
-              vec3 col = 0.55 + 0.45 * cos(6.2831 * (vec3(0.02, 0.2, 0.45) + ph * 0.45 + fi * 0.09 + time * 0.012)); float in_ = smoothstep(0.0, -0.13, e) * smoothstep(-0.2, -0.05, e);
-              float ve = smoothstep(0.75, 1.0, abs(cos(an * n * 1.5 + turn * (time * 0.07 + fi * 0.5) * 3.0))); gl += (col * (exp(-abs(e) * 110.0) * 0.8 + exp(-abs(e) * 24.0) * 0.2 + in_ * (0.3 + 0.3 * ve)) + vec3(1.0, 0.8, 0.42) * exp(-abs(e + 0.035) * 150.0) * 0.4) * sin(3.1416 * ph) * W.x;
-            }
-            if (W.y > 0.01) {   // the hall: it runs away from you into the dark, and where the lines meet there's gold
-              float dep = log(rr + 0.03) * 2.6 - time * 0.13, side = an / 6.2831 * 12.0 + turn * time * 0.05, g1 = abs(fract(dep + side) - 0.5), g2 = abs(fract(dep - side) - 0.5), l1 = smoothstep(0.455, 0.5, g1), l2 = smoothstep(0.455, 0.5, g2), h1 = smoothstep(0.3, 0.5, g1) * smoothstep(0.3, 0.5, g2);
-              vec3 col = 0.5 + 0.5 * cos(6.2831 * (vec3(0.52, 0.68, 0.86) + dep * 0.06 + 0.08 * sin(an * 2.0 + time * 0.1)));
-              c = mix(c, c * vec3(0.16, 0.14, 0.34), rim * dm * 0.86 * W.y); gl += (col * ((l1 + l2) * 0.75 + (smoothstep(0.2, 0.5, g1) + smoothstep(0.2, 0.5, g2)) * 0.12 + smoothstep(0.42, 0.5, abs(fract(side * 2.0) - 0.5)) * 0.16) + vec3(1.0, 0.76, 0.34) * pow(h1, 3.0) * (0.8 + 0.2 * sin(time * 0.6 + floor(dep) * 2.0))) * W.y;
-            }
-            if (W.z > 0.01) {   // the garden: folds of silk, and stems that curl through them
-              vec2 q = p * 3.2 + vec2(ds, 0.0); q += 0.55 * vec2(sin(q.y * 1.3 + time * 0.16), cos(q.x * 1.1 - time * 0.13)); q += 0.3 * vec2(sin(q.y * 2.6 - time * 0.11), cos(q.x * 2.3 + time * 0.14)); float f = q.x * 0.8 + q.y * 0.5 + sin(q.x * 1.2 + q.y * 1.7), fo = 0.5 + 0.5 * sin(f * 5.4);
-              vec3 col = 0.55 + 0.45 * cos(6.2831 * (vec3(0.92, 0.4, 0.55) + f * 0.2 + time * 0.015)); float st = sin(an * 4.0 + turn * log(rr + 0.04) * 5.0 + time * 0.1);
-              gl += (col * (fo * fo * 0.5 + smoothstep(0.93, 1.0, fo) * 0.4) + vec3(0.5, 1.0, 0.66) * smoothstep(0.9, 1.0, st) * 0.42) * W.z;
-            }
-            c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(gl * rim * dm * 0.85, 0.0, 0.88));   // laid over the street like light, so it can't burn out
-            float cu = dp * 7.5; if (cu < 1.0) { float e = abs(rr - cu * 0.85); c += vec3(1.0, 0.84, 0.55) * exp(-e * 26.0) * 0.4 * (1.0 - cu); }   // the curtain, once
-            float l0 = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l0), c, 1.0 + 0.3 * dm);
-          }
-          c = mix(c, c * vec3(1.18, 0.98, 0.72) + vec3(0.04, 0.015, 0.0), pe * 0.75);
-          c = mix(c, c * vec3(0.55, 0.32, 0.18), pe * smoothstep(0.35, 0.8, r) * 0.8);
-          c = mix(c, (c - 0.5) * 1.25 + 0.5, co * 0.7); c = mix(c, c * vec3(0.92, 0.98, 1.1), co * 0.6);
-          c *= 1.0 + 0.06 * zo * sin(time * 3.3) + 0.08 * co * pow(abs(sin(time * 4.2)), 10.0);
-          // BAD TRIP: the colors drain into blood red, the screen beats like a heart, black tendrils crawl in from the edges, veins and grain
-          if (bt > 0.0) {
-            float l2 = dot(c, vec3(0.299, 0.587, 0.114)), beat = pow(abs(sin(time * 2.7)), 14.0) + 0.6 * pow(abs(sin(time * 2.7 + 0.5)), 14.0);
-            vec3 nm = vec3(l2 * 1.3 + 0.03, l2 * 0.3, l2 * 0.32) * (0.85 + 0.3 * beat);
-            c = mix(c, nm, bt * 0.9);
-            vec2 dd = (vUv - 0.5) * vec2(1.36, 1.0); float rr = length(dd), an = atan(dd.y, dd.x);
-            float tend = 0.06 * sin(an * 7.0 + time * 0.9) + 0.04 * sin(an * 17.0 - time * 1.7) + 0.025 * sin(an * 31.0 + time * 3.1) + 0.02 * sin(an * 53.0 - time * 0.6);
-            float edge = smoothstep(0.66 - 0.2 * bt - 0.03 * beat, 0.8, rr + tend * bt);
-            c += vec3(0.55, 0.0, 0.03) * smoothstep(0.0, 0.45, edge) * (1.0 - smoothstep(0.45, 1.0, edge)) * bt * 0.7;
-            c = mix(c, vec3(0.015, 0.0, 0.0), edge * bt);
-            float v = abs(sin(vUv.x * 31.0 + sin(vUv.y * 13.0 + time * 0.2) * 3.0) * sin(vUv.y * 27.0 + cos(vUv.x * 11.0 - time * 0.15) * 3.0));
-            c = mix(c, c * vec3(0.45, 0.04, 0.05), smoothstep(0.07, 0.0, v) * bt * 0.55 * smoothstep(0.2, 0.55, rr));
-            float gr = fract(sin(dot(vUv * vec2(1013.0, 787.0) + fract(time * 7.0), vec2(12.9898, 78.233))) * 43758.5453);
-            c += (gr - 0.5) * 0.09 * bt;
-          }
-          gl_FragColor = vec4(max(c, 0.0), 1.0);
-        }` });
-    this.trip.enabled = false; this.comp.addPass(this.trip);
+    // what the stuff does to your eyes: trips.ts
+    this.trip = new TripPass(() => GFX === 'cur' ? null : this.rp.rt.depthTexture); this.comp.addPass(this.trip);
     this.comp.addPass(this.grade = new ShaderPass(lookPass()));
     addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat) { this.tiltOn = !this.tiltOn; (window as any).game?.ui?.toast(this.tiltOn ? 'DEPTH BLUR ON' : 'DEPTH BLUR OFF'); } });
     this.pace = new Pace(this, this.renderer, this.sun.shadow.mapSize.x); this.ok = true;
@@ -284,7 +170,7 @@ export class R3D {
   private cast: (() => void)[] | null = null;
   private rehearse() {
     const man = (k: string) => () => { const l = (LOOKS as any)[k]; if (!l) return; const c = makeChar(lookToCast(l, k)); this.warm(c.root, true); if (k === 'player') { const g = new THREE.Group(), b = new THREE.SphereGeometry(0.1, 6, 4); for (const m of c.mats) g.add(new THREE.Mesh(b, m)); this.warm(g, true); } /* (the same stuff on a loose piece, a hand say) */ for (const m of c.mats) if (!m.transparent) m.transparent = true; this.warm(c.root, true); freeModel(c.root); }, car = (mk: () => any) => () => { const v = mk(); this.warm(v.g, true); freeGroup(v.g); };
-    return [() => this.faceCanvas((LOOKS as any).player, 'warm'), car(() => makeCar3D('#c83030', { seed: 1 })), car(() => makeCar3D('#f4f4f2', { police: true, seed: 2 })), car(() => makeCar3D('#d0282a', { sport: true, seed: 3 })), car(() => makeCar3D('#f2c230', { taxi: true, seed: 4 })), car(() => makeBike3D('#1e1e1e', 'bike', true)), car(() => makeBike3D('#d83a3a', 'scooter', false, true)),
+    return [() => this.faceCanvas((LOOKS as any).player, 'warm'), () => this.trip.warm(this.renderer, this.comp.renderTarget1), car(() => makeCar3D('#c83030', { seed: 1 })), car(() => makeCar3D('#f4f4f2', { police: true, seed: 2 })), car(() => makeCar3D('#d0282a', { sport: true, seed: 3 })), car(() => makeCar3D('#f2c230', { taxi: true, seed: 4 })), car(() => makeBike3D('#1e1e1e', 'bike', true)), car(() => makeBike3D('#d83a3a', 'scooter', false, true)),
       ...['player', 'cop', 'thug', 'student', 'paris', 'grandma', 'badluck', 'mtnfox', 'gator', 'madhippy'].map(man)].reverse();
   }
   /** the shaders of a few of its things; it asks the driver and doesn't wait */
@@ -310,7 +196,7 @@ export class R3D {
     const L = (game.near || []) as any[], P = (game.soon || []) as any[], cur = this.w3!, dark = game.fade >= 0.9 || this.frameNo < 3 || game.scene === 'title', city = !!(game.world.beyond) && !cur.indoor;
     const t0 = performance.now(), B = this.pace.cpu > 9 ? 3.2 : 6, left = () => B - (performance.now() - t0);   // (a fast processor gets more of it done, so nothing has to be finished in a hurry)
     this.cast ||= this.rehearse(); if (this.cast.length) this.cast.pop()!();   // (in the first moments: the title, the first black)
-    if (!city) { for (const q of this.nb) this.scene.remove(q.w3.group); this.nb.length = 0; if (this.rim) this.rim.group.visible = false; return; }
+    for (const w of this.worlds.values()) { const b = (w as any).back; if (b) b.visible = w === cur && !city; } if (!city) { for (const q of this.nb) this.scene.remove(q.w3.group); this.nb.length = 0; if (this.rim) this.rim.group.visible = false; if ((window as any).__near.apart() && game.world.def.past) this.behind(game, cur); return; }
     // the hills and houses round the city
     if (!this.rim) { const C = (window as any).__near.city(game.maps); const it = this.rimIt ||= raiseRim(C.l, C.W, C.H, game.maps); for (;;) { const q = it.next(); if (q.done) { this.rim = q.value; this.rim.group.traverse((o: any) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o.isMesh) shadowKind(o); }); this.warm(this.rim.group, dark); this.scene.add(this.rim.group); this.rimIt = null; break; } if (!dark && left() < 0) break; } }
     if (this.rim) { const C = (window as any).__near.city(game.maps), me = C.l.get(game.save.map), g = this.rim.group; g.visible = !!me && !g.userData.cold; if (me && (g.position.x !== -me.x * S_T || g.position.z !== -me.y * S_T || !g.userData.put)) { g.userData.put = true; g.position.set(-me.x * S_T, 0, -me.y * S_T); g.updateMatrix(); g.updateMatrixWorld(true); } }
@@ -327,6 +213,14 @@ export class R3D {
         for (;;) { const q = it.next(); if (q.done) { this.sites.delete(n.w); this.keep(n.w, q.value); this.warm(q.value.group); break; } if (left() < 0) break; } } }
     const was = this.nb.slice(); this.nb.length = 0; for (const n of L) { const w3 = this.worlds.get(n.w); if (!w3) continue; if (w3.group.userData.cold) { if (n.d > 11 && !dark) continue; this.hurry(w3.group); } const o = was.find(q => q.w3 === w3) || { n, w3, ox: 0, oz: 0, X: 0, Y: 0 }; o.n = n; o.ox = n.dx * S_T; o.oz = n.dy * S_T; o.X = n.dx * 16; o.Y = n.dy * 16; this.place(w3, o.ox, o.oz); this.nb.push(o); }
     for (const q of was) if (!this.nb.some(o => o.w3 === q.w3) && q.w3 !== cur) this.scene.remove(q.w3.group);
+  }
+  /** separate areas (near.ts): nothing is awake past the edge, so this one gets houses or hills of its own to look at. Made once for each, behind the black */
+  private behind(game: any, w3: any) {
+    if (w3.back) return; const def = game.world.def, U = S_T, a = (window as any).__near.city(game.maps).l.get(game.save.map); if (!a) return; const g = w3.back = new THREE.Group(), win: any[] = [];
+    if (def.wild || def.mood === 'forest') { const it = raiseRim(new Map([[a.id, { ...a, x: 0, y: 0 }]]), a.w, a.h, game.maps); for (;;) { const q = it.next(); if (q.done) { g.add(q.value.group); win.push(...q.value.winMats); break; } } }
+    else if (GFX !== 'cur') g.add(outskirts({ ground: def.ground }, a.w * U, a.h * U, win));
+    { const p = new THREE.Mesh(w3.gm ? onward(a.w, a.h) : new THREE.PlaneGeometry(a.w * U + 400, a.h * U + 400), w3.gm || new THREE.MeshStandardMaterial({ color: '#3c3c42', roughness: 1 })); p.rotation.x = -Math.PI / 2; p.position.set(a.w * U / 2, -0.04, a.h * U / 2); p.receiveShadow = true; g.add(p); }   // the streets run on
+    g.traverse((o: any) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o.isMesh) shadowKind(o); }); w3.winMats.push(...win); w3.group.add(g); g.updateMatrixWorld(true); this.warm(g, true);
   }
   /** over the border: every number is counted from another corner now. Nothing on the screen moves */
   cross(old: any, world: any, dx: number, dy: number) {
@@ -395,7 +289,7 @@ export class R3D {
   private seen(it: any, dt: number) { const vx = it.x - (it.ox ?? it.x), vz = it.z - (it.oz ?? it.z), l = Math.hypot(vx, vz); it.ox = it.x; it.oz = it.z; it.sp = (it.sp || 0) + ((l / Math.max(dt, 0.004)) - (it.sp || 0)) * Math.min(1, dt * 14); return { vx: l ? vx / l : 0, vz: l ? vz / l : 0, speed: Math.min(12, it.sp) }; }
   elves: any = null;
   morph: any = new Morph(); morphK = 0;
-  trip!: ShaderPass; tripT = 0;
+  trip!: TripPass; tripT = 0;
   // ---------------- changing shape, digging, stomping, carrying fire ----------------
   digK = 0; mound: THREE.Mesh | null = null;
   shapeFx(game: any, it: Inst, dt: number, z: number) {
@@ -629,10 +523,7 @@ export class R3D {
     this.rp.camera = this.cam;
     this.rp.scene = this.scene;
     this.tx.enabled = this.ty.enabled = this.tiltOn && this.blurOk && !shot; { const wet = (game.world.def.water || game.world.def.sewer) && !shot ? 0.4 : 1, k = this.tx.uniforms.soft; k.value = this.ty.uniforms.soft.value = wet; }   // where there's water it lies at the bottom of the picture: that has to stay sharp
-    { const T0 = game.tripAmts ? game.tripAmts() : { zo: 0, ls: 0, pe: 0, co: 0 }, u = this.trip.uniforms, k = Math.min(1, dt * 3); let any = 0;
-      for (const key of ['zo', 'ls', 'pe', 'co', 'bt', 'dm']) { if (T0[key] === undefined) T0[key] = 0; const v = u[key].value + (T0[key] - u[key].value) * k; u[key].value = v < 0.005 && T0[key] === 0 ? 0 : v; any += u[key].value; } if (game.drugT?.dmt > 0) { u.dp.value = 1 - game.drugT.dmt / game.drugMax.dmt; u.ds.value = game.dmtSeed || 0; }
-      this.trip.enabled = any > 0.002 && !face; u.time.value = now / 1000;
-      u.fready.value = 0; }   // faces in the trip: switched off (too much)
+    { const m = this.insts.get(game.player); V4.set(m ? m.x : this.target.x, (m ? (m.el || 0) : 0) + this.playerZ, m ? m.z : this.target.z); const b = game.scene === 'brawl' && game.brawl?.bodies.find((q: any) => q.ctl === 'p1'); if (b) V4.set(b.x * S_P, 0, (b.y - 4) * S_P); else if (game.drive) V4.set(game.drive.x * S_P, 0, game.drive.y * S_P); this.trip.step(game.tripAmts ? game.tripAmts() : {}, game, this.cam, V4, dt, !face); }
     const away = this.hideAway(); this.comp.render(dt); for (const g of away) { g.visible = true; delete (g as any).updateMatrixWorld; }
   }
   private fr = new THREE.Frustum(); private fm = new THREE.Matrix4(); private fs = new THREE.Sphere(); away: THREE.Object3D[] = [];
@@ -675,14 +566,6 @@ export class R3D {
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(b.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); gradePortrait(im.data); g.putImageData(im, 0, 0); return raw ? c : c.toDataURL('image/jpeg', 0.92);
   }
   /** a 160px head-and-shoulders render of a character (transparent background), cached */
-  faceAtlas: THREE.CanvasTexture | null = null;
-  /** four faces for the LSD visions: Giorgio, Gioni, Morello, Giorgaras */
-  buildFaceAtlas() {
-    const L = (window as any).LOOKS || {}, c = document.createElement('canvas'); c.width = c.height = 512;
-    const g = c.getContext('2d')!;
-    ['giorgio', 'gioni', 'morello', 'giorgaras'].forEach((id, i) => { const f = this.faceCanvas(L[id], 'lsd_' + id, 256, 1.1); if (f) g.drawImage(f, (i % 2) * 256, Math.floor(i / 2) * 256, 256, 256); });
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.faceAtlas = t;
-  }
   /** bring a small render back as pixels. The card copies it when it gets there and we look again next frame: waiting for it would hold up the whole game */
   private back: { pbo: WebGLBuffer; sync: WebGLSync; w: number; h: number; done: (b: Uint8Array) => void; n: number }[] = [];
   private fetch(rt: THREE.WebGLRenderTarget, w: number, h: number, done: (b: Uint8Array) => void) {

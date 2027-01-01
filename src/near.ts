@@ -3,7 +3,7 @@
 // simply becomes "the map": the numbers change by the distance between the two corners, nothing you can see does. No fade, no loading.
 //
 // Everything outdoors that hangs together is on one sheet (worldmap.ts). n.dx / n.dy: a tile (x, y) of the neighbour is tile (x + dx, y + dy) here.
-import { T, LW, LH } from './core';
+import { T, LW, LH, DX, DY, Dir } from './core';
 import type { Game } from './game';
 import type { MapDef } from './maps';
 import { World, Ent } from './world';
@@ -40,7 +40,30 @@ export function joinCity(maps: Record<string, MapDef>) {
     for (const l of [...(m.lanes || []), ...(m.carLanes || [])]) l.at = best(l.dir, l.at); }
 }
 const SHOW = 24, SOON = 46;   // tiles: awake and drawn / being built
-const S = { last: 0, t: 0 };
+const S = { last: 0, t: 0, apart: false };
+
+// ------------------------------------------------------------------ or not: every player chooses for himself (Settings > City map)
+// Apart: only the area you're in is awake and drawn, and every border is a door again, with the short black in between, like before 9.0. Same streets, same coordinates, same saves. Online it
+// needs nothing of its own: whoever runs a street is decided by who has it awake, and a player with separate areas simply never has more than one.
+const KEY = 'daybreak-city';
+/** what he chose: the whole city in one piece, or area by area */
+export const whole = (): boolean => { try { return localStorage.getItem(KEY) !== 'parts'; } catch { return true; } };
+export const choose = (one: boolean) => { try { localStorage.setItem(KEY, one ? 'whole' : 'parts'); } catch { /* private window */ } };
+/** are the borders doors right now? */
+export const apart = () => S.apart;
+/** his choice takes effect as soon as it can: never in the middle of a fight, and never while he's standing outside the lines. Helping in a friend's fight, the street goes on as far as the fight does */
+function settle(g: Game) {
+  const want = !whole() && !g.coop?.fights.mirror; if (want === S.apart) return; const p = g.player, D = g.drive, x = (D ? D.x : p.px + 8) / T, y = (D ? D.y : p.py + 8) / T; if (g.brawl && g.brawl !== g.coop?.fights.mirror) return; if (want && !(x >= 0 && y >= 0 && x < g.world.w && y < g.world.h)) return;
+  S.apart = want; if (want) { for (const n of near(g)) { (n.w as any).leftAt = g.clock; g.coop?.asleep(n); } near(g).length = 0; }
+}
+/** the way out at the edge of an area, when the borders are doors: straight across, if there's room to stand on the other side */
+function gate(g: Game, x: number, y: number, d: Dir): any {
+  const w = g.world; if (!S.apart || w.def.indoor || !(d === 'left' ? x === 0 : d === 'right' ? x === w.w - 1 : d === 'up' ? y === 0 : y === w.h - 1)) return null;
+  const C = city(g.maps).l, me = C.get(g.save.map); if (!me) return null; const X = me.x + x + DX[d], Y = me.y + y + DY[d];
+  for (const q of C.values()) { if (X < q.x || Y < q.y || X >= q.x + q.w || Y >= q.y + q.h) continue; const tx = X - q.x, ty = Y - q.y, o = g.worlds[q.id] || g.makeWorld(q.id); return o.solid[ty * o.w + tx] || 'XW'.includes(o.tile(tx, ty)) ? null : { x, y, dir: d, to: q.id, tx, ty, face: d }; }
+  return null;
+}
+HOOKS.gate = gate;
 export const near = (g: Game): Near[] => (g as any).near || ((g as any).near = []);
 export const soon = (g: Game): Near[] => (g as any).soon || [];
 /** do something in another area as if we were there: the people of a street are placed with the same code everywhere */
@@ -51,8 +74,8 @@ export function asIf<R>(g: Game, n: Near, f: () => R): R {
 
 /** the areas around the one you're in: built when you come near, put to sleep when you leave them behind */
 export function around(g: Game, now = false) {
-  const C = city(g.maps), me = C.l.get(g.save.map), L = near(g), old = g.world as any;
-  if (!me || g.world.def.indoor) { L.length = 0; (g as any).soon = []; if (old) old.beyond = old.sides = null; return; }
+  settle(g); const C = city(g.maps), me = C.l.get(g.save.map), L = near(g), old = g.world as any;
+  if (!me || S.apart || g.world.def.indoor) { L.length = 0; (g as any).soon = []; if (old) old.beyond = old.sides = null; return; }
   const b = g.brawl?.bodies.find((q: any) => q.ctl === 'p1'), px = (g.drive ? g.drive.x : b ? b.x : g.player.px + 8) / T, py = (g.drive ? g.drive.y : b ? b.y : g.player.py + 8) / T, fly = (g as any).flyH > 0 ? 6 : 0;
   const want: Near[] = [];
   for (const p of C.l.values()) {
@@ -135,4 +158,5 @@ export function seam(g: Game): boolean {
   const q = (g.world as any).beyond?.(x, y); if (!q) return false; cross(g, q.n); return true;
 }
 HOOKS.seam = seam;
-(window as any).__near = { newVehicle, city, near, soon, between, cross, seam, around };
+Traffic.alone = apart;
+(window as any).__near = { apart, whole, choose, gate, newVehicle, city, near, soon, between, cross, seam, around };

@@ -2,6 +2,15 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.0.6: every drug its own picture, MDMA and ecstasy, the city in one piece or in parts
+
+- **One pass for all of it: `src/r3d/trips.ts` (new)**. `TripPass` replaces the old trip shader in `r3d/index.ts`. `game.tripAmts()` says how strong each one is (`KEYS`). Patterns are counted from the street (depth to position), so they lie still when you walk. Trails: the street a moment ago, moved along with the camera; the difference is what moved. On the lightest style there is no depth: patterns on the ground only, no trails. Made ready at the start (`warm`).
+- **MDMA and ecstasy**: `mdma` and `ecstasy` in `ITEMS`, `drugT.mdma` and `drugT.xtc`, keys `md` and `xt`. MDMA: nobody starts a fight, 30% less damage, other names (`LOVE_NAMES`). Ecstasy: 1.35x running, faster hits, healing while you move. Both end in a short comedown.
+- **Where**: new one-time finds at the END of the lists in `STASH` (`roofs.ts`; old saves count from the front), in `ROOF_POOL`, and Glowstick Ray in the Echo Cave (`cavedeal` in `trance.ts`).
+- **City map, in one piece or in parts** (Settings > Gameplay, `daybreak-city` on this PC). `settle`, `apart()` and `gate()` in `near.ts`: in parts, `near` stays empty and every border is a door again, with `useWarp` and `driveWarp` as before 9.0. `gate` makes a door out of every edge tile that has room on the other side. What you see past the edge is `behind()` in `r3d/index.ts`. It never changes in a fight.
+- **Online**: everybody his own choice. `ap` in the position message says "I come through doors", so a passenger follows him with the same black in between. A car that goes through a door is taken away for the others at once (`went`, `vdel`).
+- **Tests**: `co98.py` (two players with different settings), `apart96.py` (every border, on foot and by car), `cavedeal96.py`, pictures with `drug96.py`.
+
 ## v9.0.5: pants, a helmet that is only a helmet, hat and backpack together
 
 - **Cause**: the racing helmet had the slot of a jacket, and hats, chains and the backpack all shared `acc`. New slots: `head`, `pants`, `back` (`SLOTS` in `data.ts`; every menu reads that list). `dress()` puts each piece where `GEAR[id].slot` says, so nothing knows about anything else.

@@ -1,6 +1,7 @@
 // Marmito on foot, free of the tile grid: he walks, runs, rolls and jumps in any of eight directions from exactly where
 // he stands, slides along whatever he bumps into and steps round corners by himself. Streets, benches, car roofs and
 // rooftops all use the same code. (Everybody else still walks from tile to tile; p.x / p.y is the tile he's nearest to.)
+import { HOOKS } from './story';
 import { pathTo } from './schedule';
 import { shove } from './loose';
 import { T, DX, DY, Dir, input, clamp } from './core';
@@ -113,14 +114,14 @@ export function walk(g: Game, dt: number): void {
     const dirs: Dir[] = []; if (v.y) dirs.push(v.y < 0 ? 'up' : 'down'); if (v.x) dirs.push(v.x < 0 ? 'left' : 'right');
     // doors, exits and ladders: you go through when you head for them, not when you brush past
     if (z === 0) for (const d of dirs) {
-      const q = w.def.warps.find(q => !q.seam && q.x === p.x && q.y === p.y && q.dir === d), L = d === 'up' ? g.ladderAt(p.x, p.y) : null; if (!q && !L) continue;
+      const q = w.def.warps.find(q => !q.seam && q.x === p.x && q.y === p.y && q.dir === d) || HOOKS.gate?.(g, p.x, p.y, d), L = d === 'up' ? g.ladderAt(p.x, p.y) : null; if (!q && !L) continue;
       const rim = (d === 'left' && p.x === 0) || (d === 'right' && p.x === w.w - 1) || (d === 'up' && p.y === 0) || (d === 'down' && p.y === w.h - 1); if (dirs.length > 1 && !rim) continue;
       const along = (p.px - p.x * T) * DX[d] + (p.py - p.y * T) * DY[d], bits = inside(g, p.px + 8, p.py + 8.5); if (along < -1 && fits(g, p.px + DX[d] * 1.5, p.py + DY[d] * 1.5, bits)) continue;
       vx = vy = 0; turn(p, dirAngle(d)); if (q) { if (g.useWarp(q, d)) return; } else if (Math.abs(p.px - L!.x * T) < 7.5) { g.startClimb(L!, false); return; }
     }
     if (z > 2.5 && dirs.length === 1 && dirs[0] === 'down') { const L = g.ladderAt(p.x, p.y + 1); if (L && Math.abs(p.px - L.x * T) < 7.5 && !fits(g, p.px, p.py + 1.5, 0)) { vx = vy = 0; g.startClimb(L, true); return; } }
   }
-  const roof = z > 2.5, sp = T * (z > 0 ? (run ? (roof ? 5.4 : 4.2) : 3.5) : (run ? 5.4 : 3.5)) * (a.buruxiT > 0 ? 0.6 : 1) * (p.punchT > 0 ? 0.35 : 1) * (g.speedT > 0 ? 1.3 : 1) * (g.zoapT > 0 ? 1.4 : 1) * (a.form ? a.form.speed * (a.digging ? 1.5 : 1) : 1) * (a.wade || 1) * (a.fxRun || 1) * (g.drugT.coke > 0 ? 1.6 : g.drugT.crash > 0 ? 0.8 : 1);
+  const roof = z > 2.5, sp = T * (z > 0 ? (run ? (roof ? 5.4 : 4.2) : 3.5) : (run ? 5.4 : 3.5)) * (a.buruxiT > 0 ? 0.6 : 1) * (p.punchT > 0 ? 0.35 : 1) * (g.speedT > 0 ? 1.3 : 1) * (g.zoapT > 0 ? 1.4 : 1) * (a.form ? a.form.speed * (a.digging ? 1.5 : 1) : 1) * (a.wade || 1) * (a.fxRun || 1) * (g.drugT.coke > 0 ? 1.6 : g.drugT.xtc > 0 ? 1.35 : g.drugT.crash > 0 ? 0.8 : 1);
   let ang = Math.atan2(v.y, v.x); if (held && g.dizzyT > 0) ang += Math.sin(g.clock * 2.3) * 0.9 * Math.min(1, g.dizzyT / 6);
   const k = 1 - Math.exp(-dt * (held ? 18 : 24)), wx = held ? Math.cos(ang) * sp : 0, wy = held ? Math.sin(ang) * sp : 0; vx += (wx - vx) * k; vy += (wy - vy) * k;
   if (held) turn(p, ang); p.gait = held ? (run ? 'run' : 'walk') : '';

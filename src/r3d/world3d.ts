@@ -51,6 +51,8 @@ function crop(src: HTMLCanvasElement, x: number, y: number, w: number, h: number
 
 export function buildWorld3D(world: any, extra: { statue?: () => THREE.Object3D } = {}): W3 { const it = raiseWorld3D(world, extra); for (;;) { const q = it.next(); if (q.done) return q.value; } }
 /** the same, a little at a time: the street you're walking towards goes up while you walk (index.ts, `syncNear`) */
+/** the ground past the edge of an area: a big sheet, and the edge tiles stretched outwards over it */
+export function onward(Wt: number, Ht: number) { const g = new THREE.PlaneGeometry(Wt * S_T + 400, Ht * S_T + 400), P = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < P.count; i++) { const X = P.getX(i) + Wt * S_T / 2, Z = -P.getY(i) + Ht * S_T / 2; U.setXY(i, X / (Wt * S_T), 1 - Z / (Ht * S_T)); } return g; }
 export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D } = {}): Generator<void, W3> {
   const def = world.def, Wt = world.w, Ht = world.h, D = DETAIL;   // must match the canvases' detail factor (5 in Cinematic)
   const group = new THREE.Group();
@@ -63,8 +65,8 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
   ground.rotation.x = -Math.PI / 2; ground.position.set(Wt * S_T / 2, 0, Ht * S_T / 2); ground.receiveShadow = true; const rock = (x, y) => 'dp'.includes(def.ground[y]?.[x] || 'X'); if (def.mood === 'cave') group.add(grottoFloor(rock, Wt, Ht, out)); else if (!def.dream) group.add(ground);
   // past the edge of the map the ground simply carries on: the same surfaces, the edge tiles stretched outwards (no black hole)
   const past = def.past as undefined | ((x: number, y: number) => string);   // part of the city: past the edge comes the next area, and round all of them rim.ts
-  const cont = !past && !!gm && !def.indoor && !def.dream && def.mood !== 'forest' && !def.sewer, og = new THREE.PlaneGeometry(Wt * S_T + 400, Ht * S_T + 400);
-  if (cont) { const P = og.attributes.position, U = og.attributes.uv; for (let i = 0; i < P.count; i++) { const X = P.getX(i) + Wt * S_T / 2, Z = -P.getY(i) + Ht * S_T / 2; U.setXY(i, X / (Wt * S_T), 1 - Z / (Ht * S_T)); } }
+  const cont = !past && !!gm && !def.indoor && !def.dream && def.mood !== 'forest' && !def.sewer, og = cont ? onward(Wt, Ht) : new THREE.PlaneGeometry(Wt * S_T + 400, Ht * S_T + 400);
+  if (past) out.gm = gm;
   const outer = new THREE.Mesh(og, cont ? gm! : std(def.indoor ? '#0a0a0e' : splat ? '#3c3c42' : '#26242a', { r: 1 }));
   outer.rotation.x = -Math.PI / 2; outer.position.set(Wt * S_T / 2, -0.03, Ht * S_T / 2); outer.receiveShadow = true; if (!past && !def.dream && def.mood !== 'forest') group.add(outer);
   out.mood = def.mood; const holes = new Set(def.dream ? def.objs.filter(o => o.t === 'crack').map(o => o.x + ',' + o.y) : []);
@@ -153,7 +155,7 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
     for (const [sides, tops] of wallG.values()) [[sides, wm], [tops, topM]].forEach(([l, mt]) => { const m = new THREE.Mesh(mergeGeometries(l), mt); m.castShadow = !def.indoor; m.receiveShadow = true; group.add(m); for (const g of l) g.dispose(); });
   }
   // ---- rooftop stashes, with a glow so you can spot them (what's there changes day by day: setItem) ----
-  const GLOW = { coke: 0xffffff, lsd: 0xffc030, peyote: 0x9aff6a, kalizoap: 0xb04aff, tiedye: 0xff4ad0, crewhood: 0xff3a3a, balaclava: 0x60c0ff, gasmask: 0x8aff8a, rave: 0x20c0ff, cola: 0xff6a6a, freddo: 0xffc080 };
+  const GLOW = { coke: 0xffffff, lsd: 0xffc030, peyote: 0x9aff6a, kalizoap: 0xb04aff, mdma: 0xffc890, ecstasy: 0xff5aa8, tiedye: 0xff4ad0, crewhood: 0xff3a3a, balaclava: 0x60c0ff, gasmask: 0x8aff8a, rave: 0x20c0ff, cola: 0xff6a6a, freddo: 0xffc080 };
   for (const l of def.loot || []) {
     const g = new THREE.Group(); g.position.set((l.x + 0.5) * S_T, l.h, (l.y + 0.5) * S_T); g.visible = false; group.add(g);
     const halo = new THREE.Sprite(nearer(new THREE.SpriteMaterial({ map: softTex, color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }))); halo.position.y = 0.35; halo.scale.set(1.3, 1.3, 1); g.add(halo);

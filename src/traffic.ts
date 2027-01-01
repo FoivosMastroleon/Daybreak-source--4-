@@ -40,6 +40,8 @@ export class Traffic {
   static over: ((w: World, c: TCar) => boolean) | null = null;
   static live: ((w: World, x: number, y: number) => boolean) | null = null;
   /** can anybody see this spot right now? Nobody turns up there, nobody disappears there */
+  /** the areas next door don't exist for this player: near.ts */
+  static alone: (() => boolean) | null = null;
   static inView: ((w: World, x: number, y: number) => boolean) | null = null;
   /** you're wearing something bright: nobody misses you */
   seen = false;
@@ -343,7 +345,7 @@ export class Traffic {
     const bars = ((this.w.def as any).barricades || []) as { x0: number; y0: number; x1: number; y1: number; side: string }[], mx = c.x + c.w / 2, my = c.y + c.h / 2;
     const on = (s: string) => bars.some(b => b.side === s && (s === 'T' || s === 'B' ? mx >= b.x0 * T && mx <= (b.x1 + 1) * T : my >= b.y0 * T && my <= (b.y1 + 1) * T));
     // where the city ends the road goes on into the haze; at a border nobody is awake behind, a car's length is enough
-    const past = (this.w.def as any).past, tx = Math.floor(mx / T), ty = Math.floor(my / T), far = (X: number, Y: number) => past && past(X, Y) === '' ? OUT : 48, V = this.axis(c) === 'v', e0 = V ? far(tx, -1) : far(-1, ty), e1 = V ? far(tx, this.w.h) : far(this.w.w, ty);
+    const past = (this.w.def as any).past, tx = Math.floor(mx / T), ty = Math.floor(my / T), far = (X: number, Y: number) => Traffic.alone?.() ? 6 * T : past && past(X, Y) === '' ? OUT : 48, V = this.axis(c) === 'v', e0 = V ? far(tx, -1) : far(-1, ty), e1 = V ? far(tx, this.w.h) : far(this.w.w, ty);
     let x = c.x, y = c.y, go = false;
     if (c.dir === 'down' && (c.y > H + e1 || (on('B') && c.y + c.h > H - T - 2))) { y = on('T') ? T + 2 : -e0 - 16; go = true; }
     if (c.dir === 'up' && (c.y < -e0 - 16 || (on('T') && c.y < T + 2))) { y = on('B') ? H - T - c.h - 2 : H + e1; go = true; }

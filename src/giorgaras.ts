@@ -14,7 +14,7 @@ import { sfx } from './sfx';
 
 const GG = 'Big Gus', FR = 'Phil';
 const pick = <X>(a: X[]) => a[Math.floor(Math.random() * a.length)];
-const DRUGS = ['coke', 'lsd', 'peyote', 'dmt', 'kalizoap', 'amanita', 'madhoney'];
+const DRUGS = ['coke', 'lsd', 'peyote', 'dmt', 'mdma', 'ecstasy', 'kalizoap', 'amanita', 'madhoney'];
 const EYES = 7;            // tiles they can see
 const FILL = 9;            // seconds of being watched before the phone call (less if you look guilty)
 

@@ -1,5 +1,5 @@
 /**
- * Three different substances in your blood at once (Kali Zoap, cocaine, LSD, peyote, a Buruxi joint):
+ * Three different substances in your blood at once (Kali Zoap, cocaine, LSD, peyote, MDMA, ecstasy, a Buruxi joint):
  * Marmito lifts off the ground and floats up above the rooftops, arms spread, legs dangling, while the
  * camera pulls back to show the whole neighbourhood. Fly anywhere over the map; when one of them wears off
  * he comes down where he is: on that roof, or on the nearest free bit of street. Z (or jump) lands him any time;
@@ -24,7 +24,7 @@ const F = { st: 'off' as 'off' | 'up' | 'fly' | 'down', h: 0, base: 0, top: 10, 
 /** how many different substances are working right now */
 export function highCount(g: Game) {
   const a = g as any;
-  return [g.zoapT > 0, g.drugT.coke > 0, g.drugT.lsd > 0, g.drugT.pey > 0, g.drugT.dmt > 0, (a.buruxiT || 0) > 0].filter(Boolean).length;
+  return [g.zoapT > 0, g.drugT.coke > 0, g.drugT.lsd > 0, g.drugT.pey > 0, g.drugT.dmt > 0, g.drugT.mdma > 0, g.drugT.xtc > 0, (a.buruxiT || 0) > 0].filter(Boolean).length;
 }
 
 const ease = (u: number) => u * u * (3 - 2 * u);
@@ -138,7 +138,7 @@ function flight(g: Game, dt: number): boolean {
   F.vx += (ux * sp - F.vx) * k; F.vy += (uy * sp - F.vy) * k; const s2 = Math.hypot(F.vx, F.vy);
   if (s2 < 1.5 && !held) { F.vx = F.vy = 0; p.moving = false; a.flyMove = false; a.flyFast = false; return true; }
   { const X = p.px + F.vx * dt, Y = p.py + F.vy * dt, free = (x: number, y: number) => { const i = Math.floor((x + 8) / T), j = Math.floor((y + 8) / T); return (x >= T && y >= T && x <= (w.w - 2) * T && y <= (w.h - 2) * T) || (i >= 0 && j >= 0 && i < w.w && j < w.h ? !!w.beyond && [[-1, 0], [1, 0], [0, -1], [0, 1]].every(([a, b]) => { const A = i + a * 2, B = j + b * 2; return (A >= 0 && B >= 0 && A < w.w && B < w.h) || !!w.beyond!(A, B); }) : !!w.beyond?.(i, j)); };
-    const off = (x: number, y: number) => Math.max(T - x, x - (w.w - 2) * T, 0) + Math.max(T - y, y - (w.h - 2) * T, 0), go = (x: number, y: number) => free(x, y) || (!free(p.px, p.py) && off(x, y) < off(p.px, p.py));   // outside already (he came over a corner)? Then only back in, never further out
+    const off = (x: number, y: number) => Math.max(T - x, x - (w.w - 2) * T, 0) + Math.max(T - y, y - (w.h - 2) * T, 0), go = (x: number, y: number) => !w.beyond || free(x, y) || (!free(p.px, p.py) && off(x, y) < off(p.px, p.py));   // outside already (he came over a corner)? Then only back in, never further out
     if (go(X, p.py)) p.px = X; if (go(p.px, Y)) p.py = Y; if (!w.beyond) { p.px = Math.max(T, Math.min((w.w - 2) * T, p.px)); p.py = Math.max(T, Math.min((w.h - 2) * T, p.py)); } }
   if (held) turn(p, Math.atan2(uy, ux)); p.diag = null;
   const tx = Math.round(p.px / T), ty = Math.round(p.py / T); if (tx !== p.x || ty !== p.y) p.steps++; p.x = p.fx = tx; p.y = p.fy = ty;

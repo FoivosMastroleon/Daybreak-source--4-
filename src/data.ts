@@ -167,7 +167,7 @@ export const ARCH: Record<string, Arch> = {
 
 /** heal: HP for one crew member · party: heals everybody to full · speed: seconds of faster running · stars: wanted stars removed
  *  icon/color: how it's drawn in the inventory · brawl: false = can't be eaten mid-fight with V */
-export interface Item { name: string; price: number; zoap?: boolean; drug?: 'coke' | 'lsd' | 'pey' | 'dmt'; trip?: 'dream' | 'moon' | 'dwarfs'; heal?: number; party?: boolean; speed?: number; stars?: number; recruit?: boolean; desc: string; icon: string; color: string; brawl?: boolean }
+export interface Item { name: string; price: number; zoap?: boolean; drug?: 'coke' | 'lsd' | 'pey' | 'dmt' | 'mdma' | 'xtc'; trip?: 'dream' | 'moon' | 'dwarfs'; heal?: number; party?: boolean; speed?: number; stars?: number; recruit?: boolean; desc: string; icon: string; color: string; brawl?: boolean }
 export const ITEMS: Record<string, Item> = {
   koulouri: { name: 'Pretzel', price: 2, heal: 40, desc: 'Salt, twist, regret. The breakfast of Port Mercy. +40 HP.', icon: 'ring', color: '#c8904a' },
   spanakopita: { name: 'Cherry Pie', price: 5, heal: 110, desc: 'Still warm. Somebody\'s mother made it. +110 HP.', icon: 'pie', color: '#d8a850' },
@@ -185,6 +185,8 @@ export const ITEMS: Record<string, Item> = {
   coke: { name: 'Cocaine', price: 40, drug: 'coke', desc: 'A tiny folded bag of "marching powder". 45 seconds of speed and fury (run faster, punch faster), then a nasty comedown.', icon: 'baggie', color: '#f4f4f4', brawl: false },
   lsd: { name: 'LSD Tab', price: 25, drug: 'lsd', desc: 'A tab with a little smiling sun printed on it. 75 seconds where the city melts. You feel no pain (half damage) and everybody gets a new name.', icon: 'tab', color: '#f2c230', brawl: false },
   peyote: { name: 'Peyote', price: 30, drug: 'pey', desc: 'A dried cactus button. 90 seconds: the spirits light up every ladder and rooftop stash on the map, and you slowly heal.', icon: 'cactus', color: '#7aa860', brawl: false },
+  mdma: { name: 'MDMA', price: 35, drug: 'mdma', desc: 'A few crystals in a folded napkin. 60 seconds where you love everybody, and it turns out they love you: nobody starts a fight with you and blows land softer. Then it\'s Tuesday.', icon: 'molly', color: '#e8c49a', brawl: false },
+  ecstasy: { name: 'Ecstasy', price: 30, drug: 'xtc', desc: 'A pink pill with a tiny duck pressed into it. 50 seconds of happy feet: you run and punch faster, and you heal for as long as you keep moving. Then it\'s Tuesday.', icon: 'pill', color: '#ff7ab8', brawl: false },
   disguise: { name: 'Cap & Shades', price: 25, stars: 1, desc: 'Change your look while nobody\'s watching: -1 wanted star. Only works out of police sight.', icon: 'cap', color: '#2a6ad0', brawl: false },
 };
 
