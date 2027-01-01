@@ -29,7 +29,7 @@ export function powerOf(f: Fighter): Power {
     const n = w.n, h = w.k === 'dawn' ? 0.6 : 1, is = (k: El) => w.k === k || w.k === 'dawn'; P.weapon = w; P.dmg = 1 + 0.05 * n; P.glow.w = w.k; P.glow.wn = n; P.wave = n >= 3 || w.k === 'dawn' ? 1 + (n >= 5 ? 0.5 : 0) + (w.k === 'dawn' ? 0.5 : 0) : 0;
     if (is('star')) P.burn = (0.14 + 0.05 * n) * h; if (is('moon')) { P.frost = (0.25 + 0.05 * n) * h; P.freeze = (0.06 + 0.03 * n) * h; } if (is('dream')) { P.dizzy = (0.06 + 0.03 * n) * h; P.drink = (0.02 + 0.012 * n) * h; }
   }
-  let less = 0; for (const s of ['outfit', 'shoes', 'acc', 'eyes', 'face']) {
+  let less = 0; for (const s of ['outfit', 'shoes', 'acc', 'head', 'back', 'pants', 'eyes', 'face']) {
     const id = itemOf(f, s), e = id ? enchOf(f, id) : null; if (!e) continue; const h = e.k === 'dawn' ? 0.6 : 1, big = s === 'outfit' ? 1.6 : 1, is = (k: El) => e.k === k || e.k === 'dawn'; if (e.n > P.glow.bn || s === 'outfit') { P.glow.b = e.k; P.glow.bn = Math.max(e.n, s === 'outfit' ? 0 : P.glow.bn); }
     if (is('star')) less += (0.012 + 0.012 * e.n) * h * big; if (is('moon')) { P.pace += (0.006 + 0.006 * e.n) * h * big; P.inv += 0.008 * e.n * h * big; if (s === 'shoes' && e.n >= 3) P.jump = true; } if (is('dream')) { P.regen += (0.0004 + 0.0005 * e.n) * h * big; P.meter += (0.02 + 0.025 * e.n) * h * big; if (s === 'outfit' && e.n >= 3) P.again = true; }
   }

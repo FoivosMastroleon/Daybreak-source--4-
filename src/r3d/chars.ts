@@ -91,6 +91,18 @@ export const FACES = [{},
   { skin: '#6e4228', freckles: false, hair: '#1a1210', hairStyle: 'curly', iris: '#2e1a0e', female: true, bulk: 0.96, jaw: 0.4, lids: 0.36, brows: 0, nose: 1, height: 0.96, mouth: 'smile' },
   { skin: '#f3cdb0', freckles: true, hair: '#b8431e', hairStyle: 'curly', iris: '#4a8a5a', bulk: 1.45, belly: true, jaw: 0.8, narrow: 0.1, brows: 0.1, nose: 1.05, beard: '#b8431e', mouth: 'smile' }];
 const NAMED = { player: 'marmito', petar: 'petar', gioni: 'gioni', cop: 'cop', kiosk: 'agapoulas' };
+/** pants and shorts. c = colour, k = [thigh, knee, ankle] how wide, cut = shorts: how far down the thigh, hem = colour of the edge, the rest is what's on them */
+const LEGS = {
+  jeans: { c: '#46648f', k: [1.1, 1.2, 1.32], hem: '#a9bfdc', turn: true, seam: '#d09a4a' }, ripped: { c: '#2b2d35', k: [1, 0.98, 0.94], hem: '#4a4d58', rips: true, seam: '#4a4d58' },
+  cargos: { c: '#76754a', k: [1.1, 1.16, 1.14], hem: '#5c5b38', pockets: true }, joggers: { c: '#3b3f49', k: [1.1, 1.12, 0.96], hem: '#23262d', cuff: true, stripe: '#f2f2f2' },
+  plaids: { c: '#b8382e', k: [1.06, 1.08, 1.06], hem: '#8a241c', print: 'plaid' }, chaps: { c: '#1d1b20', k: [1.03, 1, 1], hem: '#2c2a30', shine: 0.34, pads: true },
+  hoops: { c: '#d8542a', k: [1.2, 1.46], cut: 0.385, hem: '#f6f2ea', stripe: '#f6f2ea', band: true, sock: true }, cutoffs: { c: '#6d92bf', k: [1.08, 1.22], cut: 0.27, hem: '#d6e4f4', fray: true, seam: '#d09a4a' },
+  boardies: { c: '#1f97a6', k: [1.12, 1.32], cut: 0.35, hem: '#146a76', print: 'flowers' }, utility: { c: '#b39c6c', k: [1.12, 1.3], cut: 0.36, hem: '#8f7a50', pockets: true, sock: true } };
+const legTex = k => memo('legs' + k, () => { const t = tex(256, 256, (g, w, h) => {
+  if (k === 'plaid') { g.fillStyle = '#b8382e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) for (const [o, b, c] of [[4, 24, 'rgba(28,46,84,0.5)'], [44, 6, 'rgba(250,212,80,0.75)'], [54, 3, 'rgba(255,255,255,0.6)']]) { g.fillStyle = c; g.fillRect(i * 64 + o, 0, b, h); g.fillRect(0, i * 64 + o, w, b); } return; }
+  g.fillStyle = '#1f97a6'; g.fillRect(0, 0, w, h); let n = 5; const R = () => (n = (n * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 15; i++) { const x = (i % 4) * 64 + 18 + R() * 26 + (i >> 2 & 1) * 30, y = (i >> 2) * 64 + 18 + R() * 26, q = 13 + R() * 9, a0 = R() * 6; for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { g.fillStyle = '#0f6470'; for (const a of [a0 + 0.6, a0 + 3.4]) { g.beginPath(); g.ellipse(x + dx + Math.cos(a) * q * 1.3, y + dy + Math.sin(a) * q * 1.3, q * 0.85, q * 0.32, a, 0, 7); g.fill(); } g.fillStyle = ['#ff7a5a', '#fff2e0', '#ffc83a'][i % 3]; for (let p = 0; p < 5; p++) { const a = a0 + p * 1.2566; g.beginPath(); g.ellipse(x + dx + Math.cos(a) * q * 0.55, y + dy + Math.sin(a) * q * 0.55, q * 0.55, q * 0.38, a, 0, 7); g.fill(); } g.fillStyle = '#d8342a'; g.beginPath(); g.arc(x + dx, y + dy, q * 0.2, 0, 7); g.fill(); } }
+}); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t; });
 export function lookToCast(look, key = '') {
   if (look.cast) {
     if (look.face && !FACES[look.face]) look = { ...look, face: 0 };
@@ -115,7 +127,7 @@ export function lookToCast(look, key = '') {
     }
     const SK = SKINS3D[look.skinId]; if (look.outfit === 'kevlar') { L.top = { kind: 'zip', style: 'puffer', color: '#23262c', trim: '#15171b', zip: '#5a5e66', back: ['NOT A', 'COP'], ink: '#e8e8e8' }; }
     if (look.outfit === 'velvet') { L.top = { kind: 'zip', color: '#6a2a8a', trim: '#e8c060', zip: '#e8c060', shine: 0.5 }; L.pants = '#6a2a8a'; L.stripes = L.legStripes = true; }
-    if (look.outfit === 'helmet') { L.helmet = '#c8282a'; L.top = { ...L.top, hoodUp: false }; }
+    if (LEGS[look.legs]) { L.legs = LEGS[look.legs]; L.pants = L.legs.c; L.pj = L.legStripes = false; }   // his own choice of trousers beats the ones that came with the outfit
     if (look.gshoes === 'sneakers') { L.shoe = '#f4f4f4'; L.sole = '#ffffff'; L.hi = '#d8262e'; }
     if (look.gshoes === 'boots') { L.shoe = '#a8682e'; L.sole = '#2a1a10'; L.boots = 'work'; }
     if (look.gshoes === 'cowboy') { L.shoe = '#7a3a1c'; L.sole = '#2a1610'; L.boots = 'cowboy'; }
@@ -125,7 +137,8 @@ export function lookToCast(look, key = '') {
     if (look.gshoes === 'moons') { L.shoe = '#d8dee8'; L.sole = '#7ad8ff'; L.glow = true; L.hi = '#8a94a4'; }
     if (look.gshoes === 'waders') L.waders = '#5a6a3a';
     const bare = () => { L.top = { ...L.top, hoodUp: false }; };
-    for (const a of [look.acc, look.eyes, look.fitem]) {   // the accessory, the glasses, the face
+    for (const a of [look.acc, look.headwear, look.back, look.eyes, look.fitem]) {   // the accessory, the hat, the back, the glasses, the face
+    if (a === 'helmet') { L.helmet = '#c8282a'; bare(); }   // only the head: whatever he wears stays on, the hood goes down
     if (a === 'cap43') { L.cap = { color: '#1a5a3a', back: true }; bare(); }
     if (a === 'bucket') { L.cap = { color: '#c9b88e', bucket: true }; bare(); }
     if (a === 'crown') { L.crown = true; bare(); }
@@ -147,7 +160,7 @@ export function lookToCast(look, key = '') {
     if (a === 'goldchain' || a === 'pharaoh') L.top.chain = true;
     }
     // a skin goes over all of it; the glasses and what covers the face stay on
-    if (SK) { const keep = { glasses: L.glasses, mask: L.mask, gasmask: L.gasmask, bandana: L.bandana }; Object.assign(L, { vest: false, apron: null, tie: null, stripes: false, legStripes: false, pj: false, waders: null, strap: false, boots: null, bunny: false, hi: null, glow: false, helmet: null, cap: null, crown: false, backpack: false, belt: false, ember: false, watch: false, gloves: null, duck: false, gadget: false, cartouche: false }, JSON.parse(JSON.stringify(SK))); for (const k in keep) if (keep[k]) L[k] = keep[k]; }
+    if (SK) { const keep = { glasses: L.glasses, mask: L.mask, gasmask: L.gasmask, bandana: L.bandana }; Object.assign(L, { legs: null, vest: false, apron: null, tie: null, stripes: false, legStripes: false, pj: false, waders: null, strap: false, boots: null, bunny: false, hi: null, glow: false, helmet: null, cap: null, crown: false, backpack: false, belt: false, ember: false, watch: false, gloves: null, duck: false, gadget: false, cartouche: false }, JSON.parse(JSON.stringify(SK))); for (const k in keep) if (keep[k]) L[k] = keep[k]; }
     if (look.cloak === 'nightcloak') L.cloak = true; if (L.cloak) L.backpack = false;   // both don't fit on one back
     return L;
   }
@@ -273,6 +286,14 @@ const tube = (r0, rm, r1, l0, l1, b0, o = {}) => memo(['tube', r0, rm, r1, l0, l
   for (let i = 0; i < q.count; i++) { const d = (-l0 - q.getY(i)) / w, m = Math.max(0, 1 - Math.abs(d)), k = m * m * (3 - 2 * m); SI[i * 4] = b0 + (d > 0 ? 2 : 0); SI[i * 4 + 1] = b0 + 1; SW[i * 4] = 1 - k; SW[i * 4 + 1] = k; }
   g.setAttribute('skinIndex', new THREE.BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); return g;
 });
+/** the leg of a pair of shorts: the upper part of `tube`, wider, with a hem you can look into. It goes with the thigh only, so the hem and the pockets stay on it when the knee bends */
+const shortLeg = (r0, r1, cut, b0) => memo(['short', r0, r1, cut, b0].map(v => +(+v).toFixed(4)).join(), () => {
+  const p = [[r1 * 0.8, -cut + 0.07], [r1 * 0.93, -cut + 0.012], [r1 * 0.965, -cut], [r1, -cut + 0.004], [r1 * 1.0, -cut + 0.02]].map(q => new THREE.Vector2(...q)); for (let i = 1; i <= 9; i++) { const k = i / 9, y = lerp(-cut + 0.02, 0, k); p.push(new THREE.Vector2(lerp(r1, r0, Math.pow(k, 0.8)) * lerp(1, 0.76, sm(0.6, 1, k)), y)); }
+  for (let i = 1; i <= 6; i++) { const a = i / 6 * Math.PI / 2; p.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a)) * r0 * 0.76, Math.sin(a) * r0 * 0.7)); }
+  const g = new THREE.LatheGeometry(p, 24), q = g.attributes.position, SI = new Uint16Array(q.count * 4), SW = new Float32Array(q.count * 4);
+  for (let i = 0; i < q.count; i++) { SI[i * 4] = b0; SW[i * 4] = 1; }
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); return g;
+});
 /** clothes over the hips go with the legs: the front lifts when a leg comes forward, the back when it goes back, an apron lies on the lap */
 function drape(g, D) {
   if (g.attributes.skinIndex) return; const p = g.attributes.position, n = p.count, SI = new Uint16Array(n * 4), SW = new Float32Array(n * 4);
@@ -367,16 +388,26 @@ export function makeChar(L) {
   const spine = new THREE.Group(); spine.position.y = hipY; body.add(spine); bones[12] = [spine, 0, 0, 0];
 
   // ---- legs: thigh > knee > shin > ankle > foot; the round joints overlap, the trouser hem sits over the shoe ----
-  if (L.waders) { L = { ...L, pants: L.waders, shoe: '#3c4a28', sole: '#22281a', hi: null, boots: false, bunny: false }; }
+  if (L.waders) { L = { ...L, legs: null, pants: L.waders, shoe: '#3c4a28', sole: '#22281a', hi: null, boots: false, bunny: false }; }
   const rubber = c => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.35 });
-  const jeans = M(L.waders ? rubber(L.pants) : cloth(L.pants, { r: 0.95 })), hemM = M(cloth(tint(L.pants, 0.8), { r: 0.95 })), shoeM = M(L.bunny ? cloth(L.shoe, { r: 1 }) : L.boots === 'cowboy' ? rubber(L.shoe) : plastic(L.shoe, 0.55)), soleM = M(L.glow ? new THREE.MeshStandardMaterial({ color: L.sole, emissive: new THREE.Color(L.sole), emissiveIntensity: 0.9, roughness: 0.4 }) : plastic(L.sole, 0.7)), hiM = L.hi ? M(plastic(L.hi, 0.6)) : null, laceM = M(plastic(new THREE.Color(L.shoe).getHSL({}).l > 0.6 ? '#c4c4ca' : L.boots || new THREE.Color(L.sole).getHSL({}).l > 0.5 ? '#f2f2f2' : tint(L.shoe, 2.2), 0.8));
-  const hips = [], knees = [], ankles = [], fat = Math.min(B, 1.4) * T, rT = 0.092 * fat, rK = 0.08 * fat, rA = 0.077 * fat, fs = 0.72 + 0.28 * H;
+  const LG = L.legs || null, jeans = M(L.waders ? rubber(L.pants) : LG?.shine ? new THREE.MeshPhysicalMaterial({ color: L.pants, roughness: LG.shine, clearcoat: 0.4, clearcoatRoughness: 0.4 }) : LG?.print ? cloth('#ffffff', { r: 0.95, map: legTex(LG.print) }) : cloth(L.pants, { r: 0.95 })), hemM = M(cloth(LG ? LG.hem : tint(L.pants, 0.8), { r: 0.95 })), shoeM = M(L.bunny ? cloth(L.shoe, { r: 1 }) : L.boots === 'cowboy' ? rubber(L.shoe) : plastic(L.shoe, 0.55)), soleM = M(L.glow ? new THREE.MeshStandardMaterial({ color: L.sole, emissive: new THREE.Color(L.sole), emissiveIntensity: 0.9, roughness: 0.4 }) : plastic(L.sole, 0.7)), hiM = L.hi ? M(plastic(L.hi, 0.6)) : null, laceM = M(plastic(new THREE.Color(L.shoe).getHSL({}).l > 0.6 ? '#c4c4ca' : L.boots || new THREE.Color(L.sole).getHSL({}).l > 0.5 ? '#f2f2f2' : tint(L.shoe, 2.2), 0.8));
+  const hips = [], knees = [], ankles = [], fat = Math.min(B, 1.4) * T, bareL = !!LG?.cut, kk = !LG || bareL ? [1, 1, 1] : LG.k, rA = 0.077 * fat, rT = 0.092 * fat * kk[0], rK = 0.08 * fat * kk[1], rH = rA * (L.boots ? Math.min(1, kk[2]) : kk[2]), fs = 0.72 + 0.28 * H;   // rH = the end of the trouser leg: into the boots it goes in narrow
   add(pelvis, memo('seat' + D.key, () => new THREE.SphereGeometry(1, 26, 18)), jeans, 0, -0.025 * H, 0, { s: [0.182 * B * lerp(1, T, 0.8), 0.115 * H, 0.13 * B * lerp(1, T, 0.6)] });
   for (const s of [-1, 1]) {
     const hip = new THREE.Group(); hip.position.set(s * 0.098 * B, 0, 0); pelvis.add(hip);
     const knee = new THREE.Group(); knee.position.y = -0.41 * H; hip.add(knee);
-    { const b = s > 0 ? 9 : 6; bones[b] = [hip, 0, 0, 0]; bones[b + 1] = [half(hip, -0.41 * H, knee), 0, 0.41 * H, 0]; bones[b + 2] = [knee, 0, 0.41 * H, 0]; bend(hip, tube(rT, rK, rA, 0.41 * H, 0.36 * H, b, { k: 2 }), jeans, V3(), 0.95 * H); for (const [q, k] of [[1, 13], [-1, 15]]) bones[k + (s > 0 ? 1 : 0)] = [flap(hip, s * 0.098 * B, q), -s * 0.098 * B, -0.1 * H, q * 0.1 * B]; bones[s > 0 ? 18 : 17] = [hip, -s * 0.098 * B, 0, 0]; }
-    if (!L.boots) add(knee, memo('hem' + rA.toFixed(3), () => new THREE.LatheGeometry([[0.001, -0.026], [rA * 1.0, -0.026], [rA * 1.12, -0.02], [rA * 1.13, 0.018], [rA * 1.02, 0.028], [rA * 0.9, 0.03]].map(p => new THREE.Vector2(...p)), 22)), hemM, 0, -0.375 * H, 0, { s: [1, 1, 1] });
+    { const b = s > 0 ? 9 : 6; bones[b] = [hip, 0, 0, 0]; bones[b + 1] = [half(hip, -0.41 * H, knee), 0, 0.41 * H, 0]; bones[b + 2] = [knee, 0, 0.41 * H, 0]; bend(hip, bareL ? tube(rT * 0.88, rK * 0.86, rA * 0.74, 0.41 * H, 0.36 * H, b, { k: 2 }) : tube(rT, rK, rH, 0.41 * H, 0.36 * H, b, { k: 2 }), bareL ? skin : jeans, V3(), 0.95 * H); if (bareL) bend(hip, shortLeg(rT * LG.k[0], rK * LG.k[1], LG.cut * H, b), jeans, V3(), 0.95 * H); for (const [q, k] of [[1, 13], [-1, 15]]) bones[k + (s > 0 ? 1 : 0)] = [flap(hip, s * 0.098 * B, q), -s * 0.098 * B, -0.1 * H, q * 0.1 * B]; bones[s > 0 ? 18 : 17] = [hip, -s * 0.098 * B, 0, 0]; }
+    if (!L.boots && !bareL) add(knee, memo('hem' + rH.toFixed(3), () => new THREE.LatheGeometry([[0.001, -0.026], [rH * 1.0, -0.026], [rH * 1.12, -0.02], [rH * 1.13, 0.018], [rH * 1.02, 0.028], [rH * 0.9, 0.03]].map(p => new THREE.Vector2(...p)), 22)), hemM, 0, (LG?.turn ? -0.335 : -0.375) * H, 0, { s: LG?.turn ? [1.02, 1.9, 1.02] : LG?.cuff ? [0.96, 1.7, 0.96] : [1, 1, 1] });
+    if (LG) {   // what's on them: a side s, the outside is s * x, the front is -z
+      const F = bareL ? [rT * LG.k[0], rK * LG.k[1]] : [rT, rK], wide = y => lerp(F[0], F[1], Math.min(1, -y / (bareL ? LG.cut : 0.41))), line = (key, col, q, r) => { const m = M(cloth(col, { r: 0.9 })), y1 = bareL ? LG.cut - 0.01 : 0.4, o = r * 0.35; add(hip, memo(['lgl', key, q, H, F.map(v => v.toFixed(3)), y1].join(), () => stroke([-0.05, -0.05 - (y1 - 0.05) * 0.5, -y1].map(y => V3(wide(y) * (bareL ? lerp(0.98, 1, -y / y1) : 1) + o, y * H, 0)), () => r, { n: 12, m: 6 })), m, 0, 0, 0, { r: [0, (s > 0 ? 0 : Math.PI) + q, 0] }); if (!bareL) add(knee, memo(['lgk', key, q, H, rK.toFixed(3), rH.toFixed(3)].join(), () => stroke([V3(rK + o, 0, 0), V3(lerp(rK, rH, 0.5) + o, -0.17 * H, 0), V3(rH + o, -0.335 * H, 0)], () => r, { n: 10, m: 6 })), m, 0, 0, 0, { r: [0, (s > 0 ? 0 : Math.PI) + q, 0] }); };
+      if (LG.stripe) for (const q of [-0.16, 0.16]) line('st', LG.stripe, q, 0.0095); if (LG.seam) line('se', LG.seam, 0, 0.0042);
+      if (LG.band) add(hip, memo('lgb' + F[1].toFixed(3), () => new THREE.LatheGeometry([[1.0, -0.004], [1.03, 0], [1.03, 0.03], [1.0, 0.034]].map(p => new THREE.Vector2(p[0] * F[1], p[1])), 26)), hemM, 0, -LG.cut * H, 0);
+      if (LG.fray) add(hip, memo('lgf' + F[1].toFixed(3), () => { const l = []; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, n = 0.018 + 0.02 * Math.abs(Math.sin(i * 5.1)), g = new THREE.CylinderGeometry(0.0035, 0.002, n, 5); g.rotateX(0.3 * Math.sin(i * 3.7)); g.translate(Math.cos(a) * F[1] * 0.99, -n / 2 + 0.006, Math.sin(a) * F[1] * 0.99); l.push(g); } return mergeGeometries(l); }), hemM, 0, -LG.cut * H, 0);
+      if (LG.pockets) { const y = bareL ? -0.235 : -0.29, x = wide(y); add(hip, memo('lgp1', () => new RoundedBoxGeometry(0.045, 0.115, 0.115, 3, 0.017)), jeans, s * (x + 0.004), y * H, 0.004); add(hip, memo('lgp2', () => new RoundedBoxGeometry(0.05, 0.036, 0.124, 3, 0.012)), hemM, s * (x + 0.007), (y + 0.052) * H, 0.004); add(hip, memo('lgp3', () => new THREE.SphereGeometry(0.0085, 8, 6)), M(plastic('#2a2620', 0.5)), s * (x + 0.034), (y + 0.046) * H, 0.004); }
+      if (LG.pads) for (const [g, y, h] of [[hip, -0.375, 0.05], [knee, -0.025, 0.055], [knee, -0.09, 0.045]]) add(g, memo('lgd' + h, () => new RoundedBoxGeometry(0.105, h, 0.04, 3, 0.016)), hemM, 0, y * H, -rK * 0.92);
+      if (LG.rips) for (const [g, y, a, w] of [[knee, -0.02, 0.05 * s, 0.62], [knee, -0.055, -0.12, 0.5], [hip, -0.24, 0.2 * s, 0.5], [hip, -0.275, 0.1 * s, 0.36]]) { const R = (g === hip ? wide(y) : lerp(rK, rH, -y / 0.36)) * 1.0, arc = (k, q) => stroke([-1, -0.5, 0, 0.5, 1].map(u => V3(Math.sin(a + u * w * k) * R, y * H + q, -Math.cos(a + u * w * k) * R)), u => 0.0115 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, u))) + 0.001, { n: 14, m: 6 }); add(g, memo(['lgr', y, a, w, R.toFixed(3), H].join(), () => arc(1, 0)), skin); add(g, memo(['lgt', y, a, w, R.toFixed(3), H].join(), () => { const q = arc(0.8, 0.012); return q; }), M(cloth('#8d92a0')), 0, 0, 0, { s: [1.004, 1, 1.004] }); }
+    }
+    if (LG?.sock && !L.boots) add(knee, memo('sock' + rA.toFixed(3), () => new THREE.LatheGeometry([[rA * 0.7, -0.09], [rA * 0.84, -0.08], [rA * 0.84, 0.0], [rA * 0.9, 0.006], [rA * 0.9, 0.028], [rA * 0.78, 0.034]].map(p => new THREE.Vector2(...p)), 20)), M(cloth('#f4f4f0')), 0, -0.325 * H, 0);
     const ankle = new THREE.Group(); ankle.position.y = -0.39 * H; knee.add(ankle);
     const foot = new THREE.Group(); foot.scale.setScalar(fs); ankle.add(foot);
     // a chunky trainer: rounded upper, thick sole following its outline, a toe cap and two laces
@@ -587,7 +618,7 @@ export function makeChar(L) {
   }
 
   // ---- hair ----
-  const style = L.hairStyle, hmat = L.hair ? strand(L.hair) : null, covered = !!L.helmet || !!L.mask, capOn = !!L.cap && !top.hoodUp && !L.helmet, clump = (az, el, n) => 0.022 * Math.sin(n.x * 12 + el * 7) * Math.sin(n.z * 11 - el * 5);
+  const style = L.hairStyle, hmat = L.hair ? strand(L.hair) : null, under = !!L.helmet && !L.mask && L.hairStyle === 'long', covered = (!!L.helmet && !under) || !!L.mask, capOn = under || !!L.cap && !top.hoodUp && !L.helmet, clump = (az, el, n) => 0.022 * Math.sin(n.x * 12 + el * 7) * Math.sin(n.z * 11 - el * 5);
   if (hmat && !covered) {
     const hl0 = (az, el) => el - HAIRLINE(az) - 0.022 * Math.sin(az * 13), hl = capOn ? (az, el) => Math.min(hl0(az, el), (az - 0.86) * 0.8) : hl0;   // under a cap there is no fringe to poke out in front
     // long hair is one piece: below the widest part of the head it leaves the head and hangs straight down, then turns in under itself
@@ -619,7 +650,7 @@ export function makeChar(L) {
     add(hg, memo('bridge3', () => new THREE.TorusGeometry(0.055, 0.024, 8, 14, Math.PI)), frame, 0, c.y + 0.02, gz - 0.02);
   }
   // ---- caps ----
-  if (capOn) {
+  if (capOn && L.cap && !L.helmet) {
     const cm = M(cloth(L.cap.color, { r: 0.85 })), cd = M(cloth(tint(L.cap.color, 0.72))), topY = on(P, 0, 1, 0).y, dir = L.cap.back ? 1 : -1;
     const peak = (key, mat, len, y0, drop) => add(hg, memo(['peak', key, dir, len, y0, PK(P)].join(), () => grid(26, 16, (u, v) => { const a = lerp(-1.12, 1.12, u), up = v < 0.5, t = up ? v * 2 : (1 - v) * 2, el = y0, e = on(P, Math.sin(a) * Math.sqrt(1 - el * el), el, dir * Math.cos(a) * Math.sqrt(1 - el * el)), o = len * Math.pow(Math.max(0, Math.cos(a * 1.38)), 0.55) * t, y = e.y - drop * t * t - 0.09 * a * a * t + (up ? 0.022 : -0.022) * (t > 0.99 ? 0.2 : 1); return V3(e.x * 1.05 + Math.sin(a) * o * 0.35, y, e.z * 1.05 + dir * o); }, false, dir < 0)), mat);
     if (L.cap.top) {   // a top hat: brim, band, tall crown a little wider at the top
@@ -653,10 +684,15 @@ export function makeChar(L) {
     if (!top.hoodUp) { const q = on(P, 0, 0.05, 1); for (const s of [-1, 1]) add(hg, memo('bdk' + s, () => new THREE.ConeGeometry(0.14, 0.42, 8)), bm, q.x + s * 0.14, q.y - 0.12, q.z + 0.12, { r: [0.35, 0, s * 0.6 + Math.PI], s: [1, 1, 0.4] }); }
   }
   if (L.helmet) {
-    // racing helmet: one glossy shell, the dark visor and the stripe lie on the same surface
-    const shellM = M(new THREE.MeshPhysicalMaterial({ color: L.helmet, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08 })), visor = M(new THREE.MeshPhysicalMaterial({ color: '#141a22', roughness: 0.05, metalness: 0.5, clearcoat: 1 })), hp = (th, el, k) => { const c = Math.sqrt(1 - el * el); return V3(Math.sin(th) * c * 1.24 * k, el * 1.24 * k + 0.02, -Math.cos(th) * c * 1.27 * k); };
-    add(hg, memo('hm1', () => grid(48, 34, (u, v) => hp((u - 0.5) * 2 * Math.PI, lerp(-0.92, 1, v), 1), true, true)), shellM); add(hg, memo('hm2', () => grid(30, [0, 0.001, 0.2, 0.4, 0.6, 0.8, 0.999, 1], (u, v) => { const a = lerp(-1.25, 1.25, u), e = 1 - 0.3 * Math.pow(Math.abs(a) / 1.25, 4); return hp(a, 0.13 + (v - 0.5) * 0.56 * e, v === 0 || v === 1 || u === 0 || u === 1 ? 0.98 : 1.022); }, false, true)), visor);
-    add(hg, memo('hm3', () => grid(30, [0, 0.01, 0.5, 0.99, 1], (u, v) => { const a = lerp(0.62, Math.PI + 0.9, u), r = v === 0 || v === 1 ? 0.98 : 1.012; return V3((v - 0.5) * 0.34, Math.sin(a) * 1.24 * r + 0.02, -Math.cos(a) * 1.27 * r); }, false, true)), M(plastic('#f4f4f4', 0.3))).material.side = THREE.DoubleSide; add(hg, memo('hm4', () => new RoundedBoxGeometry(0.34, 0.08, 0.06, 2, 0.02)), visor, 0, -0.58, -1.05, { r: [0.5, 0, 0] });
+    // racing helmet: a glossy shell with an opening, a soft edge round it, and a smoked visor you can see his face through
+    const shellM = M(new THREE.MeshPhysicalMaterial({ color: L.helmet, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide })), rimM = M(plastic('#15171c', 0.6)), glass = M(new THREE.MeshPhysicalMaterial({ color: '#1c2a3a', roughness: 0.04, metalness: 0.2, transparent: true, opacity: 0.3, clearcoat: 1, depthWrite: false })), white = M(plastic('#f4f4f4', 0.3));
+    const hp = (th, el, k) => { const c = Math.sqrt(Math.max(0, 1 - el * el)); return V3(Math.sin(th) * c * 1.24 * k, el * 1.24 * k + 0.02, -Math.cos(th) * c * 1.27 * k); }, W = 1.12, ez = a => 1 - 0.32 * Math.pow(Math.min(1, Math.abs(a) / W), 4), hi = a => 0.1 + 0.36 * ez(a), lo = a => 0.02 - 0.44 * ez(a);
+    add(hg, memo('hma', () => grid(44, 30, (u, v) => hp(lerp(W, 2 * Math.PI - W, u), lerp(-0.92, 1, v), 1), false, true)), shellM);
+    add(hg, memo('hmb', () => grid(30, 14, (u, v) => { const a = lerp(-W, W, u); return hp(a, lerp(hi(a), 1, v), 1); }, false, true)), shellM); add(hg, memo('hmc', () => grid(30, 10, (u, v) => { const a = lerp(-W, W, u); return hp(a, lerp(-0.92, lo(a), v), 1); }, false, true)), shellM);
+    add(hg, memo('hmr', () => { const p = []; for (let i = 0; i <= 24; i++) { const a = lerp(-W, W, i / 24); p.push(hp(a, hi(a), 1.0)); } for (let i = 24; i >= 0; i--) { const a = lerp(-W, W, i / 24); p.push(hp(a, lo(a), 1.0)); } p.push(p[0].clone()); return stroke(p, () => 0.034, { n: 110, m: 7 }); }), rimM);
+    add(hg, memo('hmv', () => grid(30, 8, (u, v) => { const a = lerp(-W, W, u); return hp(a, lerp(lo(a), hi(a), v), 1.012); }, false, true)), glass);
+    add(hg, memo('hms', () => grid(26, [0, 0.01, 0.5, 0.99, 1], (u, v) => { const a = lerp(0.62, Math.PI + 0.9, u), r = v === 0 || v === 1 ? 0.98 : 1.012; return V3((v - 0.5) * 0.34, Math.sin(a) * 1.24 * r + 0.02, -Math.cos(a) * 1.27 * r); }, false, true)), white).material.side = THREE.DoubleSide;
+    for (const q of [-1, 1]) add(hg, memo('hmk', () => new THREE.CylinderGeometry(0.1, 0.1, 0.05, 20)), rimM, q * 1.17, 0.1, -0.44, { r: [0, q * 1.2 + (q < 0 ? Math.PI : 0), Math.PI / 2] }); add(hg, memo('hm4', () => new RoundedBoxGeometry(0.34, 0.08, 0.06, 2, 0.02)), rimM, 0, -0.74, -0.86, { r: [0.62, 0, 0] });
   }
   if (L.gasmask) {
     const rub = M(plastic('#1a1a1f', 0.75)), lensM = M(new THREE.MeshPhysicalMaterial({ color: '#3a6a70', roughness: 0.05, metalness: 0.3, clearcoat: 1 })), ring = M(plastic('#4a4a52', 0.35)), ey = on(P, 0.27, EY, -0.95);

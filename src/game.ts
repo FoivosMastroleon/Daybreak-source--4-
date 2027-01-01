@@ -21,7 +21,7 @@ import { World, Ent, makeEnt, PERCH } from './world';
 import { Traffic } from './traffic';
 import { RespectView, RANKS, rank, cost, lose, respectTick } from './respect';
 import { buildXaravgi, buildInteriors, buildPanorama, buildKormaz, buildPetarSt, buildPetarHome, MapDef, NpcDef } from './maps';
-import { LOOKS, ARCH, ITEMS, MOVES, GEAR, WEAPONS, Fighter, Slot, makeFighter, statOf, xpFor, xpNeed, biteOf, snackFor, SKILLS, SKILL_MAX, SLOTS, UPGRADES, SkillId, skill, skillPoints, gearStats, SLOT_OF } from './data';
+import { LOOKS, ARCH, ITEMS, MOVES, GEAR, WEAPONS, Fighter, Slot, makeFighter, statOf, xpFor, xpNeed, biteOf, snackFor, SKILLS, SKILL_MAX, SLOTS, UPGRADES, SkillId, skill, skillPoints, gearStats, tidyGear } from './data';
 import { UI, Hi, yBubble, UI_C, panel, pill, bar, starShape, rrect, wrapW, fontOf } from './ui';
 import { ink, backdrop, glide as slideTo, hints, signAt, tag } from './kit';
 import { PauseView, Tab } from './pause';
@@ -250,12 +250,13 @@ export class Game {
   /** somebody in these clothes: `face` = which of the co-op characters (0 = Mars), `beast` = the shape he's in */
   dress(g: Record<string, any>, face = 0, beast = '') {
     if (beast) { let b = this.lookCache.get(beast); if (!b) { b = { beast, kind: 'dog', skin: '#000', hair: '#000', style: 'short', shirt: '#000', pants: '#000', shoes: '#000', gearKey: 'beast' + beast }; this.lookCache.set(beast, b); } return b; }
-    const key = (g.outfit || '') + '|' + (g.acc || '') + '|' + (g.shoes || '') + '|' + (g.eyes || '') + '|' + (g.face || '') + '|' + (g.skin || '') + '|' + (g.cloak || '') + (face ? '|' + face : '');
+    { const w: Record<string, string> = {}; for (const id of Object.values(g)) if (id && GEAR[id] && !w[GEAR[id].slot]) w[GEAR[id].slot] = id; g = w; }   // everything where it's worn, also for a friend whose campaign is old
+    const key = SLOTS.map(q => q[0] === 'weapon' ? '' : g[q[0]] || '').join('|') + (face ? '|' + face : '');
     let lk = this.lookCache.get(key);
     if (!lk) {
-      const col: Record<string, [string, string]> = { hoodie: ['#1e1e24', '#1e1e24'], tracksuit: ['#2a4aa8', '#2a4aa8'], leather: ['#2a1c16', '#1e1e24'], tiedye: ['#c84ad8', '#3ad0c0'], crewhood: ['#8a1a1a', '#8a1a1a'], cghood: ['#5a1a2a', '#5a1a2a'], puffer: ['#e8622a', '#e8622a'], bomber: ['#1f4a3a', '#e0a030'], jersey: ['#f4f2ea', '#1a5a3a'], hivis: ['#d8f03a', '#1e1e24'], raincoat: ['#f2b81a', '#f2b81a'], suit: ['#23262e', '#23262e'], robe: ['#8aa0b8', '#8aa0b8'], mail: ['#9aa2ae', '#9aa2ae'], varsity: ['#7a1a2a', '#efe6d2'], helmet: ['#1e1e24', '#1e1e24'] };
+      const col: Record<string, [string, string]> = { hoodie: ['#1e1e24', '#1e1e24'], tracksuit: ['#2a4aa8', '#2a4aa8'], leather: ['#2a1c16', '#1e1e24'], tiedye: ['#c84ad8', '#3ad0c0'], crewhood: ['#8a1a1a', '#8a1a1a'], cghood: ['#5a1a2a', '#5a1a2a'], puffer: ['#e8622a', '#e8622a'], bomber: ['#1f4a3a', '#e0a030'], jersey: ['#f4f2ea', '#1a5a3a'], hivis: ['#d8f03a', '#1e1e24'], raincoat: ['#f2b81a', '#f2b81a'], suit: ['#23262e', '#23262e'], robe: ['#8aa0b8', '#8aa0b8'], mail: ['#9aa2ae', '#9aa2ae'], varsity: ['#7a1a2a', '#efe6d2'] };
       const c = col[g.outfit || ''] || ['#1e1e24', '#1e1e24'];
-      lk = { ...LOOKS.player, shirt: c[0], hood: c[1], cast: 'marmito', face, skinId: g.skin || '', cloak: g.cloak || '', outfit: g.outfit || '', acc: g.acc || '', eyes: g.eyes || '', fitem: g.face || '', gshoes: g.shoes || '', gearKey: key };
+      lk = { ...LOOKS.player, shirt: c[0], hood: c[1], cast: 'marmito', face, skinId: g.skin || '', cloak: g.cloak || '', outfit: g.outfit || '', acc: g.acc || '', headwear: g.head || '', back: g.back || '', legs: g.pants || '', eyes: g.eyes || '', fitem: g.face || '', gshoes: g.shoes || '', gearKey: key };
       this.lookCache.set(key, lk);
     }
     return lk;
@@ -554,7 +555,7 @@ export class Game {
     if ((this.save.map === 'moon' || this.save.map === 'dream' || this.save.map === 'dwarfs') && !this.save.flags.trip) { this.save.map = 'home'; this.save.x = 1; this.save.y = 4; }
     if (!this.save.wide) { this.save.x = RM.x(this.save.map, this.save.x); this.save.y = RM.y(this.save.map, this.save.y); this.save.wide = 2; }
     if (this.save.wide! < 2) { if (this.save.map === 'forest') this.save.y += NORTH; this.save.wide = 2; }
-    for (const f of this.save.party) for (const id of [f.gear?.acc]) if (id && SLOT_OF[id] && f.gear) { const s = SLOT_OF[id]; if (!f.gear[s]) { f.gear[s] = id; if (f.gearLv?.acc) { f.gearLv[s] = f.gearLv.acc; delete f.gearLv.acc; } } delete f.gear.acc; }   // glasses and masks have their own slots now
+    for (const f of this.save.party) tidyGear(f, this.save.gearBag || (this.save.gearBag = {}));
     for (const f of this.save.party) if (f.name === 'BUDDY') { f.name = 'TANK'; f.arch = 'tamaloo'; delete f.look; this.set('tamalooJoined'); }
     // v5.0: the story moved to Port Mercy, so old saves learn the new names (every flag and map id stayed the same)
     const N: Record<string, string> = { MARMITO: 'MARS', TAMALOO: 'TANK', PETAR: 'PETE', NEK: 'ZEKE', 'THE FREAK': 'ZEKE', 'KORMAZ BIKER': 'RUST SAINT', PANAZ: 'REDLINE', 'GIONI GOON': 'JOHNNY GOON', 'GIONI GUNMAN': 'JOHNNY GUNMAN', RUFIAN: 'SNITCH' };

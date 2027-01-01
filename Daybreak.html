@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="daybreak" content="1798761074867"><meta name="version" content="9.0.4">
+<meta name="daybreak" content="1798763663608"><meta name="version" content="9.0.5">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Daybreak</title>
 <meta name="claude:search" content="A playable top-down RPG set around a neighborhood square in a worn-out American harbor city, with a crime-story twist. Walk around the square, talk to locals, fight real-time street brawls (2-player co-op with controllers), level up and recruit a crew. Painted top-down graphics with day and night.">
@@ -1555,7 +1555,7 @@ kbd.xa{background:#2f9e3f;color:#fff}kbd.xb{background:#d23a32;color:#fff}kbd.xx
     },
     async seller(g) {
       const i = await g.ask("Psst. Iron fists, blades, clubs, threads. No receipts, no questions.", ["BROWSE", "NO THANKS"], "Seller", 1);
-      if (i === 0) await g.shopGear(await g.ui.choose(["WEAPONS", "CLOTHES"], { cancel: 1, title: "WHAT DO YOU NEED?" }) === 0 ? ["knuckles", "pan", "club", "knife", "chain", "bat", "nunchaku", "golf", "machete", "taser", "hammer"] : ["sneakers", "tracksuit", "leather", "bandana", "backpack", "rave", "kevlar", "nightvis", "signet"], "Seller");
+      if (i === 0) await g.shopGear(await g.ui.choose(["WEAPONS", "CLOTHES"], { cancel: 1, title: "WHAT DO YOU NEED?" }) === 0 ? ["knuckles", "pan", "club", "knife", "chain", "bat", "nunchaku", "golf", "machete", "taser", "hammer"] : ["sneakers", "tracksuit", "leather", "jeans", "hoops", "bandana", "backpack", "rave", "kevlar", "nightvis", "signet"], "Seller");
       else await g.say("Your loss. The square isn't getting any safer.", "Seller");
     },
     // =============== Kormaz clubhouse ===============
@@ -2607,28 +2607,37 @@ kbd.xa{background:#2f9e3f;color:#fff}kbd.xb{background:#d23a32;color:#fff}kbd.xx
     peyote: { name: "Peyote", price: 30, drug: "pey", desc: "A dried cactus button. 90 seconds: the spirits light up every ladder and rooftop stash on the map, and you slowly heal.", icon: "cactus", color: "#7aa860", brawl: false },
     disguise: { name: "Cap & Shades", price: 25, stars: 1, desc: "Change your look while nobody's watching: -1 wanted star. Only works out of police sight.", icon: "cap", color: "#2a6ad0", brawl: false }
   };
-  var SLOTS = [["weapon", "WEAPON"], ["outfit", "OUTFIT"], ["shoes", "SHOES"], ["acc", "EXTRA"], ["eyes", "GLASSES"], ["face", "FACE"], ["cloak", "CLOAK"], ["skin", "SKIN"]];
+  var SLOTS = [["weapon", "WEAPON"], ["head", "HEAD"], ["outfit", "OUTFIT"], ["pants", "PANTS"], ["shoes", "SHOES"], ["acc", "EXTRA"], ["back", "BAG"], ["eyes", "GLASSES"], ["face", "FACE"], ["cloak", "CLOAK"], ["skin", "SKIN"]];
   var GEAR_CATS = [["weapons", "Weapons"], ["hoodies", "Hoodies"], ["jackets", "Jackets"], ["pants", "Pants"], ["shoes", "Shoes"], ["head", "Head"], ["face", "Face"], ["extras", "Extras"], ["skins", "Skins"]];
   var CAT_OF = {
     hoodie: "hoodies",
     tiedye: "hoodies",
     crewhood: "hoodies",
     cghood: "hoodies",
-    /* whole sets with trousers, and the waders */
-    tracksuit: "pants",
-    velvet: "pants",
-    suit: "pants",
-    waders: "pants",
-    helmet: "head",
-    cap43: "head",
-    bucket: "head",
-    phones: "head",
-    crown: "head",
-    sailorhat: "head"
+    /* waders go over the shoes */
+    waders: "shoes"
   };
-  var gearCat = (id) => CAT_OF[id] || { weapon: "weapons", outfit: "jackets", shoes: "shoes", acc: "extras", eyes: "face", face: "face", skin: "skins" }[GEAR[id]?.slot] || "extras";
+  var gearCat = (id) => CAT_OF[id] || { weapon: "weapons", outfit: "jackets", pants: "pants", shoes: "shoes", head: "head", back: "extras", acc: "extras", eyes: "face", face: "face", skin: "skins" }[GEAR[id]?.slot] || "extras";
   var UPGRADES = [60, 150, 350, 700, 1300];
-  var SLOT_OF = { rave: "eyes", frankshades: "eyes", aviators: "eyes", bandana: "face", balaclava: "face", gasmask: "face", surgical: "face" };
+  function tidyGear(f13, bag3) {
+    const G5 = f13.gear;
+    if (!G5) return;
+    const lv = f13.gearLv;
+    for (const s of Object.keys(G5).sort().reverse()) {
+      const id = G5[s], to = GEAR[id]?.slot;
+      if (!to || to === s) continue;
+      delete G5[s];
+      if (G5[to]) {
+        bag3[id] = (bag3[id] || 0) + 1;
+        continue;
+      }
+      G5[to] = id;
+      if (s === "acc" && lv?.acc && !lv[to]) {
+        lv[to] = lv.acc;
+        delete lv.acc;
+      }
+    }
+  }
   var WEAPONS = {
     fists: { name: "Fists", dmg: 7, reach: 15, dur: 0.24, kb: 1, kind: "fist" },
     knuckles: { name: "Iron Fists", dmg: 10, reach: 15, dur: 0.24, kb: 1.25, kind: "knuckles" },
@@ -2696,17 +2705,28 @@ kbd.xa{background:#2f9e3f;color:#fff}kbd.xb{background:#d23a32;color:#fff}kbd.xx
     robe: { name: "Monday Robe", slot: "outfit", def: 2, spd: 1, effect: "regen", price: 40, desc: "Terry cloth. You're not lazy, you're recovering." },
     mail: { name: "Dwarf Mail", slot: "outfit", def: 13, spd: -3, effect: "thorns", price: 0, desc: "Four thousand rings of star iron. Hilda counted. Twice." },
     varsity: { name: "Home Run Jacket", slot: "outfit", def: 7, atk: 3, spd: 3, effect: "crit", price: 0, desc: "Wool, leather sleeves, a big P. For five out of five." },
+    // ---- pants and shorts: over whatever trousers the outfit brings
+    jeans: { name: "Baggy Jeans", slot: "pants", def: 3, spd: 1, price: 45, desc: "Two sizes too big, cuffs turned up twice. The nineties called. They want to know if you're eating." },
+    ripped: { name: "Ripped Jeans", slot: "pants", atk: 3, def: 1, price: 60, desc: "Black, with holes in both knees. The holes were extra." },
+    cargos: { name: "Cargo Pants", slot: "pants", def: 4, effect: "loot", price: 90, desc: "Eleven pockets. You've lost your keys in nine of them." },
+    joggers: { name: "Side-Stripe Joggers", slot: "pants", spd: 5, price: 65, desc: "Tight at the ankle, loose everywhere else. For running, or for looking like you could." },
+    plaids: { name: "Golf Plaids", slot: "pants", spd: 1, def: 2, effect: "charm", price: 120, lvl: 6, desc: "Red, yellow and unafraid. You don't play golf. You don't have to." },
+    chaps: { name: "Biker Leathers", slot: "pants", def: 7, atk: 2, spd: -1, price: 280, lvl: 14, desc: "Black leather, pads on the knees. They creak when you sneak, so don't." },
+    hoops: { name: "Court Shorts", slot: "pants", spd: 5, price: 40, desc: "Down to the knee and wide as a tent. You still can't dunk." },
+    cutoffs: { name: "Denim Cut-Offs", slot: "pants", spd: 3, atk: 1, price: 30, desc: "They were jeans once. There was an incident with a fence." },
+    boardies: { name: "Board Shorts", slot: "pants", spd: 4, def: 1, price: 50, desc: "Big flowers. Dry in ten minutes. Never been near a board." },
+    utility: { name: "Cargo Shorts", slot: "pants", def: 2, spd: 2, effect: "loot", price: 70, desc: "All the pockets, none of the ankles. Every dad in Port Mercy has these." },
     // ---- shoes
     volts: { name: "Volt Runners", slot: "shoes", spd: 9, effect: "runner", price: 160, desc: "They glow. You'll be fast, and everybody will know where you went." },
     slippers: { name: "Bunny Slippers", slot: "shoes", spd: 1, effect: "quiet", price: 20, desc: "Silent, soft, pink. Nobody has ever been afraid of them. That's their power." },
     cowboy: { name: "Cowboy Boots", slot: "shoes", atk: 5, def: 2, effect: "crit", price: 110, desc: "Snake leather. The snake is still upset, and it helps you kick." },
     // ---- accessories
-    cap43: { name: "Possums Cap", slot: "acc", spd: 3, effect: "loot", price: 30, desc: "Worn backwards since 1994. You find things when your eyes are in the shade." },
-    bucket: { name: "Bucket Hat", slot: "acc", def: 3, effect: "quiet", price: 35, desc: "You could be anybody. You could be a lamp." },
-    phones: { name: "Big Headphones", slot: "acc", spd: 2, effect: "meter", price: 90, desc: "The beat tells you when to swing." },
-    backpack: { name: "Courier Backpack", slot: "acc", def: 4, effect: "loot", price: 75, desc: "Every stash gives you one more. There's simply room." },
+    cap43: { name: "Possums Cap", slot: "head", spd: 3, effect: "loot", price: 30, desc: "Worn backwards since 1994. You find things when your eyes are in the shade." },
+    bucket: { name: "Bucket Hat", slot: "head", def: 3, effect: "quiet", price: 35, desc: "You could be anybody. You could be a lamp." },
+    phones: { name: "Big Headphones", slot: "head", spd: 2, effect: "meter", price: 90, desc: "The beat tells you when to swing." },
+    backpack: { name: "Courier Backpack", slot: "back", def: 4, effect: "loot", price: 75, desc: "Every stash gives you one more. There's simply room." },
     bandana: { name: "Red Bandana", slot: "face", atk: 3, effect: "mask", price: 45, desc: "Covers your face. Not your intentions." },
-    crown: { name: "Paper Crown", slot: "acc", atk: 3, def: 3, spd: 3, effect: "charm", price: 0, desc: "From a burger place that closed. You kept the title." },
+    crown: { name: "Paper Crown", slot: "head", atk: 3, def: 3, spd: 3, effect: "charm", price: 0, desc: "From a burger place that closed. You kept the title." },
     watch: { name: "Gold Watch", slot: "acc", atk: 3, spd: 3, effect: "dodge", price: 220, desc: "It's always ten to nine. You're always just in time." },
     waders: { name: "City Waders", slot: "shoes", spd: 3, def: 6, effect: "wade", price: 0, desc: "Property of the Water Department. You walk through sludge like it owes you money." },
     duckchain: { name: "The Order of the Duck", slot: "acc", atk: 4, def: 4, effect: "money", price: 0, desc: "A golden rubber duck on a chain, awarded by the Mayor." },
@@ -2731,11 +2751,11 @@ kbd.xa{background:#2f9e3f;color:#fff}kbd.xb{background:#d23a32;color:#fff}kbd.xx
     cghood: { name: "Big House 43 Hoodie", slot: "outfit", def: 8, atk: 4, effect: "meter", price: 0, desc: "Maroon, hood up, BH43 on the back. DrLove signed the sleeve." },
     pharaoh: { name: "Pharaoh's Chain", slot: "acc", atk: 4, def: 4, effect: "crit", price: 0, desc: "A gold cartouche on a chain, a copy Nile had made for you." },
     gasmask: { name: "Gas Mask", slot: "face", def: 4, effect: "mask", price: 0, desc: "Black rubber, two round lenses, one filter. Crimes draw half the heat." },
-    helmet: { name: "Racing Helmet", slot: "outfit", def: 7, spd: 2, effect: "tough", price: 0, desc: "Larry's lucky helmet. Smells of victory and garlic." },
+    helmet: { name: "Racing Helmet", slot: "head", def: 7, spd: 2, effect: "tough", price: 0, desc: "Larry's lucky helmet. Smells of victory and garlic." },
     gloves: { name: "Driving Gloves", slot: "acc", atk: 3, spd: 3, effect: "crit", price: 0, desc: "Leather, fingerless, very 1987." },
     belt: { name: "Fight Night Belt", slot: "acc", atk: 5, def: 3, effect: "vamp", price: 0, desc: "Champion of a parking lot behind a gym. Every hit you land feels like applause." },
     frankshades: { name: "Frank's Shades", slot: "eyes", atk: 2, spd: 4, effect: "dodge", price: 0, desc: "Pink frames. Frank wore them indoors for eleven years. Paris approves." },
-    sailorhat: { name: "Sailor's Cap", slot: "acc", def: 3, spd: 2, effect: "meter", price: 0, desc: "Mr BadLuck's spare. Smells of salt, bourbon and Benjamin Franklin." },
+    sailorhat: { name: "Sailor's Cap", slot: "head", def: 3, spd: 2, effect: "meter", price: 0, desc: "Mr BadLuck's spare. Smells of salt, bourbon and Benjamin Franklin." },
     apronArmor: { name: "Pitmaster's Apron", slot: "outfit", def: 5, atk: 2, effect: "chef", price: 0, desc: "Grease-proof. Almost knife-proof. Food tastes better in it." }
   };
   var EFFECTS = {
@@ -2789,11 +2809,14 @@ kbd.xa{background:#2f9e3f;color:#fff}kbd.xb{background:#d23a32;color:#fff}kbd.xx
     g.atk += 2 * (lv.weapon || 0);
     g.def += 2 * (lv.outfit || 0);
     g.spd += 2 * (lv.shoes || 0);
-    if (lv.acc) {
-      g.atk += lv.acc;
-      g.def += lv.acc;
-      g.spd += lv.acc;
+    for (const s of ["acc", "head", "back"]) {
+      const n = lv[s] || 0;
+      g.atk += n;
+      g.def += n;
+      g.spd += n;
     }
+    g.def += lv.pants || 0;
+    g.spd += lv.pants || 0;
     if (lv.eyes) {
       g.spd += lv.eyes;
       g.atk += lv.eyes;
@@ -41862,7 +41885,7 @@ void gPick(vec2 P){
       }
     }
     let less = 0;
-    for (const s of ["outfit", "shoes", "acc", "eyes", "face"]) {
+    for (const s of ["outfit", "shoes", "acc", "head", "back", "pants", "eyes", "face"]) {
       const id = itemOf(f13, s), e = id ? enchOf(f13, id) : null;
       if (!e) continue;
       const h = e.k === "dawn" ? 0.6 : 1, big = s === "outfit" ? 1.6 : 1, is = (k) => e.k === k || e.k === "dawn";
@@ -50594,7 +50617,7 @@ void gPick(vec2 P){
     if (!bare2) panel(hi2, x, y, w2, h, { fill: "rgba(243,238,226,0.05)" });
     const r3 = g.r3d;
     if (!r3) return;
-    const key2 = [gear.outfit, gear.acc, gear.shoes, gear.eyes, gear.face, gear.skin, gear.cloak].join("|");
+    const key2 = SLOTS.map((q) => q[0] === "weapon" ? "" : gear[q[0]] || "").join("|");
     let c = pics.get(key2);
     if (c === void 0) {
       if (pics.size > 40) pics.clear();
@@ -50666,9 +50689,10 @@ void gPick(vec2 P){
     { name: "Plaster Foot", icon: "foot", color: "#ece6da", desc: 'Underneath: "MADE IN TAIWAN". A good foot.', has: (g) => !!g.flag("blRevengeDone") }
   ];
   var TABS = ["ITEMS", "GEAR", "KEY ITEMS"];
-  var gearIcon = (id) => id === "taser" ? "fist" : GEAR[id].slot === "weapon" ? "w_" + (WEAPONS_[id] || "club") : { outfit: "shirt", shoes: "shoe", acc: "cap", eyes: "shades", face: "mask", skin: "shirt", cloak: "cloak" }[GEAR[id].slot];
+  var gearIcon = (id) => id === "taser" ? "fist" : GEAR[id].slot === "weapon" ? "w_" + (WEAPONS_[id] || "club") : { outfit: "shirt", shoes: "shoe", pants: SHORTS.has(id) ? "shorts" : "pants", head: id === "helmet" ? "helmet" : "cap", back: "pack", acc: "coin", eyes: "shades", face: "mask", skin: "shirt", cloak: "cloak" }[GEAR[id].slot];
   var WEAPONS_ = { knuckles: "knuckles", pan: "pan", club: "club", knife: "knife", chain: "chain", bat: "bat", nunchaku: "nunchaku", golf: "golf", machete: "knife", taser: "taser", hammer: "hammer", bottles: "bottle", crowbar: "crowbar", bigblunt: "blunt", sceptre: "sceptre", starcaller: "starcaller" };
-  var GCOL = { hoodie: "#3a3a44", tracksuit: "#2a4aa8", leather: "#4a2e22", tiedye: "#c84ad8", crewhood: "#a82020", cghood: "#7a2238", puffer: "#e8622a", bomber: "#2a6a4c", jersey: "#f4f2ea", hivis: "#d8f03a", raincoat: "#f2b81a", suit: "#3a4050", robe: "#8aa0b8", mail: "#9aa2ae", varsity: "#7a1a2a", nightcloak: "#2c4680", sk_ember: "#e8622a" };
+  var SHORTS = /* @__PURE__ */ new Set(["hoops", "cutoffs", "boardies", "utility"]);
+  var GCOL = { helmet: "#c8282a", backpack: "#2f4a6a", bucket: "#c9b88e", jeans: "#4a6c9c", ripped: "#3a3c46", cargos: "#7a7a4c", joggers: "#4a4e58", plaids: "#b8382e", chaps: "#2c2a30", hoops: "#d8542a", cutoffs: "#6f94c0", boardies: "#1f9aa8", utility: "#b09a6a", hoodie: "#3a3a44", tracksuit: "#2a4aa8", leather: "#4a2e22", tiedye: "#c84ad8", crewhood: "#a82020", cghood: "#7a2238", puffer: "#e8622a", bomber: "#2a6a4c", jersey: "#f4f2ea", hivis: "#d8f03a", raincoat: "#f2b81a", suit: "#3a4050", robe: "#8aa0b8", mail: "#9aa2ae", varsity: "#7a1a2a", nightcloak: "#2c4680", sk_ember: "#e8622a" };
   var gearColor = (id) => GEAR[id].slot === "weapon" ? "#b9c0c8" : GCOL[id] || ["#4cc9f0", "#e8a13a", "#6ac86a", "#e0608a", "#c88af0", "#e8e4d8"][[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 6];
   function entries(g, tab) {
     if (tab === 0) return Object.keys(g.save.bag).filter((k) => g.save.bag[k] > 0 && ITEMS[k]).map((k) => {
@@ -51228,6 +51252,35 @@ void gPick(vec2 P){
         g.restore();
         break;
       }
+      case "pants":
+      case "shorts": {
+        const b = icon === "pants" ? 0.9 : 0.35, o = icon === "pants" ? 0.62 : 0.82;
+        g.fillStyle = c;
+        g.beginPath();
+        g.moveTo(cx - 0.52 * s, cy2 - 0.88 * s);
+        g.lineTo(cx + 0.52 * s, cy2 - 0.88 * s);
+        g.lineTo(cx + o * s, cy2 + b * s);
+        g.lineTo(cx + 0.14 * s, cy2 + b * s);
+        g.lineTo(cx, cy2 - 0.2 * s);
+        g.lineTo(cx - 0.14 * s, cy2 + b * s);
+        g.lineTo(cx - o * s, cy2 + b * s);
+        g.closePath();
+        g.fill();
+        R3(-0.52, -0.88, 1.04, 0.2, dark3);
+        break;
+      }
+      case "helmet":
+        E3(0, 0, 0.9, 0.88, c);
+        R3(-0.92, -0.28, 1.35, 0.5, "#141a22", 0.2);
+        R3(-0.8, -0.2, 0.5, 0.14, shine, 0.06);
+        R3(-0.5, 0.6, 1.1, 0.2, dark3, 0.08);
+        break;
+      case "pack":
+        R3(-0.68, -0.7, 1.36, 1.55, c, 0.35);
+        R3(-0.5, 0.1, 1, 0.58, dark3, 0.14);
+        R3(-0.22, -0.95, 0.44, 0.3, dark3, 0.12);
+        R3(-0.3, -0.25, 0.6, 0.12, "#ff8a2a", 0.05);
+        break;
       case "shoe":
         R3(-0.9, -0.1, 1.8, 0.65, c, 0.3);
         R3(-0.9, -0.55, 0.9, 0.7, c, 0.3);
@@ -51396,8 +51449,9 @@ void gPick(vec2 P){
       });
       if (this.tab === 1) {
         let cx = 8;
-        for (const c of this.chips()) {
-          const on4 = c.k === this.kind, t = c.name, w2 = Hi.width(t, "xs", 700) + (c.n ? Hi.width(String(c.n), "xs", 700) + 9 : 6.4), X3 = cx;
+        const C8 = this.chips(), W4 = (c) => Hi.width(c.name, "xs", 700) + (c.n ? Hi.width(String(c.n), "xs", 700) + 9 : 6.4) + 1.4, less = Math.max(0, C8.reduce((a, c) => a + W4(c), 0) - (LW - 14)) / C8.length;
+        for (const c of C8) {
+          const on4 = c.k === this.kind, t = c.name, w2 = W4(c) - 1.4 - less, X3 = cx, pad = 3.4 - less * 0.45;
           hi2.vec((q) => {
             slant(q, X3, 26.8, w2, 7.6, 0.2);
             q.fillStyle = on4 ? ink(this.kinds ? 0.92 : 0.26) : ink(c.n ? 0.07 : 0.03);
@@ -51407,8 +51461,8 @@ void gPick(vec2 P){
               q.fillRect(X3, 34.4, w2 - 1.6, 0.8);
             }
           });
-          hi2.text(X3 + 3.4, 28.2, t, on4 && this.kinds ? "#0d1013" : ink(on4 ? 1 : c.n ? 0.7 : 0.26), "xs", "left", void 0, void 0, on4 ? 800 : 700);
-          if (c.n) hi2.text(X3 + w2 - 3.6, 28.2, String(c.n), on4 && this.kinds ? "rgba(13,16,19,0.6)" : ink(0.4), "xs", "right", void 0, void 0, 700);
+          hi2.text(X3 + pad, 28.2, t, on4 && this.kinds ? "#0d1013" : ink(on4 ? 1 : c.n ? 0.7 : 0.26), "xs", "left", void 0, void 0, on4 ? 800 : 700);
+          if (c.n) hi2.text(X3 + w2 - 0.2 - pad, 28.2, String(c.n), on4 && this.kinds ? "rgba(13,16,19,0.6)" : ink(0.4), "xs", "right", void 0, void 0, 700);
           cx += w2 + 1.4;
         }
       }
@@ -52655,25 +52709,24 @@ void gPick(vec2 P){
         hi2.text(LW - 10, y, top2 ? "Max" : `${at6}/${nx2} XP`, ink(0.6), "xs", "right", void 0, void 0, 600);
         bar(hi2, X3, y + 6, W4, 1.6, top2 ? 1 : at6 / nx2, UI_C.text);
       }
-      caption(hi2, x, 103, "Gear", LW - 10 - x);
-      const GH = { Outfit: "shirt", Shoes: "shoe", Extra: "cap", Glasses: "shades", Face: "mask", Cloak: "cloak", Skin: "shirt" };
-      const S11 = [["Weapon", f13.gear?.weapon], ["Outfit", f13.gear?.outfit], ["Shoes", f13.gear?.shoes], ["Extra", f13.gear?.acc], ["Glasses", f13.gear?.eyes], ["Face", f13.gear?.face], ["Skin", f13.gear?.skin], ["Cloak", f13.gear?.cloak]];
-      S11.forEach(([k, id], i) => {
-        const cx = x + i % 2 * 56, y = 109.6 + (i >> 1) * 12, nm5 = id ? GEAR[id].name : k === "Weapon" ? WEAPONS[gs.weapon].name : "Empty";
+      caption(hi2, x, 101.5, "Gear", LW - 10 - x);
+      const GH = { outfit: "shirt", pants: "pants", shoes: "shoe", head: "cap", back: "pack", acc: "coin", eyes: "shades", face: "mask", cloak: "cloak", skin: "shirt" };
+      SLOTS.forEach(([k, n], i) => {
+        const id = f13.gear?.[k], wp = k === "weapon", cx = x + i % 2 * 56, y = 107.6 + (i >> 1) * 9.1, nm5 = id ? GEAR[id].name : wp ? WEAPONS[gs.weapon].name : "Empty";
         hi2.vec((c) => {
-          cutRect(c, cx, y, 10.6, 10.6, 2);
-          c.fillStyle = id || k === "Weapon" ? ink(0.1) : ink(0.04);
+          cutRect(c, cx, y, 8.4, 8.4, 1.8);
+          c.fillStyle = id || wp ? ink(0.1) : ink(0.04);
           c.fill();
-          if (id) drawIcon(c, gearIcon(id), cx + 5.2, y + 5.2, 3.5, gearColor(id));
-          else if (k === "Weapon") drawIcon(c, "fist", cx + 5.2, y + 5.2, 3.3, "#e8bc94");
+          if (id) drawIcon(c, gearIcon(id), cx + 4.2, y + 4.2, 2.9, gearColor(id));
+          else if (wp) drawIcon(c, "fist", cx + 4.2, y + 4.2, 2.8, "#e8bc94");
           else {
             c.globalAlpha = 0.16;
-            drawIcon(c, GH[k], cx + 5.2, y + 5.2, 3.3, "#c8c4ba");
+            drawIcon(c, GH[k], cx + 4.2, y + 4.2, 2.8, "#c8c4ba");
             c.globalAlpha = 1;
           }
         });
-        hi2.text(cx + 13, y + 0.6, k, ink(0.45), "xs", "left", void 0, void 0, 600);
-        hi2.text(cx + 13, y + 5.2, nm5, id || k === "Weapon" ? UI_C.text : ink(0.28), "xs", "left", void 0, 41, 700);
+        hi2.text(cx + 10.6, y - 0.2, n[0] + n.slice(1).toLowerCase(), ink(0.45), "xs", "left", void 0, void 0, 600);
+        hi2.text(cx + 10.6, y + 3.9, nm5, id || wp ? UI_C.text : ink(0.28), "xs", "left", void 0, 43, 700);
       });
       this.foot(hi2, [[this.ok(), "Orders"], [this.back(), this.title0 ? "Back" : "Back to the street"]]);
     }
@@ -65575,6 +65628,61 @@ void gPick(vec2 P){
     { skin: "#f3cdb0", freckles: true, hair: "#b8431e", hairStyle: "curly", iris: "#4a8a5a", bulk: 1.45, belly: true, jaw: 0.8, narrow: 0.1, brows: 0.1, nose: 1.05, beard: "#b8431e", mouth: "smile" }
   ];
   var NAMED = { player: "marmito", petar: "petar", gioni: "gioni", cop: "cop", kiosk: "agapoulas" };
+  var LEGS = {
+    jeans: { c: "#46648f", k: [1.1, 1.2, 1.32], hem: "#a9bfdc", turn: true, seam: "#d09a4a" },
+    ripped: { c: "#2b2d35", k: [1, 0.98, 0.94], hem: "#4a4d58", rips: true, seam: "#4a4d58" },
+    cargos: { c: "#76754a", k: [1.1, 1.16, 1.14], hem: "#5c5b38", pockets: true },
+    joggers: { c: "#3b3f49", k: [1.1, 1.12, 0.96], hem: "#23262d", cuff: true, stripe: "#f2f2f2" },
+    plaids: { c: "#b8382e", k: [1.06, 1.08, 1.06], hem: "#8a241c", print: "plaid" },
+    chaps: { c: "#1d1b20", k: [1.03, 1, 1], hem: "#2c2a30", shine: 0.34, pads: true },
+    hoops: { c: "#d8542a", k: [1.2, 1.46], cut: 0.385, hem: "#f6f2ea", stripe: "#f6f2ea", band: true, sock: true },
+    cutoffs: { c: "#6d92bf", k: [1.08, 1.22], cut: 0.27, hem: "#d6e4f4", fray: true, seam: "#d09a4a" },
+    boardies: { c: "#1f97a6", k: [1.12, 1.32], cut: 0.35, hem: "#146a76", print: "flowers" },
+    utility: { c: "#b39c6c", k: [1.12, 1.3], cut: 0.36, hem: "#8f7a50", pockets: true, sock: true }
+  };
+  var legTex = (k) => memo8("legs" + k, () => {
+    const t = tex2(256, 256, (g, w2, h) => {
+      if (k === "plaid") {
+        g.fillStyle = "#b8382e";
+        g.fillRect(0, 0, w2, h);
+        for (let i = 0; i < 4; i++) for (const [o, b, c] of [[4, 24, "rgba(28,46,84,0.5)"], [44, 6, "rgba(250,212,80,0.75)"], [54, 3, "rgba(255,255,255,0.6)"]]) {
+          g.fillStyle = c;
+          g.fillRect(i * 64 + o, 0, b, h);
+          g.fillRect(0, i * 64 + o, w2, b);
+        }
+        return;
+      }
+      g.fillStyle = "#1f97a6";
+      g.fillRect(0, 0, w2, h);
+      let n = 5;
+      const R3 = () => (n = n * 16807 % 2147483647) / 2147483647;
+      for (let i = 0; i < 15; i++) {
+        const x = i % 4 * 64 + 18 + R3() * 26 + (i >> 2 & 1) * 30, y = (i >> 2) * 64 + 18 + R3() * 26, q = 13 + R3() * 9, a0 = R3() * 6;
+        for (const dx of [-w2, 0, w2]) for (const dy of [-h, 0, h]) {
+          g.fillStyle = "#0f6470";
+          for (const a of [a0 + 0.6, a0 + 3.4]) {
+            g.beginPath();
+            g.ellipse(x + dx + Math.cos(a) * q * 1.3, y + dy + Math.sin(a) * q * 1.3, q * 0.85, q * 0.32, a, 0, 7);
+            g.fill();
+          }
+          g.fillStyle = ["#ff7a5a", "#fff2e0", "#ffc83a"][i % 3];
+          for (let p = 0; p < 5; p++) {
+            const a = a0 + p * 1.2566;
+            g.beginPath();
+            g.ellipse(x + dx + Math.cos(a) * q * 0.55, y + dy + Math.sin(a) * q * 0.55, q * 0.55, q * 0.38, a, 0, 7);
+            g.fill();
+          }
+          g.fillStyle = "#d8342a";
+          g.beginPath();
+          g.arc(x + dx, y + dy, q * 0.2, 0, 7);
+          g.fill();
+        }
+      }
+    });
+    t.wrapS = t.wrapT = RepeatWrapping;
+    t.repeat.set(2, 2);
+    return t;
+  });
   function lookToCast(look4, key2 = "") {
     if (look4.cast) {
       if (look4.face && !FACES[look4.face]) look4 = { ...look4, face: 0 };
@@ -65647,9 +65755,10 @@ void gPick(vec2 P){
         L6.pants = "#6a2a8a";
         L6.stripes = L6.legStripes = true;
       }
-      if (look4.outfit === "helmet") {
-        L6.helmet = "#c8282a";
-        L6.top = { ...L6.top, hoodUp: false };
+      if (LEGS[look4.legs]) {
+        L6.legs = LEGS[look4.legs];
+        L6.pants = L6.legs.c;
+        L6.pj = L6.legStripes = false;
       }
       if (look4.gshoes === "sneakers") {
         L6.shoe = "#f4f4f4";
@@ -65692,7 +65801,11 @@ void gPick(vec2 P){
       const bare2 = () => {
         L6.top = { ...L6.top, hoodUp: false };
       };
-      for (const a of [look4.acc, look4.eyes, look4.fitem]) {
+      for (const a of [look4.acc, look4.headwear, look4.back, look4.eyes, look4.fitem]) {
+        if (a === "helmet") {
+          L6.helmet = "#c8282a";
+          bare2();
+        }
         if (a === "cap43") {
           L6.cap = { color: "#1a5a3a", back: true };
           bare2();
@@ -65737,7 +65850,7 @@ void gPick(vec2 P){
       }
       if (SK) {
         const keep2 = { glasses: L6.glasses, mask: L6.mask, gasmask: L6.gasmask, bandana: L6.bandana };
-        Object.assign(L6, { vest: false, apron: null, tie: null, stripes: false, legStripes: false, pj: false, waders: null, strap: false, boots: null, bunny: false, hi: null, glow: false, helmet: null, cap: null, crown: false, backpack: false, belt: false, ember: false, watch: false, gloves: null, duck: false, gadget: false, cartouche: false }, JSON.parse(JSON.stringify(SK)));
+        Object.assign(L6, { legs: null, vest: false, apron: null, tie: null, stripes: false, legStripes: false, pj: false, waders: null, strap: false, boots: null, bunny: false, hi: null, glow: false, helmet: null, cap: null, crown: false, backpack: false, belt: false, ember: false, watch: false, gloves: null, duck: false, gadget: false, cartouche: false }, JSON.parse(JSON.stringify(SK)));
         for (const k in keep2) if (keep2[k]) L6[k] = keep2[k];
       }
       if (look4.cloak === "nightcloak") L6.cloak = true;
@@ -66112,6 +66225,25 @@ void gPick(vec2 P){
     g.setAttribute("skinWeight", new BufferAttribute(SW3, 4));
     return g;
   });
+  var shortLeg = (r0, r14, cut2, b0) => memo8(["short", r0, r14, cut2, b0].map((v) => +(+v).toFixed(4)).join(), () => {
+    const p = [[r14 * 0.8, -cut2 + 0.07], [r14 * 0.93, -cut2 + 0.012], [r14 * 0.965, -cut2], [r14, -cut2 + 4e-3], [r14 * 1, -cut2 + 0.02]].map((q2) => new Vector2(...q2));
+    for (let i = 1; i <= 9; i++) {
+      const k = i / 9, y = lerp5(-cut2 + 0.02, 0, k);
+      p.push(new Vector2(lerp5(r14, r0, Math.pow(k, 0.8)) * lerp5(1, 0.76, sm3(0.6, 1, k)), y));
+    }
+    for (let i = 1; i <= 6; i++) {
+      const a = i / 6 * Math.PI / 2;
+      p.push(new Vector2(Math.max(1e-4, Math.cos(a)) * r0 * 0.76, Math.sin(a) * r0 * 0.7));
+    }
+    const g = new LatheGeometry(p, 24), q = g.attributes.position, SI = new Uint16Array(q.count * 4), SW3 = new Float32Array(q.count * 4);
+    for (let i = 0; i < q.count; i++) {
+      SI[i * 4] = b0;
+      SW3[i * 4] = 1;
+    }
+    g.setAttribute("skinIndex", new BufferAttribute(SI, 4));
+    g.setAttribute("skinWeight", new BufferAttribute(SW3, 4));
+    return g;
+  });
   function drape(g, D4) {
     if (g.attributes.skinIndex) return;
     const p = g.attributes.position, n = p.count, SI = new Uint16Array(n * 4), SW3 = new Float32Array(n * 4);
@@ -66347,11 +66479,11 @@ void gPick(vec2 P){
     body.add(spine);
     bones[12] = [spine, 0, 0, 0];
     if (L5.waders) {
-      L5 = { ...L5, pants: L5.waders, shoe: "#3c4a28", sole: "#22281a", hi: null, boots: false, bunny: false };
+      L5 = { ...L5, legs: null, pants: L5.waders, shoe: "#3c4a28", sole: "#22281a", hi: null, boots: false, bunny: false };
     }
     const rubber2 = (c) => new MeshPhysicalMaterial({ color: c, roughness: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.35 });
-    const jeans = M8(L5.waders ? rubber2(L5.pants) : cloth3(L5.pants, { r: 0.95 })), hemM = M8(cloth3(tint(L5.pants, 0.8), { r: 0.95 })), shoeM = M8(L5.bunny ? cloth3(L5.shoe, { r: 1 }) : L5.boots === "cowboy" ? rubber2(L5.shoe) : plastic(L5.shoe, 0.55)), soleM = M8(L5.glow ? new MeshStandardMaterial({ color: L5.sole, emissive: new Color(L5.sole), emissiveIntensity: 0.9, roughness: 0.4 }) : plastic(L5.sole, 0.7)), hiM = L5.hi ? M8(plastic(L5.hi, 0.6)) : null, laceM = M8(plastic(new Color(L5.shoe).getHSL({}).l > 0.6 ? "#c4c4ca" : L5.boots || new Color(L5.sole).getHSL({}).l > 0.5 ? "#f2f2f2" : tint(L5.shoe, 2.2), 0.8));
-    const hips = [], knees = [], ankles = [], fat = Math.min(B3, 1.4) * T5, rT = 0.092 * fat, rK = 0.08 * fat, rA = 0.077 * fat, fs = 0.72 + 0.28 * H2;
+    const LG2 = L5.legs || null, jeans = M8(L5.waders ? rubber2(L5.pants) : LG2?.shine ? new MeshPhysicalMaterial({ color: L5.pants, roughness: LG2.shine, clearcoat: 0.4, clearcoatRoughness: 0.4 }) : LG2?.print ? cloth3("#ffffff", { r: 0.95, map: legTex(LG2.print) }) : cloth3(L5.pants, { r: 0.95 })), hemM = M8(cloth3(LG2 ? LG2.hem : tint(L5.pants, 0.8), { r: 0.95 })), shoeM = M8(L5.bunny ? cloth3(L5.shoe, { r: 1 }) : L5.boots === "cowboy" ? rubber2(L5.shoe) : plastic(L5.shoe, 0.55)), soleM = M8(L5.glow ? new MeshStandardMaterial({ color: L5.sole, emissive: new Color(L5.sole), emissiveIntensity: 0.9, roughness: 0.4 }) : plastic(L5.sole, 0.7)), hiM = L5.hi ? M8(plastic(L5.hi, 0.6)) : null, laceM = M8(plastic(new Color(L5.shoe).getHSL({}).l > 0.6 ? "#c4c4ca" : L5.boots || new Color(L5.sole).getHSL({}).l > 0.5 ? "#f2f2f2" : tint(L5.shoe, 2.2), 0.8));
+    const hips = [], knees = [], ankles = [], fat = Math.min(B3, 1.4) * T5, bareL = !!LG2?.cut, kk = !LG2 || bareL ? [1, 1, 1] : LG2.k, rA = 0.077 * fat, rT = 0.092 * fat * kk[0], rK = 0.08 * fat * kk[1], rH = rA * (L5.boots ? Math.min(1, kk[2]) : kk[2]), fs = 0.72 + 0.28 * H2;
     add5(pelvis, memo8("seat" + D4.key, () => new SphereGeometry(1, 26, 18)), jeans, 0, -0.025 * H2, 0, { s: [0.182 * B3 * lerp5(1, T5, 0.8), 0.115 * H2, 0.13 * B3 * lerp5(1, T5, 0.6)] });
     for (const s of [-1, 1]) {
       const hip = new Group();
@@ -66365,11 +66497,48 @@ void gPick(vec2 P){
         bones[b] = [hip, 0, 0, 0];
         bones[b + 1] = [half2(hip, -0.41 * H2, knee), 0, 0.41 * H2, 0];
         bones[b + 2] = [knee, 0, 0.41 * H2, 0];
-        bend(hip, tube3(rT, rK, rA, 0.41 * H2, 0.36 * H2, b, { k: 2 }), jeans, V32(), 0.95 * H2);
+        bend(hip, bareL ? tube3(rT * 0.88, rK * 0.86, rA * 0.74, 0.41 * H2, 0.36 * H2, b, { k: 2 }) : tube3(rT, rK, rH, 0.41 * H2, 0.36 * H2, b, { k: 2 }), bareL ? skin : jeans, V32(), 0.95 * H2);
+        if (bareL) bend(hip, shortLeg(rT * LG2.k[0], rK * LG2.k[1], LG2.cut * H2, b), jeans, V32(), 0.95 * H2);
         for (const [q, k] of [[1, 13], [-1, 15]]) bones[k + (s > 0 ? 1 : 0)] = [flap(hip, s * 0.098 * B3, q), -s * 0.098 * B3, -0.1 * H2, q * 0.1 * B3];
         bones[s > 0 ? 18 : 17] = [hip, -s * 0.098 * B3, 0, 0];
       }
-      if (!L5.boots) add5(knee, memo8("hem" + rA.toFixed(3), () => new LatheGeometry([[1e-3, -0.026], [rA * 1, -0.026], [rA * 1.12, -0.02], [rA * 1.13, 0.018], [rA * 1.02, 0.028], [rA * 0.9, 0.03]].map((p) => new Vector2(...p)), 22)), hemM, 0, -0.375 * H2, 0, { s: [1, 1, 1] });
+      if (!L5.boots && !bareL) add5(knee, memo8("hem" + rH.toFixed(3), () => new LatheGeometry([[1e-3, -0.026], [rH * 1, -0.026], [rH * 1.12, -0.02], [rH * 1.13, 0.018], [rH * 1.02, 0.028], [rH * 0.9, 0.03]].map((p) => new Vector2(...p)), 22)), hemM, 0, (LG2?.turn ? -0.335 : -0.375) * H2, 0, { s: LG2?.turn ? [1.02, 1.9, 1.02] : LG2?.cuff ? [0.96, 1.7, 0.96] : [1, 1, 1] });
+      if (LG2) {
+        const F2 = bareL ? [rT * LG2.k[0], rK * LG2.k[1]] : [rT, rK], wide3 = (y) => lerp5(F2[0], F2[1], Math.min(1, -y / (bareL ? LG2.cut : 0.41))), line5 = (key2, col2, q, r) => {
+          const m = M8(cloth3(col2, { r: 0.9 })), y1 = bareL ? LG2.cut - 0.01 : 0.4, o = r * 0.35;
+          add5(hip, memo8(["lgl", key2, q, H2, F2.map((v) => v.toFixed(3)), y1].join(), () => stroke([-0.05, -0.05 - (y1 - 0.05) * 0.5, -y1].map((y) => V32(wide3(y) * (bareL ? lerp5(0.98, 1, -y / y1) : 1) + o, y * H2, 0)), () => r, { n: 12, m: 6 })), m, 0, 0, 0, { r: [0, (s > 0 ? 0 : Math.PI) + q, 0] });
+          if (!bareL) add5(knee, memo8(["lgk", key2, q, H2, rK.toFixed(3), rH.toFixed(3)].join(), () => stroke([V32(rK + o, 0, 0), V32(lerp5(rK, rH, 0.5) + o, -0.17 * H2, 0), V32(rH + o, -0.335 * H2, 0)], () => r, { n: 10, m: 6 })), m, 0, 0, 0, { r: [0, (s > 0 ? 0 : Math.PI) + q, 0] });
+        };
+        if (LG2.stripe) for (const q of [-0.16, 0.16]) line5("st", LG2.stripe, q, 95e-4);
+        if (LG2.seam) line5("se", LG2.seam, 0, 42e-4);
+        if (LG2.band) add5(hip, memo8("lgb" + F2[1].toFixed(3), () => new LatheGeometry([[1, -4e-3], [1.03, 0], [1.03, 0.03], [1, 0.034]].map((p) => new Vector2(p[0] * F2[1], p[1])), 26)), hemM, 0, -LG2.cut * H2, 0);
+        if (LG2.fray) add5(hip, memo8("lgf" + F2[1].toFixed(3), () => {
+          const l = [];
+          for (let i = 0; i < 26; i++) {
+            const a = i / 26 * 6.283, n = 0.018 + 0.02 * Math.abs(Math.sin(i * 5.1)), g = new CylinderGeometry(35e-4, 2e-3, n, 5);
+            g.rotateX(0.3 * Math.sin(i * 3.7));
+            g.translate(Math.cos(a) * F2[1] * 0.99, -n / 2 + 6e-3, Math.sin(a) * F2[1] * 0.99);
+            l.push(g);
+          }
+          return mergeGeometries(l);
+        }), hemM, 0, -LG2.cut * H2, 0);
+        if (LG2.pockets) {
+          const y = bareL ? -0.235 : -0.29, x = wide3(y);
+          add5(hip, memo8("lgp1", () => new RoundedBoxGeometry(0.045, 0.115, 0.115, 3, 0.017)), jeans, s * (x + 4e-3), y * H2, 4e-3);
+          add5(hip, memo8("lgp2", () => new RoundedBoxGeometry(0.05, 0.036, 0.124, 3, 0.012)), hemM, s * (x + 7e-3), (y + 0.052) * H2, 4e-3);
+          add5(hip, memo8("lgp3", () => new SphereGeometry(85e-4, 8, 6)), M8(plastic("#2a2620", 0.5)), s * (x + 0.034), (y + 0.046) * H2, 4e-3);
+        }
+        if (LG2.pads) for (const [g, y, h] of [[hip, -0.375, 0.05], [knee, -0.025, 0.055], [knee, -0.09, 0.045]]) add5(g, memo8("lgd" + h, () => new RoundedBoxGeometry(0.105, h, 0.04, 3, 0.016)), hemM, 0, y * H2, -rK * 0.92);
+        if (LG2.rips) for (const [g, y, a, w3] of [[knee, -0.02, 0.05 * s, 0.62], [knee, -0.055, -0.12, 0.5], [hip, -0.24, 0.2 * s, 0.5], [hip, -0.275, 0.1 * s, 0.36]]) {
+          const R4 = (g === hip ? wide3(y) : lerp5(rK, rH, -y / 0.36)) * 1, arc = (k, q) => stroke([-1, -0.5, 0, 0.5, 1].map((u) => V32(Math.sin(a + u * w3 * k) * R4, y * H2 + q, -Math.cos(a + u * w3 * k) * R4)), (u) => 0.0115 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, u))) + 1e-3, { n: 14, m: 6 });
+          add5(g, memo8(["lgr", y, a, w3, R4.toFixed(3), H2].join(), () => arc(1, 0)), skin);
+          add5(g, memo8(["lgt", y, a, w3, R4.toFixed(3), H2].join(), () => {
+            const q = arc(0.8, 0.012);
+            return q;
+          }), M8(cloth3("#8d92a0")), 0, 0, 0, { s: [1.004, 1, 1.004] });
+        }
+      }
+      if (LG2?.sock && !L5.boots) add5(knee, memo8("sock" + rA.toFixed(3), () => new LatheGeometry([[rA * 0.7, -0.09], [rA * 0.84, -0.08], [rA * 0.84, 0], [rA * 0.9, 6e-3], [rA * 0.9, 0.028], [rA * 0.78, 0.034]].map((p) => new Vector2(...p)), 20)), M8(cloth3("#f4f4f0")), 0, -0.325 * H2, 0);
       const ankle = new Group();
       ankle.position.y = -0.39 * H2;
       knee.add(ankle);
@@ -66819,7 +66988,7 @@ void gPick(vec2 P){
       const mm = strand(L5.beard || hairC), big = (L5.bulk || 1) > 1.3 || L5.mustacheBig || L5.mustache && NS > 1.3, r = big ? 0.095 : L5.beard ? 0.07 : 0.062, W4 = big ? 0.4 : 0.3;
       for (const s of [-1, 1]) add5(hg, memo8(["must", s, r, W4, PK(P8)].join(), () => stroke([mp(s * 0.01, -0.36, 0.05), mp(s * W4 * 0.45, -0.37, 0.05), mp(s * W4 * 0.85, -0.44 - (big ? 0.02 : 0), 0.035), mp(s * W4 * 1.08, -0.53 + (big ? 0.05 : 0), 0.015)], (u) => r * (1 - 0.62 * u * u), { n: 16, m: 10, flat: 0.72 })), mm);
     }
-    const style = L5.hairStyle, hmat = L5.hair ? strand(L5.hair) : null, covered = !!L5.helmet || !!L5.mask, capOn = !!L5.cap && !top2.hoodUp && !L5.helmet, clump = (az, el3, n) => 0.022 * Math.sin(n.x * 12 + el3 * 7) * Math.sin(n.z * 11 - el3 * 5);
+    const style = L5.hairStyle, hmat = L5.hair ? strand(L5.hair) : null, under = !!L5.helmet && !L5.mask && L5.hairStyle === "long", covered = !!L5.helmet && !under || !!L5.mask, capOn = under || !!L5.cap && !top2.hoodUp && !L5.helmet, clump = (az, el3, n) => 0.022 * Math.sin(n.x * 12 + el3 * 7) * Math.sin(n.z * 11 - el3 * 5);
     if (hmat && !covered) {
       const hl0 = (az, el3) => el3 - HAIRLINE(az) - 0.022 * Math.sin(az * 13), hl = capOn ? (az, el3) => Math.min(hl0(az, el3), (az - 0.86) * 0.8) : hl0;
       const fall = (n, s, d) => {
@@ -66890,7 +67059,7 @@ void gPick(vec2 P){
       }
       add5(hg, memo8("bridge3", () => new TorusGeometry(0.055, 0.024, 8, 14, Math.PI)), frame3, 0, c.y + 0.02, gz - 0.02);
     }
-    if (capOn) {
+    if (capOn && L5.cap && !L5.helmet) {
       const cm = M8(cloth3(L5.cap.color, { r: 0.85 })), cd = M8(cloth3(tint(L5.cap.color, 0.72))), topY = on2(P8, 0, 1, 0).y, dir = L5.cap.back ? 1 : -1;
       const peak = (key2, mat5, len, y0, drop2) => add5(hg, memo8(["peak", key2, dir, len, y0, PK(P8)].join(), () => grid2(26, 16, (u, v) => {
         const a = lerp5(-1.12, 1.12, u), up2 = v < 0.5, t = up2 ? v * 2 : (1 - v) * 2, el3 = y0, e = on2(P8, Math.sin(a) * Math.sqrt(1 - el3 * el3), el3, dir * Math.cos(a) * Math.sqrt(1 - el3 * el3)), o = len * Math.pow(Math.max(0, Math.cos(a * 1.38)), 0.55) * t, y = e.y - drop2 * t * t - 0.09 * a * a * t + (up2 ? 0.022 : -0.022) * (t > 0.99 ? 0.2 : 1);
@@ -66990,20 +67159,43 @@ void gPick(vec2 P){
       }
     }
     if (L5.helmet) {
-      const shellM = M8(new MeshPhysicalMaterial({ color: L5.helmet, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08 })), visor = M8(new MeshPhysicalMaterial({ color: "#141a22", roughness: 0.05, metalness: 0.5, clearcoat: 1 })), hp = (th, el3, k) => {
-        const c = Math.sqrt(1 - el3 * el3);
+      const shellM = M8(new MeshPhysicalMaterial({ color: L5.helmet, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08, side: DoubleSide })), rimM = M8(plastic("#15171c", 0.6)), glass2 = M8(new MeshPhysicalMaterial({ color: "#1c2a3a", roughness: 0.04, metalness: 0.2, transparent: true, opacity: 0.3, clearcoat: 1, depthWrite: false })), white3 = M8(plastic("#f4f4f4", 0.3));
+      const hp = (th, el3, k) => {
+        const c = Math.sqrt(Math.max(0, 1 - el3 * el3));
         return V32(Math.sin(th) * c * 1.24 * k, el3 * 1.24 * k + 0.02, -Math.cos(th) * c * 1.27 * k);
-      };
-      add5(hg, memo8("hm1", () => grid2(48, 34, (u, v) => hp((u - 0.5) * 2 * Math.PI, lerp5(-0.92, 1, v), 1), true, true)), shellM);
-      add5(hg, memo8("hm2", () => grid2(30, [0, 1e-3, 0.2, 0.4, 0.6, 0.8, 0.999, 1], (u, v) => {
-        const a = lerp5(-1.25, 1.25, u), e = 1 - 0.3 * Math.pow(Math.abs(a) / 1.25, 4);
-        return hp(a, 0.13 + (v - 0.5) * 0.56 * e, v === 0 || v === 1 || u === 0 || u === 1 ? 0.98 : 1.022);
-      }, false, true)), visor);
-      add5(hg, memo8("hm3", () => grid2(30, [0, 0.01, 0.5, 0.99, 1], (u, v) => {
+      }, W4 = 1.12, ez = (a) => 1 - 0.32 * Math.pow(Math.min(1, Math.abs(a) / W4), 4), hi2 = (a) => 0.1 + 0.36 * ez(a), lo = (a) => 0.02 - 0.44 * ez(a);
+      add5(hg, memo8("hma", () => grid2(44, 30, (u, v) => hp(lerp5(W4, 2 * Math.PI - W4, u), lerp5(-0.92, 1, v), 1), false, true)), shellM);
+      add5(hg, memo8("hmb", () => grid2(30, 14, (u, v) => {
+        const a = lerp5(-W4, W4, u);
+        return hp(a, lerp5(hi2(a), 1, v), 1);
+      }, false, true)), shellM);
+      add5(hg, memo8("hmc", () => grid2(30, 10, (u, v) => {
+        const a = lerp5(-W4, W4, u);
+        return hp(a, lerp5(-0.92, lo(a), v), 1);
+      }, false, true)), shellM);
+      add5(hg, memo8("hmr", () => {
+        const p = [];
+        for (let i = 0; i <= 24; i++) {
+          const a = lerp5(-W4, W4, i / 24);
+          p.push(hp(a, hi2(a), 1));
+        }
+        for (let i = 24; i >= 0; i--) {
+          const a = lerp5(-W4, W4, i / 24);
+          p.push(hp(a, lo(a), 1));
+        }
+        p.push(p[0].clone());
+        return stroke(p, () => 0.034, { n: 110, m: 7 });
+      }), rimM);
+      add5(hg, memo8("hmv", () => grid2(30, 8, (u, v) => {
+        const a = lerp5(-W4, W4, u);
+        return hp(a, lerp5(lo(a), hi2(a), v), 1.012);
+      }, false, true)), glass2);
+      add5(hg, memo8("hms", () => grid2(26, [0, 0.01, 0.5, 0.99, 1], (u, v) => {
         const a = lerp5(0.62, Math.PI + 0.9, u), r = v === 0 || v === 1 ? 0.98 : 1.012;
         return V32((v - 0.5) * 0.34, Math.sin(a) * 1.24 * r + 0.02, -Math.cos(a) * 1.27 * r);
-      }, false, true)), M8(plastic("#f4f4f4", 0.3))).material.side = DoubleSide;
-      add5(hg, memo8("hm4", () => new RoundedBoxGeometry(0.34, 0.08, 0.06, 2, 0.02)), visor, 0, -0.58, -1.05, { r: [0.5, 0, 0] });
+      }, false, true)), white3).material.side = DoubleSide;
+      for (const q of [-1, 1]) add5(hg, memo8("hmk", () => new CylinderGeometry(0.1, 0.1, 0.05, 20)), rimM, q * 1.17, 0.1, -0.44, { r: [0, q * 1.2 + (q < 0 ? Math.PI : 0), Math.PI / 2] });
+      add5(hg, memo8("hm4", () => new RoundedBoxGeometry(0.34, 0.08, 0.06, 2, 0.02)), rimM, 0, -0.74, -0.86, { r: [0.62, 0, 0] });
     }
     if (L5.gasmask) {
       const rub = M8(plastic("#1a1a1f", 0.75)), lensM = M8(new MeshPhysicalMaterial({ color: "#3a6a70", roughness: 0.05, metalness: 0.3, clearcoat: 1 })), ring3 = M8(plastic("#4a4a52", 0.35)), ey = on2(P8, 0.27, EY, -0.95);
@@ -77200,12 +77392,17 @@ void gPick(vec2 P){
         }
         return b;
       }
-      const key2 = (g.outfit || "") + "|" + (g.acc || "") + "|" + (g.shoes || "") + "|" + (g.eyes || "") + "|" + (g.face || "") + "|" + (g.skin || "") + "|" + (g.cloak || "") + (face3 ? "|" + face3 : "");
+      {
+        const w2 = {};
+        for (const id of Object.values(g)) if (id && GEAR[id] && !w2[GEAR[id].slot]) w2[GEAR[id].slot] = id;
+        g = w2;
+      }
+      const key2 = SLOTS.map((q) => q[0] === "weapon" ? "" : g[q[0]] || "").join("|") + (face3 ? "|" + face3 : "");
       let lk = this.lookCache.get(key2);
       if (!lk) {
-        const col2 = { hoodie: ["#1e1e24", "#1e1e24"], tracksuit: ["#2a4aa8", "#2a4aa8"], leather: ["#2a1c16", "#1e1e24"], tiedye: ["#c84ad8", "#3ad0c0"], crewhood: ["#8a1a1a", "#8a1a1a"], cghood: ["#5a1a2a", "#5a1a2a"], puffer: ["#e8622a", "#e8622a"], bomber: ["#1f4a3a", "#e0a030"], jersey: ["#f4f2ea", "#1a5a3a"], hivis: ["#d8f03a", "#1e1e24"], raincoat: ["#f2b81a", "#f2b81a"], suit: ["#23262e", "#23262e"], robe: ["#8aa0b8", "#8aa0b8"], mail: ["#9aa2ae", "#9aa2ae"], varsity: ["#7a1a2a", "#efe6d2"], helmet: ["#1e1e24", "#1e1e24"] };
+        const col2 = { hoodie: ["#1e1e24", "#1e1e24"], tracksuit: ["#2a4aa8", "#2a4aa8"], leather: ["#2a1c16", "#1e1e24"], tiedye: ["#c84ad8", "#3ad0c0"], crewhood: ["#8a1a1a", "#8a1a1a"], cghood: ["#5a1a2a", "#5a1a2a"], puffer: ["#e8622a", "#e8622a"], bomber: ["#1f4a3a", "#e0a030"], jersey: ["#f4f2ea", "#1a5a3a"], hivis: ["#d8f03a", "#1e1e24"], raincoat: ["#f2b81a", "#f2b81a"], suit: ["#23262e", "#23262e"], robe: ["#8aa0b8", "#8aa0b8"], mail: ["#9aa2ae", "#9aa2ae"], varsity: ["#7a1a2a", "#efe6d2"] };
         const c = col2[g.outfit || ""] || ["#1e1e24", "#1e1e24"];
-        lk = { ...LOOKS.player, shirt: c[0], hood: c[1], cast: "marmito", face: face3, skinId: g.skin || "", cloak: g.cloak || "", outfit: g.outfit || "", acc: g.acc || "", eyes: g.eyes || "", fitem: g.face || "", gshoes: g.shoes || "", gearKey: key2 };
+        lk = { ...LOOKS.player, shirt: c[0], hood: c[1], cast: "marmito", face: face3, skinId: g.skin || "", cloak: g.cloak || "", outfit: g.outfit || "", acc: g.acc || "", headwear: g.head || "", back: g.back || "", legs: g.pants || "", eyes: g.eyes || "", fitem: g.face || "", gshoes: g.shoes || "", gearKey: key2 };
         this.lookCache.set(key2, lk);
       }
       return lk;
@@ -77711,17 +77908,7 @@ void gPick(vec2 P){
         if (this.save.map === "forest") this.save.y += NORTH;
         this.save.wide = 2;
       }
-      for (const f13 of this.save.party) for (const id of [f13.gear?.acc]) if (id && SLOT_OF[id] && f13.gear) {
-        const s = SLOT_OF[id];
-        if (!f13.gear[s]) {
-          f13.gear[s] = id;
-          if (f13.gearLv?.acc) {
-            f13.gearLv[s] = f13.gearLv.acc;
-            delete f13.gearLv.acc;
-          }
-        }
-        delete f13.gear.acc;
-      }
+      for (const f13 of this.save.party) tidyGear(f13, this.save.gearBag || (this.save.gearBag = {}));
       for (const f13 of this.save.party) if (f13.name === "BUDDY") {
         f13.name = "TANK";
         f13.arch = "tamaloo";
@@ -85275,7 +85462,7 @@ void gPick(vec2 P){
     /** what I have on, as text */
     dress() {
       const g = this.g, q = this.s.camp.players[g.me], w2 = q.party[0].gear || {}, F2 = g.form;
-      return [q.face || 0, w2.outfit || "", w2.acc || "", w2.shoes || "", F2 ? F2.id : "", w2.eyes || "", w2.face || "", w2.skin || "", glowCode(q.party[0]), w2.cloak || "", !F2 && WEAPONS[gearStats(q.party[0]).weapon]?.arts ? gearStats(q.party[0]).weapon : ""].join("|");
+      return [q.face || 0, w2.outfit || "", w2.acc || "", w2.shoes || "", F2 ? F2.id : "", w2.eyes || "", w2.face || "", w2.skin || "", glowCode(q.party[0]), w2.cloak || "", !F2 && WEAPONS[gearStats(q.party[0]).weapon]?.arts ? gearStats(q.party[0]).weapon : "", w2.head || "", w2.back || "", w2.pants || ""].join("|");
     }
     move(o, dt) {
       const b = o.b, m = this.mapId(), live2 = this.at - o.last < 3 && !!o.map && (o.map === m || near2(this.g).some((n) => n.id === o.map)) && !this.g.cine;
@@ -86122,7 +86309,7 @@ void gPick(vec2 P){
             const q = String(d.l).split("|");
             b.glow = readGlow(q[8]);
             b.sling = WEAPONS[q[10]]?.arts ? q[10] : "";
-            b.look = g.dress({ outfit: q[1], acc: q[2], shoes: q[3], eyes: q[5] || "", face: q[6] || "", skin: q[7] || "", cloak: q[9] || "" }, +q[0] || 0, q[4]);
+            b.look = g.dress({ outfit: q[1], acc: q[2], shoes: q[3], eyes: q[5] || "", face: q[6] || "", skin: q[7] || "", cloak: q[9] || "", head: q[11] || "", back: q[12] || "", pants: q[13] || "" }, +q[0] || 0, q[4]);
           }
           return;
         }
@@ -86964,7 +87151,11 @@ void gPick(vec2 P){
   };
 
   // src/net/lobby.ts
-  var BUILD = "b959cd10cc";
+  var fitGear = (c) => {
+    for (const p of Object.values(c.players)) for (const f13 of p.party || []) tidyGear(f13, p.gearBag || (p.gearBag = {}));
+    return c;
+  };
+  var BUILD = "78fbb840ff";
   var el2 = (tag2, cls = "", text3 = "") => {
     const e = document.createElement(tag2);
     if (cls) e.className = cls;
@@ -87182,7 +87373,7 @@ void gPick(vec2 P){
       const st = new Store(disk, given.id), had = st.load(), use = had && sameCampaign(had.camp, given) ? had : { camp: given, voted: given.term }, n = this.line();
       let s;
       try {
-        s = new Session(n, st, fitNorth(use.camp), use.voted, BUILD);
+        s = new Session(n, st, fitGear(fitNorth(use.camp)), use.voted, BUILD);
       } catch {
         this.say("This campaign belongs to other players.");
         return;
@@ -95057,7 +95248,7 @@ void gPick(vec2 P){
     }
   }
   async function ironGear(g) {
-    const slots2 = [["weapon", "WEAPON"], ["outfit", "OUTFIT"], ["shoes", "SHOES"], ["acc", "EXTRA"], ["eyes", "GLASSES"], ["face", "FACE"]];
+    const slots2 = SLOTS.filter((q) => q[0] !== "skin" && q[0] !== "cloak");
     for (; ; ) {
       const q = g.save.party[0];
       q.gearLv = q.gearLv || {};
@@ -98532,9 +98723,10 @@ void gPick(vec2 P){
   var FA = "Fan shop guy";
   SCRIPTS.ct_tess = async (g) => {
     await g.say(pick15(["Everything here belonged to somebody. Nobody asks for it back. Mostly.", "That hoodie's been wearing YOU, honey.", "Try it on. If you look in the mirror and nod, it's yours."]), TS);
-    const i = await g.ui.choose(["CLOTHES", "SKINS (JUST THE LOOK)", "BYE"], { cancel: 2, title: `YOU HAVE $${g.save.money}` });
+    const i = await g.ui.choose(["CLOTHES", "PANTS AND SHORTS", "SKINS (JUST THE LOOK)", "BYE"], { cancel: 3, title: `YOU HAVE $${g.save.money}` });
     if (i === 0) await g.shopGear(["puffer", "bomber", "suit", "velvet", "cowboy", "bucket", "phones", "watch", "goldchain", "wallet", "aviators", "surgical"], TS);
-    else if (i === 1) {
+    else if (i === 1) await g.shopGear(["jeans", "ripped", "cargos", "joggers", "plaids", "chaps", "hoops", "cutoffs", "boardies", "utility"], TS);
+    else if (i === 2) {
       if (!g.flag("skinHint")) {
         g.set("skinHint");
         await g.say("A skin goes over whatever you're wearing. Your clothes still do their job underneath, they're just not in charge of how you look.", TS);
@@ -98548,7 +98740,7 @@ void gPick(vec2 P){
   };
   SCRIPTS.ct_merch = async (g) => {
     await g.say(pick15(["Number 43. We only have number 43. He signed a contract, not the shirts.", "Buy the cap. If they ever win, it'll be worth the same."]), FA);
-    await g.shopGear(["jersey", "cap43", "sneakers", "bucket"], FA);
+    await g.shopGear(["jersey", "hoops", "joggers", "cap43", "sneakers", "bucket"], FA);
   };
   var also = (id, name, line4, opt, ids) => {
     const base2 = SCRIPTS[id];
@@ -98558,9 +98750,9 @@ void gPick(vec2 P){
       else if (i === 1) await g.shopGear(ids, name);
     };
   };
-  also("ct_captain", "Captain Lou", "You're not dressed for water. Nobody in this town is dressed for water.", "RAIN GEAR", ["raincoat", "boots", "backpack"]);
-  also("ct_foreman2", "Foreman", "You can't walk around here like that. Insurance. We don't have any, but still.", "WORK CLOTHES", ["hivis", "boots", "backpack"]);
-  also("ct_darlene", "Darlene", "Office is open. So's the lost and found.", "LOST AND FOUND", ["robe", "slippers", "cap43"]);
+  also("ct_captain", "Captain Lou", "You're not dressed for water. Nobody in this town is dressed for water.", "RAIN GEAR", ["raincoat", "boardies", "boots", "backpack"]);
+  also("ct_foreman2", "Foreman", "You can't walk around here like that. Insurance. We don't have any, but still.", "WORK CLOTHES", ["hivis", "cargos", "boots", "backpack"]);
+  also("ct_darlene", "Darlene", "Office is open. So's the lost and found.", "LOST AND FOUND", ["robe", "cutoffs", "slippers", "cap43"]);
   var hilda = SCRIPTS.hilda;
   var HI2 = "Hilda";
   SCRIPTS.hilda = async (g, e) => {

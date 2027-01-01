@@ -1,6 +1,6 @@
 // The try-on picture: Mars, head to toe, in whatever you're looking at (inventory and clothes shops).
 import { Hi, panel } from './ui';
-import { GEAR, SETS, setCount } from './data';
+import { GEAR, SETS, SLOTS, setCount } from './data';
 import type { Game } from './game';
 
 // ------------------------------------------------------------------ the picture of Mars in it
@@ -8,7 +8,7 @@ const pics = new Map<string, HTMLCanvasElement | null>();
 /** what he'd have on with this piece added */
 export function wornWith(g: Game, id: string | null): Record<string, string> { const w: any = { ...(g.save.party[0].gear || {}) }; if (id && GEAR[id]) w[GEAR[id].slot] = id; return w; }
 export function mannequin(g: Game, hi: Hi, x: number, y: number, w: number, h: number, gear: Record<string, string>, bare = false) {
-  if (!bare) panel(hi, x, y, w, h, { fill: 'rgba(243,238,226,0.05)' }); const r3 = (g as any).r3d; if (!r3) return; const key = [gear.outfit, gear.acc, gear.shoes, gear.eyes, gear.face, gear.skin, gear.cloak].join('|'); let c = pics.get(key);
+  if (!bare) panel(hi, x, y, w, h, { fill: 'rgba(243,238,226,0.05)' }); const r3 = (g as any).r3d; if (!r3) return; const key = SLOTS.map(q => q[0] === 'weapon' ? '' : gear[q[0]] || '').join('|'); let c = pics.get(key);
   if (c === undefined) {
     if (pics.size > 40) pics.clear(); const form = (g as any).form, party = g.save.party[0], old = party.gear; (g as any).form = null; party.gear = gear as any;
     try { c = r3.still({ ...g.playerLook(), gearKey: key }, 'try' + key, 'body', -0.42, null, true) as HTMLCanvasElement; } catch { c = null; }

@@ -36,9 +36,10 @@ const KEY: { name: string; icon: string; color: string; desc: string; has: (g: G
 const TABS = ['ITEMS', 'GEAR', 'KEY ITEMS'];
 
 /** weapons look like themselves, clothes have the colour of the clothes */
-export const gearIcon = (id: string) => id === 'taser' ? 'fist' : GEAR[id].slot === 'weapon' ? 'w_' + (WEAPONS_[id] || 'club') : ({ outfit: 'shirt', shoes: 'shoe', acc: 'cap', eyes: 'shades', face: 'mask', skin: 'shirt', cloak: 'cloak' } as Record<string, string>)[GEAR[id].slot];
+export const gearIcon = (id: string) => id === 'taser' ? 'fist' : GEAR[id].slot === 'weapon' ? 'w_' + (WEAPONS_[id] || 'club') : ({ outfit: 'shirt', shoes: 'shoe', pants: SHORTS.has(id) ? 'shorts' : 'pants', head: id === 'helmet' ? 'helmet' : 'cap', back: 'pack', acc: 'coin', eyes: 'shades', face: 'mask', skin: 'shirt', cloak: 'cloak' } as Record<string, string>)[GEAR[id].slot];
 const WEAPONS_: Record<string, string> = { knuckles: 'knuckles', pan: 'pan', club: 'club', knife: 'knife', chain: 'chain', bat: 'bat', nunchaku: 'nunchaku', golf: 'golf', machete: 'knife', taser: 'taser', hammer: 'hammer', bottles: 'bottle', crowbar: 'crowbar', bigblunt: 'blunt', sceptre: 'sceptre', starcaller: 'starcaller' };
-const GCOL: Record<string, string> = { hoodie: '#3a3a44', tracksuit: '#2a4aa8', leather: '#4a2e22', tiedye: '#c84ad8', crewhood: '#a82020', cghood: '#7a2238', puffer: '#e8622a', bomber: '#2a6a4c', jersey: '#f4f2ea', hivis: '#d8f03a', raincoat: '#f2b81a', suit: '#3a4050', robe: '#8aa0b8', mail: '#9aa2ae', varsity: '#7a1a2a', nightcloak: '#2c4680', sk_ember: '#e8622a' };
+const SHORTS = new Set(['hoops', 'cutoffs', 'boardies', 'utility']);
+const GCOL: Record<string, string> = { helmet: '#c8282a', backpack: '#2f4a6a', bucket: '#c9b88e', jeans: '#4a6c9c', ripped: '#3a3c46', cargos: '#7a7a4c', joggers: '#4a4e58', plaids: '#b8382e', chaps: '#2c2a30', hoops: '#d8542a', cutoffs: '#6f94c0', boardies: '#1f9aa8', utility: '#b09a6a', hoodie: '#3a3a44', tracksuit: '#2a4aa8', leather: '#4a2e22', tiedye: '#c84ad8', crewhood: '#a82020', cghood: '#7a2238', puffer: '#e8622a', bomber: '#2a6a4c', jersey: '#f4f2ea', hivis: '#d8f03a', raincoat: '#f2b81a', suit: '#3a4050', robe: '#8aa0b8', mail: '#9aa2ae', varsity: '#7a1a2a', nightcloak: '#2c4680', sk_ember: '#e8622a' };
 export const gearColor = (id: string) => GEAR[id].slot === 'weapon' ? '#b9c0c8' : GCOL[id] || (['#4cc9f0', '#e8a13a', '#6ac86a', '#e0608a', '#c88af0', '#e8e4d8'][[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 6]);
 export function entries(g: Game, tab: number): Entry[] {
   if (tab === 0) return Object.keys(g.save.bag).filter(k => g.save.bag[k] > 0 && ITEMS[k]).map(k => {
@@ -118,6 +119,9 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: string, cx: number, 
       else if (icon === 'w_nunchaku') { P(-1, -0.5, 0.95, 0.24, '#b0522a', 0.1); P(0.05, 0.26, 0.95, 0.24, '#b0522a', 0.1); g.strokeStyle = '#c8ccd4'; g.lineWidth = 0.1 * s; g.beginPath(); g.moveTo(-0.05 * s, -0.38 * s); g.quadraticCurveTo(0.4 * s, 0, 0.05 * s, 0.38 * s); g.stroke(); } else if (icon === 'w_taser') { P(-0.8, -0.3, 1.2, 0.55, '#f2c81a', 0.12); P(-0.75, 0.1, 0.45, 0.65, '#2a2d33', 0.1); P(0.4, -0.22, 0.2, 0.12, '#9aa0a8'); P(0.4, 0.02, 0.2, 0.12, '#9aa0a8'); g.strokeStyle = '#7ad8ff'; g.lineWidth = 0.09 * s; g.beginPath(); g.moveTo(0.64 * s, -0.16 * s); g.lineTo(0.8 * s, -0.02 * s); g.lineTo(0.68 * s, 0); g.lineTo(0.86 * s, 0.14 * s); g.stroke(); }
       else if (icon === 'w_bottle') { P(-0.8, -0.28, 1.1, 0.56, '#3a8a4a', 0.16); P(0.2, -0.13, 0.7, 0.26, '#3a8a4a', 0.08); P(-0.55, -0.28, 0.5, 0.56, '#f0ead8'); } else { g.strokeStyle = '#aab0b8'; g.lineWidth = 0.13 * s; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse((-0.8 + i * 0.4) * s, (i % 2 ? 0.08 : -0.08) * s, 0.26 * s, 0.17 * s, 0, 0, 7); g.stroke(); } }
       g.restore(); break; }
+    case 'pants': case 'shorts': { const b = icon === 'pants' ? 0.9 : 0.35, o = icon === 'pants' ? 0.62 : 0.82; g.fillStyle = c; g.beginPath(); g.moveTo(cx - 0.52 * s, cy - 0.88 * s); g.lineTo(cx + 0.52 * s, cy - 0.88 * s); g.lineTo(cx + o * s, cy + b * s); g.lineTo(cx + 0.14 * s, cy + b * s); g.lineTo(cx, cy - 0.2 * s); g.lineTo(cx - 0.14 * s, cy + b * s); g.lineTo(cx - o * s, cy + b * s); g.closePath(); g.fill(); R(-0.52, -0.88, 1.04, 0.2, dark); break; }
+    case 'helmet': E(0, 0, 0.9, 0.88, c); R(-0.92, -0.28, 1.35, 0.5, '#141a22', 0.2); R(-0.8, -0.2, 0.5, 0.14, shine, 0.06); R(-0.5, 0.6, 1.1, 0.2, dark, 0.08); break;
+    case 'pack': R(-0.68, -0.7, 1.36, 1.55, c, 0.35); R(-0.5, 0.1, 1.0, 0.58, dark, 0.14); R(-0.22, -0.95, 0.44, 0.3, dark, 0.12); R(-0.3, -0.25, 0.6, 0.12, '#ff8a2a', 0.05); break;
     case 'shoe': R(-0.9, -0.1, 1.8, 0.65, c, 0.3); R(-0.9, -0.55, 0.9, 0.7, c, 0.3); R(-0.95, 0.42, 1.9, 0.2, '#f4f4f4', 0.1); break;
     default: E(0, 0, 0.8, 0.8, c);
   }
@@ -173,10 +177,10 @@ export class InvView {
       hi.vec(c => { slant(c, x, 16, w, 8.6); c.fillStyle = on ? UI_C.accent : ink(0.08); c.fill(); if (on && this.bar) { c.fillStyle = ink(0.6 + 0.4 * Math.sin(T * 5)); c.fillRect(x, 25.4, w - 2.6, 0.8); } });
       hi.text(x + 7, 17.9, t, on ? UI_C.accentDk : ink(0.62), 'xs', 'left', undefined, undefined, 800, 0.04); hi.text(x + w - 5, 17.9, String(n), on ? 'rgba(24,10,2,0.7)' : ink(0.36), 'xs', 'right', undefined, undefined, 700); tx += w + 2.4;
     });
-    if (this.tab === 1) { let cx = 8; for (const c of this.chips()) {
-      const on = c.k === this.kind, t = c.name, w = Hi.width(t, 'xs', 700) + (c.n ? Hi.width(String(c.n), 'xs', 700) + 9 : 6.4), X = cx;
+    if (this.tab === 1) { let cx = 8; const C = this.chips(), W = (c: { name: string; n: number }) => Hi.width(c.name, 'xs', 700) + (c.n ? Hi.width(String(c.n), 'xs', 700) + 9 : 6.4) + 1.4, less = Math.max(0, C.reduce((a, c) => a + W(c), 0) - (LW - 14)) / C.length; for (const c of C) {   // a full wardrobe: the chips move together until they fit
+      const on = c.k === this.kind, t = c.name, w = W(c) - 1.4 - less, X = cx, pad = 3.4 - less * 0.45;
       hi.vec(q => { slant(q, X, 26.8, w, 7.6, 0.2); q.fillStyle = on ? ink(this.kinds ? 0.92 : 0.26) : ink(c.n ? 0.07 : 0.03); q.fill(); if (on) { q.fillStyle = UI_C.accent; q.fillRect(X, 34.4, w - 1.6, 0.8); } });
-      hi.text(X + 3.4, 28.2, t, on && this.kinds ? '#0d1013' : ink(on ? 1 : c.n ? 0.7 : 0.26), 'xs', 'left', undefined, undefined, on ? 800 : 700); if (c.n) hi.text(X + w - 3.6, 28.2, String(c.n), on && this.kinds ? 'rgba(13,16,19,0.6)' : ink(0.4), 'xs', 'right', undefined, undefined, 700); cx += w + 1.4; } }
+      hi.text(X + pad, 28.2, t, on && this.kinds ? '#0d1013' : ink(on ? 1 : c.n ? 0.7 : 0.26), 'xs', 'left', undefined, undefined, on ? 800 : 700); if (c.n) hi.text(X + w - 0.2 - pad, 28.2, String(c.n), on && this.kinds ? 'rgba(13,16,19,0.6)' : ink(0.4), 'xs', 'right', undefined, undefined, 700); cx += w + 1.4; } }
     hi.text(LW - 8, 15.6, `$${g.save.money}`, UI_C.green, 'm', 'right', undefined, undefined, 900);
     if (!L.length) hi.text(LW / 2, 70, this.tab === 0 ? 'Nothing in your pockets. Vending machines and the kiosk sell snacks.' : this.tab === 1 ? 'No gear yet. Win fights, finish jobs, or shop.' : 'Nothing important on you.', ink(0.6), 's', 'center', undefined, LW - 30, 600);
     // the slots: three rows of them, also the empty ones

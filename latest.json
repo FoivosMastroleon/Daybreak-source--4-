@@ -1,11 +1,16 @@
 {
- "time": 1798761074867,
- "version": "9.0.4",
+ "time": 1798763663608,
+ "version": "9.0.5",
  "game": {
-  "sha256": "7d1e0411ca01196e74f416ec03449cacbf91005676d0217f74ab6406e337c5b3",
-  "size": 20982765
+  "sha256": "600649b3d52e268c73cbe7d604cd4c75436174b4dc6a28ff41c6bd15635b114a",
+  "size": 20995989
  },
  "notes": [
+  "Pants are their own kind of clothes now: six pairs of pants and four pairs of shorts, over any jacket. Second-Hand Tess has all of them, other shops have a few",
+  "The racing helmet only goes on your head. Your jacket stays on, and through the visor you see your own face, glasses and all",
+  "A hat and the backpack go together now, and so does a gold chain or a watch. Hat, pants and bag each have their own place in your gear",
+  "What you wear in an old save moves to the right place by itself, upgrades too. If two things want the same place, one goes into your bag",
+  "Online: friends see all of it, piece by piece",
   "Special weapons work on the street too, not only in a fight. 1 and 2 on the keyboard, LT (tap or hold) on the controller. How long a trick needs to get ready is the same everywhere, so it goes with you into the fight",
   "Press V, or click the left stick, to eat something right where you stand. You first, and if you're fine, whoever of your crew needs it most",
   "In a fight with your crew the button feeds you when you're hurt. It used to call Tank instead. When you're fine it still calls him, and holding it still lets you choose",

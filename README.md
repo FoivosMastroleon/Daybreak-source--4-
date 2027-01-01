@@ -2,6 +2,15 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.0.5: pants, a helmet that is only a helmet, hat and backpack together
+
+- **Cause**: the racing helmet had the slot of a jacket, and hats, chains and the backpack all shared `acc`. New slots: `head`, `pants`, `back` (`SLOTS` in `data.ts`; every menu reads that list). `dress()` puts each piece where `GEAR[id].slot` says, so nothing knows about anything else.
+- **Old saves**: `tidyGear` (`data.ts`), called in `migrate()` and for every player of an old campaign (`fitGear` in `net/lobby.ts`). An item in the wrong slot moves, the upgrade of `acc` goes along, and if the place is taken it goes into the bag.
+- **Pants and shorts**: `LEGS` in `r3d/chars.ts` says how wide, which colour and what's on them (pockets, stripes, rips, pads, prints). Shorts are a bare leg plus `shortLeg`. They beat the trousers of the outfit; waders and skins beat them.
+- **Helmet**: a shell with an opening and a visor you can look through. Face, glasses, mask and long hair stay.
+- **Online**: three more fields at the end of the clothes in the position message (`dress()` in `coop.ts`).
+- **Tests**: `co97.py` (`solo`, `net`).
+
 ## v9.0.4: special weapons on the street, eating anywhere, a calmer trip
 
 - **Special weapons outside a fight: `src/streetarts.ts` (new)**. `Air` is a `Brawl` without a fight: it hangs over the street, so the tricks are the same code (`release`, `smoke`, `updateProj`). What it hits is told to the street by `hitPerson` and `things` (`punch.ts`), like a punch; blotters and smoke put somebody in a daze (`daze`, `sober`). Kids, dogs and people of the story are left alone. The button (`artPick`) and the two icons (`artHud`) are shared by fight and street (`arts.ts`).

@@ -189,17 +189,21 @@ export const ITEMS: Record<string, Item> = {
 };
 
 // ---- Runtime fighter ----
-export type Slot = 'weapon' | 'outfit' | 'shoes' | 'acc' | 'eyes' | 'face' | 'cloak' | 'skin';
+export type Slot = 'weapon' | 'head' | 'outfit' | 'pants' | 'shoes' | 'acc' | 'back' | 'eyes' | 'face' | 'cloak' | 'skin';
 /** every slot, for the menus. A skin is only a look: it goes over whatever you're wearing, and the clothes underneath still count */
-export const SLOTS: [Slot, string][] = [['weapon', 'WEAPON'], ['outfit', 'OUTFIT'], ['shoes', 'SHOES'], ['acc', 'EXTRA'], ['eyes', 'GLASSES'], ['face', 'FACE'], ['cloak', 'CLOAK'], ['skin', 'SKIN']];
+export const SLOTS: [Slot, string][] = [['weapon', 'WEAPON'], ['head', 'HEAD'], ['outfit', 'OUTFIT'], ['pants', 'PANTS'], ['shoes', 'SHOES'], ['acc', 'EXTRA'], ['back', 'BAG'], ['eyes', 'GLASSES'], ['face', 'FACE'], ['cloak', 'CLOAK'], ['skin', 'SKIN']];
 // ---- what kind of thing it is, for the lists. The slot says where it's worn; this only says under which heading you find it, so saves and friends don't notice
 export type GearCat = 'weapons' | 'hoodies' | 'jackets' | 'pants' | 'shoes' | 'head' | 'face' | 'extras' | 'skins';
 export const GEAR_CATS: [GearCat, string][] = [['weapons', 'Weapons'], ['hoodies', 'Hoodies'], ['jackets', 'Jackets'], ['pants', 'Pants'], ['shoes', 'Shoes'], ['head', 'Head'], ['face', 'Face'], ['extras', 'Extras'], ['skins', 'Skins']];
-const CAT_OF: Record<string, GearCat> = { hoodie: 'hoodies', tiedye: 'hoodies', crewhood: 'hoodies', cghood: 'hoodies', /* whole sets with trousers, and the waders */ tracksuit: 'pants', velvet: 'pants', suit: 'pants', waders: 'pants', helmet: 'head', cap43: 'head', bucket: 'head', phones: 'head', crown: 'head', sailorhat: 'head' };
-export const gearCat = (id: string): GearCat => CAT_OF[id] || ({ weapon: 'weapons', outfit: 'jackets', shoes: 'shoes', acc: 'extras', eyes: 'face', face: 'face', skin: 'skins' } as Record<Slot, GearCat>)[GEAR[id]?.slot] || 'extras';
+const CAT_OF: Record<string, GearCat> = { hoodie: 'hoodies', tiedye: 'hoodies', crewhood: 'hoodies', cghood: 'hoodies', /* waders go over the shoes */ waders: 'shoes' };
+export const gearCat = (id: string): GearCat => CAT_OF[id] || ({ weapon: 'weapons', outfit: 'jackets', pants: 'pants', shoes: 'shoes', head: 'head', back: 'extras', acc: 'extras', eyes: 'face', face: 'face', skin: 'skins' } as Record<Slot, GearCat>)[GEAR[id]?.slot] || 'extras';
 export const UPGRADES = [60, 150, 350, 700, 1300];
-/** glasses and face things used to share the accessory slot: old saves are moved over (Game.migrate) */
-export const SLOT_OF: Record<string, Slot> = { rave: 'eyes', frankshades: 'eyes', aviators: 'eyes', bandana: 'face', balaclava: 'face', gasmask: 'face', surgical: 'face' };
+/** glasses, masks, hats and the backpack used to share the accessory slot, and the racing helmet was worn instead of a jacket. Whatever an old save (or an old campaign)
+ *  has in the wrong place moves to where it's worn now, and what the accessory slot was upgraded with goes along. If that place is taken it goes into the bag: nothing is lost. Always in the same order, so every PC online comes to the same answer */
+export function tidyGear(f: Fighter, bag: Record<string, number>) {
+  const G = f.gear as Record<string, string> | undefined; if (!G) return; const lv = f.gearLv as Record<string, number> | undefined;
+  for (const s of Object.keys(G).sort().reverse()) { const id: string = G[s], to: Slot | undefined = GEAR[id]?.slot; if (!to || to === s) continue; delete G[s]; if (G[to]) { bag[id] = (bag[id] || 0) + 1; continue; } G[to] = id; if (s === 'acc' && lv?.acc && !lv[to]) { lv[to] = lv.acc; delete lv.acc; } }
+}
 export interface Fighter { arch: string; name: string; level: number; xp: number; hp: number; moves: { id: string; pp: number }[]; gear?: Partial<Record<Slot, string>>; gearLv?: Partial<Record<Slot, number>>; look?: string; skills?: Partial<Record<SkillId, number>>; xv?: number }
 
 // ---- Weapons (real-time brawling). dmg per hit, reach in px, dur = swing time (s), kb = knockback ----
@@ -227,7 +231,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
   gun: { name: 'Pistol', dmg: 15, reach: 0, dur: 0.2, kb: 1.5, kind: 'gun', proj: 'bullet' },
 };
 
-// ---- Gear: four slots per character ----
+// ---- Gear: one thing in each slot (SLOTS), and no slot knows about another ----
 export interface Gear { name: string; slot: Slot; atk?: number; def?: number; spd?: number; weapon?: string; effect?: string; price: number; lvl?: number; desc: string }
 export const GEAR: Record<string, Gear> = {
   // ---- things worth saving for (lvl = you have to be this level to buy it)
@@ -274,17 +278,28 @@ export const GEAR: Record<string, Gear> = {
   robe: { name: 'Monday Robe', slot: 'outfit', def: 2, spd: 1, effect: 'regen', price: 40, desc: 'Terry cloth. You\'re not lazy, you\'re recovering.' },
   mail: { name: 'Dwarf Mail', slot: 'outfit', def: 13, spd: -3, effect: 'thorns', price: 0, desc: 'Four thousand rings of star iron. Hilda counted. Twice.' },
   varsity: { name: 'Home Run Jacket', slot: 'outfit', def: 7, atk: 3, spd: 3, effect: 'crit', price: 0, desc: 'Wool, leather sleeves, a big P. For five out of five.' },
+  // ---- pants and shorts: over whatever trousers the outfit brings
+  jeans: { name: 'Baggy Jeans', slot: 'pants', def: 3, spd: 1, price: 45, desc: 'Two sizes too big, cuffs turned up twice. The nineties called. They want to know if you\'re eating.' },
+  ripped: { name: 'Ripped Jeans', slot: 'pants', atk: 3, def: 1, price: 60, desc: 'Black, with holes in both knees. The holes were extra.' },
+  cargos: { name: 'Cargo Pants', slot: 'pants', def: 4, effect: 'loot', price: 90, desc: 'Eleven pockets. You\'ve lost your keys in nine of them.' },
+  joggers: { name: 'Side-Stripe Joggers', slot: 'pants', spd: 5, price: 65, desc: 'Tight at the ankle, loose everywhere else. For running, or for looking like you could.' },
+  plaids: { name: 'Golf Plaids', slot: 'pants', spd: 1, def: 2, effect: 'charm', price: 120, lvl: 6, desc: 'Red, yellow and unafraid. You don\'t play golf. You don\'t have to.' },
+  chaps: { name: 'Biker Leathers', slot: 'pants', def: 7, atk: 2, spd: -1, price: 280, lvl: 14, desc: 'Black leather, pads on the knees. They creak when you sneak, so don\'t.' },
+  hoops: { name: 'Court Shorts', slot: 'pants', spd: 5, price: 40, desc: 'Down to the knee and wide as a tent. You still can\'t dunk.' },
+  cutoffs: { name: 'Denim Cut-Offs', slot: 'pants', spd: 3, atk: 1, price: 30, desc: 'They were jeans once. There was an incident with a fence.' },
+  boardies: { name: 'Board Shorts', slot: 'pants', spd: 4, def: 1, price: 50, desc: 'Big flowers. Dry in ten minutes. Never been near a board.' },
+  utility: { name: 'Cargo Shorts', slot: 'pants', def: 2, spd: 2, effect: 'loot', price: 70, desc: 'All the pockets, none of the ankles. Every dad in Port Mercy has these.' },
   // ---- shoes
   volts: { name: 'Volt Runners', slot: 'shoes', spd: 9, effect: 'runner', price: 160, desc: 'They glow. You\'ll be fast, and everybody will know where you went.' },
   slippers: { name: 'Bunny Slippers', slot: 'shoes', spd: 1, effect: 'quiet', price: 20, desc: 'Silent, soft, pink. Nobody has ever been afraid of them. That\'s their power.' },
   cowboy: { name: 'Cowboy Boots', slot: 'shoes', atk: 5, def: 2, effect: 'crit', price: 110, desc: 'Snake leather. The snake is still upset, and it helps you kick.' },
   // ---- accessories
-  cap43: { name: 'Possums Cap', slot: 'acc', spd: 3, effect: 'loot', price: 30, desc: 'Worn backwards since 1994. You find things when your eyes are in the shade.' },
-  bucket: { name: 'Bucket Hat', slot: 'acc', def: 3, effect: 'quiet', price: 35, desc: 'You could be anybody. You could be a lamp.' },
-  phones: { name: 'Big Headphones', slot: 'acc', spd: 2, effect: 'meter', price: 90, desc: 'The beat tells you when to swing.' },
-  backpack: { name: 'Courier Backpack', slot: 'acc', def: 4, effect: 'loot', price: 75, desc: 'Every stash gives you one more. There\'s simply room.' },
+  cap43: { name: 'Possums Cap', slot: 'head', spd: 3, effect: 'loot', price: 30, desc: 'Worn backwards since 1994. You find things when your eyes are in the shade.' },
+  bucket: { name: 'Bucket Hat', slot: 'head', def: 3, effect: 'quiet', price: 35, desc: 'You could be anybody. You could be a lamp.' },
+  phones: { name: 'Big Headphones', slot: 'head', spd: 2, effect: 'meter', price: 90, desc: 'The beat tells you when to swing.' },
+  backpack: { name: 'Courier Backpack', slot: 'back', def: 4, effect: 'loot', price: 75, desc: 'Every stash gives you one more. There\'s simply room.' },
   bandana: { name: 'Red Bandana', slot: 'face', atk: 3, effect: 'mask', price: 45, desc: 'Covers your face. Not your intentions.' },
-  crown: { name: 'Paper Crown', slot: 'acc', atk: 3, def: 3, spd: 3, effect: 'charm', price: 0, desc: 'From a burger place that closed. You kept the title.' },
+  crown: { name: 'Paper Crown', slot: 'head', atk: 3, def: 3, spd: 3, effect: 'charm', price: 0, desc: 'From a burger place that closed. You kept the title.' },
   watch: { name: 'Gold Watch', slot: 'acc', atk: 3, spd: 3, effect: 'dodge', price: 220, desc: 'It\'s always ten to nine. You\'re always just in time.' },
   waders: { name: 'City Waders', slot: 'shoes', spd: 3, def: 6, effect: 'wade', price: 0, desc: 'Property of the Water Department. You walk through sludge like it owes you money.' },
   duckchain: { name: 'The Order of the Duck', slot: 'acc', atk: 4, def: 4, effect: 'money', price: 0, desc: 'A golden rubber duck on a chain, awarded by the Mayor.' },
@@ -309,11 +324,11 @@ export const GEAR: Record<string, Gear> = {
   cghood: { name: 'Big House 43 Hoodie', slot: 'outfit', def: 8, atk: 4, effect: 'meter', price: 0, desc: 'Maroon, hood up, BH43 on the back. DrLove signed the sleeve.' },
   pharaoh: { name: 'Pharaoh\'s Chain', slot: 'acc', atk: 4, def: 4, effect: 'crit', price: 0, desc: 'A gold cartouche on a chain, a copy Nile had made for you.' },
   gasmask: { name: 'Gas Mask', slot: 'face', def: 4, effect: 'mask', price: 0, desc: 'Black rubber, two round lenses, one filter. Crimes draw half the heat.' },
-  helmet: { name: 'Racing Helmet', slot: 'outfit', def: 7, spd: 2, effect: 'tough', price: 0, desc: 'Larry\'s lucky helmet. Smells of victory and garlic.' },
+  helmet: { name: 'Racing Helmet', slot: 'head', def: 7, spd: 2, effect: 'tough', price: 0, desc: 'Larry\'s lucky helmet. Smells of victory and garlic.' },
   gloves: { name: 'Driving Gloves', slot: 'acc', atk: 3, spd: 3, effect: 'crit', price: 0, desc: 'Leather, fingerless, very 1987.' },
   belt: { name: 'Fight Night Belt', slot: 'acc', atk: 5, def: 3, effect: 'vamp', price: 0, desc: 'Champion of a parking lot behind a gym. Every hit you land feels like applause.' },
   frankshades: { name: 'Frank\'s Shades', slot: 'eyes', atk: 2, spd: 4, effect: 'dodge', price: 0, desc: 'Pink frames. Frank wore them indoors for eleven years. Paris approves.' },
-  sailorhat: { name: 'Sailor\'s Cap', slot: 'acc', def: 3, spd: 2, effect: 'meter', price: 0, desc: 'Mr BadLuck\'s spare. Smells of salt, bourbon and Benjamin Franklin.' },
+  sailorhat: { name: 'Sailor\'s Cap', slot: 'head', def: 3, spd: 2, effect: 'meter', price: 0, desc: 'Mr BadLuck\'s spare. Smells of salt, bourbon and Benjamin Franklin.' },
   apronArmor: { name: 'Pitmaster\'s Apron', slot: 'outfit', def: 5, atk: 2, effect: 'chef', price: 0, desc: 'Grease-proof. Almost knife-proof. Food tastes better in it.' },
 };
 /** what a piece of gear can do, in words */
@@ -346,7 +361,7 @@ export function gearStats(f: Fighter) {
   for (const q of SETS) if (setCount(f, q) >= q.need) { g.atk += q.atk || 0; g.def += q.def || 0; g.spd += q.spd || 0; if (q.effect) g.effects.add(q.effect); }
   const lv = f.gearLv || {};
   g.atk += 2 * (lv.weapon || 0); g.def += 2 * (lv.outfit || 0); g.spd += 2 * (lv.shoes || 0);
-  if (lv.acc) { g.atk += lv.acc; g.def += lv.acc; g.spd += lv.acc; }
+  for (const s of ['acc', 'head', 'back'] as const) { const n = lv[s] || 0; g.atk += n; g.def += n; g.spd += n; } g.def += lv.pants || 0; g.spd += lv.pants || 0;
   if (lv.eyes) { g.spd += lv.eyes; g.atk += lv.eyes; } if (lv.face) { g.def += lv.face; g.atk += lv.face; }
   g.raw = g.spd; const k = gearK(f.level); g.atk = Math.round(g.atk * k); g.def = Math.round(g.def * k); g.spd = Math.round(g.spd * k);
   return g;

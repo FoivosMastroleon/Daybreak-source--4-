@@ -15,7 +15,7 @@ import { InvView } from './inventory';
 import { PeopleView } from './people';
 import { RespectView, RANKS, rank } from './respect';
 import { mannequin, wornWith } from './wearview';
-import { ARCH, GEAR, WEAPONS, Fighter, gearStats, statOf, skillPoints, xpFor, xpNeed } from './data';
+import { ARCH, GEAR, SLOTS, WEAPONS, Fighter, gearStats, statOf, skillPoints, xpFor, xpNeed } from './data';
 import { HOOKS } from './story';
 import { music } from './audio';
 import { choice, choose, CHOICES, score } from './songs';
@@ -239,8 +239,8 @@ export class PauseView {
     B.forEach(([sg, k, v, m, c], i) => { const y = 41 + i * 11.4; signAt(hi, sg, X + 2.2, y + 2.4, 2, c); hi.text(X + 7, y, k, ink(0.66), 'xs', 'left', undefined, undefined, 600); hi.text(LW - 10, y, i ? String(v) : `${Math.ceil(v)}/${m}`, UI_C.text, 'xs', 'right', undefined, undefined, 800); bar(hi, X, y + 6, W, 1.6, glide('cr' + i, v / m, 12), c); });
     { const y = 88, nx = xpNeed(f.level), at = Math.max(0, f.xp - xpFor(f.level)), top = f.level >= 100; hi.text(X, y, `Level ${f.level}`, UI_C.text, 'xs', 'left', undefined, undefined, 800); hi.text(LW - 10, y, top ? 'Max' : `${at}/${nx} XP`, ink(0.6), 'xs', 'right', undefined, undefined, 600); bar(hi, X, y + 6, W, 1.6, top ? 1 : at / nx, UI_C.text); }
     // what he has on: a slot for each piece
-    caption(hi, x, 103, 'Gear', LW - 10 - x); const GH: Record<string, string> = { Outfit: 'shirt', Shoes: 'shoe', Extra: 'cap', Glasses: 'shades', Face: 'mask', Cloak: 'cloak', Skin: 'shirt' }; const S: [string, string | undefined][] = [['Weapon', f.gear?.weapon], ['Outfit', f.gear?.outfit], ['Shoes', f.gear?.shoes], ['Extra', f.gear?.acc], ['Glasses', f.gear?.eyes], ['Face', f.gear?.face], ['Skin', f.gear?.skin], ['Cloak', f.gear?.cloak]];
-    S.forEach(([k, id], i) => { const cx = x + (i % 2) * 56, y = 109.6 + (i >> 1) * 12, nm = id ? GEAR[id].name : k === 'Weapon' ? WEAPONS[gs.weapon].name : 'Empty'; hi.vec(c => { cutRect(c, cx, y, 10.6, 10.6, 2); c.fillStyle = id || k === 'Weapon' ? ink(0.1) : ink(0.04); c.fill(); if (id) drawIcon(c, gearIcon(id), cx + 5.2, y + 5.2, 3.5, gearColor(id)); else if (k === 'Weapon') drawIcon(c, 'fist', cx + 5.2, y + 5.2, 3.3, '#e8bc94'); else { c.globalAlpha = 0.16; drawIcon(c, GH[k], cx + 5.2, y + 5.2, 3.3, '#c8c4ba'); c.globalAlpha = 1; } }); hi.text(cx + 13, y + 0.6, k, ink(0.45), 'xs', 'left', undefined, undefined, 600); hi.text(cx + 13, y + 5.2, nm, id || k === 'Weapon' ? UI_C.text : ink(0.28), 'xs', 'left', undefined, 41, 700); });
+    caption(hi, x, 101.5, 'Gear', LW - 10 - x); const GH: Record<string, string> = { outfit: 'shirt', pants: 'pants', shoes: 'shoe', head: 'cap', back: 'pack', acc: 'coin', eyes: 'shades', face: 'mask', cloak: 'cloak', skin: 'shirt' };
+    SLOTS.forEach(([k, n], i) => { const id = (f.gear as any)?.[k] as string | undefined, wp = k === 'weapon', cx = x + (i % 2) * 56, y = 107.6 + (i >> 1) * 9.1, nm = id ? GEAR[id].name : wp ? WEAPONS[gs.weapon].name : 'Empty'; hi.vec(c => { cutRect(c, cx, y, 8.4, 8.4, 1.8); c.fillStyle = id || wp ? ink(0.1) : ink(0.04); c.fill(); if (id) drawIcon(c, gearIcon(id), cx + 4.2, y + 4.2, 2.9, gearColor(id)); else if (wp) drawIcon(c, 'fist', cx + 4.2, y + 4.2, 2.8, '#e8bc94'); else { c.globalAlpha = 0.16; drawIcon(c, GH[k], cx + 4.2, y + 4.2, 2.8, '#c8c4ba'); c.globalAlpha = 1; } }); hi.text(cx + 10.6, y - 0.2, n[0] + n.slice(1).toLowerCase(), ink(0.45), 'xs', 'left', undefined, undefined, 600); hi.text(cx + 10.6, y + 3.9, nm, id || wp ? UI_C.text : ink(0.28), 'xs', 'left', undefined, 43, 700); });
     this.foot(hi, [[this.ok(), 'Orders'], [this.back(), this.title0 ? 'Back' : 'Back to the street']]);
   }
   private drawJobs(hi: Hi) {
