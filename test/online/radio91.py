@@ -32,7 +32,7 @@ async def aerials(w,tag,A):
 async def air(w,tag):
     await to(w,'avenue',39,9,'up'); z=await w.E(UP); await asyncio.sleep(.5); await w.shot('radio_roof',3); ok(tag+'the desk is on the roof of the police',z>5 and await w.E("(game.findAct()||{}).verb")=='Radio',(z,await w.E("(game.findAct()||{}).verb"))); await w.E("PICK.push(0,2);0"); await press(w,'Radio'); await w.until("game.flag('rdVan')&&!game.busy",40)
     ok(tag+'on the air',await w.E("game.flag('rdSong')")=='losing',await w.E("LOG.slice(-3)")); await asyncio.sleep(1); ok(tag+'three in beige at the ladder',await w.E("game.world.ents.filter(e=>!e.hidden&&/^rdb/.test(e.id)).length")==3)
-    await w.E("(()=>{const p=game.player;p.z=p.zFrom=0;0})()"); await to_in(w,41,9,'up'); await asyncio.sleep(.5); await press(w,'Talk'); await fight(w,40); await w.until("!!game.flag('rdDone')&&!game.busy",40)
+    await w.E("(()=>{const p=game.player;p.z=p.zFrom=0;0})()"); await to_in(w,40,9,'up'); await asyncio.sleep(.5); await press(w,'Talk'); await fight(w,40); await w.until("!!game.flag('rdDone')&&!game.busy",40)
     ok(tag+'the job is done, and they are gone',await w.E("game.flag('job_radio')==='done'") and not await w.E("game.world.ents.some(e=>!e.hidden&&/^rdb/.test(e.id))"),await w.E("LOG.slice(-4)"))
 async def songs(w,tag,see=None):
     """w is the street; see = a friend who should feel it too"""
@@ -47,7 +47,7 @@ async def songs(w,tag,see=None):
     # the bar: up while it plays, down when it doesn't; full: they come; nobody there: quiet until tomorrow
     await w.E("__radio.put(game,'green',.5);game.save.time+=50;0"); await asyncio.sleep(.5); a=await see.E("__radio.heat(game)"); await w.E("__radio.put(game,'');game.save.time+=80;0"); await asyncio.sleep(.5); b_=await see.E("__radio.heat(game)"); ok(tag+'the bar goes up and down',.66<a<.8 and .4<b_<.6,(a,b_))
     await w.E("game.save.time=Math.floor(game.save.time/1440)*1440+1440+600;__radio.put(game,'green',.99);game.save.time+=10;0"); t=await w.until("!!game.flag('rdFound')",6); await asyncio.sleep(1); ok(tag+'found: they stand at the ladder',t is not None and await see.E("game.world.ents.filter(e=>!e.hidden&&/^rdb/.test(e.id)).length")==3)
-    await to(see,'avenue',41,9,'up'); await press(see,'Talk'); await fight(see,20); await asyncio.sleep(1); ok(tag+'sent home: still on the air, from zero',await w.E("!game.flag('rdFound')&&game.flag('rdSong')==='green'&&__radio.heat(game)<.1"),await w.E("[game.flag('rdFound'),game.flag('rdSong'),__radio.heat(game)]"))
+    await to(see,'avenue',40,9,'up'); await press(see,'Talk'); await fight(see,20); await asyncio.sleep(1); ok(tag+'sent home: still on the air, from zero',await w.E("!game.flag('rdFound')&&game.flag('rdSong')==='green'&&__radio.heat(game)<.1"),await w.E("[game.flag('rdFound'),game.flag('rdSong'),__radio.heat(game)]"))
     await w.E("__radio.put(game,'green',.99);game.save.time+=10;0"); await w.until("!!game.flag('rdFound')",6); await w.E("game.save.time+=120;0"); t=await see.until("game.flag('rdOff')===game.day&&!game.flag('rdSong')",6); ok(tag+'nobody came: quiet until tomorrow',t is not None); await asyncio.sleep(.5); ok(tag+'and they are gone',not await see.E("game.world.ents.some(e=>!e.hidden&&/^rdb/.test(e.id))"))
 async def f(b):
     if 'online' not in sys.argv:

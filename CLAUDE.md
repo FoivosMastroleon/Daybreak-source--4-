@@ -1,6 +1,6 @@
 # Daybreak: read this first
 
-State: version 9.1.0, 1 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
+State: version 9.1.1, 1 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
 
 ## The owner
 - Foivos. Short, informal English ("bro", "go"). Often away from the screen.
@@ -56,9 +56,9 @@ The playing tests need `pip install playwright pillow` and Chrome. They find Chr
 - **Story:** `story.ts`, `story2.ts`, `story3.ts`, `missions.ts`, `between.ts`. Side jobs are `JOBS`. Scripts hang on `SCRIPTS`, systems on `HOOKS`.
 - **Clothes:** `GEAR` and `SLOTS` in `data.ts`, `dress()` in `game.ts` (which piece where), `lookToCast` and `LEGS` in `r3d/chars.ts` (how it looks), shops in `wear.ts`. A new slot also goes into `dress()` in `net/coop.ts`.
 - **Screen:** `ui.ts`, `kit.ts`, `hud.ts`, `pause.ts`, `worldmap.ts`, `inventory.ts`.
-- **3D (`src/r3d/`):** `index.ts` (draws a frame), `world3d.ts` (builds an area), `props.ts`, `surfaces.ts` (ground), `chars.ts` + `fuse.ts` + `anim.ts` (people), `post.ts` (picture effects), `trips.ts` (what every drug does to the picture), `pace.ts` (keeps the speed).
+- **3D (`src/r3d/`):** `index.ts` (draws a frame), `world3d.ts` (builds an area), `props.ts`, `surfaces.ts` (ground), `chars.ts` + `fuse.ts` + `anim.ts` (people), `post.ts` (picture effects), `trips.ts` (what every drug does to the picture: no milk, no scribbles, one idea each), `pace.ts` (keeps the speed).
 - **Missions together:** `together.ts`.
-- **The city by itself (9.1):** `party.ts` (secret party), `radio.ts` (pirate radio: `air(g)` is what the song does), `surprises.ts` (small scenes), `rumble.ts` (vibration), `ambient.ts` (birds, waves, wind).
+- **The city by itself (9.1):** `party.ts` (secret party), `radio.ts` (pirate radio: `air(g)` is what the song does), `surprises.ts` (small scenes), `rumble.ts` (vibration), `ambient.ts` (birds, waves, wind; no crickets, he finds them annoying).
 - **What you hear:** `songs.ts` (`Score.pick`). In the street the bass of a party comes first, then the radio.
 - **A thing on a roof:** an object with `up`, its button is `HOOKS.roofAct`.
 - **Online (`src/net/`):** `session.ts` (who hosts, saves), `line.ts` (how good a connection is), `coop.ts` (the street), `fight.ts`, `lobby.ts`, `rtc.ts`.

@@ -104,6 +104,20 @@ export function broaden(maps: Record<string, MapDef>, sizeOf: (o: any) => { w: n
   (window as any).__broad = { done, not };
 }
 
+/** Last of all, when everything stands where it will stand: nobody in a hedge, in a parked car or (if the street came to him) in the traffic. He takes the nearest free spot, and so does whoever the story sends there */
+export function settle(maps: Record<string, MapDef>, sizeOf: (o: any) => { w: number; h: number }) {
+  const SEAT = new Set(['bench', 'cafetable', 'terrace', 'sofa', 'table', 'counter', 'tree', 'orange', 'pine', 'cypress']), moved: string[] = [];   // (and under a tree there's room next to the trunk)
+  for (const id in maps) {
+    const m = maps[id]; if (m.indoor) continue; const full = new Set<string>(), key = (x: number, y: number) => x + ',' + y; for (const o of m.objs) if (SOLIDISH.has(o.t) && !SEAT.has(o.t) && !(o as any).up) { const z = sizeOf(o); for (let j = 0; j < z.h; j++) for (let i = 0; i < z.w; i++) full.add(key(o.x + i, o.y + j)); }
+    const free = (x: number, y: number, self?: any) => 'sp.,d"un'.includes(m.ground[y]?.[x] || 'X') && !full.has(key(x, y)) && !m.objs.some(o => { const z = sizeOf(o); return x >= o.x && x < o.x + z.w && y >= o.y && y < o.y + z.h; }) && !m.blds.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) && !m.warps.some(w => w.x === x && w.y === y) && !m.npcs.some(n => n !== self && n.x === x && n.y === y);
+    const near = (x: number, y: number, self?: any): [number, number] | null => { let best: [number, number] | null = null, bd = 1e9; for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const d = Math.hypot(i, j); if (d < bd && free(x + i, y + j, self)) { bd = d; best = [x + i, y + j]; } } return best; };
+    const went: { a: [number, number]; b: [number, number] }[] = [];   // (two who stood together still stand together: Frank and his dog)
+    for (const n of m.npcs) if (full.has(key(n.x, n.y)) || (m.ground[n.y]?.[n.x] === 'r' && !MEANT.has(id + ':' + n.id))) { const pal = went.find(w => Math.abs(w.a[0] - n.x) + Math.abs(w.a[1] - n.y) < 2), q = pal ? near(pal.b[0], pal.b[1], n) : near(n.x, n.y, n); if (!q) continue; went.push({ a: [n.x, n.y], b: q }); moved.push(`${id} ${n.id} ${n.x},${n.y} -> ${q}`); [n.x, n.y] = q; }
+    for (const [k, v] of STEPPED[id] || []) if (full.has(key(v[0], v[1])) || m.ground[v[1]]?.[v[0]] === 'r') { const q = near(v[0], v[1]); if (q) STEPPED[id].set(k, q); }
+  }
+  (window as any).__settled = moved;
+}
+
 /** Keep the kerbs clear: bins, dumpsters and street-name plates that stand next to a road (or in front of parked
  *  bikes/cars, or a door) are moved back against the nearest building wall, or removed if there's no good spot. */
 export function tidyStreets(maps: Record<string, MapDef>, sizeOf: (o: any) => { w: number; h: number }) {
@@ -168,11 +182,14 @@ const SOLIDISH = new Set(['tree', 'orange', 'pine', 'pool', 'cypress', 'bush', '
 export interface Spot { id: string; x: number; y: number; w: number; h: number }
 /** tiles that used to be pavement and are street now -> the nearest pavement. Story code keeps its old places; people who'd stand in the road step back */
 const STEPPED: Record<string, Map<string, [number, number]>> = {};
+/** who stood in the road on purpose, before the streets got wider */
+const MEANT = new Set<string>();
 export const offRoad = (map: string, x: number, y: number): [number, number] => STEPPED[map]?.get(x + ',' + y) || [x, y];
 /** Every street of the city, seen as one line across all the areas it runs through, gets the same width, the same edges and the same lanes everywhere, so a car can
  *  follow it from one end of town to the other. It takes the pavement, and where houses turn their back or their side to it a strip of the house. Nothing moves. */
 export function openUp(maps: Record<string, MapDef>, spots: Spot[], sizeOf: (o: any) => { w: number; h: number }) {
   type Band = { dir: 'h' | 'v'; a0: number; a1: number; lo: number; hi: number; bad?: number[]; rs: { m: string; r: any; s: Spot }[] };
+  for (const id in maps) for (const n of maps[id].npcs) if (maps[id].ground[n.y]?.[n.x] === 'r') MEANT.add(id + ':' + n.id);
   const log: string[] = [], FIX = new Set(['gate', 'pumps', 'pump', 'kiosk', 'traincar', 'rails', 'boat', 'crane', 'container', 'lighthouse', 'ladder', 'telescope', 'bleachers', 'pailou']), PAVE = 'sp.,d"un';
   const spotOf = (x: number, y: number) => spots.find(s => x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h);
   const bands: Band[] = []; for (const s of spots) for (const r of maps[s.id].roads || []) { const h = r.dir === 'h', a0 = (h ? s.y + r.y : s.x + r.x), a1 = a0 + (h ? r.h : r.w) - 1, lo = h ? s.x + r.x : s.y + r.y, hi = lo + (h ? r.w : r.h) - 1; if (hi - lo < 3 && a1 - a0 > hi - lo) continue; bands.push({ dir: r.dir as any, a0, a1, lo, hi, rs: [{ m: s.id, r, s }] }); }
@@ -193,6 +210,16 @@ export function openUp(maps: Record<string, MapDef>, spots: Spot[], sizeOf: (o: 
     }
     return { bad: '', trims, objs, cost };
   };
+  // a hedge or a fence is a row: every piece takes one step back and nothing else, and what stands behind it (a bench, a table, whoever sits there) takes the same step, so that the place still looks like itself
+  const ROW = new Set(['hedge', 'fence']);
+  const back = (m: MapDef, o: any, dx: number, dy: number): boolean => {
+    if (m.objs.some(p => p !== o && p.t === o.t && p.x === o.x + dx && p.y === o.y + dy)) { m.objs = m.objs.filter(p => p !== o); return true; }   // (the corner: there's a piece there already)
+    const go = new Set<any>([o]), todo: any[] = [o]; const area = (q: any) => { const z = q.t ? sizeOf(q) : { w: 1, h: 1 }; return { x: q.x, y: q.y, w: z.w, h: z.h + (q.t === 'bench' ? 1 : 0) }; }, over = (a: any, b: any) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    while (todo.length) { if (go.size > 12) return false; const q = todo.pop(), a = area(q); a.x += dx; a.y += dy; const solid = q.t ? sizeOf(q) : { w: 1, h: 1 };
+      for (let j = 0; j < solid.h; j++) for (let i = 0; i < solid.w; i++) { const x = a.x + i, y = a.y + j; if (!PAVE.includes(m.ground[y]?.[x] || 'X') || m.blds.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) || m.warps.some(w => w.x === x && w.y === y)) return false; }
+      for (const p of [...m.objs, ...m.npcs] as any[]) if (!go.has(p) && p.t !== 'ladder' && p.t !== 'manhole' && over(a, area(p))) { go.add(p); todo.push(p); } }
+    for (const q of go) { if (!q.t) (STEPPED[m.id] ||= new Map()).set(q.x + ',' + q.y, [q.x + dx, q.y + dy]); q.x += dx; q.y += dy; } return true;
+  };
   const pave = (m: MapDef, x: number, y: number) => { const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => m.ground[y + b]?.[x + a]).find(c => c && 'sp'.includes(c)); return n || 's'; };
   for (const B of bands.sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo))) {
     const h = B.dir === 'h', w0 = B.a1 - B.a0 + 1, want = w0 >= 6 ? 7 : 5, why: string[] = [];
@@ -200,6 +227,7 @@ export function openUp(maps: Record<string, MapDef>, spots: Spot[], sizeOf: (o: 
       for (const [b, m] of q.trims) { const n = b._n; delete b._n; if (h) { for (let j = 0; j < n; j++) for (let i = 0; i < b.w; i++) m.ground[b.y + j][b.x + i] = 's'; b.y += n; b.h -= n; } else { for (let j = 0; j < b.h; j++) for (let i = 0; i < n; i++) m.ground[b.y + j][s > 0 ? b.x + i : b.x + b.w - 1 - i] = 's'; if (b.door === undefined) b.door = Math.floor(b.w / 2); if (s > 0) { b.x += n; b.door -= n; } b.w -= n; } }
       for (let i = B.lo; i <= B.hi; i++) { const X = h ? i : k, Y = h ? k : i, sp = spotOf(X, Y)!, m = maps[sp.id], x = X - sp.x, y = Y - sp.y; if (m.ground[y][x] === 'r') continue; m.ground[y][x] = 'r'; const T1 = STEPPED[sp.id] ||= new Map(), t: [number, number] = [x + (h ? 0 : s), y + (h ? s : 0)]; T1.set(x + ',' + y, t); for (const [kk, v] of T1) if (v[0] === x && v[1] === y) T1.set(kk, t); for (const n of m.npcs) if (n.x === x && n.y === y) { [n.x, n.y] = t; } void pave; }
       for (const [o, m] of q.objs) {
+        if (ROW.has(o.t) && back(m, o, h ? 0 : s, h ? s : 0)) continue;
         const z = sizeOf(o), fits = (nx: number, ny: number) => { for (let j = 0; j < z.h; j++) for (let i = 0; i < z.w; i++) { const x = nx + i, y = ny + j; if (x < 0 || y < 0 || x >= m.w || y >= m.h || !PAVE.includes(m.ground[y][x]) || m.blds.some((b: any) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) || m.warps.some((w: any) => w.x === x && w.y === y) || m.npcs.some((n: any) => n.x === x && n.y === y) || m.objs.some((p: any) => { if (p === o) return false; const t = sizeOf(p); return x >= p.x && x < p.x + t.w && y >= p.y && y < p.y + t.h; })) return false; } return true; };
         let ok = false; for (let d = 1; d <= (o.t === 'fence' ? 1 : 4) && !ok; d++) for (const e of o.t === 'fence' ? [0] : [0, 1, -1, 2, -2, ...(o.id || o.text ? [3, -3, 4, -4, 5, -5] : [])]) { const nx = o.x + (h ? e : s * d), ny = o.y + (h ? s * d : e); if (fits(nx, ny)) { o.x = nx; o.y = ny; ok = true; break; } } if (!ok) { m.objs = m.objs.filter((p: any) => p !== o); log.push(`dropped ${o.t}${o.id ? '#' + o.id : ''} ${m.id} ${o.x},${o.y}`); }
       }

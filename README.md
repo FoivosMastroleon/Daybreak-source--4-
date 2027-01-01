@@ -2,6 +2,15 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.1.1: an easy tuner, better drug pictures, a "not today" that lasts, the square put right
+
+- **Tuner**: `tune(g, stations)` in `outback.ts` is an old radio dial. The light is the station, the needle slows down and clicks in by itself, nothing drifts. Mast 1, 2, 3 (and aerial 1, 2, 3 of the radio) have one, two, three stations. State is still `W0` / `__tune`.
+- **Drug pictures: `r3d/trips.ts`**. Every one rewritten except the three rooms of DMT (which lost the ghosts of the fences). Three rules: no milk (the dark stays dark), no scribbles (a pattern is carved into what's there, not drawn on top), one idea each. Patterns use `S`, a sheet without a seam, and no longer the slope of the surface, so a hedge isn't noise. `silk` + `fold` = the kaleidoscope, `cell` = threads and veins, `pool5` = light in honey, `pal` = the four colours.
+- **Rematches: `rematch` in `game.ts`**. "Not today" used to add one day to the day of the last fight, so after a week he asked again at once. Now it counts from today, and `no` in `save.flags.rematch[flag]` keeps him from coming to you until you talk to him. Shared online.
+- **The square: `widen.ts`**. When a street took a line of pavement, every piece of a hedge looked for a place by itself: the row ended up across the entrance. `back()` moves a row (hedge, fence) one step together with what stands behind it. `settle()`, last of all, takes people out of hedges, parked cars and the traffic, and `offRoad` sends story people to the same place.
+- **No crickets** in `ambient.ts`.
+- **Tests**: `fix911.py` (`solo`, `online`). `co21.py` and `surp91.py` failed by chance (9.1.0 too): they wait now until a passer-by has gone and everybody is on his feet, start a scene again that gave up by itself, play the groom on the square, and the host keeps his hands off the dog. Known: on the avenue, with you in the road, the groom gives up now and then.
+
 ## v9.1.0: the secret party, pirate radio, street surprises, vibration, street sounds
 
 - **Follow the Bass: `src/party.ts` (new)**. Nine red doors (`SPOTS`), all far from the Echo Cave, one of them open on some nights (`nightOf`, `isNight`: everybody counts the same one from the day). 21:00 to 5:00, from chapter 2. No mark on the map. `psy.held` (`songs.ts`) is the bass outside, muffled, louder when you're close. Behind the door: the map `garden`, built with the island of `otherside.ts` and props from the cave. Dance against somebody (`dance(g, round, vs)` in `trance.ts`), cake, a raid some time after you win. Shared flags `ptRaid`, `ptOver`, `ptLate`, `ptBeen`; personal ones (`ptWon`, `ptAte`, ...) are in `PERSONAL_FLAGS`.

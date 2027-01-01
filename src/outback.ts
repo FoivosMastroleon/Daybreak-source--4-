@@ -174,24 +174,33 @@ SCRIPTS.obj_lonedoor = async g => {
 
 // ------------------------------------------------------------------ job two: Please Hold
 const tuned = (g: Game) => RELAY.filter(r => f(g, 'sf_' + r.id)).length;
-/** Tuning: your wave has to lie on theirs. It drifts, because it's wind and it's old */
-const W0 = { on: false, x: 0, v: 0, to: 0, k: 0, t: 0, n: 0 };
-export async function tune(g: Game, hard: number): Promise<boolean> {
-  Object.assign(W0, { on: true, x: Math.random() < 0.5 ? -0.8 : 0.8, v: 0, to: (Math.random() - 0.5) * 0.8, k: 0, t: 0, n: 0 }); if (!f(g, 'tuneTip')) { g.set('tuneTip'); g.ui.toast('LEFT AND RIGHT: LAY YOUR WAVE OVER THEIRS'); }
+/** Tuning: an old radio dial. The light on it is the station: turn the needle there. Close to it the needle slows down and clicks in by itself. There's no way to get it wrong, and nothing runs away from you */
+const W0 = { on: false, x: 0, v: 0, to: 0, k: 0, t: 0, n: 0, of: 1, near: 0, beat: 0, done: 0 };
+const ON_IT = 0.13;
+export async function tune(g: Game, stations: number): Promise<boolean> {
+  const next = () => { W0.to = (W0.x > 0 ? -1 : 1) * (0.15 + Math.random() * 0.6); W0.k = 0; }; Object.assign(W0, { on: true, x: Math.random() < 0.5 ? -0.85 : 0.85, v: 0, t: 0, n: 0, of: stations, near: 0, beat: 0, done: 0 }); next();
   const r = await g.play(dt => {
-    W0.t += dt; const st = (input.isHeld('right') ? 1 : 0) - (input.isHeld('left') ? 1 : 0); W0.v += (st * 2.6 + Math.sin(W0.t * 1.9) * 0.3 * hard) * dt; W0.v *= 1 - 2.6 * dt; W0.x = clamp(W0.x + W0.v * dt, -1, 1); if (Math.abs(W0.x) >= 1) W0.v *= -0.3; W0.to = clamp(W0.to + Math.sin(W0.t * 0.8 + W0.n * 2) * 0.12 * hard * dt, -0.8, 0.8);
-    const good = Math.abs(W0.x - W0.to) < 0.09; if (good) { const q = Math.floor(W0.k * 6); W0.k += dt / 2.6; if (Math.floor(W0.k * 6) > q) sfx.play('beep', 0.5); } else W0.k = Math.max(0, W0.k - dt * 0.5);
-    if (W0.k >= 1) { W0.n++; W0.k = 0; sfx.play('coin'); if (W0.n >= 2) return 'done'; W0.to = W0.to > 0 ? -0.3 - Math.random() * 0.45 : 0.3 + Math.random() * 0.45; } progress((W0.n + W0.k) / 2); return ['b', 'start', 'run'].some(k => input.hit(k)) ? 'left' : undefined;
+    W0.t += dt; W0.done = Math.max(0, W0.done - dt); const st = (input.isHeld('right') ? 1 : 0) - (input.isHeld('left') ? 1 : 0), d = W0.to - W0.x, good = Math.abs(d) < ON_IT;
+    W0.v += (st * (good ? 0.30 : 0.95) - W0.v) * Math.min(1, dt * 14); W0.x = clamp(W0.x + W0.v * dt, -1, 1); if (good && !st) W0.x += d * Math.min(1, dt * 7);
+    W0.near = clamp(1 - Math.abs(W0.to - W0.x) / 0.8, 0, 1); W0.beat -= dt; if (W0.beat <= 0 && (st || good)) { W0.beat = good ? 0.11 : 0.62 - 0.44 * W0.near; sfx.play('tick', good ? 0.9 : 0.35 + 0.35 * W0.near); }
+    if (good) W0.k += dt / 0.7; else W0.k = Math.max(0, W0.k - dt);
+    if (W0.k >= 1) { W0.n++; W0.done = 0.5; sfx.play('coin'); if (W0.n >= W0.of) return 'done'; next(); } progress((W0.n + W0.k) / W0.of); return ['b', 'start', 'run'].some(k => input.hit(k)) ? 'left' : undefined;
   }); W0.on = false; return r === 'done';
 }
 const ovPrev = HOOKS.overlay;
 HOOKS.overlay = (g: Game, hi: Hi) => {
-  ovPrev?.(g, hi); secretSight(g, hi); if (!W0.on) return; const w = 150, h = 46, x = LW / 2 - w / 2, y = 118, d = Math.abs(W0.x - W0.to), good = d < 0.09, wave = (c: CanvasRenderingContext2D, q: number, col: string, lw: number) => { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); for (let i = 0; i <= 70; i++) { const u = i / 70, X = x + 8 + u * (w - 16), fr = 5 + q * 3.2; const Y = y + 19 + Math.sin(u * fr * 3.1416 * 1.6 + W0.t * 5) * 11 * Math.sin(u * 3.1416); if (i) c.lineTo(X, Y); else c.moveTo(X, Y); } c.stroke(); };
-  panel(hi, x, y, w, h, { r: 7 }); hi.vec(c => { wave(c, W0.to, 'rgba(122,255,208,0.42)', 3.4); wave(c, W0.x, good ? '#ffffff' : '#ff9a5a', 1.3); c.fillStyle = 'rgba(243,238,226,0.14)'; c.fillRect(x + 8, y + 37, w - 16, 3); c.fillStyle = '#7affd0'; c.fillRect(x + 8, y + 37, (w - 16) * clamp((W0.n + W0.k) / 2, 0, 1), 3); });
-  hi.text(LW / 2, y - 9, good ? 'HOLD IT THERE' : 'FIND THE SIGNAL', '#ffffff', 'xs', 'center', 'rgba(0,0,0,0.6)', undefined, 800); hi.text(x + 5, y + 17, '\u25C4', input.isHeld('left') ? UI_C.accent : UI_C.dim, 's', 'left'); hi.text(x + w - 5, y + 17, '\u25BA', input.isHeld('right') ? UI_C.accent : UI_C.dim, 's', 'right');
+  ovPrev?.(g, hi); secretSight(g, hi); if (!W0.on) return; const w = 164, h = 62, x = LW / 2 - w / 2, y = 108, good = Math.abs(W0.x - W0.to) < ON_IT, q = good ? 1 : W0.near * 0.85, X = (v: number) => LW / 2 + v * (w / 2 - 16), dy = y + 46, dir = W0.to > W0.x ? 1 : -1;
+  panel(hi, x, y, w, h, { r: 7 }); hi.vec(c => {
+    c.lineWidth = 1.5; c.strokeStyle = good ? '#7affd0' : '#ffb27a'; c.beginPath(); for (let i = 0; i <= 120; i++) { const u = i / 120, e = Math.sin(u * 3.1416), cl = Math.sin(u * 22 - W0.t * 6), no = Math.sin(u * 171 + W0.t * 53) * 0.6 + Math.sin(u * 97 - W0.t * 71) * 0.5, Y = y + 17 + (cl * q + no * (1 - q)) * 9 * e; if (i) c.lineTo(x + 10 + u * (w - 20), Y); else c.moveTo(x + 10, Y); } c.stroke();   // (noise far away, a clean wave on the spot)
+    c.fillStyle = 'rgba(243,238,226,0.10)'; c.fillRect(X(-1), dy - 5, X(1) - X(-1), 10); c.fillStyle = 'rgba(243,238,226,0.45)'; for (let i = -10; i <= 10; i++) c.fillRect(X(i / 10) - 0.3, dy + (i % 5 ? 2 : 0), 0.6, i % 5 ? 3 : 5);
+    const r = (ON_IT + 0.05) * (w / 2 - 16), G = c.createRadialGradient(X(W0.to), dy, 0, X(W0.to), dy, r), p = 0.75 + 0.25 * Math.sin(W0.t * 5); G.addColorStop(0, `rgba(122,255,208,${0.95 * p})`); G.addColorStop(0.55, `rgba(122,255,208,${0.5 * p})`); G.addColorStop(1, 'rgba(122,255,208,0)'); c.fillStyle = G; c.fillRect(X(W0.to) - r, dy - 5, r * 2, 10);
+    c.fillStyle = good ? '#ffffff' : '#ff8a4a'; c.fillRect(X(W0.x) - 1, dy - 8, 2, 15); c.beginPath(); c.moveTo(X(W0.x) - 3.4, dy - 11); c.lineTo(X(W0.x) + 3.4, dy - 11); c.lineTo(X(W0.x), dy - 6.5); c.fill();
+    for (let i = 0; i < W0.of; i++) { const cx = LW / 2 + (i - (W0.of - 1) / 2) * 9, on = i < W0.n; c.fillStyle = on ? '#7affd0' : 'rgba(243,238,226,0.22)'; c.beginPath(); c.arc(cx, y + h - 6, on && i === W0.n - 1 ? 2.2 + W0.done * 4 : 2.2, 0, 6.2832); c.fill(); if (i === W0.n && W0.k > 0) { c.strokeStyle = '#7affd0'; c.lineWidth = 1.2; c.beginPath(); c.arc(cx, y + h - 6, 3.4, -1.5708, -1.5708 + 6.2832 * Math.min(1, W0.k)); c.stroke(); } }
+  });
+  hi.text(LW / 2, y - 9, good ? 'GOT IT' : 'TURN THE NEEDLE TO THE LIGHT', '#ffffff', 'xs', 'center', 'rgba(0,0,0,0.6)', undefined, 800); const lit = (k: number) => !good && dir === k ? UI_C.accent : UI_C.dim; hi.text(x + 5, dy - 4, '\u25C4', lit(-1), 's', 'left'); hi.text(x + w - 5, dy - 4, '\u25BA', lit(1), 's', 'right');
 };
 // each mast has a dial for everybody
-RELAY.forEach((r, i) => activity({ id: 'sf_' + r.id, what: 'tune a relay mast at Signal Flats', how: 'Left and right: lay your wave over theirs.', where: 'the relay mast', map: FL, at: g => at(g, FL, r.id)!, stay: true, play: g => tune(g, [0.7, 1.1, 1.5][i]), done: g => !!f(g, 'sf_' + r.id), finish: g => g.set('sf_' + r.id), after: g => { for (const o of (g.worlds[FL]?.def.objs || []) as any[]) if (o.id === r.id) o.lit = true; sfx.play('success'); g.ui.toast(`RELAY ${tuned(g)}/3`); } }));
+RELAY.forEach((r, i) => activity({ id: 'sf_' + r.id, what: 'tune a relay mast at Signal Flats', how: 'Left and right: turn the needle to the light.', where: 'the relay mast', map: FL, at: g => at(g, FL, r.id)!, stay: true, play: g => tune(g, i + 1), done: g => !!f(g, 'sf_' + r.id), finish: g => g.set('sf_' + r.id), after: g => { for (const o of (g.worlds[FL]?.def.objs || []) as any[]) if (o.id === r.id) o.lit = true; sfx.play('success'); g.ui.toast(`RELAY ${tuned(g)}/3`); } }));
 SCRIPTS.obj_relay = async g => {
   const o = g.lastObj as any, i = RELAY.findIndex(r => r.id === o.id); if (!f(g, 'sfGo')) { await g.say('(A mast with a small dish, pointed at the big one, like a dog looking at a table.)'); return; } if (f(g, 'sf_' + o.id) && (!g.coop || did(g, 'sf_' + o.id))) { await g.say('(It hums a steady note. A lizard is asleep on it.)'); return; }
   if (o.id === 'r2' && !f(g, 'beatSf1')) { const e = g.world.ents.find(q => q.id === 'sfB0' && !q.hidden); if (e) { await g.trainerEncounter(e); if (!f(g, 'beatSf1')) return; } }
@@ -203,7 +212,7 @@ SCRIPTS.sfDot = async g => {
   const st = jobState(g, 'signal'); if (!st) {
     await g.say('(A woman is standing with her ear against a dish the size of a church.)'); await g.say('Shhh.', DT); await g.say('...What are we listening to?', ME); await g.say('Truck. That one was a truck. Twenty-two years and it\'s mostly trucks. Dot Kowalski, night shift. There\'s no day shift. There was a cut.', DT);
     await g.say('Last Tuesday, at 3:14, it wasn\'t a truck.', DT); await g.say('What was it?', ME); await g.say('It was SOMEBODY. Forty seconds, and then the wind moved the relays and I lost it. There are three masts out there in the sand. They have to agree with each other. They haven\'t agreed since 1996.', DT);
-    if (await g.ask('My knees don\'t do sand. Would you go round and tune them?', ['I\'LL TUNE THEM', 'NOT NOW'], DT, 1) !== 0) { await g.say('No rush. If it\'s who I think it is, they\'ve got time.', DT); return; } startJob(g, 'signal'); g.set('sfGo'); g.refreshNpcs(); await g.say('Lay your wave over theirs and hold it there. And if you see a man in beige, you didn\'t. They\'ll insist on that part themselves.', DT); return;
+    if (await g.ask('My knees don\'t do sand. Would you go round and tune them?', ['I\'LL TUNE THEM', 'NOT NOW'], DT, 1) !== 0) { await g.say('No rush. If it\'s who I think it is, they\'ve got time.', DT); return; } startJob(g, 'signal'); g.set('sfGo'); g.refreshNpcs(); await g.say('Turn the needle to the light and let go, it finds the rest itself. And if you see a man in beige, you didn\'t. They\'ll insist on that part themselves.', DT); return;
   }
   if (tuned(g) < 3) { await g.say(`${tuned(g)} of three. ${pick(['I can almost hear it. It\'s got a TUNE, Mars.', 'The cactus by the west mast is called Greg.', 'If the needle jumps, that\'s my microwave. Sorry.'])}`, DT); return; }
   if (!f(g, 'sfBoss')) {

@@ -1,5 +1,5 @@
-// WHAT THE CITY SOUNDS LIKE WHEN NOBODY DOES ANYTHING: birds in the morning where there are trees, crickets at night where there's grass, waves and gulls by the water, wind on the mountain
-// and up on the roofs. All of it made on the spot, like the engines in motor.ts: three loops whose loudness follows where you stand, and a bird now and then. It costs next to nothing: twice
+// WHAT THE CITY SOUNDS LIKE WHEN NOBODY DOES ANYTHING: birds in the morning where there are trees, an owl at night, waves and gulls by the water, wind on the mountain
+// and up on the roofs. All of it made on the spot, like the engines in motor.ts: two loops whose loudness follows where you stand, and a bird now and then. It costs next to nothing: twice
 // a second it looks at the tiles around you, and the rest is the sound card's work. Part of the sound effects (Settings > Audio).
 import { T } from './core';
 import { sfx } from './sfx';
@@ -7,14 +7,12 @@ import { near } from './near';
 import type { Game } from './game';
 
 type Bed = { src: AudioBufferSourceNode; lp: BiquadFilterNode; g: GainNode; pan: StereoPannerNode };
-const A = { c: null as AudioContext | null, wind: null as Bed | null, sea: null as Bed | null, cric: null as Bed | null, t: 0, green: 0, water: 0, side: 0, sky: 0, wild: 0, bird: 2, gull: 6, owl: 20, sung: { bird: 0, gull: 0, owl: 0 }, lv: { wind: 0, sea: 0, cric: 0 } };
+const A = { c: null as AudioContext | null, wind: null as Bed | null, sea: null as Bed | null, t: 0, green: 0, water: 0, side: 0, sky: 0, wild: 0, bird: 2, gull: 6, owl: 20, sung: { bird: 0, gull: 0, owl: 0 }, lv: { wind: 0, sea: 0 } };
 /** two seconds and more of hiss, soft at the seam so that the loop can't be heard */
 function hiss(c: AudioContext) { const n = Math.floor(c.sampleRate * 3.7), k = Math.floor(c.sampleRate * 0.4), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0), w = new Float32Array(n + k); let q = 0; for (let i = 0; i < w.length; i++) { q = 0.94 * q + 0.06 * (Math.random() * 2 - 1); w[i] = q * 3.2; } for (let i = 0; i < n; i++) d[i] = i < k ? w[i] * Math.sqrt(i / k) + w[n + i] * Math.sqrt(1 - i / k) : w[i]; return b; }
-/** a field of crickets: a few of them, each with his own note and his own idea of time */
-function field(c: AudioContext) { const R = c.sampleRate, n = Math.floor(R * 6), b = c.createBuffer(1, n, R), d = b.getChannelData(0); for (const [f, per, off, v] of [[4150, 0.75, 0, 0.5], [4420, 1, 0.31, 0.34], [3880, 1.5, 0.62, 0.3], [4700, 0.6, 0.1, 0.16]]) for (let t0 = off; t0 < 6; t0 += per) for (let p = 0; p < 3; p++) { const s = Math.floor((t0 + p * 0.042) * R), l = Math.floor(0.03 * R); for (let i = 0; i < l; i++) { const u = i / l; d[(s + i) % n] += Math.sin(6.2832 * f * (s + i) / R) * Math.sin(u * 3.1416) ** 1.4 * v; } } return b; }
 const bed = (c: AudioContext, out: AudioNode, buf: AudioBuffer, f: number, type: BiquadFilterType = 'lowpass'): Bed => { const src = c.createBufferSource(), lp = c.createBiquadFilter(), g = c.createGain(), pan = c.createStereoPanner(); src.buffer = buf; src.loop = true; lp.type = type; lp.frequency.value = f; g.gain.value = 0; src.connect(lp); lp.connect(g); g.connect(pan); pan.connect(out); src.start(); return { src, lp, g, pan }; };
 const stop = (b: Bed | null) => { if (b) try { b.src.stop(); b.pan.disconnect(); } catch { /* gone */ } };
-function silence() { stop(A.wind); stop(A.sea); stop(A.cric); A.wind = A.sea = A.cric = null; A.c = null; A.lv.wind = A.lv.sea = A.lv.cric = 0; }
+function silence() { stop(A.wind); stop(A.sea); A.wind = A.sea = null; A.c = null; A.lv.wind = A.lv.sea = 0; }
 
 /** one note of a throat: from f0 over f1 to f2 */
 function note(c: AudioContext, out: AudioNode, t: number, f0: number, f1: number, f2: number, dur: number, vol: number, pan: number, type: OscillatorType = 'sine') { const o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.4); o.frequency.exponentialRampToValueAtTime(f2, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); p.pan.value = pan; o.connect(g); g.connect(p); p.connect(out); o.start(t); o.stop(t + dur + 0.03); o.onended = () => p.disconnect(); }
@@ -47,12 +45,11 @@ export function ambient(g: Game, dt: number) {
   const h = g.hour, fl = (g as any).flyH > 0 ? 1 : 0, up = (g.player.z || 0) > 2.5 || fl ? 1 : 0; A.sky += (up - A.sky) * Math.min(1, dt * 1.5);
   const night = h >= 21 || h < 5 ? 1 : h >= 20 ? h - 20 : h < 6 ? 6 - h : 0, day = h >= 6 && h < 19 ? 1 : h >= 5 && h < 6 ? h - 5 : h >= 19 && h < 20 ? 20 - h : 0, dawn = h >= 5 && h < 9 ? 1.8 : 1, K = !out ? 0 : (g.pause ? 0.35 : 1) * (1 - Math.min(1, g.fade)) * (g.drive ? 0.45 : 1) * (g.ui.say ? 0.7 : 1), t = c.currentTime;
   const gust = 0.72 + 0.28 * Math.sin(g.clock * 0.43) * Math.sin(g.clock * 0.171 + 1), swell = 0.5 + 0.5 * Math.sin(g.clock * 0.78 + 0.6 * Math.sin(g.clock * 0.21)), L = A.lv;
-  L.wind = K * Math.min(1, A.wild + 0.4 * A.sky + 0.35 * fl) * gust; L.sea = K * A.water * (0.35 + 0.65 * swell * swell); L.cric = K * night * (0.12 + 0.88 * A.green) * (1 - 0.6 * A.sky);
+  L.wind = K * Math.min(1, A.wild + 0.4 * A.sky + 0.35 * fl) * gust; L.sea = K * A.water * (0.35 + 0.65 * swell * swell);
   const on = (b: Bed | null, k: number, mk: () => Bed) => b || (k > 0.01 ? mk() : null);
-  A.wind = on(A.wind, L.wind, () => bed(c, bus.out, hiss(c), 420)); A.sea = on(A.sea, L.sea, () => bed(c, bus.out, hiss(c), 760)); A.cric = on(A.cric, L.cric, () => bed(c, bus.out, field(c), 3000, 'highpass'));
+  A.wind = on(A.wind, L.wind, () => bed(c, bus.out, hiss(c), 420)); A.sea = on(A.sea, L.sea, () => bed(c, bus.out, hiss(c), 760));
   if (A.wind) { A.wind.g.gain.setTargetAtTime(0.085 * L.wind, t, 0.4); A.wind.lp.frequency.setTargetAtTime(300 + 420 * gust * (0.5 + A.sky), t, 0.5); }
   if (A.sea) { A.sea.g.gain.setTargetAtTime(0.16 * L.sea, t, 0.25); A.sea.lp.frequency.setTargetAtTime(420 + 900 * swell * swell, t, 0.3); A.sea.pan.pan.setTargetAtTime(A.side, t, 0.4); }
-  if (A.cric) A.cric.g.gain.setTargetAtTime(0.03 * L.cric, t, 0.6);
   if (K < 0.05) return;
   if (day > 0 && (A.bird -= dt * (0.15 + A.green) * day * dawn) <= 0) { A.bird = R(0.8, 3.6); bird(c, bus.out, K * (0.35 + 0.65 * A.green)); A.sung.bird++; }
   if (day > 0 && A.water > 0.1 && g.save.map !== 'lake' && (A.gull -= dt) <= 0) { A.gull = R(7, 18); gull(c, bus.out, K * (0.4 + 0.6 * A.water)); A.sung.gull++; }

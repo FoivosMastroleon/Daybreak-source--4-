@@ -12,6 +12,9 @@ async def two(b):
     for w in(A,B): await w.E("game.set('driveTut');game.set('driveTut2');game.calmT=game.clock+9999;game.save.party[0].level=14;game.save.party[0].xp=2744;game.save.party[0].hp=170;0")
     return A,B
 CH="(i=>{const c=game.world.loose&&game.world.loose[i];if(!c)return 'none';const h=c.held;return [Math.round(c.x),Math.round(c.y),c.tip,c.gone?1:0,!h?'':h===game.player?'me':h.remote?'r:'+h.remote:h.ctl?'body':h.id||'?'].join(',')})"
+# everybody in the fight is on his feet with empty hands (a thug may have thrown Bob just before: nobody grabs from the floor)
+async def up(A,B):
+    for w in(A,B): await w.until("game.brawl&&game.brawl.bodies.every(q=>q.gone||q.state==='idle'||q.state==='walk')",8)
 async def f(b):
     A,B=await two(b); await go_to([A,B],'xaravgi',25,22)
     tx,ty=0,0
@@ -19,6 +22,7 @@ async def f(b):
         # Bob picks up chair 0 on the street
         c=await B.E("(()=>{const c=game.world.loose[0];return [c.x,c.y]})()"); tx,ty=int(c[0]//16)-1,int(c[1]//16)
         await B.E(f"({PUT})({tx},{ty},'right');game.player.faceA=0;game.player.faceDir='right';0"); await asyncio.sleep(.6)
+        await B.until("(game.findAct()||{}).verb==='Pick up'",15)   # a passer-by may stand there for a moment
         v=await B.E("(game.findAct()||{}).verb"); ok('Bob sees: pick up',v=='Pick up',v)
         await B.E("game.findAct().run();0"); await asyncio.sleep(1.2)
         ok('Ann sees the chair in Bob’s hands',(await A.E(CH+"(0)")).endswith('mate_'+await B.E("game.coop.s.me")) or 'mate' in await A.E(CH+"(0)"),await A.E(CH+"(0)"))
@@ -47,6 +51,7 @@ async def f(b):
     await A.E("game.brawl.bodies.forEach(q=>{if(q.side==='foe'){q.f.hp=q.max=900;q.ctl='x'}if(q.ctl==='p1'){q.f.hp=q.max=999}});0")
     await B.E("(async()=>{const me=game.brawl.bodies.find(q=>q.ctl==='p1');__input.down('grab');await new Promise(r=>setTimeout(r,80));__input.up('grab');0})()"); await asyncio.sleep(1)
     r=await A.E("(()=>{const q=game.brawl.bodies.find(q=>q.ctl==='net');return q.weapon.name+' chair '+!!q.chair})()"); ok('grab with a chair in hand puts it down',r.startswith('Fists') or 'false' in r,r)
+    await up(A,B)
     await A.E("(()=>{let n=0;const T=setInterval(()=>{const q=game.brawl.bodies.find(q=>q.ctl==='net'),f=game.brawl.bodies.find(o=>o.side==='foe'&&!o.gone);if(q.state==='grab'||++n>40){clearInterval(T);return}f.x=q.x+7;f.y=q.y;f.state='idle';f.vx=f.vy=0},16)})()")
     await asyncio.sleep(.4); print('before grab A',await A.E("JSON.stringify(game.brawl.bodies.map(q=>[q.ctl,q.state,Math.round(q.x),Math.round(q.y),q.dir]))"),'B',await B.E("JSON.stringify(game.brawl.bodies.map(q=>[q.ctl,q.state,Math.round(q.x),Math.round(q.y),q.dir]))"))
     await B.E("(()=>{const s=game.coop.s,o=s.send.bind(s);window.SENT=[];s.send=(t,m,r)=>{if(m&&m.k&&m.k!=='fp')SENT.push(m.k+':'+(m.a||''));return o(t,m,r)}})()")
@@ -57,6 +62,7 @@ async def f(b):
     await B.E("(async()=>{__input.down('x');await new Promise(r=>setTimeout(r,80));__input.up('x');await new Promise(r=>setTimeout(r,400));__input.down('right');__input.down('grab');await new Promise(r=>setTimeout(r,80));__input.up('grab');__input.up('right');0})()"); await asyncio.sleep(.3)
     r=await A.E("game.brawl.bodies.filter(o=>o.side==='foe'&&!o.gone).map(o=>o.state+':'+o.f.hp).join()"); ok('a knee and a throw',('thrown' in r or 'floor' in r),r)
     await asyncio.sleep(2)
+    await up(A,B)
     # a thug grabs Bob; Bob mashes free
     await A.E("(()=>{const q=game.brawl.bodies.find(q=>q.ctl==='net'),f=game.brawl.bodies.find(o=>o.side==='foe'&&!o.gone&&o.state==='idle')||game.brawl.bodies.find(o=>o.side==='foe'&&!o.gone);f.state='idle';f.x=q.rx-6;f.y=q.ry;f.dir='right';game.brawl.grab(f);0})()"); await B.until("game.brawl.bodies.find(q=>q.ctl==='p1').state==='held'",2)
     r=await B.E("game.brawl.bodies.find(q=>q.ctl==='p1').state"); ok('Bob is held on his screen',r=='held',r)

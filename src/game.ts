@@ -56,7 +56,7 @@ import type { Coop } from './net/coop';
 import { Campaign, SOLO, NORTH, fromFlat, saveView } from './net/campaign';
 import { findMission, missionIntro } from './missions';
 import { near, around, nearTick, city, joinCity, cross } from './near';
-import { widenMaps, RM, tidyStreets, broaden, openUp } from './widen';
+import { widenMaps, RM, tidyStreets, broaden, openUp, settle } from './widen';
 import { addBarriers, addBusStops, stashSigns, placeSigns, addLamps } from './streets';
 import { addRoofs, clearEntrances, lootNow } from './roofs';
 import { PeopleView, meet } from './people';
@@ -359,6 +359,7 @@ export class Game {
     } (window as any).RM = RM;
     for (const p of PLACES) { p.x = RM.x(p.map, p.x); p.y = RM.y(p.map, p.y); }
     joinCity(this.maps);
+    settle(this.maps, objSize);
     Traffic.onHit = (c, v, dx, dy) => this.vehicleHit(c, v, dx, dy);
     this.newSave();
     this.loadMap('xaravgi', RM.x('xaravgi', 22), RM.y('xaravgi', 20), 'down');
@@ -833,19 +834,20 @@ export class Game {
   rm(flag: string) { const a = (this.save.flags.rematch || (this.save.flags.rematch = {})) as Record<string, { t: number; n: number }>; return a[flag] || (a[flag] = { t: this.save.time, n: 1 }); }
   /** in-game minutes until this person is ready for a rematch (0 = now) */
   rematchIn(tr: { flag: string }) { if (tr.flag.startsWith('__')) return 1e9; const r = this.rm(tr.flag); let h = 0; for (const c of tr.flag) h = (h * 31 + c.charCodeAt(0)) % 997; return Math.max(0, r.t + (2 + h % 3) * 1440 - this.save.time); }   // 2 to 4 days
-  async rematch(e: Ent, spotted: boolean) {
+  /** true = you did fight */
+  async rematch(e: Ent, spotted: boolean): Promise<boolean> {
     const tr = e.def!.trainer!, r = this.rm(tr.flag), L = this.save.party[0].level; HOOKS.standUp?.(this, e); e.busy = true;
     if (spotted) { e.bubble = '!'; e.bubbleT = 0.9; await this.wait(0.7); const dist = Math.abs(this.player.x - e.x) + Math.abs(this.player.y - e.y); if (dist > 1) await this.walk(e, e.dir, dist - 1, 5); this.player.dir = OPP[e.dir]; }
     const pk = (a: string[]) => a[Math.floor(Math.random() * a.length)];
     await this.say(pk(['You! I\'ve thought about you every night since. With the light on.', 'Look who it is. My teeth say hello. The ones that stayed.', `Last time doesn't count. The sun was in my eyes${this.night ? '. Yes, at night' : ''}.`, 'I trained. I ate eggs. I watched videos. Today is YOUR hospital day.', 'Remember me? My ribs remember you.']), tr.name);
     const i = await this.ask(`Rematch number ${r.n}. Right here, right now.`, ['FIGHT', 'NOT TODAY'], tr.name, 1);
-    if (i !== 0) { r.t += 1440; await this.say(pk(['Scared? Good. Tomorrow, then.', 'Tomorrow. I\'ll be warmed up. You\'ll be nervous.']), tr.name); e.busy = false; return; }
+    if (i !== 0) { const q = this.rm(tr.flag) as any; q.t = this.save.time; q.no = 1; await this.say(pk(['Fine. I won\'t ask again. You know where to find me.', 'Scared? Good. If you change your mind, come and talk to me.']), tr.name); e.busy = false; return false; }
     const team = tr.team.map(([a, lv], k) => [a, Math.max(lv + r.n * 2, L - 1 + (k % 2))] as [string, number]); if (r.n >= 2 && team.length < 4) team.push([team[0][0], team[0][1]]);   // from the second rematch they bring a friend
     const res = await this.startBattle(team, tr.name, Math.round((tr.money || 40) * (1 + 0.3 * Math.min(4, r.n))), [e]);
-    r.t = this.save.time;
-    if (res === 'win') { r.n++; await this.say(pk(['...Again. AGAIN. Fine. See you in a few days.', 'I need better eggs.', 'Okay. You\'re good. I hate it. I\'ll be back.', tr.lose]), tr.name); }
+    const q = this.rm(tr.flag) as any; q.t = this.save.time; delete q.no;
+    if (res === 'win') { q.n++; await this.say(pk(['...Again. AGAIN. Fine. See you in a few days.', 'I need better eggs.', 'Okay. You\'re good. I hate it. I\'ll be back.', tr.lose]), tr.name); }
     else if (res === 'lose') await this.say(pk(['HA! Write it down! Everybody write it down!', 'Balance is restored. Go home, hoodie.']), tr.name);
-    e.busy = false;
+    e.busy = false; return true;
   }
 
   async trainerEncounter(e: Ent) {
@@ -873,7 +875,7 @@ export class Game {
     if (!(e as any).seat) e.dir = OPP[this.player.dir];
     if (HOOKS.offTalk && await HOOKS.offTalk(this, e)) { e.busy = false; return; }
     if (d.trainer) {
-      if (this.flag(d.trainer.flag) && this.rematchIn(d.trainer) <= 0) { await this.rematch(e, false); return; }
+      if (this.flag(d.trainer.flag) && !d.trainer.flag.startsWith('__') && (this.rematchIn(d.trainer) <= 0 || (this.rm(d.trainer.flag) as any).no)) { if (await this.rematch(e, false) || !d.script || !SCRIPTS[d.script]) return; e.busy = true; await SCRIPTS[d.script](this, e); e.dir = d.dir; e.busy = false; return; }
       if (this.flag(d.trainer.flag)) { await this.say(d.trainer.after, d.trainer.name); { const m = this.rematchIn(d.trainer); if (m < 9000) this.ui.toast(m > 1440 ? `WANTS A REMATCH IN ${Math.ceil(m / 1440)} DAYS` : 'WANTS A REMATCH TOMORROW'); } if (d.script && SCRIPTS[d.script]) await SCRIPTS[d.script](this, e); }
       else { e.busy = false; await this.trainerEncounter(e); return; }
     } else if (d.script && SCRIPTS[d.script]) await SCRIPTS[d.script](this, e);
@@ -1308,8 +1310,8 @@ export class Game {
     if (!this.chase && !(this.coop && (performance.now() / 1000 - this.coop.deniedAt < 2 || performance.now() / 1000 - this.coop.movedT > (this.wanted >= 1 ? 40 : 6))) && !((p.z || 0) > 2.5) && !((this as any).calmT > this.clock) && !(this.drugT.mdma > 0)) for (const e of this.world.ents) {
       const tr = e.def?.trainer;
       if (!tr || e.hidden || e.busy || e.moving || (e as any).seat) continue;
-      const beaten = !!this.flag(tr.flag); if (beaten && (tr.range < 1 || this.rematchIn(tr) > 0)) continue;
-      if (this.sees(e, tr.range)) { this.runScript(() => beaten ? this.rematch(e, true) : this.flag(tr.flag) ? Promise.resolve() : this.trainerEncounter(e), 'story', e); return; }
+      const beaten = !!this.flag(tr.flag); if (beaten && (tr.range < 1 || this.rematchIn(tr) > 0 || (this.rm(tr.flag) as any).no)) continue;   // (you said no once: he waits until YOU come to him)
+      if (this.sees(e, tr.range)) { this.runScript(async () => beaten ? void await this.rematch(e, true) : this.flag(tr.flag) ? Promise.resolve() : this.trainerEncounter(e), 'story', e); return; }
     }
     if (input.hit('start')) { this.runScript(() => this.startMenu()); return; }
     if (input.hit('map')) { this.runScript(() => this.openMap()); return; }
