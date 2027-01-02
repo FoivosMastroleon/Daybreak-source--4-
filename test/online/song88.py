@@ -62,7 +62,7 @@ async def scenes(g):
     # the player's own list: a made-up file
     await g.E("(() => { const r = 8000, n = r * 60, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, r, true); v.setUint32(28, r, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); for (let i = 0; i < n; i++) v.setUint8(44 + i, 128 + 60 * Math.sin(i * 0.35)); music.addFiles([new File([b], 'mine.wav', { type: 'audio/wav' })]); })()")
     own = lambda: g.E("[!music.el.paused, +music.el.currentTime.toFixed(1), +music.level.toFixed(3)]")
-    await g.go('xaravgi', 20, 22); await g.w(4); a = await own(); OK('own list on the street', a[0] and a[2] > 0.2, a, await g.now())
+    await g.E("__songs.choose('both')"); await g.go('xaravgi', 20, 22); await g.w(4); a = await own(); OK('own list on the street', a[0] and a[2] > 0.2, a, await g.now())
     # a street fight
     await g.E("(() => { game.ui.toasts = []; const s = game.save.party[0]; s.level = 14; s.hp = 170; void game.runScript(async () => { window.__res = await game.startBattle([['goon', 3]], undefined, 0, undefined, { street: true }); }); })()")
     t = await g.until("__score.cur && __score.cur.id === 'electro'", 10); n = await g.now(); toast = await g.E("game.ui.toasts.map(t => t.text || t.t || JSON.stringify(t))"); await g.w(2); m = await own(); OK('street fight: Electro Ball', t is not None and n[2] < 13 and not m[0], 'after', t, 's', n, toast, 'own list waits', m)

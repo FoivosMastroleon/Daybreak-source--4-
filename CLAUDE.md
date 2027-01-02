@@ -1,6 +1,6 @@
 # Daybreak: read this first
 
-State: version 9.2.0, 2 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
+State: version 9.2.1, 2 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
 
 ## The owner
 - Foivos. Short, informal English ("bro", "go"). Often away from the screen.
@@ -10,7 +10,7 @@ State: version 9.2.0, 2 January 2027. This file is what you need every day. `REA
 - Never commit, push or upload. He does that himself. He likes a one-line `feat: ...` message to copy.
 
 ## The game
-A satirical, GTA-like story in the browser: brawls in real time, driving, police, 7 chapters, side jobs, a fixed camera from above. TypeScript + three.js 0.170, no engine. Everything becomes ONE file, `dist/index.html` (about 21 MB, 16 of them are the songs). The Windows program in `app/` (Electron) shows the same file. One player, or 2 to 3 friends online, PC to PC, no server.
+A satirical, GTA-like story in the browser: brawls in real time, driving, police, 7 chapters, side jobs, a fixed camera from above. TypeScript + three.js 0.170, no engine. Everything becomes ONE file, `dist/index.html` (about 23 MB, 18 of them are the songs). The Windows program in `app/` (Electron) shows the same file. One player, or 2 to 3 friends online, PC to PC, no server.
 
 **His PC:** Windows, RTX 3060 12 GB, 1080p, controller. **Goal: 60 pictures a second, never a stutter.**
 
@@ -59,7 +59,7 @@ The playing tests need `pip install playwright pillow` and Chrome. They find Chr
 - **3D (`src/r3d/`):** `index.ts` (draws a frame), `world3d.ts` (builds an area), `props.ts`, `surfaces.ts` (ground), `chars.ts` + `fuse.ts` + `anim.ts` (people), `post.ts` (picture effects), `trips.ts` (what every drug does to the picture: no milk, no scribbles, one idea each), `bend.ts` (houses, trees and benches that change shape on a trip; things know their foot by `aBend`), `party3d.ts` (the floor, lamps and mirror ball of the secret party), `pace.ts` (keeps the speed).
 - **Missions together:** `together.ts`.
 - **The city by itself (9.1):** `party.ts` (secret party), `radio.ts` (pirate radio: `air(g)` is what the song does), `surprises.ts` (small scenes), `rumble.ts` (vibration), `ambient.ts` (birds, waves, wind; no crickets, he finds them annoying).
-- **What you hear:** `songs.ts` (`Score.pick`). In the street the bass of a party comes first, then the radio.
+- **What you hear:** `songs.ts` (`Score.pick`). In the street the bass of a party comes first, then the radio. Under all that the main song (`ground`, `GROUND` = areas with another one).
 - **A thing on a roof:** an object with `up`, its button is `HOOKS.roofAct`.
 - **Online (`src/net/`):** `session.ts` (who hosts, saves), `line.ts` (how good a connection is), `coop.ts` (the street), `fight.ts`, `lobby.ts`, `rtc.ts`.
 - **Windows program:** `app/main.cjs`, `files.cjs` (saves), `update.cjs` + `launcher.html`.
@@ -108,7 +108,7 @@ Don't make it faster by making it uglier. `pace.ts` already lowers sharpness by 
 
 "Target crashed" in a playing test with an audio error before it means that a time limit (`timeout 100 python ...`) killed the browser. The game didn't crash.
 
-These tests fail by chance now and then, `run.py` writes LUCK next to them: co21 "Bob is held", co23 car and police, co31 "Bob calls one", co35 "a flying kick", moves "throw" and "jump kick", chairs "Pick up", fishing needle.
+These tests fail by chance now and then, `run.py` writes LUCK next to them: co21 "Bob is held", co23 car and police, co31 "Bob calls one", co35 "a flying kick", moves "throw" and "jump kick", chairs "Pick up" and "enemy picks one up", fishing needle.
 
 ## A release (he uploads it)
 1. Raise `version` in `app/package.json`. Put the new lines on top of `app/notes.txt` (the launcher shows them). Add a section on top of `README.md` and correct this file if something here changed.

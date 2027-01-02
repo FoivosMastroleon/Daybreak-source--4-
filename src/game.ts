@@ -15,7 +15,7 @@ import { mkCanvas, R, P, doorTile, objSize, OBJ } from './gfx';
 import { buildAvenue, addStreetSigns, addTheMap, addKritis, addVending } from './maps2';
 import { music, Mood } from './audio';
 import { D, GFX } from './core';
-import { score, SONGS } from './songs';
+import { score, SONGS, mineToo } from './songs';
 import { reopen, comeBack } from './screen';
 import { World, Ent, makeEnt, PERCH } from './world';
 import { Traffic } from './traffic';
@@ -982,8 +982,8 @@ export class Game {
   /** your songs: play them all (in order or shuffled), pick one to repeat, add more, remove some */
   /** the whole songs that come with the game, for your own list too */
   async gameSongs() {
-    const ids = ['losing', 'nature', 'gaia'].filter(id => score.has(id)), k = await this.ui.choose([...ids.map(id => SONGS[id].title), 'ALL OF THEM', 'BACK'], { cancel: ids.length + 1, title: 'SONGS BY DATA STRUCTURES', x: 92, y: 20 }); if (k < 0 || k > ids.length) return;
-    const L: File[] = []; for (const id of k === ids.length ? ids : [ids[k]]) { const b = await score.file(id); if (b) L.push(new File([b], score.title(id) + '.webm', { type: 'audio/webm' })); } music.addFiles(L); this.ui.toast(L.length > 1 ? `${L.length} SONGS ADDED TO YOUR LIST` : 'ADDED TO YOUR LIST');
+    const ids = ['mainwalk', 'upopsifio', 'losing', 'nature', 'gaia'].filter(id => score.has(id)), k = await this.ui.choose([...ids.map(id => SONGS[id].title), 'ALL OF THEM', 'BACK'], { cancel: ids.length + 1, title: 'SONGS BY DATA STRUCTURES', x: 92, y: 20 }); if (k < 0 || k > ids.length) return;
+    const L: File[] = []; for (const id of k === ids.length ? ids : [ids[k]]) { const b = await score.file(id); if (b) L.push(new File([b], score.title(id) + '.webm', { type: 'audio/webm' })); } music.addFiles(L); mineToo(); this.ui.toast(L.length > 1 ? `${L.length} SONGS ADDED TO YOUR LIST` : 'ADDED TO YOUR LIST');
   }
   async playlistMenu() {
     const pickMusic = (window as any).pickMusic as (dir?: boolean) => void;

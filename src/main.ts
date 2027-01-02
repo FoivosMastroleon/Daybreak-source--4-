@@ -1,6 +1,7 @@
 import { bindKeyboard, padButton, pads, input } from './core';
 import { Game } from './game';
 import { W as emo } from './emotes';
+import { mineToo } from './songs';
 import { music } from './audio';
 import { Lobby, BUILD } from './net/lobby';
 import { desk } from './disk';
@@ -62,7 +63,7 @@ addEventListener('keydown', unlock, true); addEventListener('pointerdown', unloc
 const pick = document.getElementById('musicFile') as HTMLInputElement | null;
 const say = (t: string) => (window as any).game?.ui?.toast(t);
 const folder = document.getElementById('musicFolder') as HTMLInputElement | null;
-const added = (n: number) => say(n ? `ADDED ${n} SONG${n > 1 ? 'S' : ''}  ·  ${music.tracks.length} IN PLAYLIST` : 'NO SONGS FOUND THERE');
+const added = (n: number) => (mineToo(), say)(n ? `ADDED ${n} SONG${n > 1 ? 'S' : ''}  ·  ${music.tracks.length} IN PLAYLIST` : 'NO SONGS FOUND THERE');
 for (const inp of [pick, folder]) inp?.addEventListener('change', () => { const fs = Array.from(inp.files || []); if (fs.length) added(music.addFiles(fs)); inp.value = ''; });
 (window as any).pickMusic = (dir = false) => { music.unlock(); (dir ? folder : pick)?.click(); };
 for (const id of ['musicBtn2']) document.getElementById(id)?.addEventListener('click', e => { e.preventDefault(); music.unlock(); pick?.click(); });

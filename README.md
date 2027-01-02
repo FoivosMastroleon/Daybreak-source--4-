@@ -2,6 +2,13 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.2.1: a main song
+
+- **The song of the street: `songs.ts`**. `ground(g)` says what plays when no place, fight or moment asks for something: `MAIN` (`mainwalk`), or what `GROUND` has for that area (`rustworks`: `upopsifio`). It has a voice of its own (`base`), under the other one (`cur`): it steps back for everything `pick` returns, fades with the distance to a party or the Rastaman like your own list does, and goes on where it was. `BED` is how loud it is in each mood.
+- **What plays** (`choice`) is `game` now until somebody chooses: the main song instead of your own list. `both`: your list in the streets, but the Rustworks keep theirs. Adding songs switches from `game` to `both` by itself (`mineToo`). Nothing was deleted from anybody's list.
+- **Files**: `music/mainwalk.webm`, `music/upopsifio.webm`, Opus 128 kbit, -16 LUFS like the others. The page is 23.0 MB. Limit on the website: 25.
+- **Tests**: `main92.py` (`solo`, `online`).
+
 ## v9.2.0: a city that bends, and a party worth climbing for
 
 - **Things that change shape: `src/r3d/bend.ts` (new)**. The graphics card moves everything above the foot of a house, a tree, a bench, a lamp; the foot stays, so collisions and doors are right. Every corner knows where its thing stands (`aBend`: foot x, z, height, half width), written by `mark`, `markPlant` and `merge.ts` while an area is built. `xgBend` has one idea per trip: LSD whirls, MDMA leans over to you, DMT comes apart in slices, peyote opens like a flower, and the party (and ecstasy) dances. Strengths come from `TripPass` (`stepBend`), so they fade in and out with the picture. Sober it's one `if`. Things without `aBend` never bend: people, cars, anything with moving parts. It calms down while you stand on a roof.

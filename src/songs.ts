@@ -12,13 +12,20 @@ export const SONGS: Record<string, Song> = {
   electro: { title: 'Electro Ball', bpm: 128, from: 0, seam: 30, len: 30.5, b0: 0 },
   nature: { title: 'Hello Nature', bpm: 160, from: 0, seam: 186, len: 186.049, b0: 0 },
   gaia: { title: 'Blessing of Gaia', bpm: 128, from: 0, seam: 187.5, len: 198.473, b0: 0 },
+  mainwalk: { title: 'Main Walk', bpm: 100, from: 0, seam: 38.4, len: 41.033, b0: 0 },
+  upopsifio: { title: 'Upopsifio', bpm: 120, from: 0, seam: 40, len: 41.333, b0: 0 },
 };
+/** the song of the game: it plays wherever nothing else does. A few areas have another one there */
+const MAIN = 'mainwalk', GROUND: Record<string, string> = { rustworks: 'upopsifio' };
+const BED: Record<Mood, number> = { intro: 0.5, dialogue: 0.15, menu: 0.24, fight: 0.44, game: 0.36 };
 const IDS = Object.keys(SONGS), ARTIST = 'Data Structures';
 export type Choice = 'both' | 'game' | 'mine';
 export const CHOICES: Choice[] = ['both', 'game', 'mine'];
-export const choice = (): Choice => { try { const v = localStorage.getItem('daybreak-songs') as Choice; return CHOICES.includes(v) ? v : 'both'; } catch { return 'both'; } };
+export const choice = (): Choice => { try { const v = localStorage.getItem('daybreak-songs') as Choice; return CHOICES.includes(v) ? v : 'game'; } catch { return 'game'; } };
 let picked: Choice = choice();
 export const choose = (c: Choice) => { picked = c; try { localStorage.setItem('daybreak-songs', c); } catch { /* private window */ } };
+/** somebody has just added songs of his own: then he wants to hear them */
+export const mineToo = () => { if (picked === 'game' && music.tracks.length) choose('both'); };
 
 /** what the place asks for */
 interface Cue { id: string; /** once from the beginning to the end, instead of round and round */ whole?: boolean; vol: number; /** muffled: only what's below this many hertz */ lp?: number; start?: number; fade?: number; talk?: number }
@@ -53,10 +60,10 @@ class Score {
     const t = document.getElementById('song-' + id)?.textContent?.trim(); if (!t) return null; const n = t.length, pad = t.endsWith('==') ? 2 : t.endsWith('=') ? 1 : 0, out = new Uint8Array(n / 4 * 3 - pad), K = 1 << 18;
     for (let i = 0, o = 0; i < n; i += K) { const s = atob(t.slice(i, i + K)); for (let j = 0; j < s.length; j++) out[o++] = s.charCodeAt(j); await new Promise(r => setTimeout(r, 0)); } return out.buffer;   // (in small bites: the picture mustn't stop for it)
   }
-  /** get it ready. At most three are kept: a song is sixty megabytes once it's unpacked */
+  /** get it ready. At most three are kept: a song is sixty megabytes once it's unpacked (the two of the street are ten, they stay) */
   load(id: string): Promise<AudioBuffer | null> {
     const have = this.bufs.get(id); if (have) { this.bufs.delete(id); this.bufs.set(id, have); return Promise.resolve(have); } let p = this.busy.get(id); if (p || !this.has(id)) return p || Promise.resolve(null);
-    p = (async () => { try { const b = await this.bytes(id); if (!b) throw 0; const O = (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext, buf: AudioBuffer = await new O(2, 1, 32000).decodeAudioData(b); this.bufs.set(id, buf); for (const k of [...this.bufs.keys()]) if (this.bufs.size > 3 && k !== id && k !== 'electro' && k !== this.cur?.id) this.bufs.delete(k); return buf; } catch { this.bad.add(id); return null; } finally { this.busy.delete(id); } })();
+    p = (async () => { try { const b = await this.bytes(id); if (!b) throw 0; const O = (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext, buf: AudioBuffer = await new O(2, 1, 32000).decodeAudioData(b); this.bufs.set(id, buf); for (const k of [...this.bufs.keys()]) if (this.bufs.size > 5 && k !== id && k !== 'electro' && k !== MAIN && k !== 'upopsifio' && k !== this.cur?.id) this.bufs.delete(k); return buf; } catch { this.bad.add(id); return null; } finally { this.busy.delete(id); } })();
     this.busy.set(id, p); return p;
   }
   /** the beat of this song as you hear it, or null when it isn't playing */
@@ -68,7 +75,7 @@ class Score {
   tell(): [number, number] | null { const v = this.cur; return v && !v.over ? [IDS.indexOf(v.id) * 2 + (v.whole ? 1 : 0), Math.round(v.pos()[0] * 100) / 100] : null; }
 
   /** the name of what's playing, for the settings */
-  get now() { const v = this.cur; return v && !v.over ? this.title(v.id) : ''; }
+  get now() { const v = this.cur || this.base; return v && !v.over ? this.title(v.id) : ''; }
   // ---------------------------------------------------------------- who gets the music
   private pick(g: Game): Cue | null {
     const m = g.save.map, b = g.brawl as any, dream = !!(g.world?.def as any)?.dream; if (g.scene === 'title' || !g.world) { this.event = null; return null; }
@@ -91,11 +98,21 @@ class Score {
   /** what might be needed soon, so that it's there when it is */
   private ready(g: Game) { const m = g.save.map, dream = !!(g.world?.def as any)?.dream; if (g.scene === 'title') return; const w = (window as any).__psy?.held || m === 'mountain' || m === 'cave' || m === 'treehouse' ? 'losing' : m === 'harbor' ? 'nature' : m === 'dream' ? 'gaia' : m === 'moon' ? 'green' : (window as any).__radio?.onAir(g)?.id || ''; if (w && w !== this.want) void this.load(w); this.want = w; if (!dream && !g.world?.def.indoor && !this.bufs.has('electro')) void this.load('electro'); }
   private readyT = 0;
+  // ---------------------------------------------------------------- the song of the street
+  private base: Voice | null = null; private quietT = 0;
+  /** what plays when no place, fight or moment asks for something: the game's own, unless you want your list there */
+  private ground(g: Game): string { if (picked === 'mine') return ''; const own = g.scene === 'title' ? '' : GROUND[g.save.map]; if (own && this.has(own)) return own; return picked === 'both' && music.tracks.length || !this.has(MAIN) ? '' : MAIN; }
+  private bed(dt: number, g: Game, mood: Mood, id: string, room: number) {
+    const c = music.ctx!; if (this.base?.over) this.base = null; if (this.base && this.base.id !== id) { this.keep(this.base); this.base.stop(1.8); this.base = null; }
+    const to = id && music.enabled && room > 0.02 ? BED[mood] * room * music.master : 0;
+    if (!this.base) { if (!to) return; const buf = this.bufs.get(id); if (!buf) { void this.load(id); return; } const old = this.kept[id]; this.base = new Voice(c, id, false, buf, old && c.currentTime - old.at < 240 ? old.pos : 0); if (!this.told.has(id) && g.scene !== 'title') { this.told.add(id); g.ui.toast(`\u266B ${ARTIST}: ${SONGS[id].title}`.toUpperCase()); } }
+    const v = this.base; v.tick(); v.out.gain.setTargetAtTime(to, c.currentTime, to < v.out.gain.value ? 0.3 : 0.7); this.quietT = to ? 0 : this.quietT + dt; if (this.quietT > 2) { this.keep(v); v.stop(0.2); this.base = null; this.quietT = 0; }   // it waits where it is
+  }
 
   update(dt: number, g: Game, mood: Mood) {
     const c = music.ctx, run = c && c.state === 'running'; let cue = this.pick(g); if (cue && !this.has(cue.id)) cue = null; this.cue = cue;
     // the other list: it stands still while a song from here has the place, and goes on from there
-    music.duck = picked === 'game' && !cue ? 0 : cue ? (cue.id === 'nature' ? Math.max(0, 1 - cue.vol * 9) : cue.id === 'losing' && (cue.lp || 9999) < 1100 && (window as any).__psy?.held ? Math.max(0, 1 - 2.2 * (window as any).__psy.near) : 0) : (window as any).__psy?.synth ? 0.05 : 1;
+    const room = cue ? (cue.id === 'nature' ? Math.max(0, 1 - cue.vol * 9) : cue.id === 'losing' && (cue.lp || 9999) < 1100 && (window as any).__psy?.held ? Math.max(0, 1 - 2.2 * (window as any).__psy.near) : 0) : (window as any).__psy?.synth ? 0.05 : 1, under = this.ground(g); music.duck = picked === 'game' || under ? 0 : room; if (run) this.bed(dt, g, mood, under, room);
     if (!run || !music.enabled) { if (this.cur) { this.keep(this.cur); this.cur.stop(0.3); this.cur = null; } return; }
     if ((this.readyT -= dt) <= 0) { this.readyT = 1; this.ready(g); }
     if (this.cur?.over) { if (this.cur.whole) this.event = null; this.cur = null; return; }
@@ -117,7 +134,7 @@ class Score {
   private rise = 0; private syncT = 1.5;
   private keep(v: Voice) { if (!v.over) this.kept[v.id + (v.whole ? '!' : '')] = { pos: v.pos()[0], at: v.c.currentTime }; }
   /** a new game or another save: every song from its beginning */
-  reset() { this.kept = {}; this.event = null; }
+  reset() { const b = this.kept[MAIN]; this.kept = b ? { [MAIN]: b } : {}; this.event = null; }
 }
 export const score = new Score();
 (window as any).__score = score;
