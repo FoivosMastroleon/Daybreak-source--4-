@@ -11,7 +11,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME, args=ARGS)
         for tag, W, H in (('small', 835, 746), ('hd', 1920, 1080), ('web', 1100, 860)):
-            cx = await b.new_context(viewport={'width': W, 'height': H}); pg = await cx.new_page(); E = pg.evaluate; await pg.add_init_script("localStorage.getItem('xaravgi-gfx')||localStorage.setItem('xaravgi-gfx','cur');" + ('' if tag == 'web' else DESK)); url = furl(PAGE)
+            cx = await b.new_context(viewport={'width': W, 'height': H}); pg = await cx.new_page(); E = pg.evaluate; await pg.add_init_script('navigator.getGamepads=()=>[]'); await pg.add_init_script("localStorage.getItem('xaravgi-gfx')||localStorage.setItem('xaravgi-gfx','cur');" + ('' if tag == 'web' else DESK)); url = furl(PAGE)
             async def up(sel="!!game.ui.choice&&game.fade===0"):
                 for _ in range(200):
                     try:

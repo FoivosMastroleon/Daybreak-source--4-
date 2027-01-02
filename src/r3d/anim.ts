@@ -7,7 +7,7 @@ import { animateBeast } from './beasts';
 import { emote } from './emo';
 
 export interface AnimState {
-  mode: 'idle' | 'walk' | 'run' | 'guard' | 'attack' | 'windup' | 'hurt' | 'down' | 'dodge' | 'aim' | 'special' | 'ride' | 'throw' | 'swing' | 'yoga' | 'emote' | 'jkick' | 'grab' | 'knee' | 'held' | 'thrown' | 'floor';
+  mode: 'idle' | 'walk' | 'run' | 'guard' | 'attack' | 'windup' | 'hurt' | 'down' | 'dodge' | 'aim' | 'special' | 'ride' | 'throw' | 'swing' | 'yoga' | 'emote' | 'jkick' | 'grab' | 'knee' | 'held' | 'thrown' | 'floor' | 'skate';
   phase: number;     // gait phase (radians), advance by distance
   t: number;         // time in current action
   dur: number;       // action duration
@@ -113,6 +113,13 @@ export function animate(k: any, A: AnimState, dt: number) {
     const d = Math.max(0.5, A.dur || 1), up = clamp01((A.t - (d - 0.42)) / 0.42), lie = ease(clamp01(A.t / 0.18)) * (1 - ease(up));
     T.lie = lie * Math.PI / 2; T.shZ0 = -1.2 * lie; T.shZ1 = 1.1 * lie; T.el0 = T.el1 = 0.5; T.knee0 = -0.5 - 1.3 * Math.sin(up * Math.PI); T.knee1 = -0.2 - 0.6 * Math.sin(up * Math.PI); T.hipX0 = 0.4 + 1.2 * Math.sin(up * Math.PI); T.bodyY = -0.3 * Math.sin(up * Math.PI); T.neckX = -0.2 * lie;
   }
+  // on the board: sideways, knees soft, arms out, eyes where he's going. Every now and then the back foot goes down and pushes
+  if (m === 'skate') {
+    const P = A.push || 0, sd = (A.stand ?? 1.3) / 1.36, w = Math.sin(tm * 2.6 + A.seed) * 0.035, air = A.jump >= 0, tr = A.trick || 0, k = 0.62 + (air ? 0.5 * Math.sin(Math.min(1, A.jump) * Math.PI) : 0) + tr * 0.25;
+    T.hipX0 = T.hipX1 = 0.44 * k; T.knee0 = T.knee1 = -1.05 * k; T.ankle0 = T.ankle1 = 0.5 * k; T.hipZ0 = -0.42 * sd; T.hipZ1 = 0.42 * sd; T.bodyY = -0.17 * k - 0.02; T.spineX = -0.22 * k; T.spineY = 0.25 * sd; T.neckX = 0.1; T.neckY = 0.95 * sd;
+    T.shZ0 = -1.0 - 0.35 * tr + w; T.shZ1 = 0.95 + 0.35 * tr + w; T.shX0 = 0.15; T.shX1 = 0.05; T.el0 = 0.5; T.el1 = 0.55;
+    if (P > 0 && !air) { const s = Math.sin(P * Math.PI), q = Math.cos(P * Math.PI); T.hipX1 += s * 0.9 * q - 0.1 * s; T.knee1 = -1.05 * k * (1 - s) - 0.18 * s; T.hipX0 += 0.16 * s; T.knee0 -= 0.25 * s; T.hipZ1 *= 1 - s; T.bodyY -= 0.07 * s; T.spineX -= 0.22 * s; T.shX0 = -0.5 * q * s; T.shX1 = 0.6 * q * s; T.neckX += 0.15 * s; }
+  }
   if (m === 'windup') { guard(); const sh = Math.sin(tm * 40) * 0.03; T.shX1 = -0.7 + sh; T.el1 = 1.7; T.spineY = -0.3; T.knee0 = T.knee1 = -0.55; T.hipX0 = T.hipX1 = 0.35; T.bodyY = -0.12; }
   if (m === 'aim') { guard(); T.shX1 = 1.5; T.el1 = 0.05; T.shZ1 = 0.05; T.shX0 = 1.35; T.el0 = 0.4; T.shZ0 = 0.25; T.spineY = 0.3; }
   if (m === 'hurt') {
@@ -174,7 +181,7 @@ export function animate(k: any, A: AnimState, dt: number) {
     else { T.shX1 = 1.05 * s + T.shX1 * (1 - s); T.el1 = 2.35 * s; T.shZ1 = 0.42 * s; T.neckX += -0.12 * s; }
   }
   // ---- jump overlay ----
-  if (A.jump >= 0) {
+  if (A.jump >= 0 && m !== 'skate') {
     const j = A.jump, crouch = j < 0.14 ? Math.sin(j / 0.14 * Math.PI) : j > 0.86 ? Math.sin((j - 0.86) / 0.14 * Math.PI) : 0, air = j >= 0.1 && j <= 0.9 ? Math.sin((j - 0.1) / 0.8 * Math.PI) : 0;
     if (m !== 'jkick' && m !== 'thrown') { T.knee0 = Math.min(T.knee0, -0.9 * crouch - 1.1 * air); T.knee1 = Math.min(T.knee1, -0.9 * crouch - 0.5 * air);
     T.hipX0 = Math.max(T.hipX0, 0.6 * crouch + 1.0 * air); T.hipX1 = Math.max(T.hipX1, 0.5 * crouch + 0.3 * air);

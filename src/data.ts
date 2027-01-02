@@ -252,6 +252,7 @@ export const GEAR: Record<string, Gear> = {
   velvet: { name: 'Velvet Tracksuit', slot: 'outfit', def: 9, atk: 6, spd: 5, effect: 'runner', price: 1500, lvl: 42, desc: 'Purple. Soft. You could rob a bank in it and they\'d ask where you bought it.' },
   steel: { name: 'Steel Stompers', slot: 'shoes', def: 9, atk: 5, spd: -1, effect: 'tough', price: 1100, lvl: 38, desc: 'Boots for people who build bridges, and people who don\'t need them.' },
   moons: { name: 'Moon Runners', slot: 'shoes', spd: 11, atk: 2, effect: 'jump', price: 1400, lvl: 48, desc: 'Silver, springy, and slightly illegal in the long jump.' },
+  glowsticks: { name: 'Glow Sticks', slot: 'acc', spd: 5, def: 2, effect: 'dodge', price: 0, desc: 'One round the neck, two on each arm. They were supposed to last one night. That was a while ago.' },
   signet: { name: 'Signet Ring', slot: 'acc', atk: 7, def: 3, effect: 'crit', price: 1300, lvl: 40, desc: 'It leaves a little crown wherever it lands.' },
   wallet: { name: 'Fat Wallet', slot: 'acc', def: 5, spd: 3, effect: 'money', price: 900, lvl: 25, desc: 'It\'s full of receipts. People see the size and pay up.' },
   nightvis: { name: 'Night Goggles', slot: 'eyes', atk: 4, spd: 4, effect: 'dodge', price: 1000, lvl: 32, desc: 'Everything is green. Everything has always been green.' },
@@ -259,6 +260,7 @@ export const GEAR: Record<string, Gear> = {
   // ---- found, never sold: they do nothing, and they look like everything
   nightcloak: { name: 'Nightwatch Cloak', slot: 'cloak', price: 0, desc: 'Navy wool, a sunrise in silver thread. It was waiting on the mountain. It fits.' },
   sk_ember: { name: 'Emberguard', slot: 'skin', price: 0, desc: 'Black plate with the fire still in it, a hood and a cloak. Nobody knows who took it off up there.' },
+  sk_mirror: { name: 'Mirror-Ball Suit', slot: 'skin', price: 0, desc: 'Eleven hundred small mirrors and one large opinion. At night it throws lights on the street around you. Won at a party that isn\'t there.' },
   sk_beach: { name: 'Beach Day', slot: 'skin', price: 150, desc: 'A shirt so loud the neighbors have called about it.' },
   sk_jail: { name: 'Orange Jumpsuit', slot: 'skin', price: 220, desc: 'Port Mercy County, extra large. Technically still theirs.' },
   sk_chef: { name: 'Pitmaster', slot: 'skin', price: 260, desc: 'White hat, clean apron. It won\'t stay clean.' },

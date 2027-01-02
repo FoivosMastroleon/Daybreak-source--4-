@@ -17,6 +17,8 @@ import { buildingParts, frontPiece, weather, wallNormal } from './buildings';
 import { FLAT, mkCanvas, drawBuilding, drawShutter, facadeRows, objSize, OBJ } from '../gfx';
 import { grottoWalls, grottoFloor, grottoDress } from './grotto';
 import { wallPaint, dressRoom } from './rooms';
+import { poolFloor } from './skate3d';
+import { relief } from '../relief';
 import { makeProp, S_T, S_P, std, canvasTex, softTex, lootModel } from './props';
 import { buildDecor } from './decor';
 import { buildSignals } from './signals';
@@ -63,13 +65,13 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
   const gt = texFrom(world.paint()); if (def.past && GFX !== 'cur') { gt.userData.parts = painted(def, Wt, Ht); gt.userData.w = Wt; gt.userData.again = () => world.paint(); gt.onUpdate = letGo; group.userData.gt = gt; } yield; gt.generateMipmaps = true; gt.minFilter = THREE.LinearMipmapLinearFilter;
   const splat = GFX !== 'cur', gm = splat ? groundMaterial(def, Wt, Ht, gt) : null; if (gm && def.sewer) gm.color.set('#8c8a6c');
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(Wt * S_T, Ht * S_T), gm || new THREE.MeshStandardMaterial({ map: gt, roughness: 0.92 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(Wt * S_T / 2, 0, Ht * S_T / 2); ground.receiveShadow = true; const rock = (x, y) => 'dp'.includes(def.ground[y]?.[x] || 'X'); if (def.mood === 'cave') group.add(grottoFloor(rock, Wt, Ht, out)); else if (!def.dream) group.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(Wt * S_T / 2, 0, Ht * S_T / 2); ground.receiveShadow = true; const rock = (x, y) => 'dp'.includes(def.ground[y]?.[x] || 'X'); if (def.mood === 'cave') group.add(grottoFloor(rock, Wt, Ht, out)); else if (def.relief) { const pf = yield* poolFloor(def, out); group.add(pf); } else if (!def.dream) group.add(ground);
   // past the edge of the map the ground simply carries on: the same surfaces, the edge tiles stretched outwards (no black hole)
   const past = def.past as undefined | ((x: number, y: number) => string);   // part of the city: past the edge comes the next area, and round all of them rim.ts
   const cont = !past && !!gm && !def.indoor && !def.dream && def.mood !== 'forest' && !def.sewer, og = cont ? onward(Wt, Ht) : new THREE.PlaneGeometry(Wt * S_T + 400, Ht * S_T + 400);
   if (past) out.gm = gm;
   const outer = new THREE.Mesh(og, cont ? gm! : std(def.indoor ? '#0a0a0e' : splat ? '#3c3c42' : '#26242a', { r: 1 }));
-  outer.rotation.x = -Math.PI / 2; outer.position.set(Wt * S_T / 2, -0.03, Ht * S_T / 2); outer.receiveShadow = true; if (!past && !def.dream && def.mood !== 'forest') group.add(outer);
+  outer.rotation.x = -Math.PI / 2; outer.position.set(Wt * S_T / 2, def.relief ? -4 : -0.03, Ht * S_T / 2); outer.receiveShadow = true; if (!past && !def.dream && def.mood !== 'forest') group.add(outer);
   out.mood = def.mood; const holes = new Set(def.dream ? def.objs.filter(o => o.t === 'crack').map(o => o.x + ',' + o.y) : []);
   if (def.dream) group.add(voidBelow(def.mood, Wt * S_T, Ht * S_T, out));
   else if (!past && def.mood === 'forest') group.add(forestRim(Wt * S_T, Ht * S_T, (def.roads[0].y + def.roads[0].h / 2) * S_T, def.high || 0));
@@ -87,6 +89,7 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
   /** height of the hills at a point (smooth bump with a little unevenness) */
   const hillAt = (xu, zu) => { let y = 0; for (const h of hills) { let d = Math.hypot(xu - h.x, zu - h.z) / h.r; if (h.f) d = Math.max(0, (d - h.f) / (1 - h.f)); if (d < 1) { const k = 0.5 + 0.5 * Math.cos(Math.PI * d); y = Math.max(y, h.h * k * k * (1 + (h.f ? 0.02 : 0.06) * Math.sin(xu * 1.7) * Math.cos(zu * 1.3))); } } return y; };
   out.el = (xu, zu) => (raised(Math.floor(xu / S_T), Math.floor(zu / S_T)) ? KERB : 0) + (hills.length ? hillAt(xu, zu) : 0);
+  if (def.relief) out.el = (xu, zu) => relief(def, xu / S_T, zu / S_T);
   if (!def.indoor) {
     const pos = [], uv = [], idx = [], spos = [], sidx = [];
     const quad = (P, I, a, b, c, d2, uvs?) => { const n = P.length / 3; P.push(...a, ...b, ...c, ...d2); if (uvs) uv.push(...uvs); I.push(n, n + 2, n + 1, n, n + 3, n + 2); };
@@ -136,7 +139,7 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
   // ---- walls ('W' tiles): back walls full height, front walls cut away low so you can see in ----
   {
     const wallC = def.wall || '#e8dcc0';
-    const wallTex = wallPaint(wallC, def.id === 'gyros' || def.id === 'market');
+    const wallTex = wallPaint(wallC, def.id === 'gyros' || def.id === 'market' || !!def.relief);
     const wm = new THREE.MeshStandardMaterial({ map: def.wallpaper === 'stoner' ? stonerPaper() : def.wallpaper === 'studio' ? studioFoam() : wallTex, roughness: 0.85 }), topM = std('#3a3430', { r: 0.9 });
     if (def.wallpaper === 'stoner' || def.wallpaper === 'studio') {
       // an LED strip along the top of the back wall

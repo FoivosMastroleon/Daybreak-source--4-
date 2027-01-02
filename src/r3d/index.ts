@@ -22,6 +22,8 @@ import { TripPass } from './trips';
 import { outskirts } from './outskirts';
 import { Committee } from './outback3d';
 import { raiseWorld3D, buildWorld3D, letGo, onward, W3 } from './world3d';
+import { stance, ride, rideOff, boardSample } from './skate3d';
+import { DARK, shine, shineOff, glowSample } from './glow';
 import { Fx, GLOW, haloTex } from './fx';
 import { powerOf } from '../enchant';
 import { ARMS } from './arms';
@@ -169,9 +171,9 @@ export class R3D {
    *  see-through version they get when they fade away */
   private cast: (() => void)[] | null = null;
   private rehearse() {
-    const man = (k: string) => () => { const l = (LOOKS as any)[k]; if (!l) return; const c = makeChar(lookToCast(l, k)); this.warm(c.root, true); if (k === 'player') { const g = new THREE.Group(), b = new THREE.SphereGeometry(0.1, 6, 4); for (const m of c.mats) g.add(new THREE.Mesh(b, m)); this.warm(g, true); } /* (the same stuff on a loose piece, a hand say) */ for (const m of c.mats) if (!m.transparent) m.transparent = true; this.warm(c.root, true); freeModel(c.root); }, car = (mk: () => any) => () => { const v = mk(); this.warm(v.g, true); freeGroup(v.g); };
-    return [() => this.faceCanvas((LOOKS as any).player, 'warm'), () => this.trip.warm(this.renderer, this.comp.renderTarget1), car(() => makeCar3D('#c83030', { seed: 1 })), car(() => makeCar3D('#f4f4f2', { police: true, seed: 2 })), car(() => makeCar3D('#d0282a', { sport: true, seed: 3 })), car(() => makeCar3D('#f2c230', { taxi: true, seed: 4 })), car(() => makeBike3D('#1e1e1e', 'bike', true)), car(() => makeBike3D('#d83a3a', 'scooter', false, true)),
-      ...['player', 'cop', 'thug', 'student', 'paris', 'grandma', 'badluck', 'mtnfox', 'gator', 'madhippy'].map(man)].reverse();
+    const man = (k: string, more?: any) => () => { const l = more ? { ...(LOOKS as any)[k], ...more } : (LOOKS as any)[k]; if (!l) return; const c = makeChar(lookToCast(l, k)); this.warm(c.root, true); if (k === 'player') { const g = new THREE.Group(), b = new THREE.SphereGeometry(0.1, 6, 4); for (const m of c.mats) g.add(new THREE.Mesh(b, m)); this.warm(g, true); } /* (the same stuff on a loose piece, a hand say) */ for (const m of c.mats) if (!m.transparent) m.transparent = true; this.warm(c.root, true); freeModel(c.root); }, car = (mk: () => any) => () => { const v = mk(); this.warm(v.g, true); freeGroup(v.g); };
+    return [() => this.faceCanvas((LOOKS as any).player, 'warm'), () => this.trip.warm(this.renderer, this.comp.renderTarget1), car(() => makeCar3D('#c83030', { seed: 1 })), car(() => makeCar3D('#f4f4f2', { police: true, seed: 2 })), car(() => makeCar3D('#d0282a', { sport: true, seed: 3 })), car(() => makeCar3D('#f2c230', { taxi: true, seed: 4 })), car(() => makeBike3D('#1e1e1e', 'bike', true)), car(() => makeBike3D('#d83a3a', 'scooter', false, true)), () => { const g = new THREE.Group(); g.add(boardSample(), glowSample(this.scene)); this.warm(g, true); },
+      ...['player', 'cop', 'thug', 'student', 'paris', 'grandma', 'badluck', 'mtnfox', 'gator', 'madhippy'].map(k => man(k)), man('player', { skinId: 'sk_mirror', acc: 'glowsticks' })].reverse();
   }
   /** the shaders of a few of its things; it asks the driver and doesn't wait */
   private stage: any = null;
@@ -253,7 +255,7 @@ export class R3D {
     it.seen = this.frameNo; it.k.root.visible = true;
     return it;
   }
-  release(owner: any, it: Inst) { { const q = it as any; if (q.halo) { this.scene.remove(q.halo); q.halo.material.dispose(); q.halo = undefined; } if (it.weapon && it.weapon !== 'fist0') this.weapon(it, 'fist'); if (q.slung) { q.slung.g.parent?.remove(q.slung.g); q.slung = null; } if (q.sway) { q.sway = 0; it.k.root.rotation.z = it.k.root.rotation.x = 0; } } it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); this.setFade(it, 1); this.setFlash(it, 0);
+  release(owner: any, it: Inst) { rideOff(it, this.scene); shineOff(it, this.scene); { const q = it as any; if (q.halo) { this.scene.remove(q.halo); q.halo.material.dispose(); q.halo = undefined; } if (it.weapon && it.weapon !== 'fist0') this.weapon(it, 'fist'); if (q.slung) { q.slung.g.parent?.remove(q.slung.g); q.slung = null; } if (q.sway) { q.sway = 0; it.k.root.rotation.z = it.k.root.rotation.x = 0; } } it.k.root.parent?.remove(it.k.root); if (it.blob) this.scene.remove(it.blob); this.insts.delete(owner); this.setFade(it, 1); this.setFlash(it, 0);
     const l = this.pool.get(it.key) || []; this.pool.delete(it.key); this.pool.set(it.key, l); if (l.length < 4) { l.push(it); this.spare++; } else freeModel(it.k.root);
     while (this.spare > 56) { const [k, q] = this.pool.entries().next().value!; const o = q.shift(); if (o) { freeModel(o.k.root); this.spare--; } if (!q.length) this.pool.delete(k); }   // whoever hasn't been seen for longest gives his memory back
   }
@@ -359,7 +361,7 @@ export class R3D {
     const shot = game.cine?.shot3d;
     if (shot && shot.kind === 'portrait') { this.portrait(shot, game.cine, dt); return; }
     // --- people ---
-    const extras = (game.follower && game.scene === 'world' && !game.drive ? [game.follower] : []).concat(game.coop ? game.coop.bodies() : []);
+    const extras = (game.follower && game.scene === 'world' && !game.drive ? [game.follower] : []).concat(game.coop ? game.coop.bodies() : [], game.scene === 'world' && game.rollers || []);
     const showPlayer = game.scene === 'world' && !game.player.hidden;
     const people = world.ents.filter((e: any) => !e.hidden).concat(extras.filter((e: any) => !e.hidden));
     if (showPlayer) people.push(game.player);
@@ -386,9 +388,9 @@ export class R3D {
       if (roll) { it.A.t = e.rollDur - e.rollT; it.A.dur = e.rollDur; }
       const ln = e === game.player && game.leanCur ? game.leanCur : { x: 0, y: 0 };
       if (!w3.indoor && !(e.z > 0) && !e.sitK) { const nd = (nb ? nb.n.w : world).nudge(e.px + 8, e.py + 8.5), q = e as any; q.ndx = (q.ndx || 0) + (nd.x - (q.ndx || 0)) * Math.min(1, dt * 10); q.ndy = (q.ndy || 0) + (nd.y - (q.ndy || 0)) * Math.min(1, dt * 10); if (nd.x || nd.y || Math.abs(q.ndx) + Math.abs(q.ndy) > 0.05) { ln2.x = ln.x + q.ndx; ln2.y = ln.y + q.ndy; } else { ln2.x = ln.x; ln2.y = ln.y; } } else { ln2.x = ln.x; ln2.y = ln.y; }
-      const fa = e.faceA !== undefined && e.faceDir === e.dir && !e.sitK ? e.faceA : null, dg = e.diag && e.moving ? e.diag : null, yawE = fa !== null ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : dg ? Math.atan2(-dg.dx, -dg.dy) : DIRYAW[e.dir];
+      const fa = e.faceA !== undefined && e.faceDir === e.dir && !e.sitK ? e.faceA : null, dg = e.diag && e.moving ? e.diag : null, yawM = fa !== null ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : dg ? Math.atan2(-dg.dx, -dg.dy) : DIRYAW[e.dir], yawE = stance(it, e, yawM, dt);
       const trick = e.castT > 0 ? WEAPONS[e.arm]?.arts?.[e.castI] : '', big = trick === 'smoke' || trick === 'bloom' || trick === 'meteor';   // the tricks of a special weapon
-      this.drive(it, e.px + Ex + 8 + ln2.x, e.py + Ey + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 || e.lie ? 'down' : e.hurtT > 0 ? 'hurt' : e.kickT > 0 ? 'jkick' : e.castT > 0 ? (big ? 'emote' : 'throw') : e.punchT > 0 && !e.heldChair ? (e.armT > 0 && e.arm ? armMode(WEAPONS[e.arm]) : 'attack') : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + Ex + 8 + ln2.x) * S_P - it.x, (e.py + Ey + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb);
+      this.drive(it, e.px + Ex + 8 + ln2.x, e.py + Ey + 9 + ln2.y, yawE, dt, (e.yoga || (e.act === 'yoga' && !e.moving && !e.busy && !e.walk)) && !(e.hurtT > 0) ? 'yoga' : roll ? 'dodge' : e.skate && !(e.downT > 0) && !(e.hurtT > 0) ? 'skate' : e.emote && !e.moving && !(e.hurtT > 0) && !(e.punchT > 0) && !(e.sitK > 0) ? (YOGA_E[e.emote.id] ? 'yoga' : 'emote') : e.downT > 0 || e.lie ? 'down' : e.hurtT > 0 ? 'hurt' : e.kickT > 0 ? 'jkick' : e.castT > 0 ? (big ? 'emote' : 'throw') : e.punchT > 0 && !e.heldChair ? (e.armT > 0 && e.arm ? armMode(WEAPONS[e.arm]) : 'attack') : box ? box.m : e.gait === 'run' && !(e.jumpT > 0) && Math.hypot((e.px + Ex + 8 + ln2.x) * S_P - it.x, (e.py + Ey + 9 + ln2.y) * S_P - it.z) > dt * 2 ? 'run' : undefined, j, e.jumpH || 1.0, zb); if (e.skate) ride(it, e, yawM, dt, this.scene, w3.el); else if ((it as any).skK || (it as any).board) rideOff(it, this.scene);
       if (e.kickT > 0) { it.A.t = e.kickD - e.kickT; it.A.dur = e.kickD; } else if (e.castT > 0) { it.A.t = e.castD - e.castT + (big && trick !== 'smoke' ? 0.35 : 0); it.A.dur = e.castD; it.A.combo = e.castI + 1; (it.A as any).emo = trick === 'smoke' ? 'blow' : 'cheer'; } else if (e.punchT > 0) { it.A.t = e.punchD - e.punchT; it.A.dur = e.punchD; it.A.combo = e.punchC || 1; } else if (e.hurtT > 0) { it.A.t = 0.35 - e.hurtT; it.A.dur = 0.35; }
       if (e.yoga || e.act === 'yoga') { it.A.combo = e.yoga || 1 + Math.floor((now / 9000 + (e.x % 3)) % 3); (it.A as any).wob = e.yoga ? e.wob || 0 : 0; }
       if (e.emote && !e.moving) { it.A.t = e.emote.t; it.A.dur = e.emote.dur; if (YOGA_E[e.emote.id]) { it.A.combo = YOGA_E[e.emote.id]; (it.A as any).wob = 0; } else (it.A as any).emo = e.emote.id; }
@@ -422,7 +424,7 @@ export class R3D {
     const AIR = game.scene === 'world' ? inAir(game) : [];
     if (this.fx) this.fx.flyers(game.brawl ? game.brawl.proj : AIR.flatMap(a => a.proj), (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }), now / 1000);
     for (const B of game.brawl ? [game.brawl] : AIR) this.fx.rings(B.floaters, (x, y) => ({ x: x * S_P, y: w3.el(x * S_P, y * S_P), z: y * S_P }));
-    { if (!this.fx) this.fx = new Fx(this.scene); if (this.frameNo > 5 && !game.pause && dt > 0) for (const e of people) { const it: any = this.insts.get(e); if (!it || it.k.kind === 'dog' || e.climbing || e.sitK > 0 || e.flying) continue; const me = e === game.player, v = this.seen(it, dt), z0 = e.z || 0; this.fx.person(e, { x: it.x, y: (it.el || 0) + z0, z: it.z, jump: e.jumpT > 0 && e.jumpH > 0 ? 1 - e.jumpT / e.jumpDur : -1, h: e.jumpH || 0, phase: it.A.phase, color: this.kick(O.get(e)?.n.w || world, e.px + 8, e.py + 9), indoor: !!w3.indoor, me: me && !game.cine, from: me ? null : { x: (game.player.px + 8) * S_P, z: (game.player.py + 9) * S_P }, ...v }); } }
+    { if (!this.fx) this.fx = new Fx(this.scene); if (this.frameNo > 5 && !game.pause && dt > 0) for (const e of people) { const it: any = this.insts.get(e); if (!it || it.k.kind === 'dog' || e.skate || e.climbing || e.sitK > 0 || e.flying) continue; const me = e === game.player, v = this.seen(it, dt), z0 = e.z || 0; this.fx.person(e, { x: it.x, y: (it.el || 0) + z0, z: it.z, jump: e.jumpT > 0 && e.jumpH > 0 ? 1 - e.jumpT / e.jumpDur : -1, h: e.jumpH || 0, phase: it.A.phase, color: this.kick(O.get(e)?.n.w || world, e.px + 8, e.py + 9), indoor: !!w3.indoor, me: me && !game.cine, from: me ? null : { x: (game.player.px + 8) * S_P, z: (game.player.py + 9) * S_P }, ...v }); } }
     for (const s of SWINGS) { const a = swingAt(s.x, s.y, s.side); if (a === null && Math.abs(s.pv.rotation.x) < 0.004) continue; s.pv.rotation.x += ((a === null ? 0 : -a) - s.pv.rotation.x) * Math.min(1, dt * (a !== null ? 40 : 2)); s.pv.updateMatrix(); s.pv.updateMatrixWorld(true); }
     // --- brawl fighters ---
     if (game.brawl) for (const b of game.brawl.bodies) {
@@ -444,13 +446,13 @@ export class R3D {
       A.t = t; A.dur = dur; A.combo = b.combo || 1; (A as any).block = b.state === 'guard';
       const pos = { x: b.x + ((b as any).ox || 0), y: b.y - 4 + ((b as any).oy || 0) };
       const fa = (b as any).ang, lay = (b as any).lay, yaw = b.state === 'down' && lay !== undefined ? Math.atan2(-Math.cos(lay), -Math.sin(lay)) : fa !== undefined && Math.cos(fa) * ({ left: -1, right: 1 }[b.dir] || 0) + Math.sin(fa) * ({ up: -1, down: 1 }[b.dir] || 0) > 0.45 ? Math.atan2(-Math.cos(fa), -Math.sin(fa)) : DIRYAW[b.dir]; if (b.state === 'walk' && (b as any).fast) mode = 'run';
-      this.drive(it, pos.x, pos.y, yaw, dt, mode, b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, b.state === 'thrown' ? 0.8 : 1.1, b.state === 'held' ? 0.22 : 0);
+      this.drive(it, pos.x, pos.y, yaw, dt, mode, b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, b.state === 'thrown' ? 0.8 : 1.1, (b.state === 'held' ? 0.22 : 0) + ((b as any).hv || 0));
       it.A.t = t; it.A.dur = dur;
       { const q: any = b, sick = q.hazeT > 0 && !['down', 'floor', 'thrown'].includes(b.state) ? 1 : 0; it.sway = (it.sway || 0) + (sick - (it.sway || 0)) * Math.min(1, dt * 5); if (it.sway > 0.01) { it.k.root.rotation.z = it.sway * 0.17 * Math.sin(now / 260 + b.id); it.k.root.rotation.x = it.sway * 0.1 * Math.sin(now / 340 + b.id * 2); } else if (it.sway) { it.sway = 0; it.k.root.rotation.z = it.k.root.rotation.x = 0; } if (q.tripT > 0 && this.fx) this.fx.aura(it.x, it.el || 0, it.z, 'trip', 20, dt); }
       this.setFlash(it, b.flash > 0.05 ? 0.42 : 0);
       this.setFade(it, b.state === 'down' && b.side === 'foe' ? Math.max(0, 1 - Math.max(0, b.t - 0.6) / 0.5) : 1);
       { const pg = (b as any).pw?.glow; this.weapon(it, b.weapon?.mesh || wk, wk === 'chair' ? null : pg?.w, pg?.wn || 0); it.wmesh?.userData.tick?.(now / 1000, dt, this.fx); if (!b.gone && pg) this.shine(it, b.state === 'down' && b.side === 'foe' ? null : pg, dt); if ((b as any).litT > 0) this.fx.aura(it.x, (it as any).el || 0, it.z, (b as any).lit, 26, dt); if ((b as any).stopT > 0 && (b as any).stopK === 'moon') this.setFlash(it, 0.5); }
-      if (!game.pause) { const q: any = it; this.fx.body(b, { x: it.x, y: q.el || 0, z: it.z, jump: b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, mode, color: this.kick(world, b.x, b.y), me: b.ctl === 'p1', phase: it.A.phase, ...this.seen(it, dt) }); }
+      if (!game.pause) { const q: any = it; this.fx.body(b, { x: it.x, y: (q.el || 0) + ((b as any).hv || 0), z: it.z, jump: b.jumpT > 0 ? 1 - b.jumpT / 0.5 : -1, mode, color: this.kick(world, b.x, b.y), me: b.ctl === 'p1', phase: it.A.phase, ...this.seen(it, dt) }); }
     }
     drawLoose(this, game, dt); drawDrops(this, game, dt);
     // --- vehicles ---
@@ -487,6 +489,7 @@ export class R3D {
     for (const [owner, it] of this.insts) if (it.seen !== this.frameNo) this.release(owner, it);
     // cloaks move last, when every bone is where it belongs this frame
     for (const it of this.insts.values()) if (it.k.cloak && it.k.root.visible) { const sit = it.A.mode === 'ride' ? 0.55 : it.A.sitK || 0; it.k.cloak.tick(game.pause || (it as any).paused ? 0 : Math.min(dt, 0.1), { floor: sit > 0.3 ? it.k.pelvis.getWorldPosition(this.tmpV).y - 0.16 : (it.el || 0) + ((it as any).zb || 0), sit, wind: w3.indoor ? 0.12 : 1 }); }
+    DARK.v = w3.indoor ? 0.45 : this.night; { const t = performance.now() / 1000; for (const it of this.insts.values()) if ((it.k as any).mirror) shine(it, this.scene, w3.el(it.x, it.z) + ((it as any).zb || 0), t); }
     // riders that were released from the pool stay attached to bikes: fix parenting
     for (const [owner, it] of this.insts) if (owner && owner.kind && owner.kind !== 'car' && it.k.root.parent && it.k.root.parent.parent !== this.vinsts.get(owner)?.g) { /* handled by sync */ }
     // --- street furniture knocked over by cars ---
@@ -787,7 +790,7 @@ export class R3D {
     if (game.scene === 'brawl' && game.brawl?.free_) want = 21;
     else if (game.scene === 'brawl' && game.brawl) { const br = game.brawl, aw = (br.bx1 - br.bx0) * S_P, ah = (br.by1 - br.by0) * S_P; for (let d = 16; d < 40; d += 0.5) { const e = this.extents(d); want = d; if (e.halfW * 2 >= aw + 1.5 && e.north >= ah / 2 + 1.2 && e.south >= ah / 2 + 0.6) break; } }
     else if (game.wheels) want = 25 + Math.min(1, Math.abs(game.wheels.speed) / 140) * 15;
-    else if (w3.indoor && w3.w > 60) want = 23; else if (w3.indoor) { want = 19; for (let d = 17; d < 32; d += 0.5) { const e = this.extents(d); want = d; if (e.halfW * 2 >= w3.w + 1 && e.north + e.south >= w3.h + 2.5) break; } }
+    else if (w3.indoor && (w3.w > 60 || (game.world.def as any).relief)) want = 23; else if (w3.indoor) { want = 19; for (let d = 17; d < 32; d += 0.5) { const e = this.extents(d); want = d; if (e.halfW * 2 >= w3.w + 1 && e.north + e.south >= w3.h + 2.5) break; } }
     else if (game.scene === 'title') want = 27;
     else if (game.flyK > 0) want = 22 + game.flyK * 25;   // flying: pull back to show the whole neighbourhood
     // some places want to be looked at: the camera steps back and up as you come close
@@ -810,7 +813,7 @@ export class R3D {
     else { this.target.x += (tx - this.target.x) * Math.min(1, dt * 12); this.target.z += (tz - this.target.z) * Math.min(1, dt * 12); }
     // up on a roof: the camera rises with Marmito
     const me = game.scene === 'brawl' && game.brawl ? game.brawl.bodies.find((q: any) => q.ctl === 'p1') : null, up = w3.indoor || game.cine ? 0 : me ? w3.el(me.x * S_P, (me.y - 4) * S_P) : game.drive ? w3.el(game.drive.x * S_P, game.drive.y * S_P) : -1;
-    const wantY = up >= 0 ? up * 0.85 : game.scene === 'world' && !w3.indoor ? this.playerZ + this.playerEl * 0.85 : 0;   // and up the hill with you
+    const wantY = (game.world.def as any).relief && game.scene === 'world' ? w3.el((game.player.px + 8) * S_P, (game.player.py + 8.5) * S_P) * 0.6 : up >= 0 ? up * 0.85 : game.scene === 'world' && !w3.indoor ? this.playerZ + this.playerEl * 0.85 : 0;   // and up the hill with you
     this.camY += (wantY - this.camY) * Math.min(1, dt * 5);
     this.cam.position.set(this.target.x, camH + this.camY, this.target.z + back);
     const L = new THREE.Vector3(this.target.x, this.camY, this.target.z);

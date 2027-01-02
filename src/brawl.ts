@@ -2,6 +2,7 @@
 // Up to two players (P1 keyboard/controller, P2 second controller) or AI crew vs a gang.
 import { BODY_HP, BOSS_HP, CREW_ADDS, MOST, PLAIN, Style, styleOf, TOUGH, TOUGH_BOSS, Tune } from './combat';
 import { box, touchesBody } from './vehicles';
+import { barred, carAt, topAt } from './walk';
 import { circleRect, BODY_R } from './shapes';
 import { sfx } from './sfx';
 import { T, LW, LH, Dir, DX, DY, Input, input, input2, clamp, pads } from './core';
@@ -293,9 +294,10 @@ export class Brawl {
     return { x: (this.bx0 + this.bx1) / 2, y: (this.by0 + this.by1) / 2 };
   }
   /** at the start (and whenever someone ends up inside a prop or outside the arena): put them back on free ground */
-  settle() { for (const b of this.bodies) if (!b.gone && !this.free(b.x, b.y)) { const q = this.nearestFree(b.x, b.y); this.put(b, q.x, q.y); } this.ok = null; this.fields.clear(); this.untangle(); }
+  settle() { for (const b of this.bodies) if (!b.gone && !this.free(b.x, b.y) && !(b.ctl !== 'ai' && this.perch(b.x, b.y))) { const q = this.nearestFree(b.x, b.y); this.put(b, q.x, q.y); } this.ok = null; this.fields.clear(); this.untangle(); }
   /** move somebody, sliding along whatever he bumps into and slipping round corners, exactly like walking down the street */
   move(b: Body, dx: number, dy: number, held = false) {
+    if (this.k3 < 1 && (this.airborne(b) || (b as any).h > 0)) { this.above(b, dx, dy); return; }
     let cur = this.bits(b.x, b.y);
     if (cur & 3) {   // a car rolled up, a throw ended in a corner: out of it, gently, without taking the controls away
       const q = this.nearestFree(b.x, b.y), d = Math.hypot(q.x - b.x, q.y - b.y); if (d > 40) { this.put(b, q.x, q.y); return; } const k = Math.min(1, 1.6 / (d || 1)); b.x += (q.x - b.x) * k; b.y += (q.y - b.y) * k; cur = this.bits(b.x, b.y);
@@ -310,6 +312,48 @@ export class Brawl {
         let best = 0; if (held && !(mx && my)) for (let q = 1; q <= 7 && !best; q++) for (const s of [1, -1]) { const ax = mx ? Math.sign(ux) * 2 : s * q, ay = mx ? s * q : Math.sign(uy) * 2; if (ok(b.x + ax, b.y + ay) && ok(b.x + (mx ? 0 : s * 0.8), b.y + (mx ? s * 0.8 : 0))) { best = s; break; } }
         if (!best) { b.vx = b.vy = 0; const q = b as any; q.mx = q.my = 0; break; } if (mx) b.y += best * Math.min(len * 0.8, 1); else b.x += best * Math.min(len * 0.8, 1);
       }
+    }
+  }
+  // ---------- jumping onto and over things, as on the street (walk.ts) ----------
+  /** the top of a bush, a bench or a parked car under somebody standing here (0 = the ground). No roofs, and no cars that drive */
+  perch(x: number, y: number): number { if (this.k3 >= 1) return 0; const t = topAt(this.world, x, y - 4.5); return t > 2.4 || (t && carAt(this.world, x, y - 4.5)) ? 0 : t; }
+  /** in the air, and not down on something yet */
+  airborne(b: Body) { return (b.jumpT || 0) > 0.05 && !(b as any).landed; }
+  hop(b: Body) { const q = b as any; b.jumpT = 0.5; q.landed = false; q.z0 = q.h || 0; sfx.play('jump'); }
+  /** one frame of his height: the jump, where it ends, what he stands on. h = the height he stands at, hv = the one you see.
+   *  It follows from where he is, so online everybody works it out for himself and nothing has to be sent. far = somebody moved by another PC */
+  feet(b: Body, dt: number, far = false) {
+    const q = b as any; if (b.jumpT && b.jumpT > 0) b.jumpT = Math.max(0, b.jumpT - dt); if (this.k3 >= 1 || b.gone) return;
+    const top = this.perch(b.x, b.y), air = this.airborne(b), u = 1 - (b.jumpT || 0) / 0.5; let see = top;
+    if (q.h === undefined || far || b.state === 'held') { q.h = top; if (air && u < 0.45) see = q.hv || 0; }
+    else if (air) {
+      const lands = top > 0 && top < (q.z0 || 0) + 1.95, early = Math.max(0.18, Math.min(0.3, top * 0.35)); see = u < 0.4 ? q.z0 || 0 : lands ? top : 0; q.air = true;
+      if (lands && u > early && Math.abs(top - (q.z0 || 0)) > 0.3 && b.state !== 'jkick' && b.state !== 'thrown' && !this.thin(b.x, b.y)) { q.landed = true; q.air = false; q.h = see = top; b.jumpT = Math.min(b.jumpT!, 0.2); this.onto(b, top); sfx.play('land', 0.6); }
+    } else if (q.h > 0 || q.air) { q.h = top; q.air = false; if (!top && !this.free(b.x, b.y)) { const p = this.nearestFree(b.x, b.y); this.put(b, p.x, p.y); } }   // down again, or the thing is gone from under him
+    else see = 0;
+    q.hv = (q.hv ?? see) + (see - (q.hv ?? see)) * Math.min(1, dt * 15);
+  }
+  /** down on it with both feet, not on its rim (a bench is only half a tile deep) */
+  private onto(b: Body, top: number) {
+    const w = this.world, fy = b.y - 4.5, s = w.shapeAt[Math.floor(fy / T) * w.w + Math.floor(b.x / T)]?.find(o => b.x > o.x0 - 2 && b.x < o.x1 + 2 && fy > o.y0 - 2 && fy < o.y1 + 2), c = (v: number, a: number, z: number) => { const m = Math.min(3.5, (z - a) / 2); return clamp(v, a + m, z - m); };
+    if (!s) return; const x = c(b.x, s.x0, s.x1), y = c(fy, s.y0, s.y1) + 4.5; if (Math.abs(this.perch(x, y) - top) < 0.45) { this.put(b, x, y); (b as any).mx = (b as any).my = 0; }
+  }
+  /** a fence is only a plank thick: you go over it */
+  private thin(x: number, y: number) { const w = this.world, k = Math.floor((y - 4.5) / T) * w.w + Math.floor(x / T), s = w.shapeAt[k]?.find(o => o.tiles.includes(k)); return !!s && (s.t === 'fence' || s.t === 'railing'); }
+  /** one of them up on something, the other one not: arms and weapons have to bridge the edge */
+  private lift(a: Body, b: Body) { return ((a as any).h || 0) > 0.2 !== ((b as any).h || 0) > 0.2 ? 5 : 0; }
+  /** moving in the air or on top of something: over what is low enough, along its top, and off its edge down to the ground */
+  private above(b: Body, dx: number, dy: number) {
+    const q = b as any, len0 = Math.hypot(dx, dy); if (len0 < 1e-4) return; const air = this.airborne(b), z = air ? q.z0 || 0 : q.h, w = this.world, ux = dx / len0, uy = dy / len0, n = Math.max(1, Math.ceil(len0 / 1.6)), len = len0 / n;
+    const inn = (x: number, y: number) => x > this.bx0 + 5 && x < this.bx1 - 5 && y > this.by0 + 14 && y < this.by1 - 2, was = inn(b.x, b.y);
+    const ok = (x: number, y: number) => { if (was && !inn(x, y)) return false; const t = this.perch(x, y); if (!air) return t > 0 && Math.abs(t - z) < 0.45; if (t) return t < z + 1.95; const g = w.def.ground[Math.floor((y - 4.5) / T)]?.[Math.floor(x / T)]; return g !== 'X' && !barred(w, x, y - 4.5, 1.4 + z); };
+    for (let i = 0; i < n; i++) {
+      if (ok(b.x + ux * len, b.y + uy * len)) { b.x += ux * len; b.y += uy * len; continue; }
+      // the edge holds him for a moment: you run with the stick pushed all the time in a fight, and would be off again at once. A hit or a roll takes him straight over
+      if (!air && b.state === 'walk') { if (this.t - (q.edgeT ?? -9) > 0.12) q.edgeF = this.t; q.edgeT = this.t; if (this.t - q.edgeF < 0.3) { q.mx = q.my = 0; return; } }
+      if (!air) for (const o of [0, 0.35, -0.35, 0.7, -0.7]) { const c = Math.cos(o) * ux - Math.sin(o) * uy, s = Math.sin(o) * ux + Math.cos(o) * uy; for (let d = 2; d < 24; d++) { const x = b.x + c * d, y = b.y + s * d; if (barred(w, x, y - 4.5, 2.6)) break; if (this.free(x, y)) { this.put(b, x, y); q.h = 0; sfx.play('land', 0.5); return; } } }
+      if (Math.abs(ux) > 0.25 && Math.abs(uy) > 0.25) { if (ok(b.x + ux * len, b.y)) { b.x += ux * len; continue; } if (ok(b.x, b.y + uy * len)) { b.y += uy * len; continue; } }
+      b.vx = b.vy = 0; q.mx = q.my = 0; return;
     }
   }
   /** walk: up to speed and to a stop the way he does on the street (wx, wy = the speed he wants, px a second) */
@@ -537,7 +581,7 @@ export class Brawl {
     let tokens = 1 + this.players + (this.tune.grit > 0.45 && this.alive('foe').length > 3 ? 1 : 0) + (this.helpers() > 1 ? 1 : 0) - engaged;   // each player more, one enemy more dares to attack
     for (const b of this.bodies) {
       if (b.gone) continue;
-      if (b.jumpT && b.jumpT > 0) b.jumpT = Math.max(0, b.jumpT - dt);
+      this.feet(b, dt, b.ctl === 'net');
       if ((b as any).open > 0) (b as any).open -= dt;
       b.anim += dt; b.inv = Math.max(0, b.inv - dt); b.flash = Math.max(0, b.flash - dt); b.cd -= b.side === 'foe' ? dt * Brawl.pace[this.players] : dt; b.comboT = Math.max(0, b.comboT - dt);
       b.t += dt; if (this.status(b, dt)) { this.physics(b, dt); continue; }
@@ -641,12 +685,13 @@ export class Brawl {
     const swing = b.weapon.kind === 'club' || b.weapon.kind === 'chain' || b.weapon.kind === 'bottle' || b.weapon.kind === 'chair', chair = b.weapon.kind === 'chair'; let landed = 0;
     const maxF = r + (t3 ? 0.5 : 5), maxL = (t3 ? 5.5 : 10) * (swing ? 1.35 : 1);
     for (const o of this.bodies) {
+      const up = this.lift(b, o);
       if ((b as any).tripT > 0 && !this.heavy(b) ? o.side !== b.side || o === b : o.side === b.side) continue; if (b.hit.has(o.id) || o.gone || o.state === 'down') continue;
       const dx = o.x - b.x, dy = o.y - b.y, fwd = dx * fx + dy * fy, lat = Math.abs(dx * fy - dy * fx);
       // somebody close on the diagonal counts too: otherwise two people standing still can miss each other forever
       // 2D sprites are chunky, so the flat fallback keeps its original, more generous box
       const cx = b.x + fx * r * 0.65, cy = b.y + fy * r * 0.65, hw = (DY[b.dir] === 0 ? r * 0.6 : r * 0.7) + 5, hh = (DX[b.dir] === 0 ? r * 0.6 : 10) + 7;
-      const inBox = t3 ? (fwd > -2 && fwd < maxF && lat < maxL || fwd > 0 && lat <= fwd * 1.05 && Math.hypot(dx, dy) < maxF) : (Math.abs(o.x - cx) < hw && Math.abs(o.y - cy) < hh);
+      const inBox = t3 ? (fwd > -2 && fwd < maxF + up && lat < maxL || fwd > 0 && lat <= fwd * 1.05 && Math.hypot(dx, dy) < maxF + up) : (Math.abs(o.x - cx) < hw && Math.abs(o.y - cy) < hh);
       if (inBox) {
         b.hit.add(o.id); if (b.side === 'foe' && o.side === 'ally' && o.inv > 0 && (o.state === 'dodge' || (o.jumpT || 0) > 0) && !((b as any).whiff > 0)) { (b as any).whiff = 1; this.floaters.push({ x: o.x, y: o.y - 28, text: 'DODGED', color: '#9affc8', t: 0.6 }); o.meter = Math.min(100, o.meter + 6); }
         const fin = b.combo === 3;
@@ -669,7 +714,7 @@ export class Brawl {
       const n = artPick(inp, q0, dt);
       if (n >= 0) { this.aimAt(b, v); b.vx = b.vy = 0; if (this.art(b, n)) return; }
     } else if (inp.hit('art1') || inp.hit('art2') || inp.hit('art')) sfx.play('bump');
-    if (inp.hit('jump') && !(b.jumpT && b.jumpT > 0)) { b.jumpT = 0.5; b.inv = Math.max(b.inv, 0.42); sfx.play('jump'); }
+    if (inp.hit('jump') && !(b.jumpT && b.jumpT > 0)) { this.hop(b); b.inv = Math.max(b.inv, 0.42); }
     if (earlyB && b.cd <= 0) {
       const d = (v.x || v.y) ? v : { x: DX[b.dir], y: DY[b.dir] }; const n = Math.hypot(d.x, d.y) || 1;
       b.state = 'dodge'; b.t = 0; b.dur = 0.42; (b as any).dvx = b.vx = d.x / n * 140; (b as any).dvy = b.vy = d.y / n * 140; b.inv = (b.effects.has('dodge') ? 0.45 : 0.32) + (b as any).pw.inv + 0.02 * skill(b.f, 'feet'); b.cd = 0.55; if (v.x || v.y) this.faceVec(b, v); sfx.play('jump'); return;
@@ -695,7 +740,7 @@ export class Brawl {
   /** a jump kick: off the ground, one leg out, whoever it meets ends up on the floor */
   jumpKick(b: Body, v: { x: number; y: number }) {
     const n = Math.hypot(v.x, v.y) || 1, x = v.x / n, y = v.y / n; this.faceVec(b, { x, y }); (b as any).ang = Math.atan2(y, x);
-    if (!((b.jumpT || 0) > 0)) { b.jumpT = 0.5; sfx.play('jump'); } b.jumpT = Math.max(b.jumpT!, 0.36);
+    if (!((b.jumpT || 0) > 0)) this.hop(b); b.jumpT = Math.max(b.jumpT!, 0.36);
     b.state = 'jkick'; b.t = 0; b.dur = b.jumpT! + 0.06; b.hit.clear(); b.vx = x * 125; b.vy = y * 125; b.inv = Math.max(b.inv, 0.12);
   }
   kicking(b: Body, dt: number) {
@@ -705,7 +750,7 @@ export class Brawl {
       for (const o of this.bodies) {
         if (o.side === b.side || b.hit.has(o.id) || o.gone || ['down', 'floor', 'thrown'].includes(o.state)) continue;
         const dx = o.x - b.x, dy = o.y - b.y, fwd = dx * fx + dy * fy, lat = Math.abs(dx * fy - dy * fx);
-        if (fwd > -2 && fwd < r && lat < side) { b.hit.add(o.id); this.damage(b, o, Math.max(9, b.weapon.dmg) * (b.side === 'foe' ? 1.15 : 1.7), 2.4, b.x, b.y, true); b.vx *= -0.25; b.vy *= -0.25; this.shake = Math.max(this.shake, 0.16); }
+        if (fwd > -2 && fwd < r + this.lift(b, o) && lat < side) { b.hit.add(o.id); this.damage(b, o, Math.max(9, b.weapon.dmg) * (b.side === 'foe' ? 1.15 : 1.7), 2.4, b.x, b.y, true); b.vx *= -0.25; b.vy *= -0.25; this.shake = Math.max(this.shake, 0.16); }
       }
     }
     if (b.t >= b.dur) { b.state = 'idle'; b.vx = b.vy = 0; b.cd = Math.max(b.cd, b.side === 'foe' ? 1.1 : 0.2); }
@@ -748,7 +793,7 @@ export class Brawl {
   /** off he goes: he flies, knocks over whoever he lands on, and stays down a moment */
   throwOut(b: Body, o: Body, x: number, y: number) {
     (b as any).held = null; (o as any).holder = null; b.state = 'grab'; b.t = 0; b.dur = 0.32; (b as any).threw = 0.32; this.faceVec(b, { x, y });
-    o.state = 'thrown'; o.t = 0; o.dur = 0.5; o.vx = x * 175; o.vy = y * 175; o.jumpT = 0.44; o.inv = 0; o.hit.clear(); (o as any).by = b; sfx.play('jump'); if (o.ctl === 'net') this.onNet?.(o, 'thrown');
+    o.state = 'thrown'; o.t = 0; o.dur = 0.5; o.vx = x * 175; o.vy = y * 175; o.jumpT = 0.44; (o as any).landed = false; (o as any).z0 = (o as any).h || 0; o.inv = 0; o.hit.clear(); (o as any).by = b; sfx.play('jump'); if (o.ctl === 'net') this.onNet?.(o, 'thrown');
   }
   flying(o: Body, dt: number) {
     tipNear(this.world, o.x, o.y - 4.5, 7, o.x - o.vx, o.y - 4.5 - o.vy);
@@ -868,6 +913,9 @@ export class Brawl {
     const tg = this.mark(b, enemySide);
     if (!tg) { b.state = 'idle'; return tokens; }
     const dx = tg.x - b.x, dy = tg.y - b.y, d = Math.hypot(dx, dy) || 1;
+    { const q = b as any; if (this.airborne(b) && q.hx !== undefined) { this.move(b, q.hx * dt, q.hy * dt); b.state = 'idle'; return tokens; }
+      // you're up on something and he can't get at you from down here: he comes up too
+      if (((tg as any).h || 0) > 0.2 && !(q.h > 0.2) && b.ai === 'melee' && d < 44 && d > this.rch(b) + 3 && !((tg.jumpT || 0) > 0)) { if ((q.upT = (q.upT || 0) + dt) > 0.7) { q.upT = -0.6; const v = Math.min(95, d / 0.3); q.hx = dx / d * v; q.hy = dy / d * v; this.faceTo(b, tg.x, tg.y); this.hop(b); return tokens; } } else if (q.upT > 0) q.upT = 0; }
     const far = d > 46, sp = T * (far ? (b.side === 'ally' ? 5.2 : 4.7) : b.side === 'ally' ? 3.9 : 3.3) * this.pace(b); (b as any).fast = far; if (this.goHome(b, tg, d, dt)) return tokens;
     b.think -= dt; if (this.react(b, tg, d)) return tokens; const big = this.heavy(b), Q = b as any, G = this.tune.grit;
     // somebody who throws or shoots doesn't let you stand next to him
@@ -876,7 +924,7 @@ export class Brawl {
     // the tough ones grab a chair when one is close
     if (b.side === 'foe' && b.ai === 'melee' && !(b as any).chair && !this.heavy(b) && b.state !== 'windup' && Math.random() < dt * 4 && ARCH[b.arch].type !== 'BRAINS' && this.pickChair(b)) return tokens;
     if (b.ai === 'melee') {
-      const t3 = this.k3 < 1, reach = this.rch(b) + (t3 ? 0 : 4);
+      const t3 = this.k3 < 1, reach = this.rch(b) + (t3 ? this.lift(b, tg) : 4);
       // line up horizontally-ish with the target, like a beat-'em-up
       // two on the same side get in each other's way: the quick ones go round
       const other = b.side === 'foe' && Q.st?.flank && this.bodies.some(o => o !== b && o.side === 'foe' && !o.gone && o.state !== 'down' && Math.sign(tg.x - o.x) === Math.sign(dx) && Math.hypot(o.x - tg.x, o.y - tg.y) < Math.min(d - 2, 30)), sx = other ? -Math.sign(dx || 1) : Math.sign(dx || 1);

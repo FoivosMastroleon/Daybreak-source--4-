@@ -11,6 +11,7 @@ import { topOf } from './world';
 import { BODY_R, circleRect } from './shapes';
 import { touchesBody } from './vehicles';
 import { sfx } from './sfx';
+import { aboard, roll as rolls, launch } from './board';
 
 const DIRS: Dir[] = ['up', 'down', 'left', 'right'];
 export const dirAngle = (d: Dir) => Math.atan2(DY[d], DX[d]);
@@ -41,7 +42,7 @@ export function topAt(w: World, fx: number, fy: number): number {
 export const FULL = 1, SHAPE = 2;
 const DYN = 4, PEOPLE = 8;
 /** in the air: is there something too high to pass over? (h = how high he gets). Things he can stand on don't count until he's right over them: he lands on those */
-function barred(w: World, fx: number, fy: number, h: number): boolean {
+export function barred(w: World, fx: number, fy: number, h: number): boolean {
   for (let y = Math.floor((fy - 2.6) / T); y <= Math.floor((fy + 2.6) / T); y++) for (let x = Math.floor((fx - 2.6) / T); x <= Math.floor((fx + 2.6) / T); x++) {
     if (x < 0 || y < 0 || x >= w.w || y >= w.h) { if (!circleRect(fx, fy, 2.6, x * T, y * T, x * T + T, y * T + T)) continue; const q = w.beyond?.(x, y); if (!q || barred(q.w, fx - q.n.dx * T, fy - q.n.dy * T, h)) return true; continue; }
     const k = y * w.w + x; if (w.full[k] && circleRect(fx, fy, 2.6, x * T, y * T, x * T + T, y * T + T)) return true;
@@ -108,8 +109,8 @@ export function drift(g: Game, dx: number, dy: number): boolean {
 function tileChange(g: Game) { const p = g.player, x = Math.round(p.px / T), y = Math.round(p.py / T); if (x === p.x && y === p.y) return; p.x = p.fx = x; p.y = p.fy = y; p.steps++; g.onStep(); }
 
 export function walk(g: Game, dt: number): void {
-  const p = g.player as any, w = g.world, v = input.vec(), a = g as any; ghost = Math.max(0, ghost - dt);
-  const run = input.isHeld('b') || input.isHeld('run'), held = !!(v.x || v.y), z = p.z || 0;
+  const p = g.player as any, w = g.world, v = input.vec(), a = g as any, sk = aboard(p); ghost = Math.max(0, ghost - dt);
+  const run = input.isHeld('b') || input.isHeld('run'), z = p.z || 0; let held = !!(v.x || v.y);
   if (held) {
     const dirs: Dir[] = []; if (v.y) dirs.push(v.y < 0 ? 'up' : 'down'); if (v.x) dirs.push(v.x < 0 ? 'left' : 'right');
     // doors, exits and ladders: you go through when you head for them, not when you brush past
@@ -121,10 +122,12 @@ export function walk(g: Game, dt: number): void {
     }
     if (z > 2.5 && dirs.length === 1 && dirs[0] === 'down') { const L = g.ladderAt(p.x, p.y + 1); if (L && Math.abs(p.px - L.x * T) < 7.5 && !fits(g, p.px, p.py + 1.5, 0)) { vx = vy = 0; g.startClimb(L, true); return; } }
   }
-  const roof = z > 2.5, sp = T * (z > 0 ? (run ? (roof ? 5.4 : 4.2) : 3.5) : (run ? 5.4 : 3.5)) * (a.buruxiT > 0 ? 0.6 : 1) * (p.punchT > 0 ? 0.35 : 1) * (g.speedT > 0 ? 1.3 : 1) * (g.zoapT > 0 ? 1.4 : 1) * (a.form ? a.form.speed * (a.digging ? 1.5 : 1) : 1) * (a.wade || 1) * (a.fxRun || 1) * (g.drugT.coke > 0 ? 1.6 : g.drugT.xtc > 0 ? 1.35 : g.drugT.crash > 0 ? 0.8 : 1);
+  const roof = z > 2.5, mul = (a.buruxiT > 0 ? 0.6 : 1) * (p.punchT > 0 ? 0.35 : 1) * (g.speedT > 0 ? 1.3 : 1) * (g.zoapT > 0 ? 1.4 : 1) * (a.form ? a.form.speed * (a.digging ? 1.5 : 1) : 1) * (a.wade || 1) * (a.fxRun || 1) * (g.drugT.coke > 0 ? 1.6 : g.drugT.xtc > 0 ? 1.35 : g.drugT.crash > 0 ? 0.8 : 1); let sp = T * (z > 0 ? (run ? (roof ? 5.4 : 4.2) : 3.5) : (run ? 5.4 : 3.5)) * mul;
   let ang = Math.atan2(v.y, v.x); if (held && g.dizzyT > 0) ang += Math.sin(g.clock * 2.3) * 0.9 * Math.min(1, g.dizzyT / 6);
-  const k = 1 - Math.exp(-dt * (held ? 18 : 24)), wx = held ? Math.cos(ang) * sp : 0, wy = held ? Math.sin(ang) * sp : 0; vx += (wx - vx) * k; vy += (wy - vy) * k;
-  if (held) turn(p, ang); p.gait = held ? (run ? 'run' : 'walk') : '';
+  // on the board: it rolls on by itself, and the way it rolls is the way he goes (board.ts)
+  if (sk) { [vx, vy] = rolls(g, dt, vx, vy, held, ang, run, mul, facing(p)); sp = Math.hypot(vx, vy); held = sp > 9; if (held) ang = Math.atan2(vy, vx); }
+  else { const k = 1 - Math.exp(-dt * (held ? 18 : 24)), wx = held ? Math.cos(ang) * sp : 0, wy = held ? Math.sin(ang) * sp : 0; vx += (wx - vx) * k; vy += (wy - vy) * k; }
+  if (held) turn(p, ang); p.gait = held && !sk ? (run ? 'run' : 'walk') : ''; p.skV = sk ? sp : 0;
   let len = Math.hypot(vx, vy) * dt; if (!held && len < 0.12) { vx = vy = 0; push = 0; return; }
   const n = Math.max(1, Math.ceil(len / 1.6)); len /= n; const ux = vx / (Math.hypot(vx, vy) || 1), uy = vy / (Math.hypot(vx, vy) || 1); let stuck = 0;
   for (let i = 0; i < n; i++) {
@@ -139,6 +142,7 @@ export function walk(g: Game, dt: number): void {
     } else stuck++;
     if (stuck) break; if (z > 0 && z <= 2.5) p.z = p.zFrom = topAt(w, p.px + 8, p.py + 8.5); tileChange(g); if (g.busy || g.scene !== 'world' || p.moving || g.player !== p) return;
   }
+  if (sk && stuck && held) bumped(g, ang, sp);
   if (z === 0) shove(w, p.px + 8, p.py + 8.5, 5.2, Math.hypot(vx, vy));   // chairs in the way get pushed
   if (z > 0 && !roof) p.z = p.zFrom = topAt(w, p.px + 8, p.py + 8.5);   // walked off something low: back on the ground
   else if (roof) p.z = p.zFrom = roofAt(w, p.px + 8, p.py + 8.5) || z;   // from one roof to the next, a step up or down
@@ -157,6 +161,14 @@ export function walk(g: Game, dt: number): void {
     else if (e && e.moving && push > 0.25) ghost = 0.6;
   }
 }
+/** on the board, into something: people let him through, a wall doesn't */
+function bumped(g: Game, a: number, s: number) {
+  const p = g.player as any; if (inside(g, p.px + 8 + Math.cos(a) * 3, p.py + 8.5 + Math.sin(a) * 3) & PEOPLE) { ghost = 0.45; return; }
+  if (s > 60 && !(p.z > 0)) { sfx.play(s > 100 ? 'thud' : 'bump'); if (s > 100) { g.shakeT = Math.max(g.shakeT, 0.1); vx *= -1.1; vy *= -1.1; } }
+}
+/** how fast he's going (the board keeps it over a jump, a border and a landing), and a way to take it from him */
+export const going = () => Math.hypot(vx, vy);
+export function halt() { vx = vy = 0; }
 /** from up here, this way: the first place to stand past the edge, and up to `more` px further if there's room */
 function off(g: Game, a: number, from: number, to: number, more: number): { d: number; z: number } | null {
   const p = g.player as any, w = g.world, z = p.z || 0, c = Math.cos(a), s = Math.sin(a); let r: { d: number; z: number } | null = null;
@@ -175,14 +187,14 @@ export function unstick(g: Game) {
 }
 
 // ------------------------------------------------------------------ jumping
-export interface Plan { d: number; a: number; z: number; dur: number; h: number; kind: 'hop' | 'jump' | 'roof' | 'drop'; dmg?: number }
+export interface Plan { d: number; a: number; z: number; dur: number; h: number; kind: 'hop' | 'jump' | 'roof' | 'drop'; dmg?: number; over?: boolean }
 /** where a jump would take him right now. Decided once, at take-off, so it always ends somewhere he can stand */
 /** is there enough of it to stand on, going this way? (a fence is only a plank thick: you go over it) */
 function wide(w: World, x: number, y: number, c: number, s: number, t: number) { if (Math.abs(t - 1.33) < 0.01 && w.vehicles.some(v => v.kind === 'car' && touchesBody(v, x, y, 0.5))) return true; const k = at(w, x, y), sh = k < 0 ? null : w.shapeAt[k].find(q => q.tiles.includes(k)); if (sh && (sh.t === 'fence' || sh.t === 'railing')) return Math.abs(topAt(w, x + c * 15, y + s * 15) - t) < 0.3 && Math.abs(topAt(w, x + c * 24, y + s * 24) - t) < 0.3; return true; }
 const a_ = (g: Game) => g as any;
 export function plan(g: Game): Plan { lead = (g.player.z || 0) > 2.5 ? 0 : 0.42; try { return plan0(g); } finally { lead = 0; } }
 function plan0(g: Game): Plan {
-  const p = g.player as any, w = g.world, v = input.vec(), held = !!(v.x || v.y), run = held && (input.isHeld('b') || input.isHeld('run')), z = p.z || 0, a = held ? Math.atan2(v.y, v.x) : facing(p), c = Math.cos(a), s = Math.sin(a), fx = p.px + 8, fy = p.py + 8.5;
+  const p = g.player as any, w = g.world, v = input.vec(), sk = aboard(p) ? Math.hypot(vx, vy) : 0, held = sk ? sk > 20 : !!(v.x || v.y), run = held && (sk ? sk > 60 : input.isHeld('b') || input.isHeld('run')), z = p.z || 0, a = sk > 20 ? Math.atan2(vy, vx) : held ? Math.atan2(v.y, v.x) : facing(p), c = Math.cos(a), s = Math.sin(a), fx = p.px + 8, fy = p.py + 8.5;
   const zp = g.zoapT > 0, ck = g.drugT.coke > 0, lg = !!(g as any).lowG?.(), warp = (x: number, y: number) => w.warpTiles.has(Math.floor(x / T) + ',' + Math.floor(y / T)), P = (d: number): [number, number] => [fx + c * d, fy + s * d];
   const form = (g as any).form?.id as string | undefined;
   const hop: Plan = { d: 0, a, z, dur: lg ? 1.5 : zp ? 0.85 : 0.42, h: lg ? 2.6 : zp ? 3.2 : 0.9, kind: 'hop' };
@@ -206,7 +218,7 @@ function plan0(g: Game): Plan {
     const far = run ? 118 : 78; let q: Plan | null = null; for (let d = 8; d <= far; d++) { const [x, y] = P(d), k = at(w, x, y); if (k < 0) break; const h = w.perch[k]; if (w.def.ground[Math.floor(y / T)][Math.floor(x / T)] === 'X') continue; if (h > 6) break; if (h > 2.5) { if (roofFits(w, x, y, h)) q = { d, a, z: h, dur: 0.55 + d * 0.004, h: 2.2 + h * 0.5, kind: 'jump' }; continue; } if (!inside(g, x, y) && !warp(x, y)) q = { d, a, z: 0, dur: 0.45 + d * 0.0045, h: 1.6 + d * 0.022, kind: 'jump' }; }
     if (q) return q;
   }
-  const reach = lg ? 3.2 : zp ? 3 : run ? 2.5 : 1.95, nom = !held ? 0 : lg ? 66 : ck || form === 'wolf' ? 56 : (run ? 40 : 27) * (zp ? 1.5 : 1) + (a_(g).fxJump ? (run ? 14 : 9) : 0), lim = Math.max(nom + (lg ? 44 : 26), held ? 0 : 20); let last = 0, vault = false;
+  const reach = lg ? 3.2 : zp ? 3 : run ? 2.5 : 1.95, nom = !held ? 0 : sk ? Math.max(24, Math.min(66, sk * 0.46)) : lg ? 66 : ck || form === 'wolf' ? 56 : (run ? 40 : 27) * (zp ? 1.5 : 1) + (a_(g).fxJump ? (run ? 14 : 9) : 0), lim = Math.max(nom + (lg ? 44 : 26), held ? 0 : 20); let last = 0, vault = false;
   for (let d = 1; d <= lim; d++) {
     const [x, y] = P(d), t = topAt(w, x, y);
     // running: thin things (a hedge) are cleared; benches, cars, tables, dumpsters... he lands on, once he's off the ground
@@ -217,10 +229,12 @@ function plan0(g: Game): Plan {
     last = d; if (d >= nom) break;
   }
   if (!held || last < 5) return hop; const [lx, ly] = P(last), lz = z > 0 && Math.abs(topAt(w, lx, ly) - z) < 0.3 ? z : 0;
-  return { d: last, a, z: lz, dur: Math.max(0.42, last / (run ? 92 : 58)) * (lg ? 1.5 : 1), h: lg ? 3 : zp ? 3.2 : ck ? 1.7 : vault ? 1.4 : run ? 1.05 : 0.9, kind: 'jump' };
+  return { d: last, a, z: lz, over: vault, dur: Math.max(0.42, last / (sk ? Math.max(60, sk) : run ? 92 : 58)) * (lg ? 1.5 : 1), h: lg ? 3 : zp ? 3.2 : ck ? 1.7 : vault ? 1.4 : run ? 1.05 : 0.9, kind: 'jump' };
 }
 export function jump(g: Game) {
   const p = g.player as any; if (p.moving) return; const q = plan(g); sfx.play('jump'); turn(p, q.a); p.gait = '';
+  // an ollie: with nothing to jump on or over he simply takes off where he rolls, and rolls on where he comes down
+  if (aboard(p) && (q.kind === 'hop' || (q.kind === 'jump' && q.z === (p.z || 0) && !q.over))) { launch(p, 0.56, Math.max(1, q.h)); return; }
   if (q.kind === 'hop') { p.jumpT = p.jumpDur = q.dur; p.jumpH = q.h; g.wait(q.dur).then(() => sfx.play('land')); return; }
   const tx = p.px + Math.cos(q.a) * q.d, ty = p.py + Math.sin(q.a) * q.d; if (g.drugT.coke > 0 && q.d > 60) g.ui.toast(['THE WHOLE STREET. IN ONE JUMP', 'COCAINE: A TERRIBLE IDEA WITH GREAT HANG TIME', 'YOUR HEART LANDED FIRST'][Math.floor(q.d) % 3]);
   { const c = q.z > 1.2 && q.z < 1.5 ? carAt(g.world, tx + 8, ty + 8.5, 0.42) : null; ride.c = c; if (c) { const s = !c.turn && (c.v || 0) > 3 ? c.v * 0.42 : 0; ride.dx = tx - c.x - DX[c.dir as Dir] * s; ride.dy = ty - c.y - DY[c.dir as Dir] * s; ride.x = c.x; ride.y = c.y; } }
@@ -266,3 +280,4 @@ export function trail(g: Game, dt: number) {
 }
 (window as any).__walk = { inside, plan, topAt, fits, unstick }; void DIRS;
 (window as any).__roll = roll;
+(window as any).__walkFree = (x: number, y: number) => !inside((window as any).game, x, y); (window as any).__haltSk = halt;

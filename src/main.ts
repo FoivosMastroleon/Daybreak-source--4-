@@ -32,6 +32,7 @@ import './outback';
 import './surprises';
 import './party';
 import './radio';
+import './skate';
 import './wear';
 import './arcane';
 import './uses';

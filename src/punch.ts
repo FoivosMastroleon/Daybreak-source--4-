@@ -5,7 +5,8 @@ import type { Game } from './game';
 import type { Ent } from './world';
 import { sfx } from './sfx';
 import { PEDS, streetCrime } from './law';
-import { facing, turn, drift } from './walk';
+import { facing, turn, drift, halt } from './walk';
+import { stepOff } from './board';
 import { input } from './core';
 import { artsTick, sober } from './streetarts';
 import { WEAPONS, WeaponDef, gearStats } from './data';
@@ -28,7 +29,8 @@ export function armOf(g: Game): { id: string; w: WeaponDef } | null { const p = 
 export const armMode = (w?: WeaponDef | null): 'attack' | 'swing' => !w || w.kind === 'fist' || w.kind === 'knuckles' ? 'attack' : 'swing';
 const OUT = 3.2;   // seconds it stays in his hand after the last blow
 export function punch(g: Game) {
-  const p = g.player as any; if (p.punchT > 0 || p.castT > 0 || p.kickT > 0 || p.moving || (p.jumpT || 0) > 0 || ((g as any).flyH || 0) > 0 || p.glide) return;   // on a roof is fine, in the air it's a kick
+  const p = g.player as any; if (p.skate) { stepOff(p); halt(); }
+  if (p.punchT > 0 || p.castT > 0 || p.kickT > 0 || p.moving || (p.jumpT || 0) > 0 || ((g as any).flyH || 0) > 0 || p.glide) return;   // on a roof is fine, in the air it's a kick
   const A = armOf(g), base = A ? Math.max(0.3, A.w.dur * 1.2) : 0.32; p.punchC = g.clock - (p.punchAt ?? -9) < 0.45 + base ? ((p.punchC || 0) % 3) + 1 : 1; p.punchAt = g.clock; p.punchT = p.punchD = p.punchC === 3 ? base * 1.3 : base; p.punchHit = false; p.gait = '';
   p.arm = A ? A.id : ''; p.armT = A ? p.punchD + OUT : 0;
 }

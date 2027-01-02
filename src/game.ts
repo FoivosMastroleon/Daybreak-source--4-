@@ -5,6 +5,7 @@ import { walk, jump, roll, trail, unstick, carried, facing, turn, plan, inside, 
 import { circleRect } from './shapes';
 import { noises } from './noises'; import { rumble } from './rumble'; import { ambient } from './ambient';
 import { punch, streetTick, scatter, kick } from './punch';
+import { flip } from './board';
 import { streetArt, intoFight, inAir, word } from './streetarts';
 import { artHud } from './arts';
 import { looseOf, resetLoose, nearChair, putDown, looseTick, CHAIR, CHAIR_HITS, tipNear, Loose } from './loose';
@@ -413,7 +414,7 @@ export class Game {
     if (this.world) (this.world as any).beyond = null;
     this.world = this.worlds[id] || this.makeWorld(id); near(this).length = 0; (this as any).soon = []; this.keepWorlds([]);
     this.world.ents = this.world.ents.filter(e => !e.id.startsWith('cop'));
-    this.player = makeEnt('player', x, y, dir, this.playerLook());
+    { const q = this.player as any; this.player = makeEnt('player', x, y, dir, this.playerLook()); if (q?.skate && (!(this.world.def as any).indoor || (this.world.def as any).relief)) { (this.player as any).skate = 1; (this.player as any).deck = q.deck; } }   // (he rolls through the door of an area; in a house skate.ts takes the board from him)
     this.climb = null;
     // never start inside something (an old save, or a street that has changed since): take the nearest free tile
     { const w = this.world, bad = (a: number, b: number) => a < 0 || b < 0 || a >= w.w || b >= w.h || !!w.solid[b * w.w + a] || 'XW'.includes(w.tile(a, b)); if (bad(x, y) && !((w.perch[y * w.w + x] || 0) > 2.5)) find: for (let r = 1; r < 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!bad(x + i, y + j) && !w.warpTiles.has((x + i) + ',' + (y + j))) { x += i; y += j; const p = this.player; p.x = p.fx = x; p.y = p.fy = y; p.px = x * T; p.py = y * T; break find; } }
@@ -685,7 +686,8 @@ export class Game {
     HOOKS.seatOff?.(this); HOOKS.flightOff?.(this);
     const open = !!this.r3d && !team.some(([a]) => (ARCH[a].boss || 0) > 0);   // only bosses lock the area
     if (!open) { this.flash = 1; await this.wait(0.1); this.flash = 0; }
-    if (this.player.z) { this.player.z = 0; this.player.zFrom = 0; this.player.moving = false; this.player.px = this.player.x * T; this.player.py = this.player.y * T; this.world.perch[this.player.y * this.world.w + this.player.x] = this.world.perch[this.player.y * this.world.w + this.player.x]; if (this.world.solid[this.player.y * this.world.w + this.player.x]) this.checkPerchForce(); }
+    if (this.r3d && this.player.z! > 0 && this.player.z! < 2.4 && !this.player.moving) this.player.z = this.player.zFrom = 0;   // on a bush or a bench: the fight leaves him up there
+    else if (this.player.z) { this.player.z = 0; this.player.zFrom = 0; this.player.moving = false; this.player.px = this.player.x * T; this.player.py = this.player.y * T; this.world.perch[this.player.y * this.world.w + this.player.x] = this.world.perch[this.player.y * this.world.w + this.player.x]; if (this.world.solid[this.player.y * this.world.w + this.player.x]) this.checkPerchForce(); }
     const cam = this.r3d ? { x: this.player.px + 8 - LW / 2, y: this.player.py + 8 - LH / 2 } : this.camera();
     const br = new Brawl(this.world, cam, this.save.bag, () => {}, open ? { w: 416, h: 320 } : this.r3d ? { w: 150, h: 104 } : undefined); br.free_ = open;
     const nf = (this.flag('fights') || 0) + 1; this.set('fights', nf);
@@ -721,7 +723,7 @@ export class Game {
     for (const e of ents) { const d = e.def; e.hidden = !!d && (this.anyFlag(d.hideIf) || (!!d.showIf && !this.anyFlag(d.showIf))); }
     for (const b of res.foes) if (open && b.ent && (b.ent.def as any)?.ped !== undefined) { const q = b.ent, tx = Math.floor(b.x / T), ty = Math.floor((b.y - 4) / T); if (tx < 0 || ty < 0 || tx >= this.world.w || ty >= this.world.h) { this.moveOver(q, tx, ty); continue; } if (!this.world.solid[ty * this.world.w + tx] && !this.world.warpTiles.has(tx + ',' + ty)) { q.x = q.fx = tx; q.y = q.fy = ty; q.px = tx * T; q.py = ty * T; q.moving = false; } }   // they end up where the fight ended
     const a = res.allies[0];
-    if (a && open) { p.px = a.x - 8; p.py = a.y - 13; p.x = Math.round(p.px / T); p.y = Math.round(p.py / T); p.dir = a.dir; (p as any).faceA = undefined; HOOKS.seam?.(this); }   // (over a border by now? Then that's where he is)
+    if (a && open) { p.px = a.x - 8; p.py = a.y - 13; p.x = Math.round(p.px / T); p.y = Math.round(p.py / T); p.z = p.zFrom = (a as any).h || 0; p.dir = a.dir; (p as any).faceA = undefined; HOOKS.seam?.(this); }   // (over a border by now? Then that's where he is)
     else if (a) { let best: number[] | null = null, bd = 1e9; const cx = Math.floor(a.x / T), cy = Math.floor((a.y + 4) / T);   // the nearest free tile to where he's standing
       for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const d = Math.hypot((cx + i) * T + 8 - a.x, (cy + j) * T + 8.5 - a.y - 5); if (d < bd && !this.world.blocked(cx + i, cy + j, p)) { bd = d; best = [cx + i, cy + j]; } }
       if (best) { p.x = best[0]; p.y = best[1]; p.px = p.x * T; p.py = p.y * T; } p.dir = a.dir; }
@@ -1293,15 +1295,17 @@ export class Game {
     if (HOOKS.seat && HOOKS.seat(this, dt)) return;       // on a bench (seat.ts)
     if (HOOKS.flight && HOOKS.flight(this, dt)) return;   // flying (flight.ts)
     if (emotes(this, dt)) return;                        // the emote wheel (emotes.ts)
-    if (input.hit('y')) this.snack();
+    // the left stick: a click is a snack, holding it in is the skateboard (for whoever has one)
+    if (HOOKS.boardKey?.(this, dt)) return;
     if ((p as any).castT > 0) return;   // busy with the trick of his weapon
     if (!p.moving && (p.z || 0) > 2.5) this.lootCheck();
     if (input.hit('jump')) { if (!p.moving && !(p.jumpT && p.jumpT > 0)) { this.jump(); return; } if (!(p.jumpT && p.jumpT > 0.2)) this.jumpQueued = true; }   // pressed a touch early: it counts when you land
     // tap the run button = dodge roll; hold it = run
     if (input.hit('b') || input.hit('run')) this.bTap = this.clock;
-    if (this.bTap >= 0 && !input.isHeld('b') && !input.isHeld('run')) { if (this.clock - this.bTap < 0.22 && !((p as any).rollT > 0)) this.rollQueued = true; this.bTap = -1; }
+    if (this.bTap >= 0 && !input.isHeld('b') && !input.isHeld('run')) { if (this.clock - this.bTap < 0.22 && !((p as any).rollT > 0) && !(p as any).skate) this.rollQueued = true; this.bTap = -1; }
     if (this.rollQueued) { this.rollQueued = false; this.roll(); return; }
     if (this.jumpQueued && !p.moving && !(p.jumpT && p.jumpT > 0)) { this.jumpQueued = false; this.jump(); return; }
+    if ((p as any).skate && (p.jumpT || 0) > 0.02) { if (input.hit('x')) flip(p, 1); else if (input.hit('a')) flip(p, 2); if (!p.moving) walk(this, dt); return; }   // on the board, in the air: that's a trick
     if ((input.hit('x') || input.hit('a')) && kick(this)) return; if ((p as any).kickT > 0) return;   // in the air: a flying kick
     if (p.moving) return;
     this.checkPerch();
@@ -1325,7 +1329,7 @@ export class Game {
   /** go through a door or off the edge of the map; false if it's shut */
   useWarp(w: any, d: Dir): boolean {
     const p = this.player; p.dir = d;
-    if (w.cond && !this.anyFlag(w.cond)) { const msg = w.locked || 'Locked.'; p.py -= DY[d] * 4; p.px -= DX[d] * 4; this.runScript(() => this.say(msg)); return true; }
+    if (w.cond && !this.anyFlag(w.cond)) { const msg = w.locked || 'Locked.'; p.py -= DY[d] * 4; p.px -= DX[d] * 4; this.runScript(() => w.script ? SCRIPTS[w.script](this, null as any) : this.say(msg)); return true; }
     if (w.to === 'shopC' && !this.shopC().open) {
       p.py -= DY[d] * 4;
       this.runScript(async () => {

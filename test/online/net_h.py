@@ -38,7 +38,7 @@ async def warp_all(m,x,y,d='down'):
         except Exception: pass
 async def game(b,name,gfx='cur',store=None,ctx=None):
     c=ctx or await b.new_context(viewport={'width':1100,'height':860}); await c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(('file:','data:','blob:')) else r.abort())
-    await c.add_init_script(FAST); await c.add_init_script(LINE); await c.add_init_script(f"window.__post=window.__post||[];window.__noAdapt=window.__keepPicture=true;window.__pause=true;window.__badtrip=false;try{{localStorage.setItem('xaravgi-gfx','{gfx}');"+(''.join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)});" for k,v in (store or {}).items()))+"}catch(e){}")
+    await c.add_init_script('navigator.getGamepads=()=>[]'); await c.add_init_script(FAST); await c.add_init_script(LINE); await c.add_init_script(f"window.__post=window.__post||[];window.__noAdapt=window.__keepPicture=true;window.__pause=true;window.__badtrip=false;try{{localStorage.setItem('xaravgi-gfx','{gfx}');"+(''.join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)});" for k,v in (store or {}).items()))+"}catch(e){}")
     if not ctx: q=await c.new_page(); await q.goto(URL_BLANK)
     pg=await c.new_page(); w=W(pg,name); w.c=c; pg.on('pageerror',lambda e:err(name,e)); pg.on('console',lambda m:print('CON',name,m.text[:300]) if m.type in('error','warning') and 'GPU stall' not in m.text and 'X3595' not in m.text and 'ERR_' not in m.text else None)
     await pg.goto(furl(GAME)); await pg.wait_for_function('!!window.game&&!!game.player',timeout=90000)

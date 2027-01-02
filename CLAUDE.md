@@ -1,6 +1,6 @@
 # Daybreak: read this first
 
-State: version 9.2.1, 2 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
+State: version 9.3.0, 2 January 2027. This file is what you need every day. `README.md` is the history: one section per version, with the files each feature lives in. Don't read it all; search it (`grep -n "^## " README.md`, then the section you need).
 
 ## The owner
 - Foivos. Short, informal English ("bro", "go"). Often away from the screen.
@@ -59,6 +59,8 @@ The playing tests need `pip install playwright pillow` and Chrome. They find Chr
 - **3D (`src/r3d/`):** `index.ts` (draws a frame), `world3d.ts` (builds an area), `props.ts`, `surfaces.ts` (ground), `chars.ts` + `fuse.ts` + `anim.ts` (people), `post.ts` (picture effects), `trips.ts` (what every drug does to the picture: no milk, no scribbles, one idea each), `bend.ts` (houses, trees and benches that change shape on a trip; things know their foot by `aBend`), `party3d.ts` (the floor, lamps and mirror ball of the secret party), `pace.ts` (keeps the speed).
 - **Missions together:** `together.ts`.
 - **The city by itself (9.1):** `party.ts` (secret party), `radio.ts` (pirate radio: `air(g)` is what the song does), `surprises.ts` (small scenes), `rumble.ts` (vibration), `ambient.ts` (birds, waves, wind; no crickets, he finds them annoying).
+- **Skateboard (9.3):** `board.ts` (how it rolls), `skate.ts` (button, tricks, points, the hall `baths`, the job), `relief.ts` (floors that go up and down: `def.relief`), `r3d/skate3d.ts`. It's walking with another speed: no second movement system.
+- **Prizes of the secret party (9.3):** `CARD`, `gifts` in `party.ts`, how they look in `r3d/glow.ts`. Never import `party.ts` from a file that loads early (menu, screen): the red doors disappear. Use a hook.
 - **What you hear:** `songs.ts` (`Score.pick`). In the street the bass of a party comes first, then the radio. Under all that the main song (`ground`, `GROUND` = areas with another one).
 - **A thing on a roof:** an object with `up`, its button is `HOOKS.roofAct`.
 - **Online (`src/net/`):** `session.ts` (who hosts, saves), `line.ts` (how good a connection is), `coop.ts` (the street), `fight.ts`, `lobby.ts`, `rtc.ts`.

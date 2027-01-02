@@ -2,6 +2,18 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.3.0: a skateboard, a pool without water, jumping in fights, a house on the map
+
+- **Riding: `src/board.ts` (new)**. `roll` turns what you hold into a speed (push, carve, brake, roll out; grass is `ROUGH`), `launch` is an ollie, `flip` a trick. `walk.ts` asks it instead of its own speed while `p.skate` is set, so bumping, borders, online and "separate areas" are the same as on foot. An ollie that would come down on something is a normal jump (`plan`)
+- **The button, tricks, points, sound, hall and job: `src/skate.ts` (new)**. Key `board` (H), or the left stick held in (a click is still the snack). `landed` counts: a trick after a different one is worth more (`chain`), the same one again half. Flags that are mine: `skb` (I have one), `skBest`, `skTip`, `skN`, `skPaid`, `skDeck`. Shared: `sdk0` `sdk1` `skOpen` `skMet` `skLend` `skDrill` `skRun` `skHose` `skDone`. `skDrill` and `skRun` are things everybody does for himself (`activity`, `loose`)
+- **The hall `baths`**: a map with `relief` (bowl and ramps). `src/relief.ts` (new) says how high the floor is, for people, camera and the board's slope. `src/r3d/skate3d.ts` (new): the board, how he stands on it, the floor, the lifeguard's chair, the duck. The two kids in there (`game.rollers`) are only a picture
+- **Online**: friends get `sk` in the message about where I am (push, trick, board)
+- **Jumping in fights: `brawl.ts`**. A fighter has `h` (what he stands on). `perch`, `airborne`, `onto`: up on everything you can stand on outside a fight, he lands in the middle and stays there, the edge holds him for 0.3 s. The others climb up or hit him from below
+- **Home on the minimap: `homeAt`, `house` in `hud.ts`**
+- **The card of the secret party: `party.ts`**. `CARD` = 1, 3, 5 stamps. A stamp is a won dance (`ptWins`, so old wins count), `gifts` hands out what's missing (`ptGift` = how many are out): after a win, on coming in, at the host. Every player has his own. `HOOKS.cardLine` is the row in the menu: never import `party.ts` in `pause.ts`, the maps would be built in another order and the red doors would be gone
+- **What you win: `src/r3d/glow.ts` (new)**. Gear `glowsticks` (acc) and `sk_mirror` (skin), board colour 4. Mirror cloth, the lights on the ground (`shine`), the trail (`trail`): pictures added on top, never a real lamp. One of each is in `rehearse`, so there's no hitch. Ollie in the pool paints your board
+- **Tests**: `gift93.py` (`solo`, `online`), `jump93.py`, `deep93.py`, `co93.py`. The tests don't listen to a controller that is plugged into the PC any more (it was steering them)
+
 ## v9.2.1: a main song
 
 - **The song of the street: `songs.ts`**. `ground(g)` says what plays when no place, fight or moment asks for something: `MAIN` (`mainwalk`), or what `GROUND` has for that area (`rustworks`: `upopsifio`). It has a voice of its own (`base`), under the other one (`cur`): it steps back for everything `pick` returns, fades with the distance to a party or the Rastaman like your own list does, and goes on where it was. `BED` is how loud it is in each mood.

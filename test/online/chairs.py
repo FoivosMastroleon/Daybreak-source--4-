@@ -10,6 +10,7 @@ async def f(g):
     t=await g.E("(()=>{const o=game.world.def.objs.filter(o=>o.t==='terrace'||o.t==='cafetable');return o.map(q=>q.t+'@'+q.x+','+q.y).join(' ')})()"); print(t)
     c=await g.E("(()=>{const c=game.world.loose[0];return [c.x,c.y]})()"); print('chair 0 at',c)
     tx,ty=int(c[0]//16),int(c[1]//16)
+    await g.E("for(const e of game.world.ents)if(e.def&&e.def.ped!==undefined)e.hidden=true;0")   # (a passer-by next to the chair: the button says Talk)
     r=await g.E(f"(async()=>{{const c=game.world.loose[0];let best=null;for(const [dx,dy,d] of [[0,1,'up'],[0,-1,'down'],[-1,0,'right'],[1,0,'left']]){{const x={tx}+dx,y={ty}+dy;if(!game.world.blocked(x,y,game.player)){{best=[x,y,d];break}}}}if(!best)return 'no spot';at(best[0],best[1],best[2]);game.player.faceA=Math.atan2(c.y-(game.player.py+8.5),c.x-(game.player.px+8));game.player.faceDir=game.player.dir;await fr(.3);const a=game.findAct();return a?a.verb:'none'}})()"); ok('hint: pick up',r=='Pick up',r)
     r=await g.E("(async()=>{game.findAct().run();await fr(.3);return !!game.player.heldChair+' '+(game.findAct()||{}).verb})()"); ok('carrying, then put down',r=='true Put down',r)
     await g.shot('ch_carry',8,hud=True)

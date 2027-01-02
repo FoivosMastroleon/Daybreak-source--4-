@@ -1,3 +1,9 @@
+Skateboard! A new job, The Deep End: talk to the girl with half a skateboard on Daybreak Square and follow the ducks. At the end there's a secret skate park in an old swimming pool, and the board is yours
+With your own board you can skate through the whole city. Hold the left stick in (keyboard: H) to get on and off, B to push harder, A for an ollie. In the air, X is a kickflip and Y a three-sixty. You can ollie onto benches, hedges and cars. Grass is slow, cars still hurt
+The secret parties give you something now: win the dance and Mrs. Halloway stamps your card. 1 stamp: glow sticks. 3 stamps: a mirror-ball suit that throws little lights around you at night. 5 stamps: a skateboard that glows and leaves a trail of light. Parties you have already won count, just go to the next one. Your card is in the menu
+In the pool you can skate against the clock. Never do the same trick twice in a row: a chain of different ones is worth a lot more
+Jumping in fights works now: onto bushes, hedges, benches and cars, over low fences, and down again. But the others can come up after you
+Your home has a house on the minimap. If you're further away, it shows you the direction
 The game has a main song now: Main Walk, in every street and house that has no song of its own. The Rustworks have a new one too: Upopsifio. Both by Data Structures
 If you have a list of your own songs: it waits now until you set Settings, Audio, What plays to "The game's and mine" (then it plays in the streets instead of the main song)
 The secret party is a real party now: a dance floor that lights up with the song, a mirror ball, lamps, lasers and sparks, three times as many people, and some of them have forgotten about gravity. Look up now and then, the house comes by

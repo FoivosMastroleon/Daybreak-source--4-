@@ -4,10 +4,10 @@
 // Behind the door is Mrs. Halloway's back garden. The house it belongs to went somewhere else. Dance against tonight's guest of honor, eat something, and when somebody calls the police: the cellar.
 //
 // How it works. Which door and whether tonight is a night comes out of the day number, so it's the same for everybody. What is shared: `ptRaid` [night, when], `ptOver` night, `ptLate` night (the neighbor
-// got paid), `ptBeen`. What is mine: `ptWon` and `ptAte` (night), `ptTold` (night), `ptWins`. Whoever runs the garden (coop.ts: the host, or a friend who is there without him) moves the police.
+// got paid), `ptBeen`. What is mine: `ptWon` and `ptAte` (night), `ptTold` (night), `ptWins` (= stamps on my card), `ptGift` (how many of the presents I have), `skGlow`. Whoever runs the garden (coop.ts: the host, or a friend who is there without him) moves the police.
 import { T, LW, LH } from './core';
 import { SCRIPTS, HOOKS } from './story';
-import { LOOKS } from './data';
+import { LOOKS, GEAR } from './data';
 import { PEOPLE } from './people';
 import { makeEnt, Ent } from './world';
 import { island } from './otherside';
@@ -100,6 +100,7 @@ async function out(g: Game, text = '') { const s = spotOf(nightOf(g)); await g.f
 async function enter(g: Game) {
   const first = !f(g, 'ptIn'); HOOKS.formOff?.(g); sfx.play('open'); await g.fadeTo(1); if (!f(g, 'ptBeen')) g.set('ptBeen', nightOf(g)); g.set('ptIn'); psy.start(4, 1); g.loadMap(GD, IN.x, IN.y, 'down'); await g.fadeTo(0); g.ui.location(g.world.def.name);
   if (first) { await g.wait(0.8); await g.say('(It\'s a back garden. Lawn, paddling pool, flamingos, hedge. There\'s no house on the end of it. Behind the hedge there isn\'t anything else either.)'); await g.say('Come IN, dear, you\'re letting the dark in! Wipe your feet!', HOST); await g.say('...On what?', ME); await g.say('On principle! There\'s cake, there\'s a pool, and that nice girl with the headphones is playing her song. I invited six people. In 1994.', HOST); await g.say(`Dance with the guest of honor, everybody has to. And if somebody shouts "POLICE", it isn't a game: the cellar's in the back corner.`, HOST); }
+  if (!raid(g) && stamps(g) >= (CARD[f(g, 'ptGift') || 0]?.at ?? 99)) { await g.wait(0.5); await g.say('There you are! You\'ve been winning in my garden and I never gave you a card. I\'ve counted. I always count.', HOST); await gifts(g); }
 }
 const LOCKED = ['(A red door with a brass knob. No house. You knock. Somewhere very far away a dog barks.)', '(Locked. You walk round it. It\'s locked from that side too.)', '(The mail slot is open a crack. It smells of cake and amplifiers. Nobody\'s home. There IS no home.)', '(A note: "NOT TONIGHT, DEAR. LISTEN FOR IT.")'];
 const doorPrev = SCRIPTS.obj_lonedoor;
@@ -120,8 +121,8 @@ SCRIPTS.obj_manhole = async (g, e) => {
 // ------------------------------------------------------------------ inside
 SCRIPTS.ptHost = async g => {
   if (raid(g)) { await g.say('CELLAR, dear! Back corner! I\'ll talk to them, I\'ve got CAKE!', HOST); return; } const n = nightOf(g), r = RIVALS[rivalOf(n)];
-  const i = await g.ask(pick(['Are you having a nice time? You look like you need feeding.', 'The police were here in ninety-six as well. Lovely boys. One of them still dances by the pool.', 'Shoes off in the pool, dear. Other than that there aren\'t really rules.']), ['CAKE, PLEASE', 'WHO\'S THE GUEST OF HONOR?', 'WHERE\'S THE HOUSE?', 'BYE'], HOST, 3);
-  if (i === 0) await cake(g); else if (i === 1) { await g.say(`Tonight it's ${r.name}. Very good. Very full of themselves. Somebody should dance them down a peg, in the middle, where everybody can see.`, HOST); } else if (i === 2) await g.say(pick(['It left. It was a Tuesday. I came out to water the roses, and when I turned round there was only the door.', 'It writes sometimes. It\'s by the sea now. It\'s happier.']), HOST);
+  const i = await g.ask(pick(['Are you having a nice time? You look like you need feeding.', 'The police were here in ninety-six as well. Lovely boys. One of them still dances by the pool.', 'Shoes off in the pool, dear. Other than that there aren\'t really rules.']), ['CAKE, PLEASE', 'WHO\'S THE GUEST OF HONOR?', 'WHERE\'S THE HOUSE?', 'MY STAMPS', 'BYE'], HOST, 4);
+  if (i === 0) await cake(g); else if (i === 1) { await g.say(`Tonight it's ${r.name}. Very good. Very full of themselves. Somebody should dance them down a peg, in the middle, where everybody can see.`, HOST); } else if (i === 2) await g.say(pick(['It left. It was a Tuesday. I came out to water the roses, and when I turned round there was only the door.', 'It writes sometimes. It\'s by the sea now. It\'s happier.']), HOST); else if (i === 3) { showCard(g); const q = CARD.find(c => c.at > stamps(g)); await g.say(q ? `${stamps(g)} so far. At ${q.at} you get something. Beat the guest of honor, one a night. They come to a different door every time, the devils.` : 'Full. I could draw you another circle, but it wouldn\'t mean anything.', HOST); await gifts(g); }
 };
 async function cake(g: Game) { const n = nightOf(g); if (f(g, 'ptAte') === n) { await g.say('You\'ve HAD cake, dear. I count.', HOST); return; } g.set('ptAte', n); HOOKS.act?.(g, g.player, 'eat', 2, 'pie'); g.heal(); g.giveAll({ koulouri: 1 }); sfx.play('success'); g.ui.toast('CREW HEALED. AND SOMETHING FOR THE ROAD'); await g.say('There. And take one with you, you\'re all elbows.', HOST); }
 const tablePrev = SCRIPTS.obj_cafetable; SCRIPTS.obj_cafetable = async (g, e) => { if (g.save.map === GD) { await cake(g); return; } if (tablePrev) await tablePrev(g, e); };
@@ -141,8 +142,26 @@ SCRIPTS.ptRival = async (g, e) => {
   const was = f(g, 'ptWon') === n, p = g.player as any, l = [[0, 0], [-2, 0], [0, 2], [-2, 2], [2, 2]].map(([a, b]) => [FLOOR.x - 1 + a, FLOOR.y + b]).find(([x, y]) => !g.world.blocked(x, y, p)) || [p.x, p.y]; p.x = p.fx = l[0]; p.y = p.fy = l[1]; p.px = p.x * T; p.py = p.y * T; p.moving = false; if (e) { e.busy = false; }
   const ok = await dance(g, Math.min(2, 1 + Math.floor((f(g, 'ptWins') || 0) / 2)), { who: r.name, need: r.need }); if (g.save.map !== GD) return; if (raid(g)) return;
   if (!ok) { await g.say(r.lose, r.name); g.ui.toast(`${Math.round(D.ok / Math.max(1, D.n) * 100)}%. YOU NEEDED ${Math.round(r.need * 100)}%`); return; }
-  sfx.play('success'); thump(0.7, 0.5, 0.3); await g.say(r.win, r.name); if (was) return; g.set('ptWon', n); const w = (f(g, 'ptWins') || 0) + 1; g.set('ptWins', w); await g.say('Oh, WELL done! We had a collection. It was for the roof, but there\'s no roof.', HOST); g.addMoney(90 + Math.min(6, w) * 15); respect(g, 3); g.coop?.persist();
+  sfx.play('success'); thump(0.7, 0.5, 0.3); await g.say(r.win, r.name); if (was) return; g.set('ptWon', n); const w = (f(g, 'ptWins') || 0) + 1; g.set('ptWins', w); await g.say('Oh, WELL done! We had a collection. It was for the roof, but there\'s no roof.', HOST); g.addMoney(90 + Math.min(6, w) * 15); respect(g, 3); g.coop?.persist(); showCard(g, w); sfx.play('bump'); await g.say(w === 1 ? 'And give me your hand. No, the CARD. Everybody who wins gets a stamp. Keep it, dear: one, three and five are worth something.' : pick(['And your stamp, dear. Hold still, it\'s beetroot.', 'Stamp! I love this bit.', 'And a stamp. I do it harder for the nice ones.']), HOST); await gifts(g);
 };
+
+// ------------------------------------------------------------------ the card: a stamp for every guest of honor you dance down. Every player has his own, and what he got before there was a card counts too
+export const CARD = [{ at: 1, name: 'Glow sticks' }, { at: 3, name: 'Mirror-ball suit' }, { at: 5, name: 'Glowing skateboard' }]; const FULL = 5, SHOW = { t: 0, n: 0 };
+export const stamps = (g: Game): number => f(g, 'ptWins') || 0;
+/** for the menu: how many, and what comes next */
+export function cardLine(g: Game): string | null { if (!f(g, 'ptTold') && !f(g, 'ptIn') && !stamps(g)) return null; const n = stamps(g), q = CARD.find(c => c.at > n); return q ? `${n} of ${q.at}: ${q.name.toLowerCase()}` : `${n}, card full`; }
+HOOKS.cardLine = cardLine;   // (pause.ts asks for it here: importing this file there would build the maps in another order, and the doors would be gone)
+const showCard = (g: Game, n = 0) => { SHOW.t = 7; SHOW.n = n || stamps(g) + 1; };
+const putOn = (g: Game, id: string) => { const L = g.save.party[0], b = g.save.gearBag || (g.save.gearBag = {}), s = GEAR[id].slot; L.gear = L.gear || {}; const old = L.gear[s]; if (old) b[old] = (b[old] || 0) + 1; b[id]--; L.gear[s] = id; };
+/** whatever is on the card and hasn't been handed out yet */
+async function gifts(g: Game) {
+  for (let i = f(g, 'ptGift') || 0; i < CARD.length && stamps(g) >= CARD[i].at; i++) {
+    g.set('ptGift', i + 1); showCard(g, -1); await g.say(['One stamp already! Then these are yours, dear. They were meant to last ONE night. I opened the packet in 1994.', 'Three stamps! Wait, wait, I\'ve got it in the shed. We had a mirror ball that fell down in ninety-seven. I don\'t throw things away. I SEW.', 'Five. That\'s a full card. Nobody\'s ever had a full card, I only drew five circles because I ran out of cardboard. Somebody left this in the pool. It was already glowing.'][i], HOST);
+    if (i < 2) { const id = ['glowsticks', 'sk_mirror'][i], b = g.save.gearBag || (g.save.gearBag = {}); b[id] = (b[id] || 0) + 1; sfx.play('success'); g.ui.toast(`GOT: ${GEAR[id].name.toUpperCase()}`); g.coop?.persist(); if (await g.ui.choose(['PUT IT ON', 'LATER'], { cancel: 1, title: GEAR[id].name.toUpperCase() }) === 0) putOn(g, id); }
+    else { const had = f(g, 'skb'); g.set('skb'); g.set('skGlow'); g.set('skDeck', 4); (g.player as any).deck = 4; sfx.play('success'); g.ui.toast(had ? 'YOUR SKATEBOARD GLOWS NOW' : 'A SKATEBOARD THAT GLOWS. {board}: ON AND OFF'); g.coop?.persist(); await g.say('It leaves a mess of light behind it. I\'ve mopped and mopped.', HOST); }
+    g.coop?.persist();
+  }
+}
 
 // ------------------------------------------------------------------ once a frame
 const P = { sting: 0, kick: 0, dist: 99, late: 0, told: 0, raidT: 0, ev: null as Ev | null, siren: 0, seen: false, out: false };
@@ -178,11 +197,19 @@ const tkPrev = HOOKS.tick; HOOKS.tick = (g: Game, dt = 1 / 60) => { tick(g, dt);
 (HOOKS.own = HOOKS.own || []).push((g: Game, dt: number) => { tick(g, dt); return undefined; });
 
 // ------------------------------------------------------------------ on the screen: a few bars that jump, the nearer the more of them; and the way to the cellar
+let cardAt = 0;
+function drawCard(g: Game, hi: Hi) {
+  const now = performance.now() / 1000, dt = Math.min(0.1, now - cardAt); cardAt = now; if (SHOW.t <= 0) return; SHOW.t -= dt; const u = 7 - SHOW.t, a = Math.min(1, u * 5, SHOW.t * 3), n = stamps(g), w = 172, h = 58, x = LW / 2 - w / 2, y = 26 - (1 - a) * 8;
+  hi.vec(c => { c.globalAlpha = a; c.save(); c.translate(LW / 2, y + h / 2); c.rotate(-0.018); c.translate(-LW / 2, -y - h / 2); c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.roundRect(x + 2, y + 3, w, h, 4); c.fill(); c.fillStyle = '#f3e9d2'; c.beginPath(); c.roundRect(x, y, w, h, 4); c.fill(); c.strokeStyle = '#b8342c'; c.lineWidth = 0.9; c.beginPath(); c.roundRect(x + 2.5, y + 2.5, w - 5, h - 5, 2.5); c.stroke();
+    for (let i = 0; i < FULL; i++) { const X = x + 22 + i * 32, Y = y + 29, on = i < n, gift = CARD.find(q => q.at === i + 1); c.save(); c.translate(X, Y); c.strokeStyle = gift ? '#b8342c' : 'rgba(120,96,70,0.6)'; c.lineWidth = gift ? 1 : 0.6; if (!on) c.setLineDash([1.6, 1.4]); c.beginPath(); c.arc(0, 0, 10, 0, 7); c.stroke(); c.setLineDash([]);
+      if (on) { const fresh = i === SHOW.n - 1, k = fresh ? Math.max(0, Math.min(1, (u - 0.45) * 6)) : 1; if (k > 0) { c.globalAlpha = a * k; c.rotate((i * 37 % 11 - 5) * 0.06); c.scale(2.2 - 1.2 * k, 2.2 - 1.2 * k); c.fillStyle = '#b8342c'; c.beginPath(); c.arc(0, 0, 9, 0, 7); c.fill(); c.fillStyle = '#f3e9d2'; c.fillRect(-3.4, -6, 6.8, 11.5); c.fillStyle = '#b8342c'; c.fillRect(-2.5, -5.1, 5, 9.8); c.fillStyle = '#f3e9d2'; c.beginPath(); c.arc(1.4, 0.2, 0.75, 0, 7); c.fill(); } } c.restore(); } c.restore(); c.globalAlpha = 1; });
+  if (a < 0.6) return; hi.text(LW / 2, y + 5.5, 'THE HOUSE THAT LEFT', '#b8342c', 's', 'center', undefined, undefined, 900); for (const q of CARD) hi.text(x + 22 + (q.at - 1) * 32, y + 43.5, q.name.split(' ').slice(-1)[0], n >= q.at ? '#b8342c' : '#7a6248', 'xs', 'center', undefined, undefined, 800);
+}
 const ovPrev = HOOKS.overlay;
 HOOKS.overlay = (g: Game, hi: Hi) => {
-  ovPrev?.(g, hi); if (g.scene !== 'world' || g.cine || g.pause) return; const R = raid(g);
+  ovPrev?.(g, hi); if (g.scene !== 'world' || g.cine || g.pause) return; const R = raid(g); drawCard(g, hi);
   if (g.save.map === GD && R) { const s = Math.max(0, Math.ceil(HOLD - P.raidT)), w = 118, x = LW / 2 - w / 2; if (!g.busy) { panel(hi, x, 30, w, 20, { r: 6 }); const dx = HATCH.x - g.player.x, dy = HATCH.y - g.player.y; hi.text(LW / 2, 37, `THE CELLAR  ${s}`, Math.floor(g.clock * 4) % 2 ? UI_C.red : UI_C.text, 'd', 'center', undefined, undefined, 900); hi.vec(c => { c.save(); c.translate(x + w + 12, 40); c.rotate(Math.atan2(dy, dx)); c.fillStyle = UI_C.accent; c.beginPath(); c.moveTo(8, 0); c.lineTo(-5, -6); c.lineTo(-2, 0); c.lineTo(-5, 6); c.closePath(); c.fill(); c.restore(); }); } return; }
   if (g.busy || P.dist >= REACH || !psy.on || !(psy as any).held || g.save.map === GD) return; const u = 1 - P.dist / REACH, b = psy.beat, kick = (1 - b % 1) ** 2, x = 9, y = LH - 66;
   hi.vec(c => { for (let i = 0; i < 9; i++) { const lit = u * 9 > i, h = lit ? 2.5 + (3 + i * 0.5) * (0.35 + 0.65 * kick * (0.6 + 0.4 * Math.sin(i * 2.1 + Math.floor(b) * 1.7))) : 1.4; c.fillStyle = lit ? i > 6 ? '#ff5aa8' : i > 3 ? '#b07aff' : '#5ad8ff' : ink(0.25); c.fillRect(x + i * 4.2, y - h, 2.9, h); } });
 };
-(window as any).__party = { P, SPOTS, spotOf, nightOf, isNight, on, raid, away, GD, HATCH, get red() { const g = (window as any).game; return !!g && g.save.map === GD && !!raid(g); } };
+(window as any).__party = { P, CARD, SHOW, stamps, gifts, showCard, cardLine, SPOTS, spotOf, nightOf, isNight, on, raid, away, GD, HATCH, get red() { const g = (window as any).game; return !!g && g.save.map === GD && !!raid(g); } };

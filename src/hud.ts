@@ -152,6 +152,18 @@ function arrow(c: G, x: number, y: number, ang: number, r: number, fill: string)
   c.fillStyle = fill; c.fill(); c.lineWidth = 0.5; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.stroke(); c.restore();
 }
 
+const HOME_C = '#f2c230';
+/** the building he lives in, counted from the corner of the area he's in (tiles, its middle). Not in a dream, a cave or under the ground; indoors there's a door instead */
+export function homeAt(g: Game): { x: number; y: number; w: number; h: number } | null {
+  if (!mmMargin(g)) return null; const b = g.maps.xaravgi?.blds.find(q => q.id === 'home'); if (!b) return null; const r = { x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h }; if (g.save.map === 'xaravgi') return r;
+  const L = sheet(g.maps), me = L.find(p => p.id === g.save.map), o = L.find(p => p.id === 'xaravgi'); if (!me || !o) return null; r.x += o.x - me.x; r.y += o.y - me.y; return r;
+}
+/** a house: a roof, two walls and a door */
+function house(c: G, x: number, y: number, r: number) {
+  c.save(); c.translate(x, y); c.lineJoin = 'round'; c.beginPath(); c.moveTo(0, -r); c.lineTo(r * 1.05, -r * 0.05); c.lineTo(r * 0.72, -r * 0.05); c.lineTo(r * 0.72, r * 0.85); c.lineTo(-r * 0.72, r * 0.85); c.lineTo(-r * 0.72, -r * 0.05); c.lineTo(-r * 1.05, -r * 0.05); c.closePath();
+  c.strokeStyle = 'rgba(10,8,4,0.9)'; c.lineWidth = 1.1; c.stroke(); c.fillStyle = HOME_C; c.fill(); c.fillStyle = '#2a1c06'; c.fillRect(-r * 0.2, r * 0.2, r * 0.4, r * 0.65); c.restore();
+}
+
 function minimap(g: Game, hi: Hi, x0: number, y0: number, MW: number, MH: number) {
   const base = minimapBase(g), w = g.world, p = g.player as any, SC = 1.5, cx = x0 + MW / 2, cy = y0 + MH / 2;   // logical px per tile
   const px = (p.px + 8) / T, py = (p.py + 8) / T;
@@ -178,6 +190,10 @@ function minimap(g: Game, hi: Hi, x0: number, y0: number, MW: number, MH: number
       if (!inside(mx, my, -4)) continue; c.fillStyle = EXIT_C; if (v) c.fillRect(gx - 0.8, gy, 1.6, n); else c.fillRect(gx, gy - 0.8, n, 1.6);
       const o = 3 + 0.5 * Math.sin(g.clock * 4), [dx, dy] = ({ L: [-1, 0], R: [1, 0], T: [0, -1], B: [0, 1] } as Record<string, number[]>)[e.side]; arrow(c, mx + dx * o, my + dy * o, Math.atan2(dy, dx) + Math.PI / 2, 2.1, EXIT_C);
     }
+    // home: a little house on the roof of your building, and at the edge of the map the way back to it
+    { const H = homeAt(g); if (H) { const hx = cx + (H.x - px) * SC, hy = cy + (H.y - py) * SC, on = inside(hx, hy, 4.5), X = on ? hx : Math.max(x0 + 4.2, Math.min(x0 + MW - 4.2, hx)), Y = on ? hy : Math.max(y0 + 4.2, Math.min(y0 + MH - 4.2, hy));
+      if (inside(hx, hy, -12)) { c.fillStyle = 'rgba(242,194,48,0.4)'; c.strokeStyle = HOME_C; c.lineWidth = 0.5; c.fillRect(hx - H.w / 2 * SC, hy - H.h / 2 * SC, H.w * SC, H.h * SC); c.strokeRect(hx - H.w / 2 * SC, hy - H.h / 2 * SC, H.w * SC, H.h * SC); }
+      c.globalAlpha = on ? 1 : 0.8; house(c, X, Y, on ? 3.1 : 2.3); c.globalAlpha = 1; } }
     // the friends you play with
     if (g.coop) for (const e of g.coop.bodies()) { const x = cx + (e.px / T + 0.5 - px) * SC, y = cy + (e.py / T + 0.5 - py) * SC, X = Math.max(x0 + 2.4, Math.min(x0 + MW - 2.4, x)), Y = Math.max(y0 + 2.4, Math.min(y0 + MH - 2.4, y)); c.fillStyle = UI_C.accent; c.strokeStyle = '#ffffff'; c.lineWidth = 0.6; c.beginPath(); c.arc(X, Y, 1.7, 0, Math.PI * 2); c.fill(); c.stroke(); }
     // the mission / tracked target: a diamond inside, an arrow on the edge when it's further away
