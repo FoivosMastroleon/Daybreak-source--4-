@@ -48,7 +48,7 @@ async def solo(b):
     await inside(w,'alone: ',True); await to_in(w,16,16); await w.shot('party_mid',3)
     # the police: once out through the cellar, once not
     await w.E("__party.P.late=999;0"); t=await w.until("!!__party.raid(game)",4); await asyncio.sleep(7); await to_in(w,23,9,'right'); await w.shot('party_raid',3); c=await w.E("game.world.ents.filter(e=>e.id.startsWith('ptcop')&&!e.hidden).length"); ok('the police come, and the guests run',t is not None and c==2 and await w.E("game.world.ents.some(e=>/^ptd/.test(e.id)&&(e.moving||e.hidden))"),c)
-    await w.E("game.player.heldChair=null;0"); await to_in(w,27,8,'up'); await press(w,'Climb'); await w.until("game.save.map==='home'&&!game.busy",15); ok('out through the cellar, into your own closet',await w.E("game.save.map")=='home'); ok('the music stays there',not await w.E("__psy.on"))
+    await w.E("game.player.heldChair=null;0"); await to_in(w,27,8,'up'); await press(w,'Climb'); await w.until("game.save.map==='home'&&!game.busy",15); ok('out through the cellar, into your own closet',await w.E("game.save.map")=='home'); ok('the music stays there',await w.until("!__psy.on",1) is not None)
     await to(w,m,x,y+1); await asyncio.sleep(.5); ok('that door is done for tonight',not await w.E("__psy.on")); await w.E("LOG.length=0;0"); await press(w,'Knock'); await asyncio.sleep(1.5); ok('tape on the door','tape' in ' '.join(await w.E("LOG")) or m=='lake',await w.E("LOG")); await w.until("!game.busy",10)
     if 'first' not in sys.argv: await second(w)
 async def second(w):

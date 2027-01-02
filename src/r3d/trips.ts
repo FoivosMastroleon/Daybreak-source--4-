@@ -16,6 +16,7 @@
 // Patterns are counted from the street itself (depth -> where is this dot in the city?), so they lie still when you walk on. Two small pictures, half the size, are kept from frame to
 // frame: the street now, and the street as it was a moment ago, moved along with the camera. The difference between the two is whatever moves: that's where the trails come from.
 import * as THREE from 'three';
+import { stepBend, noBend } from './bend';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { S_T, S_P } from './props';
 
@@ -201,8 +202,8 @@ export class TripPass extends Pass {
   step(want: Record<string, number>, game: any, cam: THREE.Camera, me: THREE.Vector3, dt: number, show: boolean) {
     const u = this.u, k = Math.min(1, dt * 3); let any = 0; for (const key of KEYS) { const w = want[key] || 0, v = u[key].value + (w - u[key].value) * k; u[key].value = v < 0.005 && w === 0 ? 0 : v; any += u[key].value; }
     if (game.drugT?.dmt > 0) { u.dp.value = 1 - game.drugT.dmt / game.drugMax.dmt; u.ds.value = game.dmtSeed || 0; }
-    const on = any > 0.002 && show; if (on && !this.enabled) this.fresh = true; this.enabled = on; if (!on) return; if (!game.pause) this.t += dt; u.time.value = this.t;
-    const at = game.world?.def?.cityAt, X = at ? at[0] * S_T : 0, Z = at ? at[1] * S_T : 0; if (X !== u.off.value.x || Z !== u.off.value.y) { this.fresh = true; u.off.value.set(X, Z); } u.me.value.copy(me);
+    const on = any > 0.002 && show; if (on && !this.enabled) this.fresh = true; this.enabled = on; if (!on) { noBend(); return; } if (!game.pause) this.t += dt; u.time.value = this.t;
+    const at = game.world?.def?.cityAt, X = at ? at[0] * S_T : 0, Z = at ? at[1] * S_T : 0; if (X !== u.off.value.x || Z !== u.off.value.y) { this.fresh = true; u.off.value.set(X, Z); } u.me.value.copy(me); stepBend(u, game, me, this.t, u.off.value, dt);
     cam.updateMatrixWorld(); this.VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.iVP.value.copy(this.VP).invert();
   }
   render(r: any, writeBuffer: any, readBuffer: any, dt: number) {

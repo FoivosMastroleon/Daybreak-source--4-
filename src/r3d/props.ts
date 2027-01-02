@@ -2,6 +2,7 @@
 import { shared, aged } from './shared';
 // 3D models for every map object type. World units: 1 tile = S_T units, objects placed at their tile footprint.
 import * as THREE from 'three';
+import { mergeModel } from './merge';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { OBJ, objSize, mkCanvas, VEND_C } from '../gfx';
 import { clearWater } from './water3d';
@@ -177,6 +178,7 @@ export function makeProp(o, ctx): PropOut | null {
       const T = treeOf(o), tr = new THREE.Group(); tr.scale.set(T.s, T.s * T.sy, T.s); tr.rotation.y = T.turn; g.add(tr); mesh(T.trunk, bark(), 0, 0, 0, tr);
       cg.position.y = T.h * T.s * T.sy; const q = new THREE.Group(); q.scale.copy(tr.scale); q.rotation.y = T.turn; cg.add(q); mesh(T.crown, foliage(), 0, 0, 0, q);
       if (o.t === 'orange') for (let i = 0; i < 16; i++) { const a = r(i + 20) * 6.28, h = 0.5 + r(i + 30) * 1.7; ball(0.1, std('#f08a20', { r: 0.45 }), Math.cos(a) * 1.5 * (1 - Math.abs(h - 1.2) * 0.22), h, Math.sin(a) * 1.5 * (1 - Math.abs(h - 1.2) * 0.22), cg); }
+      if (o.t === 'orange') mergeModel(cg, [q]);   // sixteen oranges, one thing to draw
       break;
     }
     case 'cypress': { const v = Math.abs(o.x + o.y * 3) % 3; mesh(cypress(v), needles(), 0, 0, 0, g).rotation.y = o.x * 1.7 + o.y; mesh(firTrunk(v), bark(), 0, 0, 0, g).scale.set(0.8, 0.5, 0.8); break; }

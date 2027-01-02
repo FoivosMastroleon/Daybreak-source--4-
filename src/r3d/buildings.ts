@@ -20,7 +20,8 @@ class Build {
     const m = TM.elements, k = TN.elements, a = t.p, b = t.n, P = this.p, N = this.n, K = this.c, r = q[0] * k2, g = q[1] * k2, bl = q[2] * k2;
     for (let i = 0, e = t.c * 3; i < e; i += 3) { const X = a[i], Y = a[i + 1], Z = a[i + 2]; P.push(m[0] * X + m[4] * Y + m[8] * Z + m[12], m[1] * X + m[5] * Y + m[9] * Z + m[13], m[2] * X + m[6] * Y + m[10] * Z + m[14]); const u = b[i], v = b[i + 1], w = b[i + 2], nx = k[0] * u + k[3] * v + k[6] * w, ny = k[1] * u + k[4] * v + k[7] * w, nz = k[2] * u + k[5] * v + k[8] * w, l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); N.push(nx * l, ny * l, nz * l); K.push(r, g, bl); }
   }
-  box(x, y, z, w, h, d, col, rx = 0, ry = 0, rz = 0) { this.put(tpl('box', () => new THREE.BoxGeometry(1, 1, 1)), x, y, z, w, h, d, col, rx, ry, rz); }
+  box(x, y, z, w, h, d, col, rx = 0, ry = 0, rz = 0) { if (h > 0.95 && !rx && !rz) { const n = Math.ceil(h / 0.55), q = h / n; for (let i = 0; i < n; i++) this.put(tpl('box', () => new THREE.BoxGeometry(1, 1, 1)), x, y - h / 2 + (i + 0.5) * q, z, w, q, d, col, rx, ry, rz); return; }   // (tall ones in pieces: a house that turns on its foot has no straight posts, bend.ts)
+    this.put(tpl('box', () => new THREE.BoxGeometry(1, 1, 1)), x, y, z, w, h, d, col, rx, ry, rz); }
   quad(x, y, z, w, h, col, rx = 0, ry = 0, rz = 0) { this.put(tpl('q', () => new THREE.PlaneGeometry(1, 1)), x, y, z, w, h, 1, col, rx, ry, rz); }
   cyl(x, y, z, r, h, col, rx = 0, ry = 0, rz = 0, r2?) { this.put(tpl('cy' + (r2 ?? 1), () => new THREE.CylinderGeometry(r2 ?? 1, 1, 1, 12)), x, y, z, r, h, r, col, rx, ry, rz); }
   ball(x, y, z, r, col, s = [1, 1, 1]) { this.put(tpl('ba', () => new THREE.SphereGeometry(1, 12, 9)), x, y, z, r * s[0], r * s[1], r * s[2], col); }

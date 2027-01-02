@@ -13,7 +13,7 @@ import { makeEnt, Ent } from './world';
 import { island } from './otherside';
 import { city } from './near';
 import { respect } from './story3';
-import { at, pick } from './rasta';
+import { at, pick, reg } from './rasta';
 import { psy, BEAT } from './psy';
 import { dance, D } from './trance';
 import { ev, send, stride, come, closest, Ev } from './surprises';
@@ -65,15 +65,20 @@ const RIVALS = [
 const rivalOf = (n: number) => mix(n + 77) % RIVALS.length;
 
 // ------------------------------------------------------------------ the garden: everything in it was already somewhere in the city
+reg('ravefloor', 1, 1, false, '#ff5ad0'); reg('mirrorball', 1, 1, false, '#e8ecf8'); reg('drifthouse', 1, 1, false, '#e8c8b0');   // r3d/party3d.ts
 const DOORX = { x: 5, y: 16 }, HATCH = { x: 27, y: 7 }, FLOOR = { x: 16, y: 11 }, IN = { x: 5, y: 18 };
-const SPOT = [[12, 9], [20, 9], [11, 12], [21, 12], [13, 14], [19, 14], [16, 15], [15, 8], [18, 8], [10, 10]] as const;
+const SPOT = [[12, 9], [20, 9], [11, 12], [21, 12], [13, 14], [19, 14], [16, 15], [15, 8], [18, 8], [10, 10], [14, 7], [17, 7], [19, 7], [11, 8], [21, 7], [12, 11], [20, 11], [14, 13], [18, 13], [15, 16], [18, 16], [13, 17], [23, 12], [24, 9], [13, 9], [19, 10], [14, 11], [18, 12]] as const;
+/** they do yoga, a metre above the lawn */
+const HOVER = [[26, 12], [17, 18], [10, 17]] as const;
 function garden(): MapDef {
   const I = island('garden' as any, 34, 26, '.', 31, 'MRS. HALLOWAY\'S BACK GARDEN'), m = I.m as any, o = I.put; m.mood = 'party'; m.clean = true;
-  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.ground[y][x] === '.') m.ground[y][x] = ((x - 16) / 5.9) ** 2 + ((y - 11) / 4.1) ** 2 < 1 ? 'p' : Math.hypot((x - 6) / 1.5, y - 18) < 1.7 || (y > 12 && y < 18 && Math.abs(x - 7 - (17 - y) * 0.9) < 1.1) || (x > 20 && x < 28 && Math.abs(y - 10 + (x - 20) * 0.35) < 1) ? 'd' : '.';
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.ground[y][x] === '.') m.ground[y][x] = ((x - 16) / 6.5) ** 2 + ((y - 11) / 4.5) ** 2 < 1 ? 'p' : Math.hypot((x - 6) / 1.5, y - 18) < 1.7 || (y > 12 && y < 18 && Math.abs(x - 7 - (17 - y) * 0.9) < 1.1) || (x > 20 && x < 28 && Math.abs(y - 10 + (x - 20) * 0.35) < 1) ? 'd' : '.';
   o('lonedoor', DOORX.x, DOORX.y, { id: 'gdoor' }); o('manhole', HATCH.x, HATCH.y, { id: 'cellar' });
   // the music, at the top of the lawn
-  o('booth', 15, 5, { id: 'booth' }); o('stack', 12, 5); o('stack', 11, 6, { v: 1 }); o('stack', 19, 5); o('stack', 20, 6, { v: 1 }); o('lasers', 16, 4); o('webs', 21, 3, { v: 1 }); o('prayerflags', 8, 4, { v: 1 }); o('prayerflags', 23, 5, { v: 2 });
+  o('booth', 15, 5, { id: 'booth' }); o('stack', 12, 5); o('stack', 11, 6, { v: 1 }); o('stack', 19, 5); o('stack', 20, 6, { v: 1 }); o('lasers', 16, 4); o('lasers', 12, 4, { v: 1 }); o('lasers', 20, 4, { v: 1 }); o('mandala', 14, 3); o('ravefloor', FLOOR.x, FLOOR.y); o('mirrorball', FLOOR.x, FLOOR.y - 1); o('drifthouse', FLOOR.x, FLOOR.y); o('webs', 21, 3, { v: 1 }); o('prayerflags', 8, 4, { v: 1 }); o('prayerflags', 23, 5, { v: 2 });
   for (const [x, y] of [[9, 9], [23, 10], [11, 16], [21, 15]]) if (I.free(x, y) || 'pd'.includes(m.ground[y][x])) o('totem', x, y, { v: x % 3, lit: true });   // (the faces from the cave have come along)
+  // what has grown since 1994
+  for (const [t, x, y, v] of [['spiraltree', 7, 13, 1], ['spiraltree', 26, 9, 2], ['spiraltree', 19, 20, 3], ['eyeflower', 10, 7, 0], ['eyeflower', 23, 7, 1], ['eyeflower', 8, 10, 2], ['eyeflower', 25, 13, 3], ['eyeflower', 14, 20, 4], ['eyeflower', 23, 18, 5], ['eyeflower', 6, 13, 1], ['gshroom', 4, 12, 1], ['gshroom', 28, 12, 2], ['lightstone', 9, 16, 1], ['lightstone', 24, 16, 2], ['webs', 6, 9, 2], ['webs', 23, 14, 3]] as [string, number, number, number][]) if (I.free(x, y)) o(t, x, y, { v });
   // garden life
   o('kiddiepool', 7, 8, {}); o('grill', 24, 12); o('cafetable', 23, 15, { id: 'buffet' }); o('cafetable', 25, 15); o('sofa', 21, 19); o('lavalamp', 24, 19); o('beanbag', 18, 19); o('beanbag', 16, 20); o('campfire', 12, 19, {}); o('log', 10, 20); o('swings', 24, 20); o('tree', 9, 12); o('orange', 27, 15); o('tree', 4, 11); o('orange', 20, 21, {}); o('flamingo', 9, 10); o('flamingo', 6, 11, { v: 1 }); o('flamingo', 13, 17, { v: 1 }); o('yogamat', 8, 6, { v: 2 });
   for (const [x, y] of [[10, 5], [22, 8], [8, 15], [14, 18], [22, 17], [28, 10]]) if (I.free(x, y)) o('glowcap', x, y, { v: x % 6 });
@@ -81,7 +86,8 @@ function garden(): MapDef {
   for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) { if (!I.free(x, y)) continue; const rim = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => m.ground[y + b]?.[x + a] === 'X' || m.ground[y + b]?.[x + a] === undefined); if (rim && !(Math.abs(x - IN.x) < 3 && Math.abs(y - IN.y) < 3) && Math.hypot(x - HATCH.x, y - HATCH.y) > 2.2) o('hedge', x, y); }
   m.npcs.push({ id: 'pthost', x: 7, y: 17, dir: 'left', look: 'halloway', name: HOST, script: 'ptHost' }, { id: 'ptdj', x: 15, y: 4, dir: 'down', look: 'djstal', name: DJ, script: 'ptDJ' }, { id: 'ptray', x: 22, y: 11, dir: 'left', look: 'glowray', name: 'Glowstick Ray', script: 'cavedeal' }, { id: 'ptcrabb', x: 26, y: 18, dir: 'left', look: 'crabb', name: NB, script: 'ptCrabb' });
   RIVALS.forEach((r, i) => m.npcs.push({ id: 'ptr' + i, x: FLOOR.x + 1, y: FLOOR.y, dir: 'down', look: (LOOKS as any)[r.look] ? r.look : r.alt || 'grandma', name: r.name, script: 'ptRival' }));
-  SPOT.forEach(([x, y], i) => m.npcs.push({ id: 'ptd' + i, x, y, dir: 'down', look: ['raver1', 'suit', 'raver4', 'tourist', 'raver5', 'nurse', 'raver6', 'drunk', 'raver3', 'party'][i], nick: ['Dancer', 'Man who came with the house', 'Dancer', 'Tourist', 'Dancer', 'Night nurse', 'Somebody\'s uncle', 'Lemonade guest (1994)', 'Dancer', 'Birthday girl'][i], script: 'ptGuest' }));
+  SPOT.forEach(([x, y], i) => m.npcs.push({ id: 'ptd' + i, x, y, dir: 'down', look: ['raver1', 'suit', 'raver4', 'tourist', 'raver5', 'nurse', 'raver6', 'drunk', 'raver3', 'party', 'raver2', 'gymgirl', 'raver1', 'student', 'raver5', 'raver4', 'guy', 'raver6', 'nurse', 'raver3', 'raver2', 'raver1', 'zoe', 'raver4', 'raver5', 'suit', 'raver6', 'raver3'][i], nick: ['Dancer', 'Man who came with the house', 'Dancer', 'Tourist', 'Dancer', 'Night nurse', 'Somebody\'s uncle', 'Lemonade guest (1994)', 'Dancer', 'Birthday girl'][i] || 'Dancer', script: 'ptGuest' }));
+  HOVER.forEach(([x, y], i) => m.npcs.push({ id: 'ptdz' + i, x, y, dir: 'down', look: ['raver5', 'madhippy', 'raver3'][i], nick: 'Somebody who forgot about gravity', script: 'ptHover' }));
   return m;
 }
 const cPrev = HOOKS.cityMaps;
@@ -123,6 +129,7 @@ SCRIPTS.ptDJ = async g => { await g.say(pick(['Same song as in the cave? It\'s t
 const boothPrev = SCRIPTS.obj_booth; SCRIPTS.obj_booth = async (g, e) => { await (g.save.map === GD ? SCRIPTS.ptDJ : boothPrev)?.(g, e); };
 const LINES = ['I came for lemonade.', 'If you fall off the edge you come back in through the door. Ask Keith. Keith\'s doing it again now.', 'I thought this was a bus stop.', 'The flamingos are plastic. MOST of the flamingos are plastic.', 'I\'ve never met her. Nobody has ever met her before. That\'s the magic.', 'Somebody\'s birthday! Nobody knows whose! We sang anyway!', 'I work nights. This is my night.', 'The hedge is load-bearing.'];
 SCRIPTS.ptGuest = async (g, e) => { await g.say(raid(g) ? pick(['RUN!', 'I have a COURT DATE!', 'Not again! I\'m a TEACHER!']) : pick(LINES), (e?.def as any)?.nick || 'Dancer'); };
+SCRIPTS.ptHover = async (g, e) => { const n = (e?.def as any)?.nick; if (raid(g)) { await g.say('I can\'t come down! I\'ve forgotten how! ...Ow. There we are.', n); return; } await g.say(pick(['Don\'t look down. I did once. There was a lawn.', 'It\'s easy. You sit down, and then you don\'t.', 'I\'m not high. You\'re low.', 'The house went by earlier. It waved.']), n); };
 SCRIPTS.ptCrabb = async g => {
   const n = nightOf(g); if (raid(g)) { await g.say('I TOLD you. I have a WATCH.', NB); return; } if (f(g, 'ptLate') === n) { await g.say('I\'m giving it until the next song ends. ...It\'s the same song, isn\'t it.', NB); return; }
   await g.say('(A man in a dressing gown is standing in the hedge with a telephone. The telephone isn\'t connected to anything. Neither is the hedge.)'); const i = await g.ask('I live next door. I HAVE no next door, I have been looking for it since ninety-four, but I KNOW my rights, and it\'s after ten.', ['HERE\'S $40. GO TO BED', 'COME AND DANCE', 'CALL THEM, THEN'], NB, 2);
@@ -156,7 +163,9 @@ const tick = (g: Game, dt = 1 / 60) => {
   if (g.scene === 'title') return; const n = nightOf(g), m = g.save.map, open = on(g), R = raid(g); (psy as any).held = false;
   if (m === GD) {
     (psy as any).held = true; if (!psy.on || psy.near < 1) psy.start(4, 1); psy.near = 1; if (!D.on) psy.layers = 4; psy.quiet += ((R ? 0.85 : g.ui.active && !D.on ? 0.7 : 0) - psy.quiet) * 0.1; const own = !g.coop?.pics, k = rivalOf(n);
-    if (own) { for (const e of g.world.ents as E[]) { if (e.id.startsWith('ptr') && e.id !== 'ptray') { if (!R) e.hidden = +e.id.slice(3) !== k; } if (e.hidden || e.moving || R || e.busy || !/^pt(d|r)\d/.test(e.id)) continue; const i = +e.id.slice(3) || 0, id = D.on ? (g.player as any).emote?.id || 'twostep' : ['twostep', 'cheer', 'twostep', 'robot', 'clap', 'twostep', 'flex'][i % 7]; if (!e.emote || e.emote.id !== id) e.emote = { id, t: 0, dur: 1, end: 0 } as any; e.emote!.t = psy.beat * BEAT * (0.8 + (i % 3) * 0.2) + i * 0.6; } runs(g, dt); }
+    if (own) { for (const e of g.world.ents as E[]) { if (e.id.startsWith('ptr') && e.id !== 'ptray') { if (!R) e.hidden = +e.id.slice(3) !== k; } if (e.id.startsWith('ptdz')) { const i = +e.id.slice(4); e.z = e.zFrom = R || e.hidden ? 0 : 0.95 + 0.3 * Math.sin(psy.beat * 0.3927 + i * 2.1); if (!R && !e.hidden && !e.busy) { if (e.emote?.id !== 'lotus') e.emote = { id: 'lotus', t: 0, dur: 1, end: 0 } as any; e.emote!.t = 1 + psy.beat * BEAT * 0.5; } continue; }
+      if (e.hidden || e.moving || R || e.busy || !/^pt(d|r)\d/.test(e.id)) continue; const i = +e.id.slice(3) || 0, all = Math.floor(psy.beat / 16) % 4, id = D.on ? (g.player as any).emote?.id || 'twostep' : all === 1 ? 'cheer' : all === 3 ? 'robot' : ['twostep', 'cheer', 'twostep', 'robot', 'clap', 'twostep', 'flex'][i % 7]; if (!e.emote || e.emote.id !== id) e.emote = { id, t: 0, dur: 1, end: 0 } as any; e.emote!.t = !D.on && all % 2 ? psy.beat * BEAT : psy.beat * BEAT * (0.8 + (i % 3) * 0.2) + i * 0.6;   // sixteen beats each for himself, sixteen beats all together
+      } runs(g, dt); }
     if (R) { P.raidT += dt; if ((P.siren -= dt) <= 0) { P.siren = 1.5; sfx.play('siren' as any, 0.5); } if (calm(g)) { const c = (g.world.ents as E[]).find(e => e.id.startsWith('ptcop') && !e.hidden && Math.hypot(e.px - g.player.px, e.py - g.player.py) < 15); if (c || P.raidT > HOLD + 6) { P.raidT = 0; void g.runScript(() => busted(g), 'must' as any); } } } else { P.raidT = 0; if (!open && calm(g)) void g.runScript(() => out(g, '(The song ends. It really does. The birds start, and the door is already holding itself open for you.)'), 'must' as any); }
     return;
   }

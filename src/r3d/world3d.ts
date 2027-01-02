@@ -12,6 +12,7 @@ import { shoreline, bankMesh } from './bank';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { nearer, lively, voidBelow, islandSkirt, islandTop, forestRim } from './wild';
 import { mergeSteps, mergeModel } from './merge';
+import { mark, markPlant, footOf } from './bend';
 import { buildingParts, frontPiece, weather, wallNormal } from './buildings';
 import { FLAT, mkCanvas, drawBuilding, drawShutter, facadeRows, objSize, OBJ } from '../gfx';
 import { grottoWalls, grottoFloor, grottoDress } from './grotto';
@@ -179,6 +180,7 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
   }
   // ---- buildings: box with the 2D facade on the front and the 2D roof on top ----
   yield;
+  const feet = new Map();
   for (const b of def.blds) {
     const X = b.x * T, Y = b.y * T, Wp = b.w * T, Hp = b.h * T, f = facadeRows(b), Y2 = Y + (b.h - f) * T;
     const ox = X - 8, oy = Y - 16, cw = Wp + 16, ch = Hp + 24;
@@ -205,11 +207,12 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
     }
     const mats = [side, side, top, side, front, side];
     const bg = new THREE.Group();
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(Wp * S_P, H, Hp * S_P), mats);
+    const foot = { x: (X + Wp / 2) * S_P, z: (Y + Hp / 2) * S_P, h: H, r: Math.max(Wp, Hp) * S_P / 2, base: 0 }; feet.set(b, foot);
+    const mesh = new THREE.Mesh(mark(new THREE.BoxGeometry(Wp * S_P, H, Hp * S_P, 1, 20, 1), { ...foot, x: 0, z: 0, base: H / 2 }), mats);
     mesh.position.set((X + Wp / 2) * S_P, H / 2, (Y + Hp / 2) * S_P); mesh.castShadow = true; mesh.receiveShadow = true; bg.add(mesh);
     // shop awning juts out a little for depth
     const parts = splat ? buildingParts(b, def, world) : null;
-    if (parts) { for (const q of parts.meshes) bg.add(q); out.glow.push(parts.lampMat); }
+    if (parts) { for (const q of parts.meshes) { mark(q.geometry, foot); bg.add(q); } out.glow.push(parts.lampMat); }
     if (!splat && b.kind === 'shop') {
       const gy = (f - 1) * T, aw = crop(facadeArt, 0, gy - 3.4, Wp, 6.6, D);
       const am = new THREE.MeshStandardMaterial({ map: texFrom(aw), roughness: 0.8, side: THREE.DoubleSide });
@@ -234,8 +237,8 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
     const open = (x: number, y: number) => { const t = gch(x, y); return t !== 'X' && t !== 'W' && !world.solid[y * Wt + x]; };
     let count = 0;
     const piece = (name: string, seed: number, w: number, cx: number, cy: number, cz: number, ry: number) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.41), new THREE.MeshStandardMaterial({ map: graffitiTex(name, seed), transparent: true, alphaTest: 0.04, roughness: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-      m.position.set(cx, cy + KERB, cz); m.rotation.y = ry; m.renderOrder = 1; group.add(m); count++;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.41, 1, 8), new THREE.MeshStandardMaterial({ map: graffitiTex(name, seed), transparent: true, alphaTest: 0.04, roughness: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      m.position.set(cx, cy + KERB, cz); m.rotation.y = ry; m.renderOrder = 1; group.add(m); count++; { const bd = def.blds.find(q => cx > q.x * S_T - 0.3 && cx < (q.x + q.w) * S_T + 0.3 && cz > q.y * S_T - 0.3 && cz < (q.y + q.h) * S_T + 0.3), ft = bd && feet.get(bd); if (ft) { m.updateMatrix(); m.geometry.applyMatrix4(m.matrix); mark(m.geometry, ft); m.position.set(0, 0, 0); m.rotation.y = 0; } }
       { const bl = out.blocks.find(q => cx > q.rect.x0 - 0.3 && cx < q.rect.x1 + 0.3 && cz > q.rect.z0 - 0.3 && cz < q.rect.z1 + 0.3); if (bl) (bl.extra = bl.extra || []).push({ m: m.material, keep: true }); }   // paint fades with its wall
       return m;
     };
@@ -282,14 +285,16 @@ export function* raiseWorld3D(world: any, extra: { statue?: () => THREE.Object3D
     if (world.soft) { const sz = objSize(o); for (let j = 0; j < sz.h; j++) for (let i = 0; i < sz.w; i++) { const k = (o.y + j) * Wt + o.x + i; if (world.soft[k]) { out.soft.set(k, p.obj); still = false; } } }
     if (o.t === 'ladder' && splat) {   // the ladder fades with the building it's bolted to
       const li = (def.ladders || []).find(l => l.x === o.x && l.y === o.y), bd = li && def.blds[li.bld], bl = bd && out.blocks.find(q => Math.abs(q.rect.x0 - bd.x * S_T) < 0.1 && Math.abs(q.rect.z1 - (bd.y + bd.h) * S_T) < 0.1);
-      if (bl) { let mm = null; p.obj.traverse(q => { if (q.isMesh) q.material = mm = mm || q.material.clone(); }); (bl.extra = bl.extra || []).push({ m: mm }); mergeModel(p.obj); still = false; group.add(p.obj); continue; }
+      if (bl) { let mm = null; p.obj.traverse(q => { if (q.isMesh) q.material = mm = mm || q.material.clone(); }); (bl.extra = bl.extra || []).push({ m: mm }); { const ft = feet.get(bd), q = p.obj.position; mergeModel(p.obj, [], ft && !p.obj.rotation.y ? { ...ft, x: ft.x - q.x, z: ft.z - q.z } : null); } still = false; group.add(p.obj); continue; }
     }
-    { let cn = null; p.obj.traverse(q => { cn = cn || q.userData.canopy; }); if (cn) { const q = p.obj.position; out.blocks.push({ g: p.obj, rect: { x0: q.x - cn.w / 2, x1: q.x + cn.w / 2, z0: q.z - cn.d / 2, z1: q.z + cn.d / 2 }, h: q.y + cn.h, mats: cn.mats, fade: 1, want: 1 }); if (splat) mergeModel(p.obj); continue; } }
+    { let cn = null; p.obj.traverse(q => { cn = cn || q.userData.canopy; }); if (cn) { const q = p.obj.position; out.blocks.push({ g: p.obj, rect: { x0: q.x - cn.w / 2, x1: q.x + cn.w / 2, z0: q.z - cn.d / 2, z1: q.z + cn.d / 2 }, h: q.y + cn.h, mats: cn.mats, fade: 1, want: 1 }); if (splat) mergeModel(p.obj, [], p.anim || p.sway ? null : footOf(p.obj, true)); continue; } }
+    if (p.sway) markPlant(p.obj);
+    if (still && o.up) { const bd = def.blds.find(q => o.x >= q.x && o.x < q.x + q.w && o.y >= q.y && o.y < q.y + q.h); p.obj.userData.foot = bd && feet.get(bd); }   // what stands on a roof goes where the house goes
     if (still) stills.push(p.obj); else if (splat && !p.anim && !p.sway) mergeModel(p.obj);
-    if (p.lamp) out.lamps.push(p.lamp);
+    if (p.lamp) out.lamps.push(p.lamp); if (p.lamps4) out.lamps.push(...p.lamps4);
     if (p.glow) out.glow.push(...p.glow);
   }
-  yield; if (stills.length) yield* mergeSteps(stills, group); yield;
+  yield; if (stills.length) yield* mergeSteps(stills, group, 21, true); yield;
   if (def.mood === 'cave') { if (world.decor) world.decor.length = 0; } else try { group.add(buildDecor(world, out.el)); } catch (e) { console.warn('decor', e); }
   yield;
   // the pole of a street sign is as solid as any other

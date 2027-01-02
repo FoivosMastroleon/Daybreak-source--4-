@@ -2,6 +2,14 @@
 
 A 2.5D RPG with a GTA-style story, set around Daybreak Square in Port Mercy, a worn-out American harbor city. TypeScript, three.js for the 3D view, no game engine.
 
+## v9.2.0: a city that bends, and a party worth climbing for
+
+- **Things that change shape: `src/r3d/bend.ts` (new)**. The graphics card moves everything above the foot of a house, a tree, a bench, a lamp; the foot stays, so collisions and doors are right. Every corner knows where its thing stands (`aBend`: foot x, z, height, half width), written by `mark`, `markPlant` and `merge.ts` while an area is built. `xgBend` has one idea per trip: LSD whirls, MDMA leans over to you, DMT comes apart in slices, peyote opens like a flower, and the party (and ecstasy) dances. Strengths come from `TripPass` (`stepBend`), so they fade in and out with the picture. Sober it's one `if`. Things without `aBend` never bend: people, cars, anything with moving parts. It calms down while you stand on a roof.
+- **For a new prop**: nothing to do, if it goes through `mergeSteps` or `mergeModel(obj, [], footOf(obj, true))`. Tall flat boxes need a cut every half unit or so (`Build.box` does it), or they bend like a plank.
+- **The garden: `src/r3d/party3d.ts` (new)**. `ravefloor` (the floor, the specks of the mirror ball on the lawn, sparks, eight lamps), `mirrorball`, `drifthouse`. In `party.ts`: 30 dancers (`SPOT`), three who float (`HOVER`, `ptdz0` to `2`), sixteen beats each for himself and sixteen all together. The garden has a little LSD and ecstasy of its own (`tripAmts`, mood `party`).
+- **Speed**: the city the same as 9.1.1, with and without drugs. The garden takes about 4 ms more than before (12 ms a picture on the RTX 3060), nearly all of it the people.
+- **Tests**: `party91.py` gives the music a second to stop when you're home (it looked in the very moment you arrived). Known, by chance, in 9.1.1 too: `fly87.py` "still flying" and `co96.py` when nobody is on the street.
+
 ## v9.1.1: an easy tuner, better drug pictures, a "not today" that lasts, the square put right
 
 - **Tuner**: `tune(g, stations)` in `outback.ts` is an old radio dial. The light is the station, the needle slows down and clicks in by itself, nothing drifts. Mast 1, 2, 3 (and aerial 1, 2, 3 of the radio) have one, two, three stations. State is still `W0` / `__tune`.

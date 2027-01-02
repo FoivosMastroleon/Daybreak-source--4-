@@ -296,8 +296,8 @@ export class Game {
     const ls = r(d.lsd, this.drugMax.lsd);
     return {
       zo: Math.max(r(this.zoapT, this.zoapMax), 0.55 * Math.min(1, (a.buruxiT || 0) / 8)), co: r(d.coke, this.drugMax.coke), cr: r(d.crash, this.drugMax.crash),
-      ls: Math.max(ls, wk ? 0 : warp, mood === 'dream' ? 0.14 : mood === 'cave' ? 0.10 + 0.05 * ((window as any).__psy?.layers || 0) : 0, mk === 'dream' ? 0.2 : 0), lp: Math.max(ls * up(d.lsd, this.drugMax.lsd), mood === 'cave' ? 0.05 * ((window as any).__psy?.layers || 0) : 0),
-      pe: r(d.pey, this.drugMax.pey), md: r(d.mdma, this.drugMax.mdma), xt: r(d.xtc, this.drugMax.xtc), am: Math.max(wk === 'dream' ? warp : 0, mood === 'dream' ? 0.3 : 0, mk === 'dream' ? 0.55 * Math.min(1, M.t / 5, (M.max - M.t) / 3) : 0), mh: Math.max(wk === 'moon' ? warp : 0, mood === 'moon' ? 0.22 : 0, mk === 'moon' ? 0.5 * Math.min(1, M.t / 5, (M.max - M.t) / 3) : 0), ps: Math.max(wk === 'dwarfs' ? warp : 0, mood === 'dwarfs' ? 0.3 : 0),
+      ls: Math.max(ls, wk ? 0 : warp, mood === 'dream' ? 0.14 : mood === 'party' ? 0.3 : mood === 'cave' ? 0.10 + 0.05 * ((window as any).__psy?.layers || 0) : 0, mk === 'dream' ? 0.2 : 0), lp: Math.max(ls * up(d.lsd, this.drugMax.lsd), mood === 'cave' ? 0.05 * ((window as any).__psy?.layers || 0) : 0),
+      pe: r(d.pey, this.drugMax.pey), md: r(d.mdma, this.drugMax.mdma), xt: Math.max(r(d.xtc, this.drugMax.xtc), mood === 'party' ? 0.3 : 0), am: Math.max(wk === 'dream' ? warp : 0, mood === 'dream' ? 0.3 : 0, mk === 'dream' ? 0.55 * Math.min(1, M.t / 5, (M.max - M.t) / 3) : 0), mh: Math.max(wk === 'moon' ? warp : 0, mood === 'moon' ? 0.22 : 0, mk === 'moon' ? 0.5 * Math.min(1, M.t / 5, (M.max - M.t) / 3) : 0), ps: Math.max(wk === 'dwarfs' ? warp : 0, mood === 'dwarfs' ? 0.3 : 0),
       al: Math.max(0.8 * r(a.aleT || 0, 75), 0.75 * Math.min(1, this.dizzyT / 6)), dm: d.dmt > 0 ? Math.min(1, (this.drugMax.dmt - d.dmt) / 3.5, d.dmt / 7) : 0, bt: bad };
   }
   /** Kali Zoap: seconds of superpowers left (colours, speed, super jump, heavy hits) */

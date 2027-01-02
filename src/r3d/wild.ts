@@ -6,6 +6,7 @@ import { GFX } from '../core';
 import * as THREE from 'three';
 import { mountProp, nodeProp } from './mount';
 import { cityProp } from './city3d';
+import { partyProp } from './party3d';
 import { caveProp } from './cave';
 import { outbackProp } from './outback3d';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -162,7 +163,7 @@ export function wildProp(o, g, out) {
       out.anim = live(g, t => { bf(t); q.position.y = 1.5 + 0.07 * Math.sin(t * 1.6); hd.rotation.z = 0.08 * Math.sin(t * 0.8); hd.rotation.y = 0.15 * Math.sin(t * 0.5); for (const [a, s, i] of arms) a.rotation.z = s * (0.25 * Math.sin(t * (2 + i * 0.7) + i * 2 + s) + 0.15 - i * 0.15); for (const [w, s] of wi) w.rotation.y = s * 0.3 * Math.sin(t * 22); const bl = (t * 0.4 + 0.3) % 1 < 0.05; for (const l of lids) l.rotation.x = bl ? 1.2 : -0.35; }); return true;
     }
   }
-  return mountProp(o, g, out) || caveProp(o, g, out) || cityProp(o, g, out) || outbackProp(o, g, out);
+  return partyProp(o, g, out) || mountProp(o, g, out) || caveProp(o, g, out) || cityProp(o, g, out) || outbackProp(o, g, out);
 }
 
 // ------------------------------------------------------------------ the void under the islands
